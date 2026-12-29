@@ -33,6 +33,8 @@ export const CardAttr = "data-boss-card";
 
 export type CardRow = {
     id: string;
+    // The terminal's block, "" when the session has none: how a queued launch meets the agent it became (#2995).
+    blockId: string;
     depth: number;
     name: string;
     kind: "agent" | "command" | "shell";
@@ -42,6 +44,10 @@ export type CardRow = {
     model: string;
     // The ticket the session works on, 0 when it names none.
     ticket: number;
+    // The title of the pull request the session works on, "" when it has none: the only title the session data holds.
+    title?: string;
+    // The session that handed this one its work, "" for a session no other started (#933).
+    parent?: string;
     // The connection of an SSH session is lost and can be made again.
     canReconnect: boolean;
     workspaceId: string;
@@ -103,12 +109,15 @@ export function cardRow(s: DurableSession, depth: number, home: string, nowMs: n
     const conn = connChip(s);
     return {
         id: s.id,
+        blockId: s.blockid ?? "",
         depth,
         name,
         kind: cell.kind,
         agentName: cell.kind === "agent" ? cell.label : "",
         model: cell.kind === "agent" ? modelText(s) : "",
         ticket: s.context?.ticket ?? 0,
+        title: (s.context?.prtitle ?? "").trim(),
+        parent: s.parentid ?? "",
         canReconnect: canReconnect(s),
         workspaceId: s.workspaceid ?? "",
         state: cell.kind === "agent" ? s.agentstate || "idle" : "",

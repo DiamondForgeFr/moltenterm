@@ -14,7 +14,10 @@ import (
 )
 
 // The milestone a release ships: reported when the release starts, closed once a public release is published. Its
-// open issues are a warning, never a refusal: a milestone reports, it does not block (FR-REL-002).
+// open issues are a warning for a release without a line (FR-REL-002), but they block freezing the milestone on its release
+// line (FR-REL-006, developer decision of #2963) and, once the line is frozen, the public release of that line
+// (FR-REL-011, developer decision of 2026-12-15): OpenIssuesRefusal is that one rule, so that freezing and releasing
+// apply it the same way. A release candidate leaves with them listed as a warning.
 
 const maxMilestoneIssues = 100
 
@@ -26,6 +29,9 @@ type MilestoneIssue struct {
 	Number int    `json:"number"`
 	Title  string `json:"title"`
 	Url    string `json:"url"`
+	// When it was opened (RFC 3339) and who is on it: what tells an old ticket from one opened while testing.
+	CreatedAt string   `json:"createdat,omitempty"`
+	Assignees []string `json:"assignees,omitempty"`
 }
 
 type Milestone struct {
@@ -37,12 +43,17 @@ type Milestone struct {
 	Issues    []MilestoneIssue `json:"issues"`
 }
 
-type githubMilestone struct {
+// OpenMilestone is an open milestone of the repository as GitHub lists it.
+type OpenMilestone struct {
 	Number     int    `json:"number"`
 	Title      string `json:"title"`
 	HtmlUrl    string `json:"html_url"`
 	OpenIssues int    `json:"open_issues"`
+	// ISO 8601, "" when the milestone has no due date.
+	DueOn string `json:"due_on"`
 }
+
+type githubMilestone = OpenMilestone
 
 // MilestoneKey is the version a milestone's title names ("Milestone v1.2.0" → "1.2.0"), or its title lower-cased when
 // it names none (frontend/moltenterm-shell/mission/github.ts milestoneKey).
@@ -89,6 +100,11 @@ func (e *Env) milestoneOf(ctx context.Context, dir string, version string, exact
 	if found == nil {
 		return nil, nil
 	}
+	return e.readMilestone(ctx, dir, found)
+}
+
+// readMilestone is an open milestone with its open issues, pull requests left out.
+func (e *Env) readMilestone(ctx context.Context, dir string, found *githubMilestone) (*Milestone, error) {
 	rtn := &Milestone{Number: found.Number, Title: found.Title, Url: found.HtmlUrl, OpenCount: found.OpenIssues, Issues: []MilestoneIssue{}}
 	if found.OpenIssues == 0 {
 		return rtn, nil
@@ -101,7 +117,11 @@ func (e *Env) milestoneOf(ctx context.Context, dir string, version string, exact
 		Number      int             `json:"number"`
 		Title       string          `json:"title"`
 		HtmlUrl     string          `json:"html_url"`
+		CreatedAt   string          `json:"created_at"`
 		PullRequest json.RawMessage `json:"pull_request"`
+		Assignees   []struct {
+			Login string `json:"login"`
+		} `json:"assignees"`
 	}
 	if err := json.Unmarshal(out, &issues); err != nil {
 		return nil, fmt.Errorf("gh api issues: unreadable answer")
@@ -110,9 +130,50 @@ func (e *Env) milestoneOf(ctx context.Context, dir string, version string, exact
 		if len(issue.PullRequest) > 0 && string(issue.PullRequest) != "null" {
 			continue
 		}
-		rtn.Issues = append(rtn.Issues, MilestoneIssue{Number: issue.Number, Title: issue.Title, Url: issue.HtmlUrl})
+		listed := MilestoneIssue{Number: issue.Number, Title: issue.Title, Url: issue.HtmlUrl, CreatedAt: issue.CreatedAt}
+		for _, a := range issue.Assignees {
+			listed.Assignees = append(listed.Assignees, a.Login)
+		}
+		rtn.Issues = append(rtn.Issues, listed)
 	}
 	return rtn, nil
+}
+
+// BlockingIssues are the open issues of a milestone that keep its line's public release from leaving: every open one but
+// the release ticket, which the release itself closes (it is made when the first candidate is cut, and stays open until
+// the public release). base is the milestone's public version.
+func (m *Milestone) BlockingIssues(p *Project, base string) []MilestoneIssue {
+	rtn := []MilestoneIssue{}
+	for _, issue := range m.Issues {
+		if !p.titlesRelease(issue.Title, base) {
+			rtn = append(rtn, issue)
+		}
+	}
+	return rtn
+}
+
+// ReleaseRefusal is why a public release of a version with an open line waits (FR-REL-011): its milestone still holds
+// open tickets. nil when none is open, or when the release is a candidate, which leaves with them as a warning.
+func (m *Milestone) ReleaseRefusal(p *Project, base string) error {
+	blocking := m.BlockingIssues(p, base)
+	if len(blocking) == 0 {
+		return nil
+	}
+	return (&Milestone{Title: m.Title, Issues: blocking}).OpenIssuesRefusal("releasing it")
+}
+
+// OpenIssuesRefusal is the refusal a milestone that still holds open issues gives to what must not start with them
+// ("freezing it", "releasing it"): it names them and what to do with them. nil when there is none. Pull requests are
+// not issues, and the list stops at the first maxMilestoneIssues.
+func (m *Milestone) OpenIssuesRefusal(before string) error {
+	if len(m.Issues) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(m.Issues))
+	for _, issue := range m.Issues {
+		names = append(names, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
+	}
+	return fmt.Errorf("milestone %s still holds %d open issue(s): move, cancel or finish them before %s: %s", m.Title, len(m.Issues), before, strings.Join(names, "; "))
 }
 
 func (e *Env) warnOpenIssues(m *Milestone) {

@@ -8,13 +8,49 @@
 import { t } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import type { ReviewCleanupResult } from "./review-cleanup";
-import { ReviewMergeMethod, ReviewMergePlan, ReviewMergeRecord, ReviewMergeState } from "./review-client";
-import { blockingText, checkDetail, listNames } from "./review-stepper";
+import { ReviewMergeMethod, ReviewMergePlan, ReviewMergeRecord, ReviewMergeState, ReviewStackedPr } from "./review-client";
+import { blockingText, checkDetail, listNames, prList } from "./review-stepper";
 
 const RunningStates: ReviewMergeState[] = ["checking", "updating", "waitingci", "merging", "queued"];
 
 // must match mergeErrorPrefix and MergeErr… in pkg/molten/review/merge.go
-const MergeErrorRe = /molten-review-merge:(running|stale|old|blocked|confirm|nomerge|method)/;
+const MergeErrorRe = /molten-review-merge:(running|stale|old|blocked|confirm|nomerge|method|cannotrebase)/;
+
+// rebaseRefused (#2946): the method picked is a rebase, and GitHub cannot rebase the branch (a merge commit in it). The
+// sheet then offers another method; Merge waits for one.
+export function rebaseRefused(plan: ReviewMergePlan, method?: ReviewMergeMethod): boolean {
+    return !!plan?.cannotrebase && !plan.queue && chosenMethod(plan, method) === "rebase";
+}
+
+// stackedBases (#2953): the open PRs the plan's branch is built on, as the group merge reads them; merged alone it would
+// bring their commits with it, so the sheet holds Merge and offers both in order, or the other one.
+export function stackedBases(plan: ReviewMergePlan): ReviewStackedPr[] {
+    return plan?.stacked ?? [];
+}
+
+// stackedText: the sentence the sheet says of a PR built on an open one; "" when it is not.
+export function stackedText(plan: ReviewMergePlan): string {
+    const bases = stackedBases(plan);
+    if (bases.length === 0) {
+        return "";
+    }
+    return t("review.validate.stacked.sentence", {
+        number: plan.number,
+        prs: prList(t, bases.map((b) => b.number)),
+        base: plan.baseref,
+    });
+}
+
+// stackedGroup: the PRs Merge both in order hands to the group merge, the bases first.
+export function stackedGroup(plan: ReviewMergePlan): number[] {
+    return [...stackedBases(plan).map((b) => b.number), plan.number];
+}
+
+// stackedMergeLabel: Merge both in order, or all of them when the branch is built on more than one.
+export function stackedMergeLabel(plan: ReviewMergePlan): string {
+    const count = stackedGroup(plan).length;
+    return count > 2 ? t("review.validate.stacked.mergeAll", { count }) : t("review.validate.stacked.mergeBoth");
+}
 
 export function mergeRunning(record: ReviewMergeRecord): boolean {
     return record != null && RunningStates.includes(record.state);
@@ -59,7 +95,7 @@ export function canClickMerge(
     record: ReviewMergeRecord,
     method?: ReviewMergeMethod
 ): boolean {
-    if (plan == null || !(plan.canmerge || plan.canqueue) || mergeRunning(record)) {
+    if (plan == null || !(plan.canmerge || plan.canqueue) || mergeRunning(record) || rebaseRefused(plan, method)) {
         return false;
     }
     return !needsConfirmation(plan, method) || override;
@@ -130,8 +166,12 @@ export function mergeDisabledReason(
         }
         return blockingText(
             t,
-            plan.checks.find((c) => c.id === plan.blocking)
+            plan.checks.find((c) => c.id === plan.blocking),
+            plan.baseref
         );
+    }
+    if (rebaseRefused(plan, method)) {
+        return t("review.validate.cannotRebase", { base: plan.baseref });
     }
     if (needsConfirmation(plan, method) && !override) {
         return t("review.merge.confirmWarnings");
@@ -152,7 +192,7 @@ export function mergeWaitingText(plan: ReviewMergePlan, record: ReviewMergeRecor
     if (check.id === "ci") {
         return t("review.validate.mergeWaitsCi", { detail: checkDetail(t, check) });
     }
-    return t("review.validate.mergeWaits", { reason: blockingText(t, check) });
+    return t("review.validate.mergeWaits", { reason: blockingText(t, check, plan.baseref) });
 }
 
 // chosenMethod is the method the merge uses: the one picked in the sheet while the plan allows it, else the plan's
@@ -173,7 +213,8 @@ export function mergeMethodNotes(
     chosen: ReviewMergeMethod,
     refused: ReviewMergeMethod,
     queue: boolean,
-    release?: boolean
+    release?: boolean,
+    usual?: boolean
 ): { hint: string; refused: string } {
     if (release && !queue) {
         return { hint: t("review.validate.release.hint"), refused: "" };
@@ -186,7 +227,8 @@ export function mergeMethodNotes(
     if (queue) {
         return { hint: t("review.validate.methodQueue", { method }), refused: refusedText };
     }
-    const hint = chosen === defaultMethod ? t("review.validate.methodDefault") : t("review.validate.methodNewDefault");
+    const defaultHint = usual ? t("review.validate.methodUsual") : t("review.validate.methodDefault");
+    const hint = chosen === defaultMethod ? defaultHint : t("review.validate.methodNewDefault");
     return { hint, refused: refusedText };
 }
 

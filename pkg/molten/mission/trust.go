@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 )
 
@@ -31,6 +32,18 @@ type TrustedCommand struct {
 	Run   string            `json:"run"`
 	Cwd   string            `json:"cwd,omitempty"`
 	Env   map[string]string `json:"env,omitempty"`
+	// Remote: the remote jobs whose verdict stands for a CI job when it overflows (#2980). Trusted with its command: who
+	// changes them changes what counts as a run of the job.
+	Remote []string `json:"remote,omitempty"`
+	// Placement: where the job says it runs (FR-MC-050), as the pipeline file writes it; empty when the project's default
+	// decides. Pinned: the job needs this computer. Both change what counts as a run of the job, so both are trusted.
+	Placement string `json:"placement,omitempty"`
+	Pinned    bool   `json:"pinned,omitempty"`
+	// Where and WhereText tell the developer reviewing the commands where the job goes once they are trusted, and why
+	// (FR-MC-050): what the sheet shows. They are read from the others and the project's switch, never trusted themselves,
+	// so CommandsHash leaves them out.
+	Where     string      `json:"where,omitempty"`
+	WhereText *uimsg.Text `json:"wheretext,omitempty"`
 }
 
 type UntrustedInfo struct {
@@ -50,7 +63,8 @@ func PipelineCommands(p *molten.Pipeline) []TrustedCommand {
 			rtn = append(rtn, TrustedCommand{Kind: "ciprepare", Id: "prepare", Title: "Prepare the CI", Run: prepare.Run, Cwd: prepare.Cwd, Env: prepare.Env})
 		}
 		for _, job := range p.Ci.Jobs {
-			rtn = append(rtn, TrustedCommand{Kind: "ci", Id: job.Name, Title: job.Title, Run: job.Run, Cwd: job.Cwd, Env: job.Env})
+			rtn = append(rtn, TrustedCommand{Kind: "ci", Id: job.Name, Title: job.Title, Run: job.Run, Cwd: job.Cwd, Env: job.Env, Remote: job.RemoteJobs,
+				Placement: job.Placement, Pinned: job.NeedsComputer})
 		}
 	}
 	for _, build := range p.Builds {
@@ -120,10 +134,15 @@ func CommandsHash(commands []TrustedCommand) string {
 		Run  string            `json:"run"`
 		Cwd  string            `json:"cwd"`
 		Env  map[string]string `json:"env"`
+		// omitempty: a pipeline that declares no remote job keeps the hash it was trusted under.
+		Remote []string `json:"remote,omitempty"`
+		// omitempty, likewise: a job with no placement of its own, and not pinned, keeps its hash (FR-MC-050).
+		Placement string `json:"placement,omitempty"`
+		Pinned    bool   `json:"pinned,omitempty"`
 	}
 	keys := make([]key, 0, len(commands))
 	for _, c := range commands {
-		keys = append(keys, key{Kind: c.Kind, Id: c.Id, Run: c.Run, Cwd: c.Cwd, Env: c.Env})
+		keys = append(keys, key{Kind: c.Kind, Id: c.Id, Run: c.Run, Cwd: c.Cwd, Env: c.Env, Remote: c.Remote, Placement: c.Placement, Pinned: c.Pinned})
 	}
 	sort.SliceStable(keys, func(i, j int) bool {
 		if keys[i].Kind != keys[j].Kind {

@@ -9,6 +9,7 @@ import { Pill } from "./pill";
 // Read from disk: vitest stubs stylesheet imports.
 const headerCss = readFileSync(new URL("./header.css", import.meta.url), "utf8");
 const shellCss = readFileSync(new URL("../moltenterm-shell.css", import.meta.url), "utf8");
+const chipCss = readFileSync(new URL("../file-select/file-select.css", import.meta.url), "utf8");
 const headerTsx = readFileSync(new URL("../../app/block/blockframe-header.tsx", import.meta.url), "utf8");
 const termModel = readFileSync(new URL("../../app/view/term/term-model.ts", import.meta.url), "utf8");
 const previewModel = readFileSync(new URL("../../app/view/preview/preview-model.tsx", import.meta.url), "utf8");
@@ -88,6 +89,63 @@ describe("header hierarchy (FR-SHELL-052-AC1, AC5)", () => {
         expect(termModel).not.toContain('text: "Multi Input ON"');
         expect(previewModel).not.toContain('text: "Read Only"');
         expect(previewModel).toContain('elemtype: "pill"');
+    });
+});
+
+describe("the chip of a file panel's gestures keeps its words whole (#2899)", () => {
+    const slot = ".block-frame-default-header .block-frame-div > .molten-pill.mt-pill-folds";
+    const path = ".block-frame-default-header .block-frame-div > .block-frame-text.preview-filename";
+
+    function queryBody(css: string, query: string): string {
+        const start = css.indexOf(query);
+        if (start < 0) {
+            return "";
+        }
+        let depth = 0;
+        for (let at = css.indexOf("{", start); at < css.length; at++) {
+            depth += css[at] === "{" ? 1 : css[at] === "}" ? -1 : 0;
+            if (depth === 0) {
+                return css.slice(css.indexOf("{", start) + 1, at);
+            }
+        }
+        return "";
+    }
+
+    it("lets the path take the squeeze first, and the chip not shrink at all", () => {
+        const pathRule = rule(chipCss, path);
+        expect(pathRule).toContain("min-width: 0;");
+        const pathShrink = Number(/flex-shrink: (\d+);/.exec(pathRule)?.[1]);
+        expect(pathShrink).toBeGreaterThan(1);
+        const chip = rule(chipCss, slot);
+        expect(chip).toContain("flex-shrink: 0;");
+        expect(chip).toContain("max-width: 100%;");
+    });
+
+    it("keeps the mark alone where its slot has no room for its words, the label kept for assistive technology", () => {
+        expect(rule(chipCss, ".block-frame-default-header .block-frame-div:has(> .mt-pill-folds)")).toContain(
+            "container-type: inline-size;"
+        );
+        const narrow = queryBody(chipCss, "@container molten-slot (max-width: 109px)");
+        expect(narrow).toContain(".molten-pill.mt-pill-folds .molten-pill-label {");
+        expect(narrow).toContain("clip-path: inset(50%);");
+        expect(narrow).not.toMatch(/display:\s*none/);
+    });
+
+    it("never takes room from the end buttons: the header's text row has no minimum width of its own", () => {
+        expect(`${headerCss}\n${chipCss}`).not.toMatch(/block-frame-textelems-wrapper:has\([^)]*mt-pill-folds/);
+    });
+
+    it("leaves the header's own folds to the header: no query of the chip is on the header's container", () => {
+        expect(headerCss).not.toContain("mt-pill-folds");
+        expect(chipCss).not.toContain("@container molten-header");
+    });
+
+    it("reaches the header through the pill's class, and the controller names it", () => {
+        const blockutil = readFileSync(new URL("../../app/block/blockutil.tsx", import.meta.url), "utf8");
+        const transfer = readFileSync(new URL("../file-select/use-file-transfer.ts", import.meta.url), "utf8");
+        expect(blockutil).toContain('className={clsx("shrink-0", elem.className)}');
+        expect(transfer).toContain('const FoldingPill = "mt-pill-folds";');
+        expect(transfer.match(/className: FoldingPill,/g)).toHaveLength(2);
     });
 });
 

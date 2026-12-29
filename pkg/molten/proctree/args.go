@@ -71,6 +71,39 @@ func parseNulStrings(data []byte) []string {
 	return rtn
 }
 
+// withEnviron adds the asked variables of a Linux process to its arguments, from /proc/<pid>/stat read before
+// /proc/<pid>/environ. The kernel gives a process its arguments, then its environment, then its code's addresses, while
+// exec still runs in the child: a read in between gets the arguments and an environment cut short or empty, with no error
+// (#3060). So a process whose code is not placed yet is not readable yet, and is asked again; an environment that is all
+// there but holds none of the asked variables gives an empty map; one that cannot be read (another user's) leaves the
+// variables out, and the arguments are still told.
+func withEnviron(args Args, stat []byte, environ []byte, environRead bool, names []string) (Args, bool) {
+	if !environRead {
+		return args, true
+	}
+	if !execLoaded(stat) {
+		return Args{}, false
+	}
+	args.Env = pickEnv(environ, names)
+	return args, true
+}
+
+// execLoaded says whether /proc/<pid>/stat shows the start of the process's code (field 26, startcode), which exec sets
+// once the arguments and the environment are written. It is 1 for a process that may not be read, and a stat that cannot
+// be read or parsed tells nothing: both keep the answer the environment gives.
+func execLoaded(stat []byte) bool {
+	end := bytes.LastIndexByte(stat, ')')
+	if end < 0 {
+		return true
+	}
+	fields := bytes.Fields(stat[end+1:])
+	const startCodeField = 26 - 3
+	if len(fields) <= startCodeField {
+		return true
+	}
+	return string(fields[startCodeField]) != "0"
+}
+
 // pickEnv keeps the asked variables of NUL-separated NAME=value strings, and nothing else.
 func pickEnv(data []byte, names []string) map[string]string {
 	want := make(map[string]bool, len(names))

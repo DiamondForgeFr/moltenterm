@@ -72,6 +72,7 @@ import {
     PlaceRef,
     problemMessage,
 } from "./bookmarks";
+import { readableAddress } from "./local-page";
 import "./bookmarks.css";
 
 // What the panel needs of the web page panel that holds it.
@@ -256,7 +257,7 @@ function BookmarkItem({
             draggable
             className="molten-bm-item"
             data-testid="bookmarks-bookmark"
-            data-tip={b.description || b.url}
+            data-tip={b.description || readableAddress(b.url)}
             onClick={() => actions.open(b)}
             onContextMenu={(e) => actions.rowMenu(e, b, column)}
             onDragStart={(e) => {
@@ -454,7 +455,7 @@ function SearchResults({
                     type="button"
                     className="molten-bm-item molten-bm-hit"
                     data-testid="bookmarks-hit"
-                    data-tip={hit.bookmark.description || hit.bookmark.url}
+                    data-tip={hit.bookmark.description || readableAddress(hit.bookmark.url)}
                     onClick={() => onOpen(hit.bookmark)}
                     onContextMenu={(e) => onMenu(e, hit.bookmark)}
                 >

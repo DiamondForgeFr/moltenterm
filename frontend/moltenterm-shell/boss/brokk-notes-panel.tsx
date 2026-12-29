@@ -13,10 +13,14 @@ import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { ChevronRight, Folder } from "lucide-react";
 import { ReactNode, useEffect, useRef, useState } from "react";
+import { contextIdOf, ContextInfo, contextShownEmblem, contextShownName } from "../contexts/context-model";
+import { Emblem } from "../contexts/emblem";
 import { GoToButton } from "../go-to-button";
 import { tCount as translateCount, t as translateNow, useT } from "../i18n/i18n";
 import { InlineCodeText } from "../inline-code";
+import { flowClass, FlowPhase, useFlowList } from "../molten-motion";
 import { RowBoundary, WorkRow } from "../notification-center";
 import { MaxRenderedRows, notificationSourceLabel, NotificationSubject, subjectOf } from "../notification-rules";
 import { openNotificationSettings } from "../notification-settings";
@@ -35,12 +39,13 @@ import {
 import { MoltentermNotifications } from "../notifications-store";
 import { useRunningWork } from "../running-work";
 import { MoltenButton } from "../suite/button";
-import { Callout } from "../suite/labels";
+import { Callout, CountBadge, StatusDot } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ago } from "../time-format";
 import { toneOf } from "../toast-model";
 import { HandoffRowView } from "./boss-handoff-row";
-import { ToHandleAction, toHandleHeadline, toHandleName } from "./boss-to-handle-model";
+import { CardStates, memberState } from "./boss-pr-cards";
+import { ToHandleAction, toHandleHeadline, ToHandleItem, toHandleLineText, toHandleName } from "./boss-to-handle-model";
 import {
     archivePlan,
     cardGoTo,
@@ -279,6 +284,185 @@ function TodoRowBody({ row, actions, onArchive }: { row: NoteRow; actions: Brokk
     );
 }
 
+// What a card names of the context of its place: only given when the developer has two contexts or more.
+export type RowContext = { name: string; emblem: string };
+
+// The place a grouped card names on its first line, in the app's codes (FR-BOSS-016): the context with its emblem, then
+// the workspace by its colour, then the project. The workspace owns the colour, so the emblem takes it too.
+function PlaceLine({ label, context, project }: { label: WorkspaceLabel; context: RowContext; project: string }) {
+    const t = useT();
+    if (label == null) {
+        return null;
+    }
+    const place = context
+        ? t("boss.group.notes.placeLabel", { context: context.name, workspace: label.name, project })
+        : t("boss.group.notes.placeLabelNoContext", { workspace: label.name, project });
+    return (
+        <span className="mt-brokk-place" role="group" aria-label={place} data-testid="brokk-card-place">
+            {context != null ? (
+                <>
+                    <span
+                        className="mt-brokk-ctx"
+                        data-testid="brokk-card-context"
+                        style={{ "--ctx": label.color || "var(--mt-text-3)" } as React.CSSProperties}
+                    >
+                        <Emblem name={context.emblem} size={11} />
+                        <span>{context.name}</span>
+                    </span>
+                    <ChevronRight className="mt-brokk-place-sep" aria-hidden />
+                </>
+            ) : null}
+            <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} />
+            {project !== "" ? (
+                <>
+                    <ChevronRight className="mt-brokk-place-sep" aria-hidden />
+                    <span className="mt-brokk-proj" data-testid="brokk-card-project">
+                        <Folder aria-hidden />
+                        <span>{project}</span>
+                    </span>
+                </>
+            ) : null}
+        </span>
+    );
+}
+
+// One number of a grouped card: a link to its row in Integration, with its state's shape. Its title and the reason of its
+// state are in its tip, not in the card.
+function GroupItem({
+    member,
+    phase,
+    onOpen,
+}: {
+    member: ToHandleItem;
+    phase: FlowPhase;
+    onOpen: (dir: string, number: number) => void;
+}) {
+    const t = useT();
+    const pr = member.pr;
+    const reason = pr.reason.key != null ? t(pr.reason.key, pr.reason.vars) : (pr.reason.text ?? "");
+    const head = pr.title ? t("boss.group.notes.itemTip", { number: pr.number, title: pr.title }) : `#${pr.number}`;
+    const open = (e: React.SyntheticEvent) => {
+        e.stopPropagation();
+        onOpen(member.dir, pr.number);
+    };
+    return (
+        <span
+            className={cn("mt-brokk-item", flowClass(phase))}
+            role="link"
+            tabIndex={0}
+            aria-label={t("boss.group.notes.itemOpen", { number: pr.number })}
+            data-tip={reason ? `${head}\n${reason}` : head}
+            data-testid="brokk-card-item"
+            data-number={pr.number}
+            data-state={pr.state}
+            onClick={open}
+            onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    open(e);
+                }
+            }}
+        >
+            <StatusDot state={pr.state} />#{pr.number}
+        </span>
+    );
+}
+
+// A card of pull requests (FR-BOSS-016): the kind of wait as its title, one count badge per state, the numbers sorted by
+// state, and one action that opens the place. The numbers and the counts follow the pull requests live, with no new
+// notification: the card is the same row all along.
+function GroupedCardBody({ row, actions, onArchive }: { row: NoteRow; actions: BrokkActions; onArchive: () => void }) {
+    const t = useT();
+    const item = row.item;
+    const card = item.card;
+    const buttons = todoButtons(item.actions);
+    const later = item.actions.find((a) => a.run.kind === "later");
+    const entries = useFlowList(card.members, (member) => member.key);
+    const counts = CardStates.map((state) => ({
+        state,
+        count: card.members.filter((member) => memberState(member) === state).length,
+    })).filter((entry) => entry.count > 0);
+    return (
+        <>
+            <div
+                className={cn("mt-brokk-rt mt-brokk-gt", item.seen && "text-secondary")}
+                data-testid="boss-card-group-title"
+                data-seen={item.seen ? "true" : "false"}
+            >
+                <span>{toHandleLineText(item)}</span>
+                <span className="mt-brokk-counts">
+                    {counts.map(({ state, count }) => {
+                        const text = translateCount(`boss.group.notes.count.${state}`, count);
+                        return (
+                            <CountBadge
+                                key={state}
+                                inline
+                                state={state}
+                                data-tip={text}
+                                aria-label={text}
+                                data-testid="brokk-card-count"
+                                data-count-state={state}
+                            >
+                                {count}
+                            </CountBadge>
+                        );
+                    })}
+                </span>
+                {item.seen ? (
+                    <>
+                        <span className="flex-1" />
+                        <span className="shrink-0 text-11 font-normal text-muted" data-testid="boss-card-todo-seen">
+                            {t("boss.todo.seen")}
+                        </span>
+                    </>
+                ) : null}
+            </div>
+            <div
+                className="mt-brokk-items"
+                data-testid="boss-card-group-items"
+                role="group"
+                aria-label={t("boss.group.notes.itemsLabel", {
+                    list: card.members.map((member) => `#${member.pr.number}`).join(", "),
+                })}
+            >
+                {entries.map((entry) => (
+                    <GroupItem
+                        key={entry.key}
+                        member={entry.item}
+                        phase={entry.phase}
+                        onOpen={actions.openIntegration}
+                    />
+                ))}
+            </div>
+            <ActionLine
+                own={buttons.map((action, i) => (
+                    <RowButton
+                        key={action.id}
+                        label={t(action.labelKey, action.labelVars)}
+                        primary={isPrimaryAction(row, i)}
+                        busy={actions.busyId === `${item.key}|${action.id}`}
+                        disabled={action.disabled}
+                        testId="boss-card-todo-action"
+                        data={{ "data-act": action.id, "data-kind": action.run.kind }}
+                        onClick={() => actions.runTodo(item, action)}
+                    />
+                ))}
+                extra={
+                    later != null ? (
+                        <HeaderIconButton
+                            icon="clock"
+                            label={t("boss.todo.later")}
+                            testId="boss-card-todo-later"
+                            onClick={() => actions.runTodo(item, later)}
+                        />
+                    ) : null
+                }
+                archive={<ArchiveButton onArchive={onArchive} />}
+            />
+        </>
+    );
+}
+
 function EntryRowBody({
     row,
     archived,
@@ -407,6 +591,7 @@ function FinishedRowBody({ row, onOpen, onArchive }: { row: NoteRow; onOpen: () 
 function NoteRowView({
     row,
     label,
+    context,
     now,
     archived,
     highlighted,
@@ -421,6 +606,7 @@ function NoteRowView({
 }: {
     row: NoteRow;
     label: WorkspaceLabel;
+    context: RowContext;
     now: number;
     archived: boolean;
     highlighted: boolean;
@@ -477,6 +663,7 @@ function NoteRowView({
               ? { "data-todo": row.item.key, "data-tone": row.item.tone, "data-seen": row.item.seen ? "true" : "false" }
               : { "data-info": row.finished.key };
     const handoff = row.item?.handoff != null;
+    const grouped = row.item?.card != null;
     const source = sourceBesideWorkspace(label?.name ?? "", sourceLabel(rowSourceId(row)));
     const archiveButton = archived ? null : <ArchiveButton onArchive={onArchive} />;
     return (
@@ -500,17 +687,27 @@ function NoteRowView({
         >
             <div className="mt-brokk-rh">
                 <PriorityMark priority={row.priority} />
-                <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} />
-                {source !== "" ? (
-                    <span className="mt-brokk-src" data-testid="notification-source">
-                        {source}
-                    </span>
+                {grouped ? (
+                    <PlaceLine label={label} context={context} project={row.item.place} />
+                ) : (
+                    <>
+                        <WorkspaceChip dot label={label} onGo={() => goToWorkspace(label)} />
+                        {source !== "" ? (
+                            <span className="mt-brokk-src" data-testid="notification-source">
+                                {source}
+                            </span>
+                        ) : null}
+                    </>
+                )}
+                {row.unread && (row.source === "entry" || grouped) ? (
+                    <span className="mt-brokk-unread" data-testid="brokk-card-unread" aria-hidden />
                 ) : null}
-                {row.unread && row.source === "entry" ? <span className="mt-brokk-unread" aria-hidden /> : null}
                 {row.since > 0 ? <span className="mt-brokk-when">{ago(row.since, now, "short")}</span> : null}
             </div>
             {handoff ? (
                 <HandoffRowView item={row.item} busyId={actions.busyId} onRun={actions.runTodo} end={archiveButton} />
+            ) : grouped ? (
+                <GroupedCardBody row={row} actions={actions} onArchive={onArchive} />
             ) : row.source === "todo" ? (
                 <TodoRowBody row={row} actions={actions} onArchive={onArchive} />
             ) : row.source === "entry" ? (
@@ -537,6 +734,7 @@ export function NotificationsPanel({
     parked,
     now,
     workspaces,
+    contexts = [],
     highlightIds,
     actions,
     onLeave,
@@ -548,6 +746,8 @@ export function NotificationsPanel({
     parked: number;
     now: number;
     workspaces: Map<string, Workspace>;
+    // The developer's contexts: a grouped card names its place's context only when there are two or more.
+    contexts?: ContextInfo[];
     highlightIds: string[];
     actions: BrokkActions;
     onLeave: () => void;
@@ -613,6 +813,16 @@ export function NotificationsPanel({
         );
     };
     const labelFor = (row: NoteRow) => labelOfRow(workspaces, currentWorkspace?.oid, row, row.entry?.tabid);
+    const contextFor = (label: WorkspaceLabel): RowContext => {
+        if (contexts.length < 2 || label == null || label.missing) {
+            return null;
+        }
+        const id = contextIdOf(contexts, workspaces.get(label.id)?.meta);
+        const context = contexts.find((c) => c.id === id);
+        return context == null
+            ? null
+            : { name: contextShownName(context, translateNow), emblem: contextShownEmblem(context) };
+    };
     const showWork = view === "active" && work.length > 0;
 
     return (
@@ -702,6 +912,7 @@ export function NotificationsPanel({
                                         <NoteRowView
                                             row={row}
                                             label={labelFor(row)}
+                                            context={null}
                                             now={now}
                                             archived
                                             highlighted={false}
@@ -730,6 +941,7 @@ export function NotificationsPanel({
                                     <NoteRowView
                                         row={row}
                                         label={labelFor(row)}
+                                        context={row.item?.card != null ? contextFor(labelFor(row)) : null}
                                         now={now}
                                         archived={false}
                                         highlighted={row.entry != null && highlightIds.includes(row.entry.id)}

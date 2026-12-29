@@ -196,6 +196,8 @@ func (r Reason) Describe() (string, *uimsg.Text) {
 			uimsg.Make("mission.build.github.requiredNotGreen", "check", v["check"], "conclusion", v["conclusion"], "run", v["run"])
 	case ReasonPlatformNotCovered:
 		return fmt.Sprintf("GitHub's run does not cover %s", platformName(v["platform"])), uimsg.Make("mission.build.github.platformNotCovered")
+	case ReasonNoAdmin:
+		return "GitHub does not list this repository's runners to your account (it needs the admin role)", uimsg.Make("mission.build.github.noAdmin")
 	}
 	return "GitHub's result could not be used", uimsg.Make("mission.build.github.unreachable")
 }
@@ -229,7 +231,11 @@ type apiRepo struct {
 }
 
 type apiRun struct {
-	Id             int64   `json:"id"`
+	Id int64 `json:"id"`
+	// The workflow's name ("CI").
+	Name string `json:"name"`
+	// The workflow's file (".github/workflows/ci.yml"): unlike its name, a branch cannot give it to another workflow.
+	Path           string  `json:"path"`
 	Event          string  `json:"event"`
 	Status         string  `json:"status"`
 	Conclusion     string  `json:"conclusion"`
@@ -250,6 +256,7 @@ type apiJob struct {
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion"`
 	HeadSha    string `json:"head_sha"`
+	HtmlUrl    string `json:"html_url"`
 	// The labels the job asked its runner for ("ubuntu-latest", "macos-latest").
 	Labels []string `json:"labels"`
 }

@@ -13,17 +13,22 @@ import { MessageSquarePlus } from "lucide-react";
 import { useT, useTCount } from "../i18n/i18n";
 import { formatShortcutById } from "../shortcuts/format";
 import { MoltenButton } from "../suite/button";
-import { annotatablePage, type AnnotateSession } from "./annotate-session";
+import { annotateState, type AnnotateSession } from "./annotate-session";
+import type { LocalPages } from "./local-page";
 
-export type CommentTab = { id: string; url: string; engine?: string };
+export type CommentTab = { id: string; url: string; engine?: string; allowed?: boolean };
 
+// remembered: the files the developer chose to always open (browser:localpages), which the ask of FR-BRW-014 no longer
+// holds back.
 export function CommentButton({
     session,
     tab,
+    remembered,
     onStart,
 }: {
     session: AnnotateSession;
     tab: CommentTab;
+    remembered?: LocalPages;
     onStart: () => void;
 }) {
     const t = useT();
@@ -33,7 +38,8 @@ export function CommentButton({
     if (tab == null) {
         return null;
     }
-    const usable = !tab.engine && annotatablePage(tab.url);
+    const state = annotateState(tab, remembered ?? null);
+    const usable = state === "ready";
     const on = opens.some((open) => open.tabId === tab.id);
     const count = counts[tab.id] ?? 0;
     const shortcut = formatShortcutById(isMacOS() ? "browser-annotate" : "browser-annotate-other");
@@ -45,7 +51,11 @@ export function CommentButton({
             aria-label={count > 0 ? `${label}, ${tc("browser.annotate.tray.zones", count)}` : label}
             aria-pressed={on}
             aria-disabled={!usable}
-            data-tip={usable ? t("browser.annotate.buttonTitle", { shortcut }) : t("browser.annotate.buttonOff")}
+            data-tip={
+                usable
+                    ? t("browser.annotate.buttonTitle", { shortcut })
+                    : t(state === "ask" ? "browser.annotate.buttonAsk" : "browser.annotate.buttonOff")
+            }
             onClick={() => {
                 if (!usable) {
                     return;

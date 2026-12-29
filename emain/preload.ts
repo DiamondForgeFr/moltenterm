@@ -23,6 +23,7 @@ import {
     WindowHangChannel,
     WindowReloadedChannel,
 } from "./moltenterm-hang-ipc";
+import { untaggedWebviewsAt } from "./moltenterm-download-navigation"; // MOLTENTERM-PATCH (#2945)
 import { SlowSyncIpcMs } from "./moltenterm-hang-model";
 // MOLTENTERM-PATCH (#2335): the log files' size and clear, and the note past the high mark
 import { LogsClearChannel, LogsHighChannel, LogsInfoChannel, LogsListenChannel } from "./moltenterm-logs-ipc";
@@ -127,6 +128,9 @@ contextBridge.exposeInMainWorld("api", {
     openNativePath: (filePath: string) => ipcRenderer.send("open-native-path", filePath),
     revealNativePath: (filePath: string) => ipcRenderer.send("reveal-native-path", filePath), // MOLTENTERM-PATCH (#1575)
     copyFileToClipboard: (filePath: string) => ipcRenderer.invoke("moltenterm-copy-file", filePath), // MOLTENTERM-PATCH (#2115): emain/moltenterm-file-clipboard.ts
+    trashItem: (filePath: string) => ipcRenderer.invoke("moltenterm-trash-item", filePath), // MOLTENTERM-PATCH (#2899): emain/moltenterm-file-trash.ts
+    copyFilesToClipboard: (filePaths: string[]) => ipcRenderer.invoke("moltenterm-copy-files", filePaths), // MOLTENTERM-PATCH (#2899): emain/moltenterm-file-clipboard.ts
+    readClipboardFiles: () => ipcRenderer.invoke("moltenterm-read-clipboard-files"), // MOLTENTERM-PATCH (#2899): emain/moltenterm-file-clipboard.ts
     openThirdPartyNotices: () => ipcRenderer.invoke("moltenterm-open-third-party-notices"), // MOLTENTERM-PATCH (#2126)
     openWorkspaceWindow: (workspaceId: string) => ipcRenderer.invoke("moltenterm-open-workspace-window", workspaceId), // MOLTENTERM-PATCH (#2476): emain/moltenterm-contexts-ipc.ts
     captureScreenshot: (rect: Rectangle, opts?: { width?: number; flatSkipTop?: number }) =>
@@ -484,6 +488,21 @@ ipcRenderer.on("moltenterm-lookalike-held-event", (e, webContentsId, hold) => {
 // MOLTENTERM-PATCH (#1980): how a page is served changed (emain/moltenterm-connection.ts); the panel tab's webview shows it.
 ipcRenderer.on("moltenterm-connection-state", (e, webContentsId, state) => {
     webviewByContentsId(webContentsId)?.dispatchEvent(new CustomEvent("moltenterm-connection", { detail: state }));
+});
+
+// MOLTENTERM-PATCH (#2945): a page started a download (emain/moltenterm-downloads.ts); the panel tab's webview never keeps
+// the download's address as its page. A page whose first navigation is the download never reaches dom-ready, which tags
+// the webview with its id: an untagged webview created with one of the download's addresses as its src hears it then,
+// and its tab compares the address with its own.
+ipcRenderer.on("moltenterm-download-navigation-event", (e, webContentsId, navigation) => {
+    const found = webviewByContentsId(webContentsId);
+    const targets =
+        found != null
+            ? [found]
+            : untaggedWebviewsAt(Array.from(document.querySelectorAll("webview")) as HTMLElement[], navigation?.urls);
+    for (const el of targets) {
+        el.dispatchEvent(new CustomEvent("moltenterm-download-navigation", { detail: navigation }));
+    }
 });
 
 ipcRenderer.on("webcontentsid-from-blockid", (e, blockId, responseCh) => {

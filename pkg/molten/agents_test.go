@@ -276,7 +276,7 @@ func TestAgentInstallsEveryGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := claude.Status(env)
-	if len(status.Guides) != 3 || status.Guides[1].Name != PipelineGuideName || status.Guides[2].Name != BugGuideName {
+	if len(status.Guides) != 4 || status.Guides[1].Name != PipelineGuideName || status.Guides[2].Name != BugGuideName || status.Guides[3].Name != BrowserGuideName {
 		t.Fatalf("every guide installed: %+v", status.Guides)
 	}
 	for _, g := range status.Guides {
@@ -410,8 +410,8 @@ func TestInstallLeavesOnlyTheMtGuidesAfterAnUpgrade(t *testing.T) {
 		for _, entry := range entries {
 			names = append(names, strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())))
 		}
-		if strings.Join(names, ",") != "mt-bug,mt-morph,mt-pipeline" {
-			t.Errorf("%s: %s holds %v, want the three mt- guides", p.Id, root, names)
+		if strings.Join(names, ",") != "mt-browser,mt-bug,mt-morph,mt-pipeline" {
+			t.Errorf("%s: %s holds %v, want the four mt- guides", p.Id, root, names)
 		}
 	}
 }

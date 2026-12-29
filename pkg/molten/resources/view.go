@@ -23,20 +23,22 @@
 //	    "cpupressure": 12.5,                       percent of the last 10 s in which a task waited for a processor (Linux with pressure-stall data only)
 //	    "memtotal": 68719476736, "memavailable": 30064771072, "swapused": 0,   bytes (absent: unknown)
 //	    "pressure": "normal",                      normal | warn | critical | unknown (never "normal" when it could not be read)
-//	    "loaded": false                            the load is judged heavy: no new heavy run starts
+//	    "loaded": false                            the load is judged heavy: no heavy run starts beside another
 //	  },
 //	  "reserve": { "cores": 3, "mem": 13743895347 },   what is kept for the developer's own apps
 //	  "slots": {
 //	    "max": 2, "ceiling": 2, "inuse": 0,        heavy-work places; how many may run at once now; how many run
 //	    "threads": 3,                              the width of one heavy run (GOMAXPROCS, VITEST_MAX_WORKERS)
 //	    "open": true, "reason": "",                false with "machinebusy": no heavy run starts beside another (the first still does)
-//	    "holders": [], "queued": [], "outside": [],   rows (HeavyRun): who holds a place, who waits for one, who runs with none (#2771)
+//	    "holders": [], "queued": [], "outside": [],   rows (HeavyRun): who holds a place, who waits for one, who runs with none (#2771);
+//	                                                  a holder that did nothing for long has "idlesince" (unix ms, #3063), a command whose
+//	                                                  place was freed while it runs is an outside row with "freed": true
 //	    "outsideunavailable": true,                   only when the process table cannot be read here: "outside" is empty for lack of looking
 //	    "width": []                                   kinds of heavy command run at two widths, with whether the wider one was faster (#2773)
 //	  },
 //	  "agents": {
 //	    "working": 4, "max": 6, "available": 2,    agents at work (sub-agents included); the most the computer takes; what may start
-//	    "reason": "",                              "machinebusy" or "agentlimit" when available is 0
+//	    "reason": "", "cause": "",                 "machinebusy" or "agentlimit" when available is 0; with "machinebusy", "cause" is "memory" or "load"
 //	    "perslot": 3, "permem": 1610612736,        agents per heavy place; the memory one agent is reckoned at
 //	    "permemfrom": "default", "perslotfrom": "default",   where those two come from: default, measured (memory only) or learned (#2773)
 //	    "permemsince": 0, "perslotsince": 0,       since when what was learned was taken, unix ms (absent unless learned)
@@ -46,7 +48,8 @@
 //	    "reservecores": { "set": false, "value": 3, "auto": 3 },    cores kept for the developer's own apps
 //	    "reservemem":   { "set": false, "value": 13743895347, "auto": 13743895347 },   bytes
 //	    "slots":        { "set": true, "value": 4, "auto": 2 },     heavy-work places
-//	    "agents":       { "set": false, "value": 6, "auto": 6 }     agents at work at once
+//	    "agents":       { "set": false, "value": 6, "auto": 6 },    agents at work at once
+//	    "freeidle":     { "set": false, "value": true, "auto": true }   an idle slot is freed by itself when another run waits (#3063)
 //	  },
 //	  "disk": { "data": { "free": 412316860416, "total": 994662584320 }, "low": false },   the volume the data lives on (absent: unreadable)
 //	  "advice": "..."                              one sentence for a session to act on
@@ -64,8 +67,10 @@ const (
 	// PressureUnknown: the system does not say, or could not be read. It never stands for "normal".
 	PressureUnknown = "unknown"
 
-	// ReasonMachineBusy: the computer is loaded or short of memory, so nothing new starts. The word is the security fix's
-	// own (secfix.ReasonMachineBusy), so a launch that waits tells the same thing everywhere.
+	// ReasonMachineBusy: the state of the computer refuses what asks. For an agent that is a real risk only (a critical
+	// memory pressure, the memory available under its floor, an extreme load: AgentCause says which, #3066); for a heavy run
+	// beside another it is a load, a critical pressure or a warning with no room for one more run (HeavyOpen). The word is
+	// the security fix's own (secfix.ReasonMachineBusy), so a launch that waits tells the same thing everywhere.
 	ReasonMachineBusy = "machinebusy"
 	// ReasonAgentLimit: the agents at work fill the places the computer has (secfix.ReasonAgentLimit).
 	ReasonAgentLimit = "agentlimit"
@@ -133,6 +138,16 @@ type HeavyRun struct {
 	Mem   int64   `json:"mem,omitempty"`
 	// Over: the developer chose to run it anyway (#2768), so it holds a place over the ceiling (holders only).
 	Over bool `json:"over,omitempty"`
+	// Dir is the project's main checkout, "" when none is known; Finishing: it finishes work started before; Developer: the
+	// developer started it from a window (#2986, FR-MC-055).
+	Dir       string `json:"dir,omitempty"`
+	Finishing bool   `json:"finishing,omitempty"`
+	Developer bool   `json:"developer,omitempty"`
+	// IdleSince is since when the process tree of a place did almost nothing, in unix milliseconds: the place is idle (#3063,
+	// FR-MC-058). Absent while it works, and for a place that could not be read over the whole period (holders only).
+	IdleSince int64 `json:"idlesince,omitempty"`
+	// Freed: the place of this command was given back while it runs, so it runs with none (outside only).
+	Freed bool `json:"freed,omitempty"`
 }
 
 // Slots are the heavy-work places.
@@ -145,8 +160,9 @@ type Slots struct {
 	InUse   int `json:"inuse"`
 	// Threads is the width of one heavy run: the value of GOMAXPROCS and VITEST_MAX_WORKERS for a run that takes a place.
 	Threads int `json:"threads"`
-	// Open: a new heavy run may start. False while the computer is loaded or short of memory (Reason says
-	// ReasonMachineBusy); a place already held is never taken back.
+	// Open: a heavy run may start beside another (the first one always starts). False while the computer is loaded, its
+	// memory pressure is critical, or it is under warning with no memory for one more run (Reason says ReasonMachineBusy,
+	// HeavyOpen); a place already held is never taken back. It says nothing of agents, which Agents.Available does.
 	Open   bool   `json:"open"`
 	Reason string `json:"reason,omitempty"`
 	// The rows are never null.
@@ -166,11 +182,15 @@ type Slots struct {
 // Agents are how many agents work and how many the computer takes.
 type Agents struct {
 	// Working counts the agents at work and their live sub-agents, Max what the computer takes, Available what may start
-	// now: 0 while the computer is busy (Reason ReasonMachineBusy) or the agents fill their places (ReasonAgentLimit).
+	// now: 0 while the computer's state is a real risk (Reason ReasonMachineBusy, and Cause says which limit) or the agents
+	// fill their places (ReasonAgentLimit). A `warn` memory pressure or a loaded computer alone refuse nothing (#3066).
 	Working   int    `json:"working"`
 	Max       int    `json:"max"`
 	Available int    `json:"available"`
 	Reason    string `json:"reason,omitempty"`
+	// Cause is the limit that refuses an agent, with Reason ReasonMachineBusy: CauseMemory (a critical pressure, or the memory
+	// available under its floor) or CauseLoad (the load over 5 minutes at 10 per core or more). Absent otherwise.
+	Cause string `json:"cause,omitempty"`
 	// PerSlot is the agents one heavy place serves (an agent in delivery spends about a third of its time in tests and
 	// builds, until this computer's own agents say how much); PerMem the memory one agent is reckoned at, in bytes
 	// (DefaultPerAgentMem until two were measured, or learned).

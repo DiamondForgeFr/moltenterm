@@ -24,6 +24,7 @@ import {
     sameRef,
 } from "./bookmarks";
 import { chainOf, childrenOf, matchRun, nodeOf, PlaceCatalog, PlaceNode } from "./bookmark-places";
+import { readableAddress } from "./local-page";
 
 export const MaxColumns = 3;
 // About what a column needs to stay readable.
@@ -244,7 +245,8 @@ export function bookmarkPaths(catalog: PlaceCatalog, store: BookmarkStore, b: Bo
 
 export type BookmarkHit = { bookmark: Bookmark; paths: string[]; score: number; positions: number[] };
 
-// The search covers every bookmark of the app: the title first, then the address and the note.
+// The search covers every bookmark of the app: the title first, then the address and the note. A file of this computer is
+// found by its path as it reads, never by the encoded address.
 export function searchBookmarks(
     store: BookmarkStore,
     catalog: PlaceCatalog,
@@ -259,7 +261,8 @@ export function searchBookmarks(
         const own = matchRun(bookmark.title, typed);
         const other =
             own == null
-                ? (matchRun(bookmark.url, typed) ?? (bookmark.description ? matchRun(bookmark.description, typed) : null))
+                ? (matchRun(readableAddress(bookmark.url), typed) ??
+                  (bookmark.description ? matchRun(bookmark.description, typed) : null))
                 : null;
         if (own == null && other == null) {
             continue;

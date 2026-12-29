@@ -38,7 +38,23 @@ func (s *Service) SignInStart(ctx context.Context, req SignInRequest) (SignInRes
 	meta[SignInMetaKey] = account.Id
 	meta[SignInAgentMetaKey] = agent.Id
 	s.startSigningIn(account.Id, "")
-	return SignInResult{Meta: meta}, nil
+	rtn := SignInResult{Meta: meta}
+	if s.SignIn.Procedure != nil {
+		rtn.Procedure = s.SignIn.Procedure(agent)
+	}
+	return rtn, nil
+}
+
+// SignInCancel is the window's word that it stopped an account's sign-in (#2904): the developer closed the sheet and the
+// terminal is gone. The account stops reading as signing in; the record is not touched, so a sign-in that was confirmed
+// before stays, and nothing is recorded for the one that was stopped.
+func (s *Service) SignInCancel(req SignInCancelRequest) (SignInCancelResult, error) {
+	if _, _, err := s.findAccount(req.Id); err != nil {
+		return SignInCancelResult{}, err
+	}
+	stopped := s.isSigningIn(req.Id)
+	s.stopSigningIn(req.Id)
+	return SignInCancelResult{Stopped: stopped}, nil
 }
 
 // SignInDone checks the end of an account's sign-in terminal and records a confirmed sign-in. The block must be that

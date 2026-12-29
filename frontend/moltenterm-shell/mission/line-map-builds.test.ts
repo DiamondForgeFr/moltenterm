@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 import { BuildFacts } from "./builds-model";
+import { buildLineMap } from "./line-map-build";
 import { latestBuildPerFlavor, LocalBuild, localBuildsOf } from "./line-map-builds";
 import { layoutLineMap } from "./line-map-geometry";
-import { buildLineMap } from "./line-map-model";
 import { MissionGit, RawCommit } from "./mission-model";
 
 const NOW = new Date("2026-10-05T12:00:00Z").getTime();

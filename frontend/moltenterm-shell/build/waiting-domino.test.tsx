@@ -48,6 +48,8 @@ export const BusyLabelAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/review/review-merge.ts":
         "the disabled Merge's tooltip; the step line under it is the stepper's running step, with its dominoes",
     "frontend/moltenterm-shell/review/review-publish.ts": "review-publish-sheet draws the dominoes while it works",
+    "frontend/moltenterm-shell/review/review-validate-flow.ts":
+        "the Rebase with the agent line says Asking while it waits: review-validate-merge draws the dominoes next to it (StatusMark running)",
     "frontend/moltenterm-shell/review/review-restart.ts": "review-restart-view swaps the icon for the dominoes",
     "frontend/moltenterm-shell/review/review-stepper.ts": "review-stepper-view draws the running step's dominoes",
     "frontend/moltenterm-shell/reviews/reviews-forecast-model.ts": "reviews-forecast draws the dominoes while it computes",

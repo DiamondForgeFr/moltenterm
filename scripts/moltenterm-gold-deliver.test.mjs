@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  builtFrom,
   deliverGold,
   GoldAppName,
   goldDir,
@@ -73,7 +74,7 @@ describe("gold delivery", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    SpawningTestTimeoutMs,
+    SpawningTestTimeoutMs
   );
 
   it("moves an old delivery out of Spotlight's reach and keeps the old name as a link (#191)", () => {
@@ -99,11 +100,26 @@ describe("gold delivery", () => {
 
   it("delivers golds with their own identifier and says how to install the first one by hand (#509)", () => {
     expect(GoldIdentifier).toBe("fr.diamondforge.moltenterm.gold");
-    expect(makeManifest({ version: "1", buildId: 2, builtAt: "", commit: "c", notes: [] }).identifier).toBe(GoldIdentifier);
+    expect(makeManifest({ version: "1", buildId: 2, builtAt: "", commit: "c", notes: [] }).identifier).toBe(
+      GoldIdentifier
+    );
     const notice = identityNotice({ identifier: LegacyGoldIdentifier }, "/g/gold.noindex");
     expect(notice).toContain(`ditto "/g/gold.noindex/${GoldAppName}" "/Applications/MoltenTerm Gold.app"`);
     expect(notice).toContain("privacy grants once more");
     expect(identityNotice({ identifier: GoldIdentifier }, "/g")).toBe("");
     expect(identityNotice(null, "/g")).toBe("");
+  });
+
+  it("records the branch the gold was built from, and leaves it out when it is not known (FR-REL-009)", () => {
+    const base = { version: "1.2.0", buildId: 2, builtAt: "", commit: "c", notes: [] };
+    expect(makeManifest({ ...base, branch: "rc-1.2.0" }).branch).toBe("rc-1.2.0");
+    expect("branch" in makeManifest({ ...base, branch: "" })).toBe(false);
+    expect("branch" in makeManifest(base)).toBe(false);
+  });
+
+  it("names the branch of a build run, whose worktree is detached, before any branch of the checkout", () => {
+    expect(builtFrom({ MOLTEN_BUILD_BRANCH: "rc-1.2.0" }, "/nowhere")).toBe("rc-1.2.0");
+    expect(builtFrom({ MOLTEN_BUILD_BRANCH: "  " }, "/nowhere")).toBe("");
+    expect(builtFrom({}, "/nowhere")).toBe("");
   });
 });

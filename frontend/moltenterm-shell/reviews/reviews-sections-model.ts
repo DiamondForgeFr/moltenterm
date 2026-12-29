@@ -9,11 +9,21 @@
 
 import type { AgentStatesData } from "../agent-state-model";
 import { batchWorkItem, withBatchAgent } from "./reviews-batch-agent";
-import { batchActive, batchRowMark, groupHoldOf, type BatchRun } from "./reviews-batch-model";
-import { CardInput, CardState, cardState, CardStateKinds, CardTurn, openWaits } from "./reviews-card-model";
+import { batchLaunchFailed, batchRowMark, groupHoldOf, type BatchRun } from "./reviews-batch-model";
+import {
+    CardInput,
+    CardState,
+    cardState,
+    CardStateKinds,
+    CardTurn,
+    launchTakenOver,
+    openWaits,
+} from "./reviews-card-model";
 import type { ReviewMergedPr } from "./reviews-merged-model";
 import { checksOf, RebaseAsk, ReviewPr } from "./reviews-model";
 import { headStillFails, PrTask, prTaskState, taskAgent, taskAgentLive } from "./reviews-task-model";
+import { groupedPrNumbers, ticketFamilies, type FamilyInput, type TicketFamily } from "./reviews-ticket-families";
+import { partCard } from "./reviews-ticket-model";
 import {
     AgentBarFacts,
     branchAgents,
@@ -22,6 +32,7 @@ import {
     prOtherBranches,
     UpcomingAnswer,
     UpcomingBranch,
+    type PrDelivery,
 } from "./reviews-upcoming-model";
 import type { SecurityCardFacts } from "./security-card-model";
 
@@ -45,11 +56,34 @@ export type CardContext = {
     // What the project's shared security blocks and fixes say of each pull request, by number (FR-REV-036): every reader of
     // the card states (the panel, the sidebar's dots) gets it with the context, so a card is counted where it is listed.
     security?: Record<number, SecurityCardFacts>;
+    // The heads of the project's open pull requests (FR-REV-037): the branch of another open pull request is another
+    // part of a ticket, never a retry of this card's.
+    prBranches?: ReadonlySet<string>;
+    // Whether a sub-agent on another branch of an open pull request's ticket is not at work for it (FR-REV-037, AC-5): the
+    // pull request is not the whole delivery of its ticket and git says that branch carries none of its commits. Else the
+    // sub-agent holds it, as does one whose task names the pull request. Absent: not known.
+    delivery?: PrDelivery;
+    // What the tickets with parts are read from (FR-REV-037, reviews-ticket-model.ts): every reader of the card states gets
+    // it with the context, so a pull request is counted where its ticket's card lists it.
+    tickets?: Omit<FamilyInput, "listed">;
 };
+
+// familiesOf: the tickets shown as one card with parts among the pull requests the panel lists.
+export function familiesOf(prs: readonly ReviewPr[], ctx: CardContext): TicketFamily[] {
+    return ctx.tickets == null ? [] : ticketFamilies({ ...ctx.tickets, listed: prs });
+}
 
 // cardAgents: every agent of the PR's branch, and the merge queue's agent while the queue works on the PR (#1128).
 export function cardAgents(pr: ReviewPr, ctx: CardContext): AgentBarFacts[] {
-    const agents = branchAgents(ctx.upcoming, ctx.states, pr.branch, pr.ticket, pr.number);
+    const agents = branchAgents(
+        ctx.upcoming,
+        ctx.states,
+        pr.branch,
+        pr.ticket,
+        pr.number,
+        ctx.prBranches,
+        ctx.delivery
+    );
     return withBatchAgent(agents, ctx.batchRun?.(pr.base), pr, ctx.states);
 }
 
@@ -81,7 +115,7 @@ export function cardInputOf(pr: ReviewPr, ask: RebaseAsk, ctx: CardContext): Car
         boardTurn = agents.length === 0 ? turn : null;
         boardStatus = turn.status ? ctx.boardText(turn.status) : "";
     }
-    return {
+    const input: CardInput = {
         pr,
         agents,
         task,
@@ -95,7 +129,7 @@ export function cardInputOf(pr: ReviewPr, ask: RebaseAsk, ctx: CardContext): Car
         recentCommit: !!draft?.commitat && ctx.now - draft.commitat < DraftActiveMs,
         headFails: headStillFails(pr, agents[0] ?? null, taskState),
         rerunnable: checksOf(pr.ci, "failure").some((c) => (c.runid ?? 0) > 0),
-        others: prOtherBranches(ctx.upcoming, pr),
+        others: prOtherBranches(ctx.upcoming, pr).filter((o) => !ctx.prBranches?.has(o.branch)),
         batch: batchItem != null ? { run, item: batchItem } : undefined,
         waitsOn: openWaits(pr),
         now: ctx.now,
@@ -103,6 +137,12 @@ export function cardInputOf(pr: ReviewPr, ask: RebaseAsk, ctx: CardContext): Car
         groupHold: groupHoldOf(run, pr.number),
         security: ctx.security?.[pr.number],
     };
+    // #3002: a failed launch belongs to its attempt; an agent at work on the PR since answers it.
+    if (input.batchStopped && batchLaunchFailed(batchRowMark(run, pr.number, pr)?.item) && launchTakenOver(input)) {
+        input.batchStopped = false;
+        input.batchTakenOver = true;
+    }
+    return input;
 }
 
 export function cardStates(
@@ -112,8 +152,10 @@ export function cardStates(
     ctx: CardContext
 ): Record<number, CardState> {
     const rtn: Record<number, CardState> = {};
+    const grouped = groupedPrNumbers(familiesOf(prs, ctx));
     for (const pr of prs) {
-        rtn[pr.number] = cardState(cardInputOf(pr, asks?.[askKey(pr.number)], ctx));
+        const card = cardState(cardInputOf(pr, asks?.[askKey(pr.number)], ctx));
+        rtn[pr.number] = grouped.has(pr.number) ? partCard(card) : card;
     }
     return rtn;
 }
@@ -164,14 +206,8 @@ export function sectionsByTurn(
     })).filter((s) => s.prs.length > 0);
 }
 
-// batchBannerTurn (#2141): where the merge queue's banner sits. A queue that runs holds every other merge, so its
-// banner, with Cancel, heads the list whatever the sort (null); an ended one stays in "In progress" until hidden.
-export function batchBannerTurn(run: BatchRun): CardTurn {
-    return batchActive(run) ? null : "waiting";
-}
-
-// withTurnShown: the sections with turn's present, empty when no card is in it, at its place in TurnOrder. The merge
-// queue's banner lives in "In progress" (#1123, #1876): the section shows while the queue does, cards or not.
+// withTurnShown: the sections with turn's present, empty when no card is in it, at its place in TurnOrder. The pointer
+// a finished merge queue leaves (#1128) lives in "In progress": the section shows while it does, cards or not.
 export function withTurnShown(sections: TurnSection[], turn: CardTurn, shown: boolean): TurnSection[] {
     if (!shown || sections.some((s) => s.turn === turn)) {
         return sections;
@@ -181,7 +217,7 @@ export function withTurnShown(sections: TurnSection[], turn: CardTurn, shown: bo
     return [...rtn, { turn, prs: [] }, ...sections.slice(rtn.length)];
 }
 
-// queueSectionOf (#1876): where the merge queue and the after-merge line sit. The queue is the merge action of the PRs
+// queueSectionOf (#1876): where the merge queue and the merge report's message (#3122) sit. The queue is the merge action of the PRs
 // the developer can merge now, so it heads "Ready to merge" (its call to action), not "Needs you", which holds what is
 // stuck. Without that section, at the top of "Needs you" when it comes first; null: above the sections.
 export function queueSectionOf(sections: readonly TurnSection[]): CardTurn {

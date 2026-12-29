@@ -19,6 +19,7 @@ import {
     openIntegrationPr,
     openNotice,
     openPrPage,
+    rerunFailedOf,
     rerunPrChecks,
 } from "./boss-card-actions";
 import { BossBubbleModel } from "./boss-store";
@@ -35,6 +36,9 @@ export type BrokkActions = {
     problem: string;
     goToSession: (sessionId: string, busyKey: string, settle?: () => void) => void;
     runTodo: (item: ToHandleItem, action: ToHandleAction) => void;
+    // A number of a card of pull requests: opens that pull request's row in Integration, and settles nothing: the card
+    // stays listed, seen once the panel is in view (FR-BOSS-016).
+    openIntegration: (dir: string, number: number) => void;
     reconnect: (sessionId: string) => void;
     // Archives cards (#2195); the undo it returns gives back exactly what was archived.
     archive: (plan: ArchivePlan) => () => Promise<void>;
@@ -97,7 +101,9 @@ export function useBrokkActions(onLeave: () => void): BrokkActions {
             return;
         }
         if (run.kind === "integration") {
-            settleItem(item);
+            if (item.card == null) {
+                settleItem(item);
+            }
             onLeave();
             fireAndForget(() => openIntegrationPr(run.dir, run.number));
             return;
@@ -113,6 +119,30 @@ export function useBrokkActions(onLeave: () => void): BrokkActions {
             return;
         }
         if (run.kind === "brief") {
+            return;
+        }
+        if (run.kind === "rerunall") {
+            setBusyId(busyKey);
+            setProblem("");
+            fireAndForget(async () => {
+                try {
+                    const { done, failure } = await rerunFailedOf(run.dir, run.numbers);
+                    // What was rerun leaves the card for the episode it showed, as a single rerun leaves its row; the
+                    // others stay, and the card tells the problem of the one that failed.
+                    const rerun = (item.card?.members ?? []).filter((member) => done.includes(member.pr?.number));
+                    model.settleRows(
+                        rerun.map((member) => ({ key: member.key, since: member.since, tone: member.tone }))
+                    );
+                    if (done.length > 0) {
+                        BrokkExpressionsModel.getInstance().noteHandled("rerun");
+                    }
+                    if (failure != null) {
+                        setProblem(serverErrorText(failure));
+                    }
+                } finally {
+                    setBusyId(null);
+                }
+            });
             return;
         }
         const work: () => Promise<unknown> =
@@ -163,5 +193,10 @@ export function useBrokkActions(onLeave: () => void): BrokkActions {
     const archive = (plan: ArchivePlan) =>
         model.archiveRows(plan, (keys) => BrokkHubModel.getInstance().hub.heard(keys));
 
-    return { busyId, problem, goToSession, runTodo, reconnect, archive };
+    const openIntegration = (dir: string, number: number) => {
+        onLeave();
+        fireAndForget(() => openIntegrationPr(dir, number));
+    };
+
+    return { busyId, problem, goToSession, runTodo, openIntegration, reconnect, archive };
 }

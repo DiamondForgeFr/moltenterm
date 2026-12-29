@@ -6,11 +6,13 @@ package review
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // Resume on an Upcoming ticket whose sub-agent stopped without a pull request (#2270, FR-REV-022 AC23). The ticket's
@@ -27,6 +29,9 @@ const (
 	RestartReasonNothingToResume = "nothingtoresume"
 	// RestartReasonLeadNotRunning: the sub-agent's lead no longer runs: nothing reaches it.
 	RestartReasonLeadNotRunning = "leadnotrunning"
+	// RestartReasonBranchMerged (#2962): the branch's pull request merged (or closed with its code on the target) and
+	// the branch holds nothing after it: it is merged, to clean up, never resumed.
+	RestartReasonBranchMerged = "branchmerged"
 
 	upcomingResumeKind = "upcomingresume"
 )
@@ -74,6 +79,13 @@ func (r *Restarter) ResumeUpcoming(ctx context.Context, req UpcomingResumeReques
 	if err := req.check(); err != nil {
 		return RestartResult{}, err
 	}
+	done := r.branchDone(ctx, req)
+	if done.Known && done.Merged && done.Leftover {
+		return RestartResult{Status: RestartFailed, Reason: RestartReasonBranchMerged, Branch: req.Branch,
+			Message: fmt.Sprintf("Pull request #%d of this branch is merged and the branch holds nothing after it: nothing was sent. "+
+				"Clean branches removes what is left of it.", done.Pr),
+			MessageText: uimsg.Make("review.resumemerged", "pr", strconv.Itoa(done.Pr))}, nil
+	}
 	rreq := req.restartRequest()
 	gate := r.gate(ctx, rreq)
 	if verdict, owner := decideOwner(gate.rows); verdict == OwnerWorking {
@@ -93,12 +105,50 @@ func (r *Restarter) ResumeUpcoming(ctx context.Context, req UpcomingResumeReques
 		return RestartResult{Status: RestartFailed, Reason: RestartReasonLeadNotRunning, Branch: req.Branch, FirstName: sub.agent.ParentFirstName,
 			Message: fmt.Sprintf("%s no longer runs: nothing was sent.", sub.leadName())}, nil
 	}
-	goal, text, closing := renderUpcomingResume(req, found.FirstName, sub.agent)
+	goal, text, closing := renderUpcomingResume(req, found.FirstName, sub.agent, done)
 	result := r.deliverRequest(ctx, found, req.Branch, agenthandoff.AppRequest{ToBlockId: found.BlockId, Goal: goal, Context: text,
 		Closing: closing, Key: upcomingResumeKind + "|" + req.Dir + "|" + req.Branch})
 	result.Subagent, result.Worktree = true, sub.agent.Worktree
 	r.noteResumed(key, result)
 	return result, nil
+}
+
+// branchDone looks the branch's pull requests up in every state (#2962): the Upcoming card may come from an answer
+// that did not know its pull request had merged. Unknown without gh or git.
+func (r *Restarter) branchDone(ctx context.Context, req UpcomingResumeRequest) mission.BranchDone {
+	if r.env.Gh == nil || r.env.Git == nil {
+		return mission.BranchDone{}
+	}
+	run := func(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+		if name == "gh" {
+			return r.env.Gh(ctx, dir, args...)
+		}
+		return r.env.Git(ctx, dir, args...)
+	}
+	targetRef := "refs/remotes/origin/HEAD"
+	if req.Base != "" {
+		targetRef = req.Base
+		if _, err := r.env.Git(ctx, req.Dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+req.Base); err == nil {
+			targetRef = "refs/remotes/origin/" + req.Base
+		}
+	}
+	return mission.ReadBranchDone(ctx, run, req.Dir, req.Branch, targetRef)
+}
+
+// prLine says what the branch's pull requests are, never "no pull request" when one merged.
+func prLine(done mission.BranchDone) string {
+	switch {
+	case !done.Known:
+		return "- MoltenTerm could not read this branch's pull requests: check them on GitHub before opening one.\n\n"
+	case done.Pr == 0:
+		return "- No pull request is open for this branch.\n\n"
+	case done.Merged && done.After > 0:
+		return fmt.Sprintf("- Pull request #%d of this branch is merged; the %d commits after its head are follow-up work with no pull request yet: "+
+			"they need a new one.\n\n", done.Pr, done.After)
+	case done.Merged:
+		return fmt.Sprintf("- Pull request #%d of this branch is merged; no pull request is open for the work after it.\n\n", done.Pr)
+	}
+	return fmt.Sprintf("- Pull request #%d of this branch was closed without merging; no pull request is open for it.\n\n", done.Pr)
 }
 
 // resumedAlready: the same request is still handled (handed less than handedWindow ago, or its lead still works on it
@@ -159,7 +209,7 @@ func (r *Restarter) noteResumed(key string, res RestartResult) {
 // renderUpcomingResume writes the goal (typed in the lead's prompt), the context and the closing of the brief. The goal
 // holds only MoltenTerm's own words and facts it checked (the ticket number, the branch, the agent id); the ticket's
 // title and the sub-agent's task are quoted as data in the brief.
-func renderUpcomingResume(req UpcomingResumeRequest, leadName string, a mission.BranchAgent) (string, string, string) {
+func renderUpcomingResume(req UpcomingResumeRequest, leadName string, a mission.BranchAgent, done mission.BranchDone) (string, string, string) {
 	on := req.Branch
 	if ticket := restartTicket(req.restartRequest()); ticket > 0 {
 		on = fmt.Sprintf("ticket #%d (%s)", ticket, req.Branch)
@@ -195,7 +245,7 @@ func renderUpcomingResume(req UpcomingResumeRequest, leadName string, a mission.
 		fmt.Fprintf(&b, "- Worktree: %s\n", cleanLeadText(a.Worktree, 300))
 	}
 	fmt.Fprintf(&b, "- Commits ahead when asked: %d\n", req.Ahead)
-	b.WriteString("- No pull request is open for this branch.\n\n")
+	b.WriteString(prLine(done))
 	b.WriteString("## The task\n\n")
 	b.WriteString("Find out where the work stopped (the branch's commits, the worktree's uncommitted changes, the ticket's acceptance criteria), " +
 		"finish what is missing, run the project's checks, commit in the project's format and push the branch. Then open the draft pull " +

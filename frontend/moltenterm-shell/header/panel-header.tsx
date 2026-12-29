@@ -33,6 +33,7 @@ import { useContextOf } from "../contexts/context-store";
 import { useT } from "../i18n/i18n";
 import { usePaneStatus } from "../pane-status";
 import { usePanelOrigin } from "../panel-cta";
+import { HeaderAccount } from "../settings/agent-accounts-lazy";
 import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
 import { usePaneAccount } from "../settings/agent-accounts-pane";
 import { useAccountsActive, useAgentAccounts } from "../settings/agent-accounts-store";
@@ -46,7 +47,6 @@ import { readWorktreeDismissed, readWorktreeLink, TreeMarker, treeMarker, worktr
 import { unlinkWorktree } from "../worktree-store";
 import { WorktreeChip } from "../worktree-ui";
 import { runContextClick } from "./context-click";
-import { HeaderAccount } from "./header-account";
 import {
     agentErrorPill,
     durablePill,

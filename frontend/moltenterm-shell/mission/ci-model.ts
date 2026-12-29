@@ -10,6 +10,22 @@ import { labelRecord } from "./mission-i18n";
 export type CiStatus = "running" | "success" | "failure" | "cancelled" | "interrupted" | "queued";
 export type CiVerdictStatus = "success" | "failure" | "missing" | "running";
 
+// Where a job of a run ran (#2980, #2984): this computer, or the remote CI.
+export type CiPlace = "local" | "remote";
+
+// A job of the remote CI that gave a job of the run its verdict, as the run's record keeps it for the History (#2984):
+// its workflow's file, its own name, its run and its page, and how it ended (status in the words of every source). "stopped":
+// the run does not follow it any more (another job gave a red verdict, the wait ran out, the run was cancelled or GitHub
+// cancelled the job), and says neither that it passed nor that it failed.
+export type CiRemoteJob = {
+    file?: string;
+    name: string;
+    runid: number;
+    url?: string;
+    status: "todo" | "running" | "waiting" | "done" | "failed" | "stopped";
+    conclusion?: string;
+};
+
 export type CiJobRecord = {
     name: string;
     title?: string;
@@ -18,9 +34,25 @@ export type CiJobRecord = {
     startedat?: number;
     finishedat?: number;
     exit?: number;
-    // Why a queued job has not started: its lane waits for a heavy-work slot (#2768).
+    // Why a queued job has not started: its lane waits for a heavy-work slot (#2768). A job that runs remote says what it
+    // waits for (its push, its remote run).
     wait?: string;
     waittext?: ServerText;
+    // Where the job ran (#2980, #2984) and why when it could have run elsewhere; for a remote one, the run that ran it
+    // ("github-actions run 42"), its page, and the remote jobs that stood for it. Back: it started remote and ran here.
+    place?: CiPlace;
+    why?: string;
+    whytext?: ServerText;
+    where?: string;
+    // The label of the project's own machine that ran the remote jobs (#2982), when one did: the panel names it where it
+    // would say GitHub.
+    runner?: string;
+    url?: string;
+    remote?: CiRemoteJob[];
+    back?: boolean;
+    // The job did not run: its green verdict on the same tree was kept (#2988), made on reusedfrom when known.
+    reused?: boolean;
+    reusedfrom?: string;
 };
 
 export type CiRunRecord = {

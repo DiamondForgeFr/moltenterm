@@ -9,24 +9,26 @@
 // tabs until the user answers, and clears the emulated viewport when control ends.
 
 import { nativeImage, type WebContents } from "electron";
-import { markHeld, noteAgentDownload } from "./moltenterm-download-hold";
-import { onAppIpc, onGuestIpc } from "./moltenterm-privileged-ipc";
-import { popupOpenerIdOf } from "./moltenterm-popups";
-import { isPrivateContents, onBlockConverted } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
-import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
-import { gateArmedSeq, isGateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AuthKey } from "./authkey";
 import {
+    armKeysScript,
+    awaitKeysScript,
     captureParams,
     captureTargetSize,
     cdpMethodAllowed,
     CdpProtocolVersion,
+    disarmKeysScript,
     downloadHost,
     expectedSignature,
     flattenBitmapOnWhite,
+    FocusInFrameError,
+    guestKeyEvents,
     holdsPage,
     inputHostMatches,
+    InsertTextMs,
+    insertTextParams,
+    insertTextScript,
     InspectElementSource,
     inspectFocusedScript,
     inspectParams,
@@ -35,15 +37,19 @@ import {
     isSyntheticInputMethod,
     isTakeoverKey,
     isTakeoverMouse,
+    KeyFenceMs,
     nativeKeySignature,
     nativeMouseSignature,
     navigateParams,
+    NeverDebuggerMethods,
     OpCapture,
     OpHttpAuthState,
+    OpInsertText,
     OpInspect,
     OpNavigate,
     OpPageText,
     OpSetField,
+    PageNoAnswerError,
     pageSignature,
     pageTextParams,
     pageTextScript,
@@ -59,12 +65,7 @@ import {
     validRegistration,
     webviewKey,
 } from "./moltenterm-browseragent-policy";
-import {
-    agentNavigationWasHeld,
-    beginAgentNavigation,
-    endAgentNavigation,
-    LookalikeRefusalCode,
-} from "./moltenterm-lookalike-agent"; // MOLTENTERM-PATCH (#2482)
+import { markHeld, noteAgentDownload } from "./moltenterm-download-hold";
 import {
     beginAgentHttpNavigation,
     endAgentHttpNavigation,
@@ -72,6 +73,17 @@ import {
     onHttpAuthAsked,
     SignInWaitingCode,
 } from "./moltenterm-http-auth-agent";
+import {
+    agentNavigationWasHeld,
+    beginAgentNavigation,
+    endAgentNavigation,
+    LookalikeRefusalCode,
+} from "./moltenterm-lookalike-agent"; // MOLTENTERM-PATCH (#2482)
+import { popupOpenerIdOf } from "./moltenterm-popups";
+import { isPrivateContents, onBlockConverted } from "./moltenterm-private-sessions"; // MOLTENTERM-PATCH (#2727)
+import { onAppIpc, onGuestIpc } from "./moltenterm-privileged-ipc";
+import { liveWebContentsFromId } from "./moltenterm-webcontents-id";
+import { gateArmedSeq, isGateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 
 // Sent by frontend/moltenterm-shell/browser/browser-webview.tsx when a tab's webview is ready.
 export const WebviewRegisteredChannel = "moltenterm-webview-registered";
@@ -131,6 +143,8 @@ const privateShared = new Set<string>();
 const controlledRegistrations = new Map<string, Registration>();
 const watchers = new Map<number, () => void>();
 const synthetic = new SyntheticInputLedger();
+// Numbers each arming of the key fence, so a refused key takes back its own editing commands only (#2956).
+let keyArmings = 0;
 // The classification of one native input event, shared by every listener that sees the same event object.
 const nativeVerdicts = new WeakMap<object, boolean>();
 // webContents whose viewport the agent emulates (resize), with the size, cleared when control ends.
@@ -288,11 +302,16 @@ function startWatching(reg: Registration, wc: WebContents): void {
     wc.on("before-mouse-event", onMouse);
     // A page under control keeps running while its Wave tab or panel tab is hidden.
     wc.setBackgroundThrottling(false);
+    // A key the agent sends that its page does not handle goes back to the window, whose menu accelerators and edit roles
+    // (quit, new window, undo in the focused terminal) would run it (#2956): DevTools marked its keys skip-if-unhandled,
+    // sendInputEvent cannot.
+    wc.setIgnoreMenuShortcuts(true);
     hookDownloads(wc);
     watchers.set(wc.id, () => {
         wc.off("before-input-event", onKey);
         wc.off("before-mouse-event", onMouse);
         wc.setBackgroundThrottling(true);
+        wc.setIgnoreMenuShortcuts(false);
     });
 }
 
@@ -460,7 +479,12 @@ function registrationOf(wcId: number): Registration {
 }
 
 // Where a panel tab's page lives, for the downloads module: null for a page no panel registered (a Wave web block).
-export function webviewOwner(wcId: number): { blockId: string; browserTabId: string; tabId: string; workspaceId: string } {
+export function webviewOwner(wcId: number): {
+    blockId: string;
+    browserTabId: string;
+    tabId: string;
+    workspaceId: string;
+} {
     const reg = registrationOf(wcId);
     return reg == null
         ? null
@@ -672,6 +696,14 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
         if (params == null) {
             throw new Error("bad input parameters");
         }
+        if (data.method === "Input.dispatchKeyEvent") {
+            return pressInPage(
+                wc,
+                params,
+                data.params.moltenhost,
+                () => controlled.has(key) && !privateRefused(key, wc)
+            );
+        }
         const signature = expectedSignature(data.method, params);
         if (signature != null) {
             synthetic.expect(wc.id, signature, Date.now(), inputGateArmed(wc) ? [] : ["page"]);
@@ -688,7 +720,7 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
     }
     let result: any;
     try {
-        result = await wc.debugger.sendCommand(data.method, params);
+        result = await sendToDebugger(wc, data.method, params);
     } finally {
         if (pressing) {
             setTimeout(() => notePress(wc, false), AgentPressSettleMs);
@@ -700,6 +732,109 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
         noteHeldButton(wc.id, params);
     }
     return data.method === "Accessibility.getFullAXTree" ? slimAxTree(result) : result;
+}
+
+// Every agent's DevTools call to a page goes through here: text and keys never do (#2956), since Chromium would commit
+// them to the window's focused widget, a terminal of the tab view included.
+function sendToDebugger(wc: WebContents, method: string, params: any): Promise<any> {
+    if (NeverDebuggerMethods.has(method)) {
+        return Promise.reject(new Error(`DevTools method not allowed: ${method}`));
+    }
+    return wc.debugger.sendCommand(method, params);
+}
+
+// A script that ran out of time is still queued in the page and may run later: timedOut, when given, tells that apart
+// from a page that refused it.
+function inPageWithin<T>(wc: WebContents, code: string, ms: number, fallback: T, timedOut: T = fallback): Promise<T> {
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(timedOut), ms);
+        wc.executeJavaScriptInIsolatedWorld(ReaderWorldId, [{ code }]).then(
+            (value) => {
+                clearTimeout(timer);
+                resolve(value as T);
+            },
+            () => {
+                // The document went (the key submitted a form, say): nothing is left to wait for.
+                clearTimeout(timer);
+                resolve(fallback);
+            }
+        );
+    });
+}
+
+// One of the agent's key events, sent to the page's own widget (#2956): webContents.sendInputEvent delivers it to this
+// page whatever has the window's focus, where DevTools' Input.dispatchKeyEvent goes to the window's focused widget. A key
+// release waits until the page has handled it, so the next look at the focused element sees where the key moved it.
+async function pressInPage(wc: WebContents, params: any, host: unknown, stillControlled: () => boolean): Promise<any> {
+    const keys = guestKeyEvents(params);
+    if (keys == null) {
+        throw new Error("bad input parameters");
+    }
+    const armId = ++keyArmings;
+    const armed = await inPageWithin<{ released: number; frame: boolean }>(
+        wc,
+        armKeysScript(Array.isArray(params.commands) ? params.commands : [], armId),
+        KeyFenceMs,
+        null
+    );
+    const refuse = (message: string): never => {
+        // The commands armed for this key would otherwise run on the user's next key in the page.
+        if (!wc.isDestroyed()) {
+            void inPageWithin(wc, disarmKeysScript(armId), KeyFenceMs, null);
+        }
+        throw new Error(message);
+    };
+    // The user may have taken the tab over, or the page gone, while the page was asked.
+    if (wc.isDestroyed() || !stillControlled()) {
+        refuse("This tab is not under agent control");
+    }
+    // A navigation may have committed while the page was asked: the key must reach the site it was planned on only
+    // (FR-BRW-008 AC7).
+    if (!inputHostMatches(wc.getURL(), host)) {
+        refuse(SiteChangedError);
+    }
+    const down = params.type !== "keyUp";
+    // A key down whose target could not be checked is not sent; a release goes, so no key is left held down.
+    if (down && armed == null) {
+        refuse(PageNoAnswerError);
+    }
+    if (down && armed.frame === true) {
+        refuse(FocusInFrameError);
+    }
+    if (keys.signature != null) {
+        synthetic.expect(wc.id, keys.signature, Date.now(), inputGateArmed(wc) ? [] : ["page"]);
+    }
+    for (const event of keys.events) {
+        wc.sendInputEvent(event);
+    }
+    if (!down && armed != null) {
+        await inPageWithin(wc, awaitKeysScript(armed.released), KeyFenceMs + 500, false);
+    }
+    return {};
+}
+
+// Molten.insertText: the type action's text, committed in the page itself into its focused field (#2956).
+async function insertTextOp(wc: WebContents, raw: any): Promise<any> {
+    const params = insertTextParams(raw);
+    if (params == null) {
+        throw new Error("bad input parameters");
+    }
+    if (!inputHostMatches(wc.getURL(), params.host)) {
+        throw new Error(SiteChangedError);
+    }
+    const out = await inPageWithin<any>(
+        wc,
+        insertTextScript(params.text),
+        InsertTextMs,
+        { ok: false, error: "rejected" },
+        // The text may still be typed once the page's main thread is free: the agent must look before it types again.
+        { ok: false, error: "timeout" }
+    );
+    if (out?.ok === true) {
+        return { ok: true };
+    }
+    const error = ["nofield", "frame", "rejected", "timeout"].includes(out?.error) ? out.error : "rejected";
+    return { ok: false, error };
 }
 
 function noteHeldButton(wcId: number, params: any): void {
@@ -1071,6 +1206,8 @@ function runOperation(wc: WebContents, method: string, params: any): Promise<any
             return inspectOp(wc, params);
         case OpSetField:
             return setFieldOp(wc, params);
+        case OpInsertText:
+            return insertTextOp(wc, params);
         case OpHttpAuthState:
             return Promise.resolve(httpAuthStateOf(wc.id));
     }

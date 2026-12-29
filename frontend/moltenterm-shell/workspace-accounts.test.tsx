@@ -39,6 +39,8 @@ const account = (id: string, agent: string, name: string, folder: string, state 
     folder,
     var: "X",
     defaultfolder: folder === "",
+    color: "1",
+    label: name.slice(0, 1).toUpperCase(),
     state,
     usedby: {},
 });
@@ -99,6 +101,19 @@ describe("the sheet's AI accounts block", () => {
         const html = sheetPart([perso, pro, orbe, main], { "molten:accounts": { claude: "perso" } });
         expect(html).toMatch(/workspace-account-select[\s\S]*?Perso/);
         expect(html).not.toContain("· like the context");
+    });
+
+    it("shows the tag of the account before its name in the choice, named for assistive technology (FR-ACCT-015)", () => {
+        const html = sheetPart([perso, { ...pro, color: "2", label: "PR" }, orbe, main]);
+        expect(html).toMatch(
+            /workspace-account-select[\s\S]*?<span[^>]*class="df-acct-tag"[^>]*data-acct="2"[^>]*>PR<\/span><span class="min-w-0 truncate">Pro<\/span>/
+        );
+        expect(html).toContain('aria-label="Account: Pro"');
+    });
+
+    it("shows no tag for what no account names: the choice of 'like the context' alone", () => {
+        m.context = { id: "orbe", name: "Client Orbe" };
+        expect(sheetPart([perso, pro, orbe, main])).not.toContain("df-acct-tag");
     });
 
     it("says 'like the context' alone when no level names an account", () => {

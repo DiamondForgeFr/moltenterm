@@ -38,7 +38,8 @@ func (c *Ci) commandsUntrusted(dir string, pipeline *molten.Pipeline) bool {
 	if c.trust == nil || pipeline == nil {
 		return false
 	}
-	return !c.trust.IsTrusted(dir, CommandsHash(PipelineCommands(pipeline)))
+	project := canonicalRunDir(dir)
+	return untrustedCommands(c.trust, dir, pipeline, projectOverflow(project, pipeline, c.gitQuery(project))) != nil
 }
 
 // explainNotRun tells why a code with no verdict has none: the commands wait for approval, or its last run was
@@ -55,8 +56,12 @@ func (c *Ci) explainNotRun(dir string, pipeline *molten.Pipeline, v *CiCodeVerdi
 		if rec.Tree != v.Tree && rec.Sha != v.Sha {
 			continue
 		}
-		if rec.Status == CiStateInterrupted {
+		switch rec.Status {
+		case CiStateInterrupted:
 			v.Status, v.RunId, v.StoppedAt = CiStateInterrupted, rec.Id, rec.FinishedAt
+		case CiStateCancelled:
+			// #2989: its branch moved on, or the developer stopped it.
+			v.Status, v.RunId, v.StoppedAt, v.Reason, v.ReasonText = CiStateCancelled, rec.Id, rec.FinishedAt, rec.Reason, rec.ReasonText
 		}
 		return
 	}
@@ -160,7 +165,7 @@ func reconcileLocalCi(pr *ReviewPr, facts localCiFacts, now time.Time) {
 // ciRunJustStarted: the record a run publishes when it starts, before any job ran.
 func ciRunJustStarted(rec CiRunRecord) bool {
 	for _, job := range rec.Jobs {
-		if job.Status != CiStateQueued {
+		if job.Status != CiStateQueued && !job.Reused {
 			return false
 		}
 	}

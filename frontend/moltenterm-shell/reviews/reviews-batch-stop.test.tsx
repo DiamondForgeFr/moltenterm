@@ -88,6 +88,39 @@ describe("a PR the merge queue stopped (#1871)", () => {
         expect(batchStopHelp(item({ state: "merged" }), "develop")).toBeNull();
     });
 
+    // FR-REV-037, #3072: a merge the plan held for the review is worded with the plan's own check, not "GitHub refused".
+    it("says which review condition held the merge, in the plan's words, and no raw code", () => {
+        const threads = batchStopHelp(item({ reason: "mergefailed", code: "threadsopen", count: 2 }), "develop");
+        expect(threads).toEqual({
+            sentence: "2 review threads are still open: settle them first.",
+            action: "github",
+            outage: false,
+            detail: "",
+        });
+        expect(batchStopHelp(item({ reason: "mergefailed", code: "threadsopen", count: 1 }), "develop").sentence).toBe(
+            "1 review thread is still open: settle it first."
+        );
+        const changes = batchStopHelp(item({ reason: "mergefailed", code: "changes" }), "develop");
+        expect(changes.sentence).toBe("A reviewer asked for changes: they hold the merge until the review is settled.");
+        expect(changes.action).toBe("github");
+        const unread = batchStopHelp(item({ reason: "mergefailed", code: "threadsunread" }), "develop");
+        expect(unread.sentence).toBe(
+            "GitHub did not answer about the review threads: with that unknown, the merge waits."
+        );
+        expect(unread.action).toBe("retry");
+        expect(unread.detail).toBe("");
+        I18nModel.getInstance().setLanguageSetting("fr");
+        expect(
+            batchStopHelp(item({ reason: "mergefailed", code: "threadsopen", count: 2 }), "develop").sentence
+        ).not.toBe(threads.sentence);
+    });
+
+    it("keeps the merge failed line for a hold that is not the review's", () => {
+        const help = batchStopHelp(item({ reason: "mergefailed", code: "conflicting", count: 3 }), "develop");
+        expect(help.sentence).toBe("GitHub refused the merge: nothing was merged.");
+        expect(help.action).toBe("retry");
+    });
+
     it("puts the stopped mark's explanation on the row", () => {
         const mark = batchRowMark(run([item({ reason: "unavailable", status: 502 })]), 1864);
         expect(mark.label).toBe("Needs you");

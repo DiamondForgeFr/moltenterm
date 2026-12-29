@@ -274,6 +274,39 @@ describe("a failing CI or a ready PR is said in his own words, the PR by number 
             key: wordingKey("other", 0),
         });
     });
+
+    it("says a card of pull requests by its gravest pull request: its failure, its merge, or that something needs him (FR-BOSS-016)", () => {
+        const card = (kind: "prUnblock" | "prMerge", state: "blocked" | "waiting" | "ready", number: number) =>
+            row(`card:${kind}:/work/app`, "waiting", {
+                card: {
+                    kind,
+                    dir: "/work/app",
+                    news: [],
+                    members: [
+                        row(`x:/work/app:${number}`, "waiting", {
+                            pr: { number, title: "", state, reason: { text: "" } },
+                        }),
+                    ],
+                },
+            });
+        const failing = card("prUnblock", "blocked", 31);
+        const mergeable = card("prMerge", "ready", 40);
+        const waiting = card("prUnblock", "waiting", 12);
+        expect(visitLineOf(visit(failing.key), [failing], T, picking(0))).toEqual({
+            key: wordingKey("ciFailed", 0),
+            vars: { number: 31 },
+        });
+        expect(visitLineOf(visit(mergeable.key), [mergeable], T, picking(1))).toEqual({
+            key: wordingKey("ready", 1),
+            vars: { number: 40 },
+        });
+        expect(visitLineOf(visit(waiting.key), [waiting], T, picking(0))).toMatchObject({
+            key: wordingKey("other", 0),
+        });
+        expect(visitLineOf(visit("card:prMerge:/gone"), [], T, picking(0))).toMatchObject({
+            key: wordingKey("other", 0),
+        });
+    });
 });
 
 // #2203: the visit's line and its count come from one source, its own events. An event that is no row says what it is,

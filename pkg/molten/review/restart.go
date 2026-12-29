@@ -215,6 +215,8 @@ type RestartEnv struct {
 	HandoffQueued func(blockId string) bool
 	// SecurityFix (#2589, securityfix.go): the fix of a shared security block.
 	SecurityFix SecurityFixEnv
+	// Queue (#2985, queuelaunch.go): the agent queue's launches.
+	Queue QueueEnv
 }
 
 type Restarter struct {

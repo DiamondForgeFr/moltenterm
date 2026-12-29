@@ -51,6 +51,10 @@ type BlockInfo struct {
 	Cmd string
 	// Review: the terminal of a review session (FR-REV-004), whose requests coffee mode never answers.
 	Review bool
+	// Own: a terminal of Brokk's own sessions (his marker, whatever its kind, retired or not), or one given back to the
+	// developer from them (molten.ReleasedSessionMetaKey): its requests are answered in his layer or by its agent's own
+	// prompt, never by a coffee or the ordinary path (#3108).
+	Own bool
 }
 
 // WorkSources are what the rule reads, injected so tests need no wavesrv.

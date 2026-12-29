@@ -40,6 +40,15 @@ type fakePrGitHub struct {
 	backBranch string
 	backBody   string
 	body       string
+	// The RC branch of the release pull request, rc-1.0.0 when empty.
+	rc string
+}
+
+func (g *fakePrGitHub) rcBranch() string {
+	if g.rc == "" {
+		return "rc-1.0.0"
+	}
+	return g.rc
 }
 
 func (g *fakePrGitHub) run(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
@@ -80,7 +89,7 @@ func (g *fakePrGitHub) run(ctx context.Context, dir string, name string, args ..
 	case strings.HasPrefix(joined, "pr create"):
 		g.title, g.body = argOf(args, "--title"), argOf(args, "--body")
 		g.open = true
-		g.head = gitIn(g.t, g.f.origin, "rev-parse", "rc-1.0.0")
+		g.head = gitIn(g.t, g.f.origin, "rev-parse", g.rcBranch())
 		return []byte("https://github.example/pr/9\n"), nil
 	case strings.HasPrefix(joined, "pr checks"):
 		bucket := g.checks[0]
@@ -96,7 +105,7 @@ func (g *fakePrGitHub) run(ctx context.Context, dir string, name string, args ..
 		return []byte(fmt.Sprintf(`{"state":"OPEN","mergeStateStatus":%q}`, g.state)), nil
 	case strings.HasPrefix(joined, "pr merge"):
 		g.merges = append(g.merges, args)
-		g.merge(9, "main", "rc-1.0.0", g.title)
+		g.merge(9, "main", g.rcBranch(), g.title)
 		g.open, g.merged = false, true
 		return nil, nil
 	}

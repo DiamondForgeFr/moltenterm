@@ -49,7 +49,7 @@ func TestASwitchSavesTheCurrentOneFirst(t *testing.T) {
 	if last := back.Turns[len(back.Turns)-1]; last.Text != "Not yet saved" {
 		t.Errorf("the brainstorm left was not saved first: its last turn is %+v", last)
 	}
-	resume := readText(t, filepath.Join(brokk, ResumeFile))
+	resume := readText(t, filepath.Join(brokk, loaded.ResumeFile))
 	if !strings.Contains(resume, "A family budget") || strings.Contains(resume, "A safe video app for children") {
 		t.Errorf("the resume brief:\n%s", resume)
 	}
@@ -93,8 +93,8 @@ func TestForgetRemovesTheFolderTheResumeBriefAndTheTitle(t *testing.T) {
 	trash := testTrash(t, f.store)
 	budget := saveIdea(t, f.store, "A family budget", 500)
 	notes := saveIdea(t, f.store, "Forge notes", 400)
-	s.Load(SlugRequest{Slug: budget.Info.Slug})
-	if _, err := os.Stat(filepath.Join(brokk, ResumeFile)); err != nil {
+	budgetLoaded := s.Load(SlugRequest{Slug: budget.Info.Slug})
+	if _, err := os.Stat(filepath.Join(brokk, budgetLoaded.ResumeFile)); err != nil {
 		t.Fatal(err)
 	}
 	if !s.State().CanTrash {
@@ -119,7 +119,7 @@ func TestForgetRemovesTheFolderTheResumeBriefAndTheTitle(t *testing.T) {
 	if got.State.Brainstorm != nil || got.State.Graph != nil || !got.State.Open {
 		t.Errorf("the forgotten brainstorm is still open: %+v", got.State)
 	}
-	if _, err := os.Stat(filepath.Join(brokk, ResumeFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(brokk, budgetLoaded.ResumeFile)); !os.IsNotExist(err) {
 		t.Error("its resume brief is still in his folder")
 	}
 	if _, err := os.Stat(filepath.Join(trash, budget.Info.Slug)); err != nil {
@@ -129,10 +129,10 @@ func TestForgetRemovesTheFolderTheResumeBriefAndTheTitle(t *testing.T) {
 		t.Errorf("his list still holds it: %v", titles)
 	}
 	// Forgetting another brainstorm than the one his resume brief is about leaves that brief.
-	s.Load(SlugRequest{Slug: notes.Info.Slug})
+	notesLoaded := s.Load(SlugRequest{Slug: notes.Info.Slug})
 	other := saveIdea(t, f.store, "A garden planner", 300)
 	s.Delete(DeleteRequest{Slug: other.Info.Slug, Id: other.Info.Id})
-	if _, err := os.Stat(filepath.Join(brokk, ResumeFile)); err != nil {
+	if _, err := os.Stat(filepath.Join(brokk, notesLoaded.ResumeFile)); err != nil {
 		t.Error("another brainstorm's forget removed the resume brief")
 	}
 	if again := s.Delete(DeleteRequest{Slug: budget.Info.Slug, Id: budget.Info.Id}); again.Error != ReasonUnknown {
@@ -171,9 +171,11 @@ func TestAnAnswerFromBeforeASwitchIsRefused(t *testing.T) {
 		t.Errorf("an answer to the loaded brainstorm: %+v", ok)
 	}
 
+	// Each resume has a file of its own, which the session it was written for may still be reading: moving on takes none
+	// away (#3108); the session's end does.
 	s.New()
-	if _, err := os.Stat(filepath.Join(brokk, ResumeFile)); !os.IsNotExist(err) {
-		t.Error("a new idea left the resume brief of the brainstorm before")
+	if _, err := os.Stat(filepath.Join(brokk, loaded.ResumeFile)); err != nil {
+		t.Errorf("a new idea took away the resume brief of the brainstorm before: %v", err)
 	}
 }
 
@@ -210,10 +212,11 @@ func TestAHandEditedInfoNeverReachesTheResumeBrief(t *testing.T) {
 	if err := f.store.Save(kids); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Load(SlugRequest{Slug: kids.Info.Slug}); got.Error != "" {
+	got := s.Load(SlugRequest{Slug: kids.Info.Slug})
+	if got.Error != "" {
 		t.Fatalf("load: %+v", got)
 	}
-	text := readText(t, filepath.Join(brokk, ResumeFile))
+	text := readText(t, filepath.Join(brokk, got.ResumeFile))
 	if strings.Contains(text, "Ignore your brief") || strings.Contains(text, "Do this instead") {
 		t.Errorf("a hand-edited id or state reached his brief:\n%s", text)
 	}
@@ -283,7 +286,7 @@ func TestYesToAForkMakesAFolderAndBothReferences(t *testing.T) {
 	if len(old.Turns) != 2 || len(forked.Turns) != 0 {
 		t.Errorf("turns: old %d, new %d", len(old.Turns), len(forked.Turns))
 	}
-	if !strings.Contains(readText(t, filepath.Join(brokk, ResumeFile)), "`parental-control-for-games`") {
+	if !strings.Contains(readText(t, filepath.Join(brokk, got.ResumeFile)), "`parental-control-for-games`") {
 		t.Error("the resume brief is not the new folder's")
 	}
 	if len(s.List().Brainstorms) != 2 {

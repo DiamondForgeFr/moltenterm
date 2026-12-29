@@ -243,6 +243,8 @@ var settings = []Setting{
 	{Key: "boss:show", Section: SectionBoss, Group: "Avatar", Label: "Show the avatar", Description: "An avatar in the title bar counts what waits and comes to fetch you. Off, it never shows.", Control: ControlToggle, Default: true},
 	// How near he stands (FR-BOSS-009, AC75, #2203): a scale that grows (1.1.0 adds Close and Partner), so a select and not a switch.
 	{Key: "boss:proximity", Section: SectionBoss, Group: "Avatar", Label: "Proximity", Description: "How near he stands to you.", Control: ControlSelect, Options: proximityOptions, Default: "colleague"},
+	// His tips (FR-BOSS-015, #2941): its own switch, on by default, that Discreet does not touch.
+	{Key: "boss:tips", Section: SectionBoss, Group: "Avatar", Label: "His tips", Description: "Now and then a tip about MoltenTerm in his bubble, at most one a day.", Control: ControlToggle, Default: true},
 	// The avatar stays in the title row, never over a terminal: there is nothing left to fold (#2002).
 	hidden("boss:collapseontype"),
 	// Brokk's thought in 3D (FR-BOSS-010, DS-BOSS-010, #2246): a folder the developer owns, on every channel since #2320.
@@ -348,6 +350,9 @@ var settings = []Setting{
 	{Key: "review:validategreenonly", Section: SectionAgents, Group: "Code review", Label: "Validate only once CI is green", Description: "Off: a PR whose checks still run can be validated; the merge queue merges it once green.", Control: ControlToggle},
 	// Agents, Code review (FR-REV-036 AC10, #2589): the one setting that lets MoltenTerm start an agent without a click.
 	{Key: "review:securityfix", Section: SectionAgents, Group: "Code review", Label: "Fix a shared security block on its own", Description: "A shared advisory gets one ticket and one agent, started for you. Its ids are looked up on GitHub and OSV.", Control: ControlToggle},
+	// Agents, Code review (FR-REV-039, #3129, #3140): on unless turned off, with no question asked; its own setting, apart from
+	// the ticket summaries', since a diff leaves the computer.
+	{Key: "review:explainpr", Section: SectionAgents, Group: "Code review", Label: "Explain pull requests automatically", Description: "Texts and changed lines, with what looks like a secret left out, go to your agent once a PR is ready to merge.", Control: ControlToggle, Default: true},
 	// General, Language (FR-I18N-001): listed last so the rows above keep their order.
 	{Key: "app:language", Section: SectionGeneral, Group: "Language", Label: "Interface language", Description: "The language of menus, panels and dialogs. Applies at once.", Control: ControlSelect, OptionsFrom: OptionsLanguages, UnsetLabel: "Same as the system"},
 	// Agents, Coding agent (#845): the default of the Agent option in the panels that start an agent.
@@ -362,7 +367,6 @@ var settings = []Setting{
 	{Key: "molten:resources:reservemem", Section: SectionAgents, Group: "Resources", Label: "Memory kept for you", Description: "Memory left to your own apps. Empty: worked out.", Control: ControlNumber, Range: rng(1, 512, 1), Unit: "GB"},
 	{Key: "molten:resources:slots", Section: SectionAgents, Group: "Resources", Label: "Heavy commands at once", Description: "Full test suites and builds at once. Empty: worked out.", Control: ControlNumber, Range: rng(1, 8, 1), Unit: "slots"},
 	{Key: "molten:resources:agents", Section: SectionAgents, Group: "Resources", Label: "Agents at once", Description: "Agents working together. Empty: worked out.", Control: ControlNumber, Range: rng(1, 32, 1), Unit: "agents"},
-
 	// Terminal accessibility (#808): append to preserve existing row orders; the screen groups it under Behaviour.
 	{Key: "moltenterm:terminalscreenreader", Section: SectionTerminal, Group: "Behaviour", Label: "Screen reader support", Description: "Automatic follows system detection. On and Off override it, without restarting terminals.", Control: ControlSelect, Options: []Option{{Value: "auto", Label: "Automatic"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}},
 
@@ -403,10 +407,16 @@ var settings = []Setting{
 	hidden("moltenterm:searchenginenote"),
 	// The comment mode's first-use hint (#2537): the mode that shows it sets it.
 	hidden("moltenterm:annotatehint"),
+	// Whether the Validate window's technical summary is open (#3128): the summary's header is the control.
+	hidden("moltenterm:validatetech"),
 	// The providers Brokk's usage grid always shows or never shows (FR-BOSS-009, AC97, #2341): a row's menu and the
 	// Not used lately list set them, so the screen has no row for them.
 	hidden("boss:usageshow"),
 	hidden("boss:usagehide"),
+
+	// Agents, Resources (#3063, FR-MC-058): a slot whose command did nothing for 30 min is freed when another run waits. Last,
+	// to keep the row orders of the entries above; the screen puts it under the four numbers of its group.
+	{Key: "molten:resources:freeidle", Section: SectionAgents, Group: "Resources", Label: "Free an idle slot by itself", Description: "After 30 min without activity, when another run waits. The command is not stopped.", Control: ControlToggle, Default: true},
 }
 
 func init() {

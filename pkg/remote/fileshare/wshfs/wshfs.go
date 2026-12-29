@@ -21,6 +21,7 @@ import (
 const (
 	RemoteFileTransferSizeLimit = 32 * 1024 * 1024
 	DefaultTimeout              = 30 * time.Second
+	DeleteTimeout               = time.Hour // MOLTENTERM-PATCH (#2899)
 	FileMode                    = os.FileMode(0644)
 	DirMode                     = os.FileMode(0755) | os.ModeDir
 	RecursiveRequiredError      = "recursive flag must be set for directory operations"
@@ -265,7 +266,15 @@ func Delete(ctx context.Context, data wshrpc.CommandDeleteFileData) error {
 }
 
 func delete_(conn *connparse.Connection, recursive bool) error {
-	return wshclient.RemoteFileDeleteCommand(RpcClient, wshrpc.CommandDeleteFileData{Path: conn.Path, Recursive: recursive}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
+	return wshclient.RemoteFileDeleteCommand(RpcClient, wshrpc.CommandDeleteFileData{Path: conn.Path, Recursive: recursive}, MakeDeleteOpts(conn.Host)) // MOLTENTERM-PATCH (#2899)
+}
+
+// MOLTENTERM-PATCH (#2899): a folder deleted over a slow link takes longer than the 5 seconds a request waits by default,
+// and the answer to a delete that went through would then be a timeout. This hop waits as long as the drop copy does
+// (a long, finite time); the window's own call to the backend waits a minute longer (DeleteWindowTimeoutMs in
+// frontend/moltenterm-shell/file-select/file-remove.ts), so the answer of this hop reaches it first.
+func MakeDeleteOpts(host string) *wshrpc.RpcOpts {
+	return &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(host), Timeout: DeleteTimeout.Milliseconds()}
 }
 
 func Join(ctx context.Context, path string, parts ...string) (*wshrpc.FileInfo, error) {

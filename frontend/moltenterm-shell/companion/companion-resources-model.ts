@@ -11,7 +11,7 @@
 // in. A value the system did not give is said in words, never guessed. Nothing here names a system.
 
 import { jobLabel } from "../activity/job-words";
-import type { AgentStatesData, ResourcesHeavyRun, ResourcesView } from "../agent-state-model";
+import type { AgentStatesData, ResourcesHeavyRun, ResourcesView, SlotFreeResult } from "../agent-state-model";
 import { formatNumber, translate, translateCount } from "../i18n/i18n-core";
 import { setSettingIds, settingOf, valueWords } from "../settings/resources-settings-model";
 import type { MeterTone } from "../suite/meter";
@@ -106,6 +106,74 @@ function isElsewhere(run: ResourcesHeavyRun, workspaceId: string, elsewhere: Rea
     return name !== "" && elsewhere?.has(name) === true;
 }
 
+// A holder that did nothing for long (#3063, FR-MC-058): wavesrv says it by `idlesince`.
+export function isIdle(run: ResourcesHeavyRun): boolean {
+    return run?.idlesince > 0;
+}
+
+// The slots that are idle, whatever workspace they belong to: the slots are the computer's.
+export function idleHolders(view: ResourcesView): ResourcesHeavyRun[] {
+    return list(view?.slots?.holders).filter(isIdle);
+}
+
+// Where an agent's terminal is, to go to it: the workspace, the tab and the panel.
+export type AgentTarget = { workspaceid?: string; tabid?: string; blockid: string };
+
+// The first names (lower case) of the agents whose slot is idle: the ones "Go to" has to find.
+export function idleAgentNames(view: ResourcesView): string[] {
+    const names = new Set<string>();
+    for (const run of idleHolders(view)) {
+        const name = (run.agent ?? "").trim().toLowerCase();
+        if (name) {
+            names.add(name);
+        }
+    }
+    return [...names].sort();
+}
+
+// The terminal of each named agent (first names, lower case), among the agents MoltenTerm knows; a name that matches none is
+// left out, and the row says nothing of it. First names are unique among the active agents (FR-CONT-014).
+export function agentTargets(states: AgentStatesData, names: readonly string[]): Record<string, AgentTarget> {
+    const wanted = new Set(names);
+    const found: Record<string, AgentTarget> = {};
+    if (wanted.size === 0) {
+        return found;
+    }
+    for (const state of Object.values(states?.states ?? {})) {
+        const name = (state?.firstname ?? "").trim().toLowerCase();
+        if (!wanted.has(name) || found[name] != null || !state.blockid) {
+            continue;
+        }
+        found[name] = { workspaceid: state.workspaceid, tabid: state.tabid, blockid: state.blockid };
+    }
+    return found;
+}
+
+// Why freeing a slot did not free it, as the word of its note ("gone": it is free already, "active": its command works
+// again, "error": the call failed), or "" when it was freed.
+export type FreeNote = "" | "gone" | "active" | "error";
+
+// The developer's click on "Free the slot": asks wavesrv and says what came of it. A call that fails is logged and said; it
+// never throws, so the row can always read the reading again.
+export async function freeTheSlot(free: (id: string) => Promise<SlotFreeResult>, id: string): Promise<FreeNote> {
+    try {
+        const result = await free(id);
+        if (result?.freed === true) {
+            return "";
+        }
+        return result?.reason === "active" ? "active" : "gone";
+    } catch (e) {
+        console.log("companion: free slot", e);
+        return "error";
+    }
+}
+
+export function sameTargets(a: Record<string, AgentTarget>, b: Record<string, AgentTarget>): boolean {
+    return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+}
+
+// Why no second heavy run starts beside another: the load, else the memory (a critical pressure, or a warning with no room
+// for one more run).
 function busyReason(view: ResourcesView): "loaded" | "memory" | "busy" {
     if (view.machine.loaded) {
         return "loaded";
@@ -113,7 +181,20 @@ function busyReason(view: ResourcesView): "loaded" | "memory" | "busy" {
     return view.machine.pressure === "warn" || view.machine.pressure === "critical" ? "memory" : "busy";
 }
 
-// What stops anything new from starting: the computer is loaded or short of memory (wavesrv's own word, slots.open).
+// Why no agent starts for the computer's state: the limit wavesrv says (agents.cause), a real risk only.
+function agentsBusyReason(view: ResourcesView): "loaded" | "memory" | "busy" {
+    switch (view.agents.cause) {
+        case "load":
+            return "loaded";
+        case "memory":
+            return "memory";
+        default:
+            return "busy";
+    }
+}
+
+// What stops a second heavy run from starting beside another: the computer is loaded, or its memory is critical or under
+// warning with no room for one more run (wavesrv's own word, slots.open). It says nothing of agents.
 export function isBusy(view: ResourcesView): boolean {
     return view?.machine?.loaded === true || view?.slots?.open === false;
 }
@@ -138,8 +219,8 @@ export function resourcesSentence(view: ResourcesView, w: ResourcesWords): Resou
         if (agents.working >= agents.max || agents.reason === "agentlimit") {
             why.push(w.tc("companion.resources.say.ceiling.agents", agents.working, { max: agents.max }));
         }
-        if (isBusy(view) || agents.reason === "machinebusy") {
-            why.push(w.t(`companion.resources.say.ceiling.${busyReason(view)}`));
+        if (agents.reason === "machinebusy") {
+            why.push(w.t(`companion.resources.say.ceiling.${agentsBusyReason(view)}`));
         }
         return {
             lead: "",
@@ -190,8 +271,8 @@ export function resourcesSummary(view: ResourcesView, w: ResourcesWords): string
     return parts.join(" · ");
 }
 
-// The compact warning: the computer is loaded or short of memory, so nothing heavy starts, and nothing is stopped. Null
-// when it is neither.
+// The compact warning: the computer is loaded or short of memory, so no heavy run starts beside another, and nothing is
+// stopped (an agent is refused only for a real risk, and the line of the agents says so). Null when it is neither.
 export function resourcesWarning(view: ResourcesView, w: ResourcesWords): string {
     if (!isBusy(view)) {
         return null;
@@ -209,8 +290,9 @@ export function resourcesWarning(view: ResourcesView, w: ResourcesWords): string
 
 export type ResourcesTag = { text: string; tone: "warning" };
 
-// The slots in use over the ceiling, and a warning tag that the narrow block drops first: loaded, else the runs outside
-// the queue.
+// The slots in use over the ceiling, and a warning tag that the narrow block drops first: the idle slots (FR-MC-058, the one
+// thing a developer can act on), else loaded, else the runs outside the queue. A command whose slot was freed runs outside
+// the queue by the developer's own choice or MoltenTerm's, so it is not counted as an unqueued run.
 export function resourcesLine(
     view: ResourcesView,
     w: ResourcesWords,
@@ -220,10 +302,14 @@ export function resourcesLine(
     if (narrow) {
         return { count, tag: null };
     }
+    const idle = idleHolders(view).length;
+    if (idle > 0) {
+        return { count, tag: { text: w.tc("companion.resources.tag.idle", idle), tone: "warning" } };
+    }
     if (isBusy(view)) {
         return { count, tag: { text: w.t("companion.resources.tag.loaded"), tone: "warning" } };
     }
-    const outside = list(view.slots.outside).length;
+    const outside = list(view.slots.outside).filter((run) => run.freed !== true).length;
     if (outside > 0) {
         return { count, tag: { text: w.t("companion.resources.tag.unqueued", { count: outside }), tone: "warning" } };
     }
@@ -355,12 +441,31 @@ function memMeter(view: ResourcesView, w: ResourcesWords): ResourcesMeter {
 
 // ── The heavy work's rows ────────────────────────────────────────────────────────────────────────────────────────────────
 
-// holder: a run that has a place. queued: it waits for one. outside: it runs without one.
-export type ResourcesRowKind = "holder" | "queued" | "outside";
+// holder: a run that has a place. queued: it waits for one. outside: it started without one. freed: it had one, and the place
+// was given back while it runs (#3063).
+export type ResourcesRowKind = "holder" | "queued" | "outside" | "freed";
+
+// What a slot that did nothing for long says and asks (#3063, FR-MC-058): why the row is marked, and what freeing it does.
+export type ResourcesIdle = {
+    // "No activity for 22 min. It may be stuck, and 2 runs wait for its slot."
+    say: string;
+    // "Free this slot? Next to start: Basile's tests (go test)." The next run is named only when one starts.
+    ask: string;
+    // "The command is not stopped: it goes on without a slot."
+    stays: string;
+    // "Go to Clara", when the run has an agent; empty when it has none.
+    goTo: string;
+};
 
 export type ResourcesRow = {
     key: string;
     kind: ResourcesRowKind;
+    // The id of the slot a holder holds (what freeing it names), "" for a run that has none.
+    id: string;
+    // The first name of the agent, in the case wavesrv gave it.
+    agent: string;
+    // Set for a holder whose slot is idle.
+    idle: ResourcesIdle;
     ticket: number;
     // The first name of the agent that runs it, and what it runs in plain words.
     name: string;
@@ -398,12 +503,56 @@ function ageOf(since: number, now: number, locale: string): string {
     return since > 0 && now >= since ? duration(now - since, "coarse", locale) : "";
 }
 
+// The run that starts when a held slot is given back: the first one in the queue, when the slots left are fewer than the
+// ceiling (the same rule wavesrv frees a slot by: the slot of an idle command is not given to a run that would not start).
+export function nextToStart(view: ResourcesView): ResourcesHeavyRun {
+    const { slots } = view;
+    const rest = list(slots.holders).length - 1;
+    if (!(rest < slots.ceiling) || !(slots.open || rest === 0)) {
+        return null;
+    }
+    const queued = [...list(slots.queued)].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    return queued[0] ?? null;
+}
+
+// "#421 Basile · tests (go test)": a run as its own row names it, so the developer finds it under the one they free.
+function runWords(run: ResourcesHeavyRun, w: ResourcesWords): string {
+    const { name, job } = titleOf(run, w);
+    const ticket = run.ticket > 0 ? `#${run.ticket}` : "";
+    return [ticket, [name, job].filter(Boolean).join(" · ")].filter(Boolean).join(" ");
+}
+
+// What an idle slot says and asks (#3063): how long it did nothing, how many runs wait for it, which one starts when it is
+// freed, and that its command is not stopped.
+function idleOf(run: ResourcesHeavyRun, view: ResourcesView, w: ResourcesWords, o: ResourcesOptions): ResourcesIdle {
+    if (!isIdle(run)) {
+        return null;
+    }
+    const age = duration(Math.max(0, o.now - run.idlesince), "coarse", w.locale);
+    const waiting = list(view.slots.queued).length;
+    const next = nextToStart(view);
+    const name = (run.agent ?? "").trim();
+    return {
+        say:
+            waiting > 0
+                ? w.tc("companion.resources.idle.sayWaiting", waiting, { age })
+                : w.t("companion.resources.idle.say", { age }),
+        ask:
+            next != null
+                ? w.t("companion.resources.idle.askNext", { run: runWords(next, w) })
+                : w.t("companion.resources.idle.ask"),
+        stays: w.t("companion.resources.idle.stays"),
+        goTo: name ? w.t("companion.resources.idle.goTo", { name }) : "",
+    };
+}
+
 function rowOf(
     kind: ResourcesRowKind,
     run: ResourcesHeavyRun,
     index: number,
     w: ResourcesWords,
-    o: ResourcesOptions
+    o: ResourcesOptions,
+    view: ResourcesView
 ): ResourcesRow {
     const { name, job } = titleOf(run, w);
     const ticket = run.ticket > 0 ? run.ticket : 0;
@@ -413,10 +562,16 @@ function rowOf(
         facts.push(w.t("companion.resources.row.queued"));
     } else if (kind === "outside") {
         facts.push(w.t("companion.resources.row.startedOutside"));
+    } else if (kind === "freed") {
+        facts.push(w.t("companion.resources.row.stillRunning"));
     }
+    const idle = kind === "holder" ? idleOf(run, view, w, o) : null;
     if (kind !== "queued" && !o.narrow) {
-        if (run.cores > 0) {
-            facts.push(w.tc("companion.resources.cores", run.cores, { value: w.fig(run.cores) }));
+        // An idle or freed command did almost nothing and was measured: its zero is a fact (the reading leaves a zero out).
+        if (run.cores > 0 || idle != null || kind === "freed") {
+            const cores = run.cores > 0 ? run.cores : 0;
+            const value = cores >= LeastShown ? w.fig(cores) : w.num(0, 0);
+            facts.push(w.tc("companion.resources.cores", cores >= LeastShown ? cores : 0, { value }));
         }
         if (run.mem > 0) {
             facts.push(w.t("companion.resources.gb", { value: w.fig(run.mem / GiB) }));
@@ -428,6 +583,9 @@ function rowOf(
     return {
         key: `${kind}:${run.id ?? index}`,
         kind,
+        id: run.id ?? "",
+        agent: name,
+        idle,
         ticket,
         name,
         job,
@@ -453,14 +611,18 @@ export type ResourcesHeavy = {
 export function resourcesHeavy(view: ResourcesView, w: ResourcesWords, o: ResourcesOptions): ResourcesHeavy {
     const { slots } = view;
     const holders = list(slots.holders);
-    const here = holders.filter((run) => !isElsewhere(run, o.workspaceId, o.elsewhere));
+    // An idle slot is named whatever workspace holds it: it holds up every run that waits, and the developer is the one who
+    // can free it (#3063).
+    const here = holders.filter((run) => isIdle(run) || !isElsewhere(run, o.workspaceId, o.elsewhere));
     const elsewhere = holders.length - here.length;
+    const outside = list(slots.outside);
     const rows = [
-        ...here.map((run, i) => rowOf("holder", run, i, w, o)),
+        ...here.map((run, i) => rowOf("holder", run, i, w, o, view)),
         ...[...list(slots.queued)]
             .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-            .map((run, i) => rowOf("queued", run, i, w, o)),
-        ...list(slots.outside).map((run, i) => rowOf("outside", run, i, w, o)),
+            .map((run, i) => rowOf("queued", run, i, w, o, view)),
+        ...outside.filter((run) => run.freed === true).map((run, i) => rowOf("freed", run, i, w, o, view)),
+        ...outside.filter((run) => run.freed !== true).map((run, i) => rowOf("outside", run, i, w, o, view)),
     ];
     return {
         title: w.t("companion.resources.heavy.title"),

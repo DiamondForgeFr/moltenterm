@@ -90,9 +90,9 @@ describe("the live blocks are the Integration panel's sections, with the kit's p
         expect(Folds).toMatch(/\?\? true/);
     });
 
-    it("tell where each run is with one place Tag after its name, the same for the three blocks", () => {
-        expect(Pipeline).toMatch(/function PlaceTag/);
-        expect(Pipeline.match(/place=\{<PlaceTag place=\{(?:run|line)\.place\} \/>\}/g)).toHaveLength(2);
+    it("tell where each run is with the place Tags of cicd-where.tsx, the same for the three blocks (#2984)", () => {
+        expect(Pipeline).not.toMatch(/function PlaceTag/);
+        expect(Pipeline.match(/<RunPlaceTags run=\{(?:run|line\.run)\} \/>/g)).toHaveLength(3);
     });
 
     it("draws a run with RunRow, its steps with RunSteps and the area they unfold with RunUnfolded", () => {
@@ -154,8 +154,20 @@ describe("the live tab follows the live answer of wavesrv (#2695, #2696)", () =>
     });
 
     it("reads a run's log only while its row is unfolded", () => {
-        expect(Pipeline).toMatch(/function RunLog[\s\S]*?useCicdEnv\(\)\.useLog\(run\)/);
-        expect(Pipeline).toMatch(/\{open \? \(\s*<RunUnfolded/);
+        // RunLog is the one place that reads the log: its body is cut at its own closing brace, so the checks below cannot
+        // reach the useCicdEnv() of another component.
+        const start = Pipeline.indexOf("function RunLog(");
+        const body = Pipeline.slice(start, Pipeline.indexOf("\n}\n", start));
+        expect(start).toBeGreaterThan(-1);
+        expect(body.match(/useCicdEnv\(\)/g)).toHaveLength(1);
+        expect(body).toMatch(/const env = useCicdEnv\(\);\s*const log = env\.useLog\(run\);/);
+        expect(Pipeline.match(/useLog\(/g)).toHaveLength(1);
+        expect(Pipeline.match(/<RunLog\b/g)).toHaveLength(2);
+        // Each use stands inside an `open ?` branch that ends the row: the running row's unfolded area, and the GitHub row's.
+        expect(Pipeline).toMatch(
+            /\{open \? \(\s*<RunUnfolded[\s\S]*?log=\{<RunLog run=\{run\} bare=\{hasSteps\} \/>\}\s*\/>\s*\) : null\}\s*<\/RunRow>/
+        );
+        expect(Pipeline).toMatch(/\{open \? <RunLog run=\{line\.run\} \/> : null\}\s*<\/RunRow>/);
     });
 });
 

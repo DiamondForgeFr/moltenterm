@@ -29,6 +29,10 @@ export GOTOOLCHAIN
 node scripts/moltenterm-go-toolchain.mjs --check
 
 BUILD_ID=$(date +%s)
+# A build run (Mission Control) works in a worktree detached at the commit: it names the branch the commit was taken from,
+# the trunk or a release line (FR-REL-009), for the app's identity and the manifest. By hand, the checked-out branch does.
+MOLTENTERM_BUILD_BRANCH=${MOLTEN_BUILD_BRANCH:-}
+export MOLTENTERM_BUILD_BRANCH
 ARCH=$(uname -m)
 [ "$ARCH" = "x86_64" ] && ARCH=x64
 

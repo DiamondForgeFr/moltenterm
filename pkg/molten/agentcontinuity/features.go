@@ -19,7 +19,7 @@ import (
 // agent version and model it was checked with.
 
 // MatrixAsOf is when the matrix was last checked against the code and the agents' documentation (NFR-AGC-002).
-const MatrixAsOf = "2026-11-20"
+const MatrixAsOf = "2026-12-26"
 
 // TriedAsOf is when the tried levels below were last written by hand (FR-AGC-001, #2167). It is the developer's own
 // experience with each agent, not something the code measures: change it with the levels.
@@ -101,11 +101,13 @@ const (
 	FeatCommands      = "commands"
 	FeatCompanion     = "companion"
 	FeatRunner        = "runner"
+	FeatBrokkSignIn   = "brokksignin"
 	FeatReviewSession = "reviewsession"
 	FeatOnboarding    = "onboarding"
 	FeatWorktreeName  = "worktreename"
 	FeatTermCopy      = "termcopy"
 	FeatBusyClose     = "busyclose"
+	FeatFileGive      = "filegive"
 )
 
 var validLevels = []string{LevelNative, LevelAdapted, LevelProcessOnly, LevelNone}
@@ -128,13 +130,13 @@ var AllFeatures = []FeatureInfo{
 	{Id: FeatStatusLine, Name: "Status line relay", Requires: []string{CapHooks}},
 	{Id: FeatApprovals, Name: "Coffee approvals (answer permissions)", Requires: []string{CapHooks}},
 	{Id: FeatTurnNotify, Name: "End of turn notification", Requires: []string{CapHooks}},
-	{Id: FeatBrowserMcp, Name: "molten-browser MCP (browser, list_agents, send_to_agent)", Requires: []string{CapMcp}},
-	{Id: FeatInstructions, Name: "MoltenTerm instructions (first name, signature, materials)", Requires: []string{CapMcp}},
+	{Id: FeatBrowserMcp, Name: "molten-browser MCP server (browser, list_agents, send_to_agent): an adapter of the molten browser commands", Requires: []string{CapMcp}},
+	{Id: FeatInstructions, Name: "MoltenTerm instructions: who the agent is (first name, signature) at every start by the SessionStart hook; materials, files and bookmarks by the MCP server or the mt-browser skill", Requires: []string{CapHooks}},
 	{Id: FeatHandoff, Name: "Handoffs and first names"},
 	{Id: FeatSignature, Name: "Commit and PR signature"},
 	{Id: FeatMaterials, Name: "Materials (molten material add)"},
 	{Id: FeatFilePanel, Name: "Driven file panel (molten files)"},
-	{Id: FeatGuides, Name: "/mt-morph, mods, /mt-pipeline, /mt-bug"},
+	{Id: FeatGuides, Name: "/mt-morph, mods, /mt-pipeline, /mt-bug, /mt-browser"},
 	{Id: FeatModParts, Name: "Agent parts of a mod"},
 	{Id: FeatResume, Name: "Linked session, resume, Continue with", Requires: []string{CapResume}},
 	{Id: FeatBriefing, Name: "Briefing at launch", Requires: []string{CapBriefing}},
@@ -142,11 +144,13 @@ var AllFeatures = []FeatureInfo{
 	{Id: FeatCommands, Name: "Agent commands and permission modes"},
 	{Id: FeatCompanion, Name: "Companion (session, recap, sub-agents)", Requires: []string{CapTranscript}},
 	{Id: FeatRunner, Name: "Agent that runs tasks (AI review, release notes, Mission Control)", Requires: []string{CapInitialPrompt}},
+	{Id: FeatBrokkSignIn, Name: "Brokk says when his agent must be signed in again, and opens its sign-in (the agent's own error record or documented status command)"},
 	{Id: FeatReviewSession, Name: "Review session (molten-review MCP, read-only)", Requires: []string{CapMcp}},
 	{Id: FeatOnboarding, Name: "First-run card and install"},
 	{Id: FeatWorktreeName, Name: "Agent name in a worktree"},
 	{Id: FeatTermCopy, Name: "Copy from the terminal"},
 	{Id: FeatBusyClose, Name: "Busy agent guard on close"},
+	{Id: FeatFileGive, Name: "Files given from the file panel, typed into the prompt with the developer's instruction"},
 }
 
 // FeatureSupport is one cell. Reason: why it is not native (required for process-only and none); Note: how it works
@@ -302,12 +306,21 @@ func plannedFeatures(cells map[string]FeatureSupport) map[string]FeatureSupport 
 	return rtn
 }
 
+// Brokk starts only an agent that has a read-only non-interactive form (agentchoice.QuickPrintArgv: Claude Code and Codex),
+// so no other agent is ever his, and nothing reads whether it is signed out (FR-BOSS-018, AC-7).
+var notBrokksAgent = FeatureSupport{Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"}
+
 // Cells every agent known from its process shares, adapter or not.
 var processDetected = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoAdapter, Note: "process name and path hints of molten.AgentKinds", Adapter: "agentstate.go (AgentKinds), agentproc.go"}
 var processState = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoHooks, Note: "working and idle from the terminal's activity; molten agent state --agent <id> also accepts it", Adapter: "attention/procwatch.go"}
 var processHandoff = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoMcp, Note: "receives a brief typed into its terminal; sends only with molten agent send", Adapter: "agenthandoff/brief.go"}
 var processWorktreeName = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoAdapter, Note: "named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"}
 var shellBusyClose = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoHooks, Note: "the shell integration's running command; works for any program", Adapter: "FS/busy-close-model.ts"}
+
+// fileGive is one cell for every agent MoltenTerm can type into: the same message, typed by the same guarded path
+// (a bracketed paste with no key in it), whatever the agent; only the agent's own prompt rules (its shell mode) differ,
+// and termupdate owns them. An agent with no adapter is never typed into, so its cell is none.
+var fileGive = FeatureSupport{Level: LevelAdapted, Note: "the files' paths and the developer's instruction are typed into the prompt as one paste, the same text and the same checks for every agent with an adapter; the agent's own prompt rules (its shell mode, an unsent draft) decide whether it is also sent", Adapter: "filegive/filegive.go, termupdate/shareline.go"}
 
 var claudeFeatures = map[string]FeatureSupport{
 	FeatDetect:        {Level: LevelNative, Note: "process name, versioned binary path", Adapter: "agentstate.go (AgentKinds), agentproc.go"},
@@ -318,10 +331,10 @@ var claudeFeatures = map[string]FeatureSupport{
 	FeatStatusLine:    {Level: LevelNative, Note: "statusLine wrapped by molten agent statusline -- <cmd>", Adapter: "agentstatusline.go, agentlaunch/claude.go"},
 	FeatApprovals:     {Level: LevelNative, Note: "PermissionRequest hook to molten agent permission", Adapter: "agentintegration.go, keepawake/approve.go"},
 	FeatTurnNotify:    {Level: LevelNative, Note: "Stop and Notification hooks", Adapter: "cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
-	FeatBrowserMcp:    {Level: LevelAdapted, Note: "stdio server molten mcp browser added for the run with --mcp-config", Adapter: "mcpbrowser/agenttools.go, agentlaunch/claudemcp.go"},
-	FeatInstructions:  {Level: LevelAdapted, Note: "carried by the MCP server's instructions; without the MCP the agent knows neither its first name nor to sign", Adapter: "mcpbrowser/agenttools.go (AgentInstructions)"},
+	FeatBrowserMcp:    {Level: LevelAdapted, Note: "stdio server molten mcp browser added for the run with --mcp-config; every tool is also a molten browser command, which carries on when the server dropped (a stdio server that stopped is not restarted)", Adapter: "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/claudemcp.go"},
+	FeatInstructions:  {Level: LevelAdapted, Note: "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the run's --settings at every start, with no MCP server and no skill to load; the name itself comes with the server's instructions, since it is given once the agent started; materials, files and bookmarks come with the server's instructions, or from the mt-browser skill when the server dropped; no hook when disableAllHooks or managed hooks only", Adapter: "agenthook/planreminder.go (IdentityReminder), agentlaunch/claude.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"},
 	FeatHandoff:       {Level: LevelNative, Note: "send through the MCP or molten agent send; the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
-	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the agent must remember; model and effort from the companion", Adapter: "agentsign/agentsign.go"},
+	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent at every start; model and effort from the companion", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
 	FeatMaterials:     {Level: LevelAdapted, Note: "molten material add, known from the MCP instructions", Adapter: "materials/guard.go"},
 	FeatFilePanel:     {Level: LevelAdapted, Note: "molten files, known from the guides and the MCP instructions", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
 	FeatGuides:        {Level: LevelNative, Note: "Claude skills (/mt-morph)", Adapter: "agents.go, agentguides.go"},
@@ -332,11 +345,13 @@ var claudeFeatures = map[string]FeatureSupport{
 	FeatCommands:      {Level: LevelNative, Note: "command table and permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
 	FeatCompanion:     {Level: LevelNative, Note: "transcripts in ~/.claude/projects", Adapter: "companion/adapter.go, companion/roots.go"},
 	FeatRunner:        {Level: LevelNative, Note: "claude -p", Adapter: "agentchoice/agentchoice.go"},
+	FeatBrokkSignIn:   {Level: LevelNative, Note: "two records, both read from Claude Code's documentation of 2026-12-26 and not yet measured on a real signed-out session: the StopFailure hook's error type authentication_failed (any other type, an answer's words or silence are never taken for a sign-out), and claude auth status, whose exit code 1 is not logged in and 0 always logged in (its output is never kept); a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent, so a token or key exported by his startup files is never refused; the sign-in opened is the account of his session (FR-ACCT-002)", Adapter: "agenthook/signedout.go, onboarding/signinverdict.go, brokksession/signedout.go"},
 	FeatReviewSession: {Level: LevelNative, Note: "--strict-mcp-config, --allowedTools mcp__molten-review, --disallowedTools", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
 	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
 	FeatWorktreeName:  {Level: LevelNative, Note: "its own .claude/worktrees folder", Adapter: "agentstate.go (WorktreesDir), mission/upcoming_attribution.go"},
 	FeatTermCopy:      {Level: LevelNative, Note: "margin glyphs, /copy", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
 	FeatBusyClose:     {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
+	FeatFileGive:      fileGive,
 }
 
 var codexFeatures = map[string]FeatureSupport{
@@ -348,10 +363,10 @@ var codexFeatures = map[string]FeatureSupport{
 	FeatStatusLine:    {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "the status line relay is Claude Code's; Codex's usage comes from its session log"},
 	FeatApprovals:     {Level: LevelAdapted, Note: "PermissionRequest hook given with -c, running once trusted in /hooks", Adapter: "agentlaunch/codexpermission.go, keepawake/approve.go"},
 	FeatTurnNotify:    {Level: LevelAdapted, Note: "notify payload", Adapter: "cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
-	FeatBrowserMcp:    {Level: LevelAdapted, Note: "-c mcp_servers.molten-browser for the run", Adapter: "mcpbrowser/agenttools.go, agentlaunch/codex.go"},
-	FeatInstructions:  {Level: LevelAdapted, Note: "carried by the MCP server's instructions", Adapter: "mcpbrowser/agenttools.go (AgentInstructions)"},
+	FeatBrowserMcp:    {Level: LevelAdapted, Note: "-c mcp_servers.molten-browser for the run; every tool is also a molten browser command, which carries on when the server dropped", Adapter: "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/codex.go"},
+	FeatInstructions:  {Level: LevelAdapted, Note: "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook given with -c hooks.*, which Codex runs once the developer trusted it in /hooks, with no MCP server and no skill to load; before that trust, and with the hook off, only the server's instructions (name included) and the mt-browser skill carry it; materials, files and bookmarks come the same way", Adapter: "agenthook/planreminder.go (IdentityReminder), agentlaunch/codexhooks.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"},
 	FeatHandoff:       {Level: LevelAdapted, Note: "send through the MCP or a reply line (sandbox); the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
-	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the agent must remember", Adapter: "agentsign/agentsign.go"},
+	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once trusted", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
 	FeatMaterials:     {Level: LevelAdapted, Note: "molten material add, known from the MCP instructions", Adapter: "materials/guard.go"},
 	FeatFilePanel:     {Level: LevelAdapted, Note: "molten files, known from the guides and the MCP instructions", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
 	FeatGuides:        {Level: LevelAdapted, Note: "skills in ~/.agents/skills, called $mt-morph", Adapter: "agents.go, agentguides.go"},
@@ -362,14 +377,17 @@ var codexFeatures = map[string]FeatureSupport{
 	FeatCommands:      {Level: LevelAdapted, Note: "local command table, no permission modes", Adapter: "FS/command-panel/agent-commands.ts"},
 	FeatCompanion:     {Level: LevelAdapted, Note: "$CODEX_HOME/sessions, whose rollout format is undocumented", Adapter: "companion/adapter.go, companion/roots.go"},
 	FeatRunner:        {Level: LevelNative, Note: "codex exec -", Adapter: "agentchoice/agentchoice.go"},
+	FeatBrokkSignIn:   {Level: LevelAdapted, Note: "its status command only: codex login status prints Not logged in and exits 1 (codex-rs cli/src/login.rs, read 2026-12-26), and exits 1 too when it could not check, which says nothing; a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent. A turn the server refused while the local login still looks valid is not recognised: its protocol names an unauthorized error, but no wire form of it was measured, so none is read; the message then keeps its ordinary failure", Adapter: "onboarding/signinverdict.go, brokksession/signedout.go"},
 	FeatReviewSession: {Level: LevelAdapted, Note: "--sandbox read-only", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
 	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
 	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Codex has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
 	FeatTermCopy:      {Level: LevelAdapted, Note: "margin glyphs of its profile", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
 	FeatBusyClose:     {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
+	FeatFileGive:      fileGive,
 }
 
 var geminiFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,
@@ -389,10 +407,10 @@ var kimiFeatures = map[string]FeatureSupport{
 	FeatStatusLine:    {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "the status line relay is Claude Code's"},
 	FeatApprovals:     {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Kimi's PermissionRequest hook is observation-only; MoltenTerm reports waiting but never answers it"},
 	FeatTurnNotify:    {Level: LevelNative, Note: "Stop, StopFailure and Interrupt hooks", Adapter: "agenthook/hook.go, cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
-	FeatBrowserMcp:    {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "MCP is documented, but no per-run molten-browser server is added and this Story does not write MCP configuration"},
-	FeatInstructions:  {Level: LevelNone, Reason: ReasonNoMcp, Note: "without the molten-browser MCP integration there are no per-run MoltenTerm instructions"},
+	FeatBrowserMcp:    {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "MCP is documented, but no per-run molten-browser server is added and this Story does not write MCP configuration; Kimi Code drives the browser with the molten browser commands, which the mt-browser skill teaches"},
+	FeatInstructions:  {Level: LevelAdapted, Note: "no per-run injection: who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the managed hooks block, once the developer accepted the hooks offer; without it, nothing reaches an agent that does not load the mt-browser skill (/skill:mt-browser), which also carries materials, files and bookmarks", Adapter: "agenthook/planreminder.go (IdentityReminder), kimihooks.go, agentdocs/mt-browser.md, agents.go"},
 	FeatHandoff:       {Level: LevelAdapted, Note: "send with molten agent send; the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
-	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the agent must remember; model and effort from the companion", Adapter: "agentsign/agentsign.go"},
+	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once the hooks offer is accepted; model and effort from the companion", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
 	FeatMaterials:     {Level: LevelAdapted, Note: "molten material add, known from the guides", Adapter: "materials/guard.go"},
 	FeatFilePanel:     {Level: LevelAdapted, Note: "molten files, known from the guides", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
 	FeatGuides:        {Level: LevelAdapted, Note: "Kimi skill (/skill:mt-morph)", Adapter: "agents.go, agentguides.go"},
@@ -403,14 +421,17 @@ var kimiFeatures = map[string]FeatureSupport{
 	FeatCommands:      {Level: LevelAdapted, Note: "verified local command table; /permission opens Kimi's own picker, no generic permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
 	FeatCompanion:     {Level: LevelAdapted, Note: "read-only state.json, session index and internal wire.jsonl replay; incompatible records fall back to terminal-only", Adapter: "companion/adapter.go, companion/kimi.go"},
 	FeatRunner:        {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "kimi -p has stream-json but automatic permissions and automatic writes; no read-only PrintArgv or QuickPrintArgv"},
+	FeatBrokkSignIn:   notBrokksAgent,
 	FeatReviewSession: {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no read-only non-interactive review command is wired; generic approved headless execution is #1488"},
 	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry and current Kimi Code repository", Adapter: "onboarding/agents.go, onboarding/agentfacts.go"},
 	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Kimi has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
 	FeatTermCopy:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no Kimi terminal copy profile is declared"},
 	FeatBusyClose:     {Level: LevelNative, Note: "the agent's precise hook state", Adapter: "FS/busy-close-model.ts"},
+	FeatFileGive:      fileGive,
 }
 
 var qwenFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,
@@ -423,6 +444,7 @@ var qwenFeatures = plannedFeatures(map[string]FeatureSupport{
 // The subscription CLIs of #1680 (Antigravity CLI, Copilot CLI, Cursor CLI, Grok Build, Mistral Vibe) share a row:
 // recognised by their process, guides as skills in their user folder, a catalog card with a sign-in step.
 var subscriptionCliFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,
@@ -433,6 +455,7 @@ var subscriptionCliFeatures = plannedFeatures(map[string]FeatureSupport{
 })
 
 var openCodeFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,

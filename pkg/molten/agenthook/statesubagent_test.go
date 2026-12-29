@@ -75,10 +75,17 @@ func TestLegacyWorkingHookOfTheSessionReportsTheSession(t *testing.T) {
 	}
 }
 
-// A sub-agent's permission prompt shows in the lead's terminal, which waits for the developer: the lead is busy.
+// A sub-agent's permission prompt shows in the lead's terminal, which waits for the developer: the lead is busy. The
+// report says whose question it is (#3101); the main session's own names its transcript.
 func TestLegacyWaitingHookOfASubagentIsTheSessions(t *testing.T) {
 	sent := runLegacyState(t, input(legacySubQuestion), "waiting", "--agent", "claude", "--stdin")
-	want := AgentStateRequest{BlockId: "block-1", State: "waiting", Agent: "claude", Message: "Claude needs your permission"}
+	want := AgentStateRequest{BlockId: "block-1", State: "waiting", Agent: "claude", Message: "Claude needs your permission", WaitFor: "a-1"}
+	if sent != want {
+		t.Fatalf("sent %+v, want %+v", sent, want)
+	}
+	main := `{"hook_event_name":"Notification","session_id":"s","transcript_path":"/tmp/s.jsonl","notification_type":"permission_prompt","message":"Claude needs your permission"}`
+	sent = runLegacyState(t, input(main), "waiting", "--agent", "claude", "--stdin")
+	want = AgentStateRequest{BlockId: "block-1", State: "waiting", Agent: "claude", Message: "Claude needs your permission", Transcript: "/tmp/s.jsonl"}
 	if sent != want {
 		t.Fatalf("sent %+v, want %+v", sent, want)
 	}

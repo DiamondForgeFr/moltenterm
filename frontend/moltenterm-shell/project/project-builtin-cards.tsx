@@ -16,11 +16,14 @@ import { NextReleaseCard, NowCard, ReleasesCard, StepsCard, StepsHint } from "./
 import { hasOverviewSteps } from "./overview-cards-model";
 import { ProjectCard } from "./project-cards";
 import { ProjectCardProps } from "./project-context";
+import { hasRcBlock, RcBlock } from "./rc-block";
 import { RunningBand } from "./running-band";
 
 export const RunningBandCardId = "moltenterm:running";
 
 export const LineMapCardId = "moltenterm:linemap";
+
+export const RcBlockCardId = "moltenterm:rc";
 
 // The header and map slots frame themselves; the four cards of the row get the core's frame: a section block with the
 // card's title and its icon (#2613).
@@ -36,6 +39,16 @@ export const BuiltinProjectCards: ProjectCard<ProjectCardProps>[] = [
         component: NextStationHeader,
     },
     { id: LineMapCardId, title: "Line map", region: "map", order: 10, bare: true, component: LineMapCard },
+    // The open RC's fixes and carries (FR-REL-010), under the map; nothing without a release line open.
+    {
+        id: RcBlockCardId,
+        title: "RC",
+        region: "map",
+        order: 20,
+        bare: true,
+        visible: hasRcBlock,
+        component: RcBlock,
+    },
     { id: RunningBandCardId, title: "In progress", region: "band", order: 10, bare: true, component: RunningBand },
     {
         id: "moltenterm:next-release",

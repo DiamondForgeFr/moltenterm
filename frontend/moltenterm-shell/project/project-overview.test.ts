@@ -12,7 +12,16 @@ describe("project overview", () => {
 
     it("puts the group strip above the actions in the header and the branches on the line map", () => {
         expect(layout.header.map((c) => c.id)).toEqual(["moltenterm:group-strip", "moltenterm:next-station"]);
-        expect(layout.map.map((c) => c.id)).toEqual(["moltenterm:linemap"]);
+        expect(layout.map.map((c) => c.id)).toEqual(["moltenterm:linemap", "moltenterm:rc"]);
+    });
+
+    it("shows the RC's block under the map only while a release line is open (FR-REL-010 AC-6)", () => {
+        const rc = layout.map.find((c) => c.id === "moltenterm:rc");
+        expect(rc.visible({ snapshot: { line: null } } as any)).toBe(false);
+        expect(rc.visible({ snapshot: null } as any)).toBe(false);
+        expect(shownProjectCards(layout.map, { snapshot: { line: null } } as any).map((c) => c.id)).toEqual([
+            "moltenterm:linemap",
+        ]);
     });
 
     it("shows four cards in one row: Next public release, Releases, Now, Project steps", () => {

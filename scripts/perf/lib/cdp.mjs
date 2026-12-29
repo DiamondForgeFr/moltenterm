@@ -111,11 +111,12 @@ export function neverRan(e) {
   return /Cannot find context with specified id/.test(String(e?.message ?? e));
 }
 
-// The Electron main process, through its Node inspector. `require` comes from the command-line API.
-export async function connectMain(inspectPort) {
+// The Electron main process, through its Node inspector. `require` comes from the command-line API. `fetch` is for the
+// tests: a real port they believe closed can be taken by another process meanwhile, which may never answer (#3054).
+export async function connectMain(inspectPort, { fetch: get = fetch } = {}) {
   let targets;
   try {
-    targets = await (await fetch(`http://127.0.0.1:${inspectPort}/json/list`)).json();
+    targets = await (await get(`http://127.0.0.1:${inspectPort}/json/list`)).json();
   } catch (e) {
     throw new Error(
       `the main-process inspector on port ${inspectPort} does not answer (${e.message}). A packaged build has ` +
@@ -149,6 +150,17 @@ export async function pinDefaultContext(client) {
   client.uniqueContextId = contexts.find((c) => c.auxData?.isDefault)?.uniqueId;
   return client;
 }
+
+// A tab view loads the app's page from the package: served by the app scheme (molten-app://app/index.html, #2847), a
+// file (file://.../frontend/index.html) before.
+export const TabViewUrl = /^molten-app:\/\/app\/index\.html|\/frontend\/index\.html/;
+
+// What a tab view says of itself (#2857): its tab, its activity state (DS-PERF-008), its document's visibility and focus.
+export const ViewStateExpr = `(() => ({
+    tabId: globalThis.globalAtoms ? globalStore.get(globalAtoms.staticTabId) ?? null : null,
+    state: globalThis.moltenTabActivity?.state() ?? null,
+    visibility: document.visibilityState,
+    focused: document.hasFocus() }))()`;
 
 // Tab id shown on screen: the tab view at the window's origin with a non-zero width.
 export const OnScreenTabIdExpr = `(() => { const { BaseWindow } = require("electron");

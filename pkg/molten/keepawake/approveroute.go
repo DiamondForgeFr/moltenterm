@@ -81,6 +81,12 @@ func (s *service) permission(ctx context.Context, req PermissionRequest) Permiss
 			return answer
 		}
 	}
+	// A terminal with his marker is never answered here, whatever its asker said or whether there is one: a session he left
+	// or retired still asks, and a coffee must not approve what his layer would have asked (#3108). The agent's own prompt
+	// asks.
+	if info.Own {
+		return PermissionAnswer{}
+	}
 	home, _ := os.UserHomeDir()
 	check := PermissionCheck{
 		Tool: req.ToolName, Input: req.ToolInput, Cwd: req.Cwd, Home: home, TempDirs: tempDirs(), Branch: gitBranch,

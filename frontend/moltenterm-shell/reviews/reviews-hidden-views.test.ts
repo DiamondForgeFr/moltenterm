@@ -138,6 +138,62 @@ describe("the rail's reviews counts in a hidden view (#2154, AC-2)", () => {
     });
 });
 
+// The sidebar watches the projects of its workspace and Brokk those of every workspace (#2927): a project both watch is
+// asked once.
+describe("a project several readers watch (#2927)", () => {
+    it("is asked once for all of them, and goes on while one of them is left", () => {
+        const { activity, jobs } = fixture("active");
+        const sidebar = watchReviewsRail("proj", activity);
+        const brokk = watchReviewsRail("proj", activity);
+        expect(calls(ReviewsCommand)).toHaveLength(1);
+        expect(jobs.filter((job) => job.label === "reviews-rail")).toHaveLength(1);
+        emit(MissionUpdateEvent);
+        expect(calls(ReviewsCommand)).toHaveLength(2);
+        sidebar();
+        emit(MissionUpdateEvent);
+        expect(calls(ReviewsCommand)).toHaveLength(3);
+        brokk();
+        emit(MissionUpdateEvent);
+        expect(calls(ReviewsCommand)).toHaveLength(3);
+    });
+
+    it("counts a reader once, however many times it stops", () => {
+        const { activity } = fixture("active");
+        const first = watchReviewsRail("proj", activity);
+        const second = watchReviewsRail("proj", activity);
+        first();
+        first();
+        emit(MissionUpdateEvent);
+        expect(calls(ReviewsCommand)).toHaveLength(2);
+        second();
+    });
+
+    it("watches the projects apart, each with its own ask", () => {
+        const { activity } = fixture("active");
+        const forge = watchReviewsRail("forge", activity);
+        const novel = watchReviewsRail("novel", activity);
+        expect(calls(ReviewsCommand).map((call) => call.data.dir)).toEqual(["forge", "novel"]);
+        forge();
+        novel();
+    });
+
+    it("starts again when the project is watched anew once every reader left", () => {
+        const { activity } = fixture("active");
+        watchReviewsRail("proj", activity)();
+        const again = watchReviewsRail("proj", activity);
+        expect(calls(ReviewsCommand)).toHaveLength(2);
+        again();
+    });
+
+    it("asks nothing for a project in a view that is not on screen, whoever watches it", () => {
+        const { activity } = fixture("hidden");
+        const stops = [watchReviewsRail("proj", activity), watchReviewsRail("other", activity)];
+        emit(MissionUpdateEvent);
+        expect(calls(ReviewsCommand)).toHaveLength(0);
+        stops.forEach((stop) => stop());
+    });
+});
+
 describe("the upcoming work in a hidden view (#2154, AC-2)", () => {
     function watch(state: ActivityState, key: string) {
         const { activity, move } = fixture(state);

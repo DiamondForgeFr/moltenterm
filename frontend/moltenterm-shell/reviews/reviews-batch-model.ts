@@ -10,7 +10,14 @@ import { t, tCount } from "../i18n/i18n";
 import type { ReviewMergeMethod, ReviewMergeMethods } from "../review/review-client";
 import { Forecast } from "./reviews-forecast-model";
 import { ReviewPr, Tone } from "./reviews-model";
-import { FirstInOrder, MergeOrder, MergeOrderStep, mergeOrderReason, suggestedMergeOrder } from "./reviews-order-model";
+import {
+    FirstInOrder,
+    MergeOrder,
+    MergeOrderStep,
+    mergeOrderReason,
+    stackedOn,
+    suggestedMergeOrder,
+} from "./reviews-order-model";
 
 // must match pkg/molten/review/batch.go
 export const QueueAddCommand = "moltenreviewqueueadd";
@@ -45,6 +52,7 @@ export type BatchReason =
     | "blocked"
     | "warnings"
     | "citimeout"
+    | "localci"
     | "unknown"
     | "mergefailed"
     | "read"
@@ -58,7 +66,13 @@ export type BatchReason =
     | "interrupted"
     | "pushed"
     | "withdrawn"
-    | "method";
+    | "method"
+    | "cannotrebase"
+    | "stacked"
+    | "linearchanged"
+    | "fork"
+    | "unsafebranch"
+    | "branchmismatch";
 
 // The reasons worded under reviews.batch.why; any other reads "not reached".
 const WordedReasons = new Set<BatchReason>([
@@ -73,6 +87,7 @@ const WordedReasons = new Set<BatchReason>([
     "blocked",
     "warnings",
     "citimeout",
+    "localci",
     "unknown",
     "mergefailed",
     "read",
@@ -87,6 +102,12 @@ const WordedReasons = new Set<BatchReason>([
     "pushed",
     "withdrawn",
     "method",
+    "cannotrebase",
+    "stacked",
+    "linearchanged",
+    "fork",
+    "unsafebranch",
+    "branchmismatch",
 ]);
 export type BatchKept = "changes" | "unpushed" | "rebasing" | "working" | "unread";
 // An earlier queue's worktree that stays (#1122), and why.
@@ -107,6 +128,10 @@ export type BatchPr = {
     planid?: string;
     method?: string;
     override?: boolean;
+    // linear: Rebase with the agent (#2946), the queue's agent makes the branch a straight line on the base first.
+    linear?: boolean;
+    // on: the PRs its branch is built on (stacked, #2946); the queue never merges it before them.
+    on?: number[];
 };
 
 export type BatchItem = BatchPr & {
@@ -122,11 +147,20 @@ export type BatchItem = BatchPr & {
     code?: string;
     // status: GitHub's HTTP status when it did not answer (reason unavailable), none for a timeout or the network.
     status?: number;
+    // count: the review threads still open when the plan held the merge for them (code threadsopen).
+    count?: number;
     byyou?: boolean;
     head?: string;
     rebases?: number;
     ciruns?: number;
+    // fork: its branch lives in a fork, where the queue's agent cannot push (#2946).
+    fork?: boolean;
+    // missing: while it waits for its checks, those its head does not show yet (#2949).
+    missing?: string[];
     waiting?: boolean;
+    // superseded (#3002): its agent could not be started, and an agent took the PR's rebase over since; the stop
+    // belonged to that attempt and asks nothing any more.
+    superseded?: boolean;
     startedat?: number;
     endedat?: number;
 };
@@ -234,7 +268,8 @@ export function batchSelectable(pr: ReviewPr): boolean {
     return pr != null && !pr.draft;
 }
 
-export type BatchPlanStep = { pr: ReviewPr; rank: number; reason: string; rebase: boolean };
+// on: the PRs of the plan its branch is built on (stacked, #2946), which the queue merges first.
+export type BatchPlanStep = { pr: ReviewPr; rank: number; reason: string; rebase: boolean; on?: number[] };
 
 // BatchPlan is what the confirmation modal shows: the selected PRs in the suggested order (their list order while the
 // forecast cannot say), and the CI runs that order should redo.
@@ -244,7 +279,20 @@ export type BatchPlan = {
     cost: number;
     uptodate: string;
     method: string;
+    // outside: a selected PR built on an open PR left out of the selection (#2946), which would merge that PR's
+    // commits along with its own; the group merge does not start until the base joins it.
+    outside?: { number: number; bases: number[] }[];
 };
+
+// batchOutsideText: the sentence that holds the group merge while a selected PR is built on one left out; "" when none.
+export function batchOutsideText(plan: BatchPlan): string {
+    const first = plan?.outside?.[0];
+    if (first == null) {
+        return "";
+    }
+    const bases = first.bases.map((n) => `#${n}`).join(", ");
+    return t("reviews.batch.confirm.stackedOutside", { number: first.number, bases });
+}
 
 export function batchPlan(
     forecast: Forecast,
@@ -256,6 +304,7 @@ export function batchPlan(
     const prs = (selected ?? []).filter(batchSelectable);
     const order = suggestedMergeOrder(forecast, prs, listed, first);
     const byNumber = new Map(prs.map((pr) => [pr.number, pr]));
+    const selectedNumbers = new Set(byNumber.keys());
     const stepOf = new Map<number, MergeOrderStep>([...order.steps, ...order.outside].map((s) => [s.number, s]));
     // The reasons name the PRs by the number their cards show (#1108).
     const ids: Record<number, number> = {};
@@ -267,19 +316,29 @@ export function batchPlan(
         .map((n, i) => {
             const pr = byNumber.get(n);
             const step = stepOf.get(n);
+            const on = stackedOn(forecast, pr, listed, selectedNumbers);
             return {
                 pr,
                 rank: i + 1,
                 reason: step != null ? mergeOrderReason(step, base, pr, ids) : "",
                 rebase: step?.rebase ?? false,
+                ...(on.length > 0 ? { on } : {}),
             };
         });
+    const open = new Set((listed ?? []).map((p) => p.number));
+    const outside = steps
+        .map((s) => ({
+            number: s.pr.number,
+            bases: stackedOn(forecast, s.pr, listed).filter((n) => open.has(n) && !selectedNumbers.has(n)),
+        }))
+        .filter((o) => o.bases.length > 0);
     return {
         steps,
         usable: order.usable,
         cost: order.cost + order.outside.length,
         uptodate: order.uptodate,
         method: forecast?.method ?? "",
+        ...(outside.length > 0 ? { outside } : {}),
     };
 }
 
@@ -363,7 +422,7 @@ export function batchStartRequest(
         repo,
         base,
         method,
-        prs: plan.steps.map((s) => batchPrOf(s.pr)),
+        prs: plan.steps.map((s) => ((s.on?.length ?? 0) > 0 ? { ...batchPrOf(s.pr), on: s.on } : batchPrOf(s.pr))),
         source: "batch",
         order: order?.length ? order : shown,
         workspaceid,
@@ -503,6 +562,30 @@ export function batchTitle(run: BatchRun, ids?: ShownIds): string {
     return tCount("reviews.batch.banner.interrupted", count, vars);
 }
 
+function isLocalCiCheck(name: string): boolean {
+    const lower = name.toLowerCase();
+    return lower.startsWith("local-") || lower.includes("local ci") || lower.includes("local-ci");
+}
+
+// batchMissingChecks (#2949): what a PR waiting for its checks waits for that its head does not show yet, so the wait
+// names it instead of "its checks". The local CI's come first: nothing on GitHub runs them, so they are the ones to
+// read. key: waitingLocal or waitingMissing, none when nothing is missing (the checks only run).
+export function batchMissingChecks(item: BatchItem): {
+    key?: "waitingLocal" | "waitingMissing";
+    vars: { sha: string; missing: string };
+} {
+    const missing = item?.missing ?? [];
+    const local = missing.filter(isLocalCiCheck);
+    const sha = (item?.head ?? "").slice(0, 7);
+    if (local.length > 0) {
+        return { key: "waitingLocal", vars: { sha, missing: local.join(", ") } };
+    }
+    if (missing.length > 0) {
+        return { key: "waitingMissing", vars: { sha, missing: missing.join(", ") } };
+    }
+    return { vars: { sha, missing: "" } };
+}
+
 // batchStepText: what happens to the PR, in one line. firstName: the agent's, when its terminal is known (#1123).
 export function batchStepText(run: BatchRun, item: BatchItem, firstName?: string): string {
     if (item == null) {
@@ -524,10 +607,18 @@ export function batchStepText(run: BatchRun, item: BatchItem, firstName?: string
             return t("reviews.batch.step.checking", vars);
         case "rebasing":
             return t("reviews.batch.step.rebasing", vars);
-        case "waitingchecks":
+        case "waitingchecks": {
+            const wait = batchMissingChecks(item);
+            if (wait.key === "waitingLocal") {
+                return t("reviews.batch.step.waitingLocal", { ...vars, ...wait.vars });
+            }
+            if (wait.key === "waitingMissing") {
+                return t("reviews.batch.step.waitingMissing", { ...vars, ...wait.vars });
+            }
             return (item.rebases ?? 0) > 0
                 ? t("reviews.batch.step.waitingRebased", vars)
                 : t("reviews.batch.step.waitingChecks", vars);
+        }
         case "merging":
             return t("reviews.batch.step.merging", vars);
         case "merged":
@@ -553,6 +644,15 @@ export function batchReasonText(item: BatchItem, base: string): string {
     }
     if (item.reason === "warnings" && (item.names ?? []).includes("releasemethod")) {
         return t("reviews.batch.why.releaseMethod", { base });
+    }
+    if (item.reason === "linearchanged" && (item.names ?? []).includes("merges")) {
+        return t("reviews.batch.why.linearmerges", vars);
+    }
+    if (item.reason === "cannotrebase" && item.fork) {
+        return t("reviews.batch.why.cannotrebaseFork", vars);
+    }
+    if (item.reason === "cannotrebase" && (item.names ?? []).length > 0 && item.names.every((m) => m === "rebase")) {
+        return t("reviews.batch.why.cannotrebaseOnly", vars);
     }
     if (item.reason === "unavailable") {
         return item.status
@@ -606,7 +706,40 @@ export function queueRank(run: BatchRun, number: number): number {
 
 // What the developer can do about a PR the queue stopped (#1871): try it again alone, have it rebased, validate it
 // again, look at its CI or at the PR on GitHub.
-export type BatchStopAction = "retry" | "rebase" | "revalidate" | "ci" | "github";
+// A branch GitHub cannot rebase (#2946) has two ways out: linear (Rebase with the agent: the queue's agent makes it a
+// straight line, then it waits for its CI in its place) and method (Merge with another method, confirmed in the sheet).
+// A PR built on one closed without a merge (#2953) has two too: unstack (the agent rebases only the PR's own commits onto
+// the base) and openbase (the closed PR on GitHub).
+export type BatchStopAction =
+    | "retry"
+    | "rebase"
+    | "revalidate"
+    | "ci"
+    | "github"
+    | "linear"
+    | "method"
+    | "unstack"
+    | "openbase";
+
+// must match BatchStackedClosed in pkg/molten/review/batch.go
+const StackedClosed = "closed";
+
+// stackedBaseOf: the PR a stacked stop names as the one the branch is built on, 0 when it names none (#2953).
+export function stackedBaseOf(item: BatchItem): number {
+    if (item?.reason !== "stacked") {
+        return 0;
+    }
+    const n = Number(item.names?.[0]);
+    return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+// prUrlOf: the address of PR number in the repository of a PR's address; the PR's own when number is 0.
+export function prUrlOf(url: string, number: number): string {
+    if (!url || !(number > 0)) {
+        return url;
+    }
+    return url.replace(/\/pull\/\d+(?=[/?#]|$).*$/, `/pull/${number}`);
+}
 
 // Where the checks of a stopped PR stand now on the commit the developer validated (#2141): every one passed, or some
 // still run with none failing.
@@ -618,6 +751,8 @@ export type BatchStopCleared = "passed" | "running";
 export type BatchStopHelp = {
     sentence: string;
     action: BatchStopAction;
+    // also: a second way out, beside the action (#2946).
+    also?: BatchStopAction;
     outage: boolean;
     detail: string;
     cleared?: BatchStopCleared;
@@ -639,14 +774,86 @@ const StopActions: Partial<Record<BatchReason, BatchStopAction>> = {
     pushed: "revalidate",
     failing: "ci",
     citimeout: "ci",
+    localci: "ci",
     blocked: "github",
+    cannotrebase: "linear",
+    // Built on a PR that left the queue unmerged: once that one is merged, Try again merges it.
+    stacked: "retry",
+    // The agent's straight line differs from what was validated: the developer reviews it and validates it again.
+    linearchanged: "revalidate",
+    // The agent cannot push to a fork, nor take a branch name a shell would run: its author or GitHub answers.
+    fork: "github",
+    unsafebranch: "github",
+    // GitHub names another branch for the PR than the one validated: Validate again reads it afresh.
+    branchmismatch: "revalidate",
+};
+
+// The second way out of a stop, beside its action (#2946).
+const AlsoStopActions: Partial<Record<BatchReason, BatchStopAction>> = {
+    cannotrebase: "method",
 };
 
 // A stop no action above answers still offers one (#2141): the PR on GitHub.
 const FallbackStopAction: BatchStopAction = "github";
 
 // The reasons whose raw error is shown behind Details instead of inside the sentence.
-const DetailReasons = new Set<BatchReason>(["mergefailed", "read", "agentstart", "unavailable"]);
+const DetailReasons = new Set<BatchReason>(["mergefailed", "read", "agentstart", "unavailable", "cannotrebase"]);
+
+// What GitHub's refusal of a merge says (#2946), matched on its raw message, and the sentence and action it takes in
+// the row: never a bare "GitHub refused the merge" when GitHub said why. The raw message stays behind Details.
+type BatchRefusal = { key: string; action: BatchStopAction; also?: BatchStopAction };
+const Refusals: { re: RegExp; refusal: BatchRefusal }[] = [
+    {
+        re: /can[’']?t be rebased|cannot be rebased|can not be rebased/i,
+        refusal: { key: "cannotrebase", action: "linear", also: "method" },
+    },
+    { re: /base branch was modified/i, refusal: { key: "basemoved", action: "retry" } },
+    { re: /head branch was modified/i, refusal: { key: "headmoved", action: "revalidate" } },
+    { re: /not mergeable|merge conflict/i, refusal: { key: "conflict", action: "rebase" } },
+    { re: /approving review|review is required|changes requested/i, refusal: { key: "review", action: "github" } },
+    { re: /status check|checks? (are|is) (expected|required|failing)/i, refusal: { key: "checks", action: "ci" } },
+    {
+        re: /merge method|merges are not allowed|not allowed on this repository/i,
+        refusal: { key: "method", action: "method" },
+    },
+    { re: /permission|not authorized|must have (push|write|admin)/i, refusal: { key: "permission", action: "github" } },
+];
+
+// batchRefusal: what a GitHub refusal of the merge means, null when its message names nothing known.
+export function batchRefusal(detail: string): BatchRefusal {
+    if (!detail) {
+        return null;
+    }
+    return Refusals.find((r) => r.re.test(detail))?.refusal ?? null;
+}
+
+// heldByReview: a merge the plan held back for the review (FR-REV-037, #3072), worded as the plan's own check words it
+// (review.validate.checkCode.*), so the stop never says only "GitHub refused the merge" when the plan said why; null
+// for any other stop. Open threads and a request for changes wait for the reviewer: Try again would be held the same
+// way, so the PR on GitHub is the way out; threads that could not be read are worth reading again.
+export function heldByReview(item: BatchItem): { sentence: string; action: BatchStopAction } {
+    if (item?.reason !== "mergefailed") {
+        return null;
+    }
+    switch (item.code) {
+        case "changes":
+            return { sentence: t("review.validate.checkCode.changes"), action: "github" };
+        case "threadsopen":
+            return { sentence: tCount("review.validate.checkCode.threadsopen", item.count ?? 1), action: "github" };
+        case "threadsunread":
+            return { sentence: t("review.validate.checkCode.threadsunread"), action: "retry" };
+    }
+    return null;
+}
+
+// The stops that are a failed launch of the queue's agent (#3002): they belong to that attempt, so an agent at work on
+// the branch since answers them. Must match batchLaunchFailed in pkg/molten/review/batch_takeover.go.
+const LaunchFailureReasons = new Set<BatchReason>(["agentstart"]);
+
+// batchLaunchFailed: the queue stopped on the PR because its agent could not be started, and nothing took over since.
+export function batchLaunchFailed(item: BatchItem): boolean {
+    return item?.state === "stopped" && LaunchFailureReasons.has(item.reason) && !item.superseded;
+}
 
 // The stops whose cause may clear by itself (#2141): checks that did not finish in time, or failed and are rerun.
 const ClearingReasons = new Set<BatchReason>(["citimeout", "failing"]);
@@ -687,29 +894,89 @@ export function batchStopHelp(item: BatchItem, base: string, pr?: ReviewPr): Bat
             cleared,
         };
     }
+    const held = heldByReview(item);
+    if (held != null) {
+        return { sentence: held.sentence, action: held.action, outage: false, detail: "" };
+    }
     const detail = DetailReasons.has(item.reason) ? [item.detail, item.code].filter(Boolean).join(" ") : "";
+    const refusal = item.reason === "mergefailed" ? batchRefusal(item.detail) : null;
+    if (refusal != null) {
+        return {
+            sentence: t(`reviews.batch.stop.refused.${refusal.key}`, { base }),
+            action: refusal.action,
+            ...(refusal.also != null ? { also: refusal.also } : {}),
+            outage: false,
+            detail,
+        };
+    }
     const sentence =
         item.reason === "mergefailed" || item.reason === "read" || item.reason === "agentstart"
             ? t(`reviews.batch.stop.${item.reason}`)
             : item.state === "failed"
               ? t("reviews.batch.step.failed", { names: (item.names ?? []).join(", ") })
               : batchReasonText(item, base);
+    if (item.reason === "linearchanged") {
+        return {
+            sentence,
+            action: StopActions.linearchanged,
+            outage: false,
+            detail: linearRestoreText(item),
+        };
+    }
+    if (item.reason === "stacked" && item.code === StackedClosed && stackedBaseOf(item) > 0) {
+        // Try again waits for a merge that will never come: the ways out take the branch off the closed PR, or look at it.
+        return {
+            sentence: t("reviews.batch.stop.stackedClosed", { names: (item.names ?? []).join(", "), base }),
+            action: item.fork ? "github" : "unstack",
+            also: "openbase",
+            outage: false,
+            detail: "",
+        };
+    }
+    let action = StopActions[item.reason] ?? FallbackStopAction;
+    let also = AlsoStopActions[item.reason];
+    if (item.reason === "cannotrebase") {
+        // Review L2, L3: no agent's rebase for a fork, no other method when the repository allows only rebase.
+        const onlyRebase = (item.names ?? []).length > 0 && item.names.every((m) => m === "rebase");
+        const ways = [...(item.fork ? [] : ["linear" as const]), ...(onlyRebase ? [] : ["method" as const])];
+        action = ways[0] ?? "github";
+        also = ways[1];
+    }
     return {
         sentence,
-        action: StopActions[item.reason] ?? FallbackStopAction,
+        action,
+        ...(also != null ? { also } : {}),
         outage: item.reason === "unavailable",
         detail: item.reason === "unavailable" ? (item.detail ?? "") : detail,
     };
 }
 
+const OidRe = /^[0-9a-f]{40}$/;
+
+// linearRestoreText: Details of a straight line the queue refused (#2946): the head the branch had before the agent's
+// push, and the one command that puts it back (the lease on the commit pushed, so nothing newer is overwritten); ""
+// when the run does not hold both commits.
+export function linearRestoreText(item: BatchItem): string {
+    const old = item.head ?? "";
+    const pushed = item.detail ?? "";
+    if (!OidRe.test(old) || !OidRe.test(pushed) || !item.headref) {
+        return "";
+    }
+    const branch = item.headref;
+    const command = `git push --force-with-lease=refs/heads/${branch}:${pushed} origin ${old}:refs/heads/${branch}`;
+    return t("reviews.batch.stop.linearRestore", { head: old, command });
+}
+
 // batchRetryRequest: Try again on a PR the queue stopped puts it back alone (#1871), bound to the commit the developer
 // validated, with the method it had; the others are left as they are. A queue still running takes it back in its
 // place, an ended one starts again with it alone.
+// linear: Rebase with the agent (#2946), the queue's agent makes the branch a straight line first.
 export function batchRetryRequest(
     run: BatchRun,
     item: BatchItem,
     workspaceid: string,
-    order?: number[]
+    order?: number[],
+    linear?: boolean
 ): QueueAddRequest {
     return {
         dir: run.dir,
@@ -725,6 +992,8 @@ export function batchRetryRequest(
                 url: item.url,
                 ticket: item.ticket,
                 method: item.method || run.method,
+                ...(linear ? { linear: true } : {}),
+                ...((item.on?.length ?? 0) > 0 ? { on: item.on } : {}),
             },
         ],
         source: item.source ?? "validate",
@@ -755,6 +1024,9 @@ export function batchRowMark(run: BatchRun, number: number, pr?: ReviewPr): Batc
         return null;
     }
     const item = run.items[index];
+    if (item.superseded) {
+        return null;
+    }
     const current = index === run.current && batchActive(run);
     const title = batchStepText(run, item);
     const mark = (key: string, tone: Tone, vars: Record<string, string | number> = {}): BatchRowMark => ({

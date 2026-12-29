@@ -7,6 +7,7 @@ import type { AgentStatesData } from "../agent-state-model";
 import { I18nModel } from "../i18n/i18n";
 import { BatchStopLine } from "./reviews-batch";
 import {
+    batchActive,
     BatchItem,
     BatchReason,
     batchRetryRequest,
@@ -16,7 +17,6 @@ import {
 } from "./reviews-batch-model";
 import type { ReviewCheck, ReviewPr } from "./reviews-model";
 import {
-    batchBannerTurn,
     batchStoppedOn,
     CardContext,
     cardStates,
@@ -206,21 +206,18 @@ describe("a stopped PR whose stop reason cleared (#2141)", () => {
     });
 });
 
-describe("the running merge queue's banner (#2141)", () => {
-    it("heads the list in both sorts while the queue runs, and goes back to In progress once it ended", () => {
+describe("the running merge queue's banner (#2141, #3122)", () => {
+    it("heads the list in both sorts and needs no In progress section, and an ended queue has no banner at all", () => {
         const waitingCi = item({ state: "waitingchecks", reason: undefined });
         const running = { ...run([waitingCi]), state: "running", current: 0 } as BatchRun;
-        expect(batchBannerTurn(running)).toBeNull();
-        expect(batchBannerTurn({ ...running, state: "cancelling" })).toBeNull();
-        expect(batchBannerTurn(run([item()]))).toBe("waiting");
-        // The banner no longer needs an empty In progress section to show in, whatever the sort.
+        expect(batchActive(running)).toBe(true);
+        expect(batchActive({ ...running, state: "cancelling" })).toBe(true);
+        expect(batchActive(run([item()]))).toBe(false);
         const { card } = sections(Green, running);
         for (const sort of ["state", "merge"] as const) {
-            const shown = withTurnShown(
-                sectionsByTurn([Green], { [Green.number]: card }, sort),
-                "waiting",
-                batchBannerTurn(running) === "waiting"
-            ).map((s) => s.turn);
+            const shown = withTurnShown(sectionsByTurn([Green], { [Green.number]: card }, sort), "waiting", false).map(
+                (s) => s.turn
+            );
             expect(shown, sort).toEqual(["ready"]);
         }
     });

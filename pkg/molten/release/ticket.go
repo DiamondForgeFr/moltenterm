@@ -245,10 +245,29 @@ func (e *Env) releaseTicket(ctx context.Context, p *Project, base string) (int, 
 }
 
 type milestoneListed struct {
-	Number      int             `json:"number"`
-	Title       string          `json:"title"`
-	State       string          `json:"state"`
+	Number  int    `json:"number"`
+	Title   string `json:"title"`
+	State   string `json:"state"`
+	HtmlUrl string `json:"html_url"`
+	// How a closed issue was closed (completed, not_planned, duplicate): a ticket cancelled on purpose is not one that was
+	// forgotten.
+	StateReason string `json:"state_reason"`
+	// The issues under it: a ticket that groups others (an epic) closes with none of its own change.
+	SubIssues *struct {
+		Total int `json:"total"`
+	} `json:"sub_issues_summary"`
 	PullRequest json.RawMessage `json:"pull_request"`
+}
+
+// groupsOthers tells that an issue holds sub-issues: it is a grouper, closed when its children are, with no change of its
+// own.
+func (i milestoneListed) groupsOthers() bool {
+	return i.SubIssues != nil && i.SubIssues.Total > 0
+}
+
+// cancelled tells that an issue was closed on purpose, with nothing to ship: not planned, or a duplicate of another.
+func (i milestoneListed) cancelled() bool {
+	return i.StateReason == "not_planned" || i.StateReason == "duplicate"
 }
 
 func (i milestoneListed) open() bool {

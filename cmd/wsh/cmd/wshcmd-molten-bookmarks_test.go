@@ -41,6 +41,50 @@ func TestFormatMoltenBookmarksListsEachOnceWithItsPlacesAndKeepsTheNote(t *testi
 	}
 }
 
+// FR-BRW-027: a file of this computer is told as such, with its path, under its address.
+func TestFormatMoltenBookmarksTellsALocalFileWithItsPath(t *testing.T) {
+	t.Parallel()
+	got := formatMoltenBookmarks(molten.BookmarksView{
+		Project: molten.BookmarksProject{Id: "p1", Name: "site-web"},
+		Bookmarks: []molten.Bookmark{
+			{
+				Title: "The spec", Url: "file:///home/dev/My%20Docs/spec.html", Local: true, Path: "/home/dev/My Docs/spec.html",
+				Places: []molten.BookmarkPlace{{Level: "project", Name: "site-web"}},
+			},
+			{Title: "Web", Url: "https://example.com/", Places: []molten.BookmarkPlace{{Level: "app"}}},
+		},
+	})
+	want := "- The spec: file:///home/dev/My%20Docs/spec.html\n" +
+		"  local file on this computer: /home/dev/My Docs/spec.html\n" +
+		"  places: project site-web\n" +
+		"- Web: https://example.com/\n" +
+		"  places: app\n"
+	if !strings.Contains(got, want) {
+		t.Fatalf("got:\n%s\nwant it to contain:\n%s", got, want)
+	}
+	if strings.Count(got, "local file on this computer") != 1 {
+		t.Fatalf("only the file is local: %s", got)
+	}
+}
+
+func TestMoltenBookmarkJSONCarriesLocalAndPathOnlyForAFile(t *testing.T) {
+	t.Parallel()
+	file, err := json.Marshal(molten.Bookmark{Title: "The spec", Url: "file:///home/dev/spec.html", Local: true, Path: "/home/dev/spec.html"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(file), `"local":true`) || !strings.Contains(string(file), `"path":"/home/dev/spec.html"`) {
+		t.Errorf("a file: %s", file)
+	}
+	web, err := json.Marshal(molten.Bookmark{Title: "Web", Url: "https://example.com/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(web), `"local"`) || strings.Contains(string(web), `"path"`) {
+		t.Errorf("a web page carries no local mark: %s", web)
+	}
+}
+
 func TestFormatMoltenBookmarksNamesTheWorkspaceWhenThereIsNoProject(t *testing.T) {
 	t.Parallel()
 	view := molten.BookmarksView{

@@ -139,6 +139,9 @@ type SettingsType struct {
 	// MOLTENTERM-PATCH (#2589): the consent to start a security fix without a click (FR-REV-036 AC10, pkg/molten/secfix). A
 	// pointer: unset means the Integration panel never asked, false that the developer said it only offers the fix.
 	ReviewSecurityFix *bool `json:"review:securityfix,omitempty" jsonschema_description:"Start the fix of a dependency advisory that blocks pull requests on its own, in the background, as soon as MoltenTerm sees the block (one ticket and one agent per set of advisories; it never merges). Off when unset or false: MoltenTerm only offers the fix. Counts only once confirmed in MoltenTerm's own window, which asks once; a terminal cannot set it"`
+	// MOLTENTERM-PATCH (#3129, #3140): the explanation of a pull request, written by itself as soon as it is ready to merge
+	// or when its Validate window opens (FR-REV-039). A pointer: unset is on, false is off (pkg/molten/prexplain/consent.go).
+	ReviewExplainPr *bool `json:"review:explainpr,omitempty" jsonschema_description:"Write the explanation of a pull request by itself, in the interface language, with the project's coding agent and no tool, as soon as the pull request is ready to merge or when its Validate window opens. What is sent to that agent: the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' numbers, titles, labels and first lines, the titles of the other parts of those tickets, and its changed lines (cut, with what looks like a secret left out, and the files that usually hold secrets left out, their names too), at most 10 times an hour and 40 times a day; a pull request from a fork is written only when its window opens. On when unset; false writes nothing by itself, and a click on Explain in the window still writes one explanation. A terminal cannot set it"`
 	// MOLTENTERM-PATCH (#623): the interface language (FR-I18N-001, frontend/moltenterm-shell/i18n).
 	AppLanguage string `json:"app:language,omitempty" jsonschema_description:"The interface language: system (the OS preferred languages, the default), en, fr or an installed language"`
 
@@ -278,6 +281,9 @@ type SettingsType struct {
 	// MOLTENTERM-PATCH (#2203): how near Brokk stands (FR-BOSS-009, AC75, frontend/moltenterm-shell/boss/brokk-colleague.ts).
 	BossProximity string `json:"boss:proximity,omitempty" jsonschema:"enum=discreet,enum=colleague" jsonschema_description:"How near Brokk stands. discreet: only the events that matter, no moments and no model call; colleague: he says hello, suggests breaks and lets you know in the evening, and his model may phrase them. Colleague when unset"`
 
+	// MOLTENTERM-PATCH (#2941): Brokk's tips (FR-BOSS-015, frontend/moltenterm-shell/boss/brokk-tips.ts).
+	BossTips *bool `json:"boss:tips,omitempty" jsonschema_description:"Now and then a MoltenTerm tip in Brokk's bubble, at most one a day. On when unset; false shows no tip"`
+
 	// MOLTENTERM-PATCH (#2341): the developer's choice over which providers Brokk's usage grid shows (FR-BOSS-009, AC97, frontend/moltenterm-shell/boss/brokk-usage-model.ts).
 	BossUsageShow []string `json:"boss:usageshow,omitempty" jsonschema_description:"Coding agents (claude, codex) that Brokk's usage grid always shows, even when they were not used for 7 days and their plan is not paid. Set from a row's menu in the grid and from the Not used lately list"`
 	BossUsageHide []string `json:"boss:usagehide,omitempty" jsonschema_description:"Coding agents (claude, codex) that Brokk's usage grid never shows, even on a paid plan. Set from a row's menu in the grid"`
@@ -300,6 +306,7 @@ type SettingsType struct {
 	MoltenResourcesReserveMem   *int64 `json:"molten:resources:reservemem,omitempty" jsonschema:"minimum=1,maximum=512" jsonschema_description:"The memory MoltenTerm keeps for your own apps before it budgets heavy work, in GiB (1 to 512, and less than this computer has). Unset, auto or out of range: a fifth of the memory, at least 4 GiB"`
 	MoltenResourcesSlots        *int64 `json:"molten:resources:slots,omitempty" jsonschema:"minimum=1,maximum=8" jsonschema_description:"How many heavy commands (full test suites, builds, browser tests) may run at once (1 to 8). A number wins over the formula, never below 1. Unset, auto or out of range: worked out from the cores and the memory"`
 	MoltenResourcesAgents       *int64 `json:"molten:resources:agents,omitempty" jsonschema:"minimum=1,maximum=32" jsonschema_description:"How many agents may work at once (1 to 32). A number wins over the formula. Unset, auto or out of range: worked out from the heavy-work places, the memory and what this computer learned of your agents"`
+	MoltenResourcesFreeIdle     *bool  `json:"molten:resources:freeidle,omitempty" jsonschema_description:"Free a heavy-work slot by itself once its command did nothing for 30 minutes while another run waits for it. The command is never stopped. Unset: on"`
 
 	// MOLTENTERM-PATCH (#1407): the molten reveal of a settings block opened in the library (FR-SHELL-088, frontend/moltenterm-shell/library/settings-reveal.ts).
 	MoltentermSettingsReveal *bool `json:"moltenterm:settingsreveal,omitempty" jsonschema_description:"A settings block opened in the library is revealed by molten flows that cool and break open, under 700 ms; false, or reduced motion, fades it in instead"`
@@ -341,6 +348,9 @@ type SettingsType struct {
 
 	// MOLTENTERM-PATCH (#2537): the comment mode's first-use hint, shown once (frontend/moltenterm-shell/browser/annotate-layer.tsx).
 	MoltentermAnnotateHint bool `json:"moltenterm:annotatehint,omitempty" jsonschema_description:"Whether the comment mode of a web page panel already showed its first-use hint (Draw, frame or click an element to comment on it. Escape to leave). Set by the mode the first time it starts"`
+
+	// MOLTENTERM-PATCH (#3128): whether the technical summary of the Validate window's Explanation step is open, kept for the next pull requests (frontend/moltenterm-shell/review/review-validate-prefs.ts).
+	MoltentermValidateTech bool `json:"moltenterm:validatetech,omitempty" jsonschema_description:"Whether the technical summary of the Validate window's Explanation step is open (true) or folded (unset, the default). Set by the summary's header; kept for the next pull requests"`
 
 	WidgetClear    bool  `json:"widget:*,omitempty"`
 	WidgetShowHelp *bool `json:"widget:showhelp,omitempty"`

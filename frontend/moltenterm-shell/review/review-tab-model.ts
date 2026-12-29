@@ -28,7 +28,7 @@ import { MoltentermNotifications } from "../notifications-store";
 import { agentChoiceOf, agentStartOf, askAgentChoice, showStartedAgent } from "../reviews/agent-choice";
 import { ReviewsEvent, reviewsGet } from "../reviews/reviews-client";
 import { knownMerge, mergedNumbers, ReviewsMerges } from "../reviews/reviews-merges";
-import { ReviewsAnswer, splitReviews } from "../reviews/reviews-model";
+import { ReviewPr, ReviewsAnswer, splitReviews } from "../reviews/reviews-model";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { whileShown } from "../tab-activity";
 import { openFileInPreview } from "../term-copy/term-copy";
@@ -72,7 +72,10 @@ import {
     translateReview,
     useReviewRewrite,
 } from "./review-client";
+import { askAssistedReview } from "../reviews/assisted-review-ask";
 import { watchAssistRequests } from "./review-assist";
+import { wireExplanationSource } from "./review-explanation-wire";
+import { watchFileRequests } from "./review-file-request";
 import { attachDiffActions, DiffActions } from "./review-diff-actions";
 import {
     isReviewMerged,
@@ -310,11 +313,27 @@ export abstract class ReviewTabModel implements ViewModel {
         this.nodeModel = nodeModel;
         const blockAtom = WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId));
         this.prAtom = atom((get) => (get(blockAtom)?.meta?.[ReviewPrMetaKey] as ReviewPrInfo) ?? null);
+        wireExplanationSource();
         this.validator = new ReviewValidateModel(this.prAtom, this.stateAtom, {
             inTab: true,
             reviewNewCommits: () => this.showNewCommits(),
             closeTab: () => closeThisTab(),
             isMerged: () => isReviewMerged(globalStore.get(this.doneAtom)),
+            assistedReview: () => this.askAssistedReview(),
+            showFile: async (path) => this.showFileOfWindow(path),
+            rebase: {
+                ask: async () => {
+                    const row = this.listPrOfWindow();
+                    return row == null ? null : ReviewsModel.getInstance().askRebase(this.pr().dir, row.pr, row.repo);
+                },
+                asked: () => {
+                    const row = this.listPrOfWindow();
+                    return row == null
+                        ? null
+                        : ReviewsModel.getInstance().rebaseGestureOf(this.pr().dir, row.pr, row.repo).asked();
+                },
+                available: () => this.listPrOfWindow() != null,
+            },
         });
         this.viewName = atom((get) => {
             const pr = get(this.prAtom);
@@ -409,7 +428,9 @@ export abstract class ReviewTabModel implements ViewModel {
             watchReviewSheetRequests(globalStore.get(atoms.staticTabId), this),
             globalStore.sub(this.doneAtom, () => this.syncDoneMeta()),
             // Assisted review's confirmation, accepted in the Reviews view (FR-REV-033).
-            watchAssistRequests(globalStore.get(atoms.staticTabId), () => this.assist())
+            watchAssistRequests(globalStore.get(atoms.staticTabId), () => this.assist()),
+            // A file the Validate window's Explanation was clicked on, from another surface (FR-REV-038 AC3).
+            watchFileRequests(globalStore.get(atoms.staticTabId), (path) => this.showFileOfWindow(path))
         );
         const onFocus = () => this.checkHead();
         window.addEventListener("focus", onFocus);
@@ -426,6 +447,37 @@ export abstract class ReviewTabModel implements ViewModel {
             return;
         }
         this.showSessionTerminal();
+    }
+
+    // The Validate window's Assisted review (FR-REV-033, FR-REV-038 AC3), asked as the Integration panel asks it: the
+    // diff is already here, so the choice is whether the agent starts beside it. Tells whether the developer went on.
+    async askAssistedReview(): Promise<boolean> {
+        const pr = this.pr();
+        const choice = await askAssistedReview(pr.dir, { number: pr.number, branch: pr.headref, base: pr.baseref });
+        if (choice == null) {
+            return false;
+        }
+        if (choice === "agent") {
+            fireAndForget(() => this.assist());
+        }
+        return true;
+    }
+
+    // The panel's row of this PR, which the Integration panel's rebase gesture is made of: a Review tab has the row
+    // only while the panel's list holds the PR.
+    listPrOfWindow(): { pr: ReviewPr; repo: string } | null {
+        const info = this.pr();
+        const answer = globalStore.get(this.reviewsAnswerAtom);
+        const pr = [...(answer?.ready ?? []), ...(answer?.drafts ?? [])].find((p) => p.number === info?.number);
+        return pr == null ? null : { pr, repo: info.repo };
+    }
+
+    // A file the window's Explanation named: the diff shows it, once the files are read when they are not yet.
+    showFileOfWindow(path: string) {
+        globalStore.set(this.selectedAtom, path);
+        if (this.fileOf(path) != null) {
+            this.selectFile(path);
+        }
     }
 
     stop() {
@@ -1470,6 +1522,7 @@ export abstract class ReviewTabModel implements ViewModel {
 
     dispose() {
         this.startPrompt.answer(false);
+        this.validator.stopExplanation();
         this.stop();
     }
 }

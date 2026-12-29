@@ -14,6 +14,8 @@ import { writeSettings } from "../command-panel/bindings";
 import { t } from "../i18n/i18n";
 import { openSettingsKey, openSettingsSection } from "../settings/settings-open";
 import { BossShowSettingKey } from "./boss-name";
+import { BrokkSession } from "./brokk-session";
+import { signInAgain } from "./brokk-signin";
 
 // The first row of the table "Quand Brokk vient me chercher" in Preferences: the key the menu brings into view.
 export const BrokkTableFirstKey = "boss:visitsecurity";
@@ -58,6 +60,14 @@ export function brokkMenuItems(name: string, leave?: () => void, first?: BrokkMe
             click: () => {
                 leave?.();
                 fireAndForget(() => openSettingsSection("boss"));
+            },
+        },
+        // Always there, without waiting for a failure (FR-BOSS-018, AC-5).
+        {
+            label: t("boss.panel.menuSignIn", { name }),
+            click: () => {
+                leave?.();
+                fireAndForget(() => signInAgain(BrokkSession.getInstance()));
             },
         },
         { type: "separator" },

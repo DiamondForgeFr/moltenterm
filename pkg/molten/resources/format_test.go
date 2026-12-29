@@ -21,6 +21,14 @@ func TestAdviceSaysWhatASessionMayDo(t *testing.T) {
 	unknown := Machine{System: "test", Cores: 8, PerfCores: 8, MemTotal: 16 * GiB, Pressure: PressureUnknown}
 	outside := machineOf(10, 64)
 	outside.CpuBusy = ptr(0.6)
+	warnWithRoom := machineOf(10, 64)
+	warnWithRoom.Pressure, warnWithRoom.MemAvailable = PressureWarn, ptr(16*GiB)
+	warnWithoutRoom := machineOf(10, 64)
+	warnWithoutRoom.Pressure, warnWithoutRoom.MemAvailable = PressureWarn, ptr(8*GiB)
+	underFloor := machineOf(10, 64)
+	underFloor.MemAvailable = ptr(5 * GiB)
+	extremeLoad := machineOf(10, 64)
+	extremeLoad.Load5 = ptr(100.0)
 
 	tests := []struct {
 		name  string
@@ -33,12 +41,20 @@ func TestAdviceSaysWhatASessionMayDo(t *testing.T) {
 			[]string{"You can start 1 more agent (5 working of 6)."}},
 		{"the agents fill their places", Inputs{Machine: machineOf(10, 64), Agents: AgentSample{Working: 6}},
 			[]string{"Do not start another agent: 6 are working and this computer takes 6."}},
-		{"loaded", Inputs{Machine: loaded, Agents: AgentSample{Working: 2}},
-			[]string{"Do not start another agent now: this computer is loaded (2.3 per core).", "nothing is stopped"}},
+		{"loaded: no agent is refused, a second heavy run waits", Inputs{Machine: loaded, Agents: AgentSample{Working: 2}},
+			[]string{"You can start 4 more agents (2 working of 6).", "Run one heavy command at a time for now, since this computer is loaded (2.3 per core)"}},
 		{"short of memory", Inputs{Machine: short},
-			[]string{"Do not start another agent now: its memory is under pressure (critical)."}},
-		{"loaded and short of memory", Inputs{Machine: both},
-			[]string{"this computer is loaded and its memory is under pressure (warn)"}},
+			[]string{"Do not start another agent now: its memory pressure is critical.", "nothing is stopped"}},
+		{"loaded and under a memory warning", Inputs{Machine: both},
+			[]string{"You can start 6 more agents", "since this computer is loaded and its memory is under pressure (warn)", "Its memory is under pressure (warn): that refuses no agent."}},
+		{"a memory warning with room for a second run", Inputs{Machine: warnWithRoom},
+			[]string{"You can start 6 more agents", "at most 2 heavy commands at once", "Its memory is under pressure (warn): that refuses no agent. There is memory for a second heavy command."}},
+		{"a memory warning without room for a second run", Inputs{Machine: warnWithoutRoom},
+			[]string{"You can start 6 more agents", "since its memory is under pressure (warn) and 8.0 GiB is available, short of the 9.4 GiB that one more run needs above the floor", "that refuses no agent."}},
+		{"the memory under its floor", Inputs{Machine: underFloor},
+			[]string{"Do not start another agent now: only 5.0 GiB of memory is available, under the 6.4 GiB it keeps free."}},
+		{"an extreme load", Inputs{Machine: extremeLoad},
+			[]string{"Do not start another agent now: its load over 5 minutes is 10.0 per core, at 10 or more."}},
 		{"other work takes the cores", Inputs{Machine: outside},
 			[]string{"Other work takes the computer: run at most 1 heavy command at once"}},
 		{"a system that tells too little", Inputs{Machine: unknown, Agents: AgentSample{Working: 1}},
@@ -129,9 +145,18 @@ func TestLinesSayWhyNothingStarts(t *testing.T) {
 	m := machineOf(10, 64)
 	m.Loaded, m.CpuPressure = true, ptr(61.0)
 	text := strings.Join(Lines(Budget(Inputs{Machine: m, Agents: AgentSample{Working: 2}})), "\n")
-	for _, want := range []string{"cpu pressure: 61% of the last 10 s waited for a processor", "loaded: yes", "closed (machinebusy)", "agents: 2 working, at most 6, 0 may start now (machinebusy)"} {
+	for _, want := range []string{"cpu pressure: 61% of the last 10 s waited for a processor", "loaded: yes", "closed (machinebusy)", "agents: 2 working, at most 6, 4 may start now"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("lacks %q:\n%s", want, text)
 		}
+	}
+	if strings.Contains(text, "agents: 2 working, at most 6, 4 may start now (") {
+		t.Errorf("a loaded computer refuses no agent:\n%s", text)
+	}
+
+	m.Loaded, m.CpuPressure, m.Pressure = false, nil, PressureCritical
+	text = strings.Join(Lines(Budget(Inputs{Machine: m, Agents: AgentSample{Working: 2}})), "\n")
+	if want := "agents: 2 working, at most 6, 0 may start now (machinebusy: memory)"; !strings.Contains(text, want) {
+		t.Errorf("lacks %q:\n%s", want, text)
 	}
 }

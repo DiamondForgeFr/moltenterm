@@ -38,6 +38,14 @@ export type BuildIdentity = {
     waveBase: string;
 };
 
+// A release line under the default release branch naming, rc-{version} (FR-REL-009). A project that names its lines another
+// way shows the branch in the commit line only: a name is never guessed to be a line.
+const ReleaseLineBranch = /^rc-\d+\.\d+\.\d+$/;
+
+export function isReleaseLineBranch(branch: string): boolean {
+    return ReleaseLineBranch.test(branch ?? "");
+}
+
 export function asBuildChannel(value: string): BuildChannel {
     return value in BuildChannelLabels ? (value as BuildChannel) : "local";
 }
@@ -88,7 +96,14 @@ export function makeBuildIdentity(
     });
     const version = opts.version || build?.version || "";
     const channelLabel = buildChannelLabel(channel);
-    const buildLine = [channelLabel, build?.buildId ? t("build.buildId", { id: build.buildId }) : "", changesLine(build)]
+    // A local build made from a release line names it, whose changes since the last release are the line's: "Gold · rc-1.2.0".
+    const line = !isReleaseChannel(channel) && isReleaseLineBranch(build?.branch) ? build.branch : "";
+    const buildLine = [
+        channelLabel,
+        line,
+        build?.buildId ? t("build.buildId", { id: build.buildId }) : "",
+        changesLine(build),
+    ]
         .filter((s) => s)
         .join(" · ");
     let commitLine = "";
@@ -105,7 +120,7 @@ export function makeBuildIdentity(
         channel,
         channelLabel,
         version,
-        badge: isReleaseChannel(channel) && version ? version : channelLabel,
+        badge: isReleaseChannel(channel) && version ? version : line ? `${channelLabel} · ${line}` : channelLabel,
         buildLine,
         commitLine,
         waveBase: MoltentermWaveBaseVersion,

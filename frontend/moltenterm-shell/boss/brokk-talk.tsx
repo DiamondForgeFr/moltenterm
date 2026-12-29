@@ -24,8 +24,8 @@ import {
     BrainstormPromptAtom,
     BrainstormStateAtom,
     dismissLastBrainstorm,
-    openBrainstorm,
     resumeLastBrainstorm,
+    startBrainstormCommand,
 } from "../brainstorm/brainstorm-boot";
 import { ResumeCard } from "../brainstorm/brainstorm-resume-card";
 import { useBrainstormAllowed } from "../build/use-feature-on";
@@ -35,9 +35,11 @@ import { openSettingsSection } from "../settings/settings-open";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { BossBubbleModel } from "./boss-store";
+import { AgentsViewModel } from "./brokk-agents-view";
 import { ExchangeView } from "./brokk-exchange";
 import { afterCancel, afterClick, afterConfirm, conversationOpen, InlineAction } from "./brokk-exchange-model";
 import { BrokkSession } from "./brokk-session";
+import { onSignedInAgain, rememberSent, signInAgain, takeResend } from "./brokk-signin";
 import {
     canSend,
     fieldAction,
@@ -61,6 +63,7 @@ import {
     talkWayOut,
     talkWayOutKey,
 } from "./brokk-talk-model";
+import { useQueueCardShown } from "./use-queue-card";
 
 // The questions about the brainstorms (#2248) load with the brainstorm, the first time one is asked.
 const BrainstormPrompts = lazy(() =>
@@ -70,6 +73,10 @@ const BrainstormPrompts = lazy(() =>
 // His agent's requests and questions (#2257, AC100) load the first time one is asked, outside the JavaScript every view
 // loads up front (NFR-PERF-003).
 const BrokkPermissions = lazy(() => import("./brokk-permission").then((mod) => ({ default: mod.BrokkPermissions })));
+
+// What he says of the queue (FR-MC-055, #2986): his question about a project, the priorities his agent proposed with their
+// Confirm. It loads the first time there is one, as the Agents panel's Queue view does.
+const BrokkQueueCard = lazy(() => import("./brokk-queue-card").then((mod) => ({ default: mod.QueueTalkCard })));
 
 // The spacing of the open window around what it measures (brokk-group.css): the exchange's padding above and below,
 // and the composer's margin all around.
@@ -138,8 +145,10 @@ export function BrokkTalk({
     const prompted = useAtomValue(BrainstormPromptAtom, { store: globalStore }) != null;
     // The way back to the brainstorm last left (FR-BOSS-010 AC10e, #2284).
     const lastLeft = useAtomValue(BrainstormLastLeftAtom, { store: globalStore });
+    // His question about the queue and the priorities he proposed show in his conversation, where they are answered (#2986).
+    const queueCard = useQueueCardShown();
     // A message waiting for him shows in his conversation, with its Cancel (#2284).
-    const open = conversationOpen(focused, text) || brainstorming || asking || prompted || queued != null;
+    const open = conversationOpen(focused, text) || brainstorming || asking || prompted || queued != null || queueCard;
     // A Cancel or a failure gives the waiting text back to the field, before what was written meanwhile.
     useEffect(() => {
         if (returned == null) {
@@ -152,8 +161,37 @@ export function BrokkTalk({
             }
         });
     }, [returned, session]);
+    // The idea of a search field's `/brainstorm idea` that his agent could not take waits in the field, before what was
+    // written meanwhile (#3108).
+    const givenBack = useAtomValue(session.givenBackAtom, { store: globalStore });
+    useEffect(() => {
+        if (givenBack == null) {
+            return;
+        }
+        const idea = session.takeGivenBack();
+        if (idea != null) {
+            setText(fieldWithReturned(idea, draft));
+        }
+    }, [givenBack, session]);
     useEffect(() => onTyping(text.trim() !== ""), [text, onTyping]);
+    // What he said of the last answer about the queue goes when the developer leaves the conversation.
+    useEffect(() => {
+        if (!conversationOpen(focused, text)) {
+            AgentsViewModel.getInstance().say(null);
+        }
+    }, [focused, text]);
     useEffect(() => () => onTyping(false), [onTyping]);
+    // A Tab into the field is the developer's gesture as a click is: only a window opened right after one begins a new
+    // talk (#3108, AC-2), never a refocus of the system or a switch of tab.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Tab") {
+                session.noteGesture();
+            }
+        };
+        globalThis.addEventListener("keydown", onKey, true);
+        return () => globalThis.removeEventListener("keydown", onKey, true);
+    }, [session]);
     useEffect(() => {
         session.setWindowOpen(open);
         onFocusChange?.(open);
@@ -180,7 +218,8 @@ export function BrokkTalk({
         noteKey != null &&
         !(state.phase === "answering" && answerShows) &&
         !(state.phase === "needsanswer" && asking) &&
-        !(state.phase === "queued" && open && queued != null);
+        !(state.phase === "queued" && open && queued != null) &&
+        !(state.phase === "failed" && state.reason === "cut" && open && last?.role === "brokk" && last.cut === true);
 
     // The field grows with its lines (AC22b, AC103, #2237): measured at its natural height, then capped at six lines.
     // The open window's field has its own size and leading: it is measured again when the window opens or folds.
@@ -246,21 +285,34 @@ export function BrokkTalk({
             setSlashKept(true);
             return;
         }
+        rememberSent(action.text);
         const result = await session.say(action.text, { clearPrompt });
         // What the developer wrote while the message waited stays (`draft` is the field as it is now).
         setText(fieldAfterSend(action.text, draft, result));
     };
+    // A sign-in confirmed, from the note or from his menu, sends the message that was refused for it once, and only when the
+    // field still holds it (FR-BOSS-018, AC-4): the first window that hears it takes the message, so it never goes twice.
+    useEffect(
+        () =>
+            onSignedInAgain(() => {
+                const message = takeResend(draft, globalStore.get(session.stateAtom));
+                if (message === "") {
+                    return;
+                }
+                fireAndForget(async () => {
+                    const result = await session.say(message);
+                    setText(fieldAfterSend(message, draft, result));
+                });
+            }),
+        [session]
+    );
     // `/brainstorm [idea]` (#2257): the mode opens at once, and the idea, when there is one, goes as the message whose
     // answer puts it at the centre. It stays in the field when his agent could not take it. When one of nearly that title
     // is saved, he asks first, and the idea goes only on Start fresh (#2248).
     const startBrainstorm = async (idea: string) => {
         setText("");
-        const sendNow = await openBrainstorm(idea);
-        if (idea === "" || !sendNow) {
-            return;
-        }
-        const result = await session.say(idea);
-        if (keepsText(result) && draft.trim() === "") {
+        const result = await startBrainstormCommand(idea);
+        if (result != null && keepsText(result) && draft.trim() === "") {
             setText(idea);
         }
     };
@@ -303,6 +355,10 @@ export function BrokkTalk({
         }
         if (way === "openTerminal" && state.where != null) {
             showPane(state.where);
+            return;
+        }
+        if (way === "signIn") {
+            fireAndForget(() => signInAgain(session));
             return;
         }
         void send(way === "clearAndSend");
@@ -385,6 +441,7 @@ export function BrokkTalk({
             queued != null ||
             asks ||
             prompted ||
+            queueCard ||
             note != null ||
             slashNote != null ||
             commandHint != null ||
@@ -423,7 +480,7 @@ export function BrokkTalk({
         if (open && scroll != null) {
             scroll.scrollTop = scroll.scrollHeight;
         }
-    }, [open, convoShown, items, state.phase, confirming, text, ask, queued]);
+    }, [open, convoShown, items, state.phase, confirming, text, ask, queued, queueCard]);
 
     // Folded, the field keeps its one row with the button at its end; open, the button stands at the end of the
     // composer's row of controls (AC103). The molten call to action, led by its icon; with nothing to send it is calm,
@@ -489,6 +546,7 @@ export function BrokkTalk({
                 e.preventDefault();
                 void send();
             }}
+            onPointerDownCapture={() => session.noteGesture()}
             onFocus={() => setFocused(true)}
             // The focus moving from the input to a button is still the conversation.
             onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget as Node))}
@@ -514,6 +572,11 @@ export function BrokkTalk({
                             onConfirm={confirm}
                             onCancel={cancel}
                         />
+                        {queueCard ? (
+                            <Suspense fallback={null}>
+                                <BrokkQueueCard name={name} />
+                            </Suspense>
+                        ) : null}
                         {queued != null ? (
                             <div className="mt-brokk-msg" data-role="you" data-testid="brokk-queued">
                                 <span className="sr-only">{t("boss.panel.talk.you")}: </span>

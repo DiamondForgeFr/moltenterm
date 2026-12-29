@@ -21,6 +21,7 @@ import { reportWebviewShown, scrollScript } from "./browser-lifecycle";
 import { BrowserDownloadOpener, BrowserTab, updateTab } from "./browser-model";
 import type { BrowserViewModel } from "./browser-view-model";
 import { isCertificateAsk } from "./client-certificate-store";
+import { DownloadNavigationEvent, isDownloadNavigation } from "./download-navigation";
 import { InsecurePasswordChannel, isConnectionState } from "./connection-security";
 import { isHttpAuthAsk } from "./http-auth";
 import { allowedWhenNavigated, panelAddress } from "./local-page";
@@ -141,9 +142,7 @@ export function TabWebview({
             if (e.isMainFrame === false || /^chrome-error:/i.test(e.url ?? "")) {
                 return;
             }
-            model.setState(
-                updateTab(model.state(), tab.id, { url: e.url, ...allowedWhenNavigated(model.findTab(tab.id), e.url) })
-            );
+            model.setState(updateTab(model.state(), tab.id, { url: e.url, ...allowedWhenNavigated(e.url) }));
             model.signIn.noteNavigation(tab.id, e.url);
             // In-page navigations (anchors, history.pushState on load) do not count as moving on.
             if (e.type === "did-navigate") {
@@ -241,6 +240,11 @@ export function TabWebview({
                 setFirstLoadEnded(true);
             }
         };
+        // A page of this tab started a download (emain/moltenterm-downloads.ts, #2945).
+        const onDownloadNavigation = (e: any) => {
+            if (!isDownloadNavigation(e.detail)) return;
+            model.noteDownloadNavigation(tab.id, e.detail);
+        };
         const onStartNavigation = (e: any) => {
             if (e.isMainFrame === true && model.lookalike.holdOf(tab.id)?.url !== e.url) {
                 model.lookalike.clear(tab.id);
@@ -269,7 +273,7 @@ export function TabWebview({
                     updateTab(model.state(), tab.id, {
                         url,
                         title: undefined,
-                        ...allowedWhenNavigated(model.findTab(tab.id), url),
+                        ...allowedWhenNavigated(url),
                     })
                 );
             }
@@ -402,6 +406,7 @@ export function TabWebview({
         webview.addEventListener("moltenterm-connection", onConnection);
         webview.addEventListener("moltenterm-lookalike-held", onLookalikeHeld);
         webview.addEventListener("did-start-navigation", onStartNavigation);
+        webview.addEventListener(DownloadNavigationEvent, onDownloadNavigation);
         webview.addEventListener("ipc-message", onIpcMessage);
         webview.addEventListener("focus", onFocus);
         webview.addEventListener("blur", onBlur);
@@ -445,6 +450,7 @@ export function TabWebview({
             webview.removeEventListener("moltenterm-connection", onConnection);
             webview.removeEventListener("moltenterm-lookalike-held", onLookalikeHeld);
             webview.removeEventListener("did-start-navigation", onStartNavigation);
+            webview.removeEventListener(DownloadNavigationEvent, onDownloadNavigation);
             webview.removeEventListener("ipc-message", onIpcMessage);
             webview.removeEventListener("focus", onFocus);
             webview.removeEventListener("blur", onBlur);

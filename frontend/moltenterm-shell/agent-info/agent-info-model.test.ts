@@ -21,7 +21,7 @@ import {
     type SubagentRow,
 } from "./agent-info-model";
 
-const names: Record<string, string> = { a: "Valentin", b: "Olivia", c: "Victoire" };
+const names: Record<string, string> = { a: "Valentin", b: "Olivia", c: "Vesper" };
 const nameOf = (id: string) => names[id] ?? "";
 
 describe("linkedAgents", () => {
@@ -35,7 +35,7 @@ describe("linkedAgents", () => {
         const rows = linkedAgents("a", history, {}, nameOf);
         expect(rows).toEqual([
             { blockId: "b", dir: "out", name: "Olivia", goal: "publish again", at: 5, count: 2 },
-            { blockId: "c", dir: "in", name: "Victoire", goal: "review", at: 3, count: 1 },
+            { blockId: "c", dir: "in", name: "Vesper", goal: "review", at: 3, count: 1 },
         ]);
     });
 

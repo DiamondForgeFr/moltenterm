@@ -8,7 +8,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
-import type { CicdLive, CicdRun } from "./cicd-live-client";
+import type { CicdLive, CicdRun, CicdStep } from "./cicd-live-client";
 import type { CicdLiveFoldState } from "./cicd-live-folds";
 import { CicdLiveBlocks, CicdLiveBlocksProps, CicdLiveEnv, CicdLiveEnvProvider } from "./cicd-live-pipeline";
 
@@ -433,6 +433,146 @@ describe("the place tag of every run (#2747)", () => {
         const html = render(busy);
         expect(html).toContain("@min-[56rem]:grid-cols-[minmax(0,18rem)_minmax(9rem,1fr)_auto_auto]");
         expect(html).not.toContain("@min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]");
+    });
+});
+
+describe("where each job of a local CI run runs (#2984)", () => {
+    const RunUrl = `${Github}/actions/runs/9154`;
+
+    const typecheck: CicdStep = {
+        id: "typecheck",
+        name: "Typecheck",
+        status: "done",
+        place: "remote",
+        where: "github-actions run 9154",
+        url: RunUrl,
+        why: "remote: this computer is loaded",
+        whytext: { code: "mission.ci.overflow.loaded" },
+        remote: [{ file: "ci.yml", name: "Typecheck", runid: 9154, url: `${RunUrl}/job/1`, status: "done" }],
+        startedat: Now - 4 * Min,
+        finishedat: Now - 3 * Min,
+    };
+    const frontend: CicdStep = {
+        ...typecheck,
+        id: "vitest",
+        name: "Vitest",
+        status: "running",
+        remote: [
+            {
+                file: "ci.yml",
+                name: "Frontend",
+                runid: 9154,
+                url: `${RunUrl}/job/2`,
+                status: "running",
+                subindex: 4,
+                subtotal: 7,
+            },
+        ],
+        startedat: Now - 2 * Min,
+        finishedat: undefined,
+    };
+    const ledger: CicdStep = { id: "ledger", name: "Ledger", status: "done", place: "local" };
+    const build: CicdStep = {
+        id: "build",
+        name: "Build",
+        status: "todo",
+        place: "local",
+        why: "local: this job needs this computer",
+        whytext: { code: "mission.ci.placement.needsComputer" },
+    };
+
+    const mixed = run("ci:mixed", { steps: [ledger, typecheck, frontend, build] });
+    const mixedLive = live({ runs: [mixed], summary: { running: 1, failed: 0, queued: 0 } });
+
+    it("tags a run that runs in both places once per place, with how many of its jobs are there", () => {
+        const html = block(render(mixedLive), "running");
+        const tags = [...html.matchAll(/data-testid="cicd-live-place"[^>]*>(?:<svg.*?<\/svg>)?([^<]*)</g)].map(
+            (m) => m[1]
+        );
+        expect(tags).toEqual(["This computer · 2", "GitHub · 2"]);
+        expect(html).toContain('data-testid="run-row-places"');
+        expect(html).toContain("2 jobs handed to GitHub");
+    });
+
+    it("keeps the one tag of a run that runs in one place, beside its name", () => {
+        const html = block(render(live({ runs: [local], summary: { running: 1, failed: 0, queued: 0 } })), "running");
+        expect(html.match(/data-testid="cicd-live-place"/g)).toHaveLength(1);
+        expect(html).not.toContain('data-testid="run-row-places"');
+    });
+
+    it("says beside each step where it runs, the progress of its remote job, and the reason once under the run", () => {
+        const html = render(mixedLive, { unfolded: [mixed.id] });
+        const trails = [...html.matchAll(/data-testid="run-row-step-where" data-where="(\w+)"/g)].map((m) => m[1]);
+        expect(trails).toEqual(["here", "remote", "remote", "pinned"]);
+        expect(html).toContain("GitHub · Typecheck");
+        expect(html).toContain("GitHub · Frontend");
+        expect(html).toContain("4/7");
+        const why = html.match(/data-testid="cicd-live-why".*?<\/div>/)?.[0] ?? "";
+        expect(why).toContain("Remote: this computer is loaded.");
+        expect(why).toContain("Here: this job needs this computer.");
+        expect(why.match(/Remote: this computer is loaded\./g)).toHaveLength(1);
+    });
+
+    it("opens the failed remote job as the run's Remote log when the run is red", () => {
+        const failed: CicdStep = {
+            ...frontend,
+            status: "failed",
+            remote: [{ ...frontend.remote[0], status: "failed", conclusion: "failure" }],
+        };
+        const red = run("ci:red", { state: "failure", steps: [ledger, failed], finishedat: Now - Min });
+        const html = render(live({ runs: [red], summary: { running: 0, failed: 1, queued: 0 } }));
+        expect(html).toContain('data-testid="cicd-live-remote-log"');
+        expect(html).toContain("Remote log");
+        expect(render(live({ runs: [local], summary: { running: 1, failed: 0, queued: 0 } }))).not.toContain(
+            "cicd-live-remote-log"
+        );
+    });
+
+    it("says the run waits for the remote run, in the quiet colour, when nothing of it started", () => {
+        const waiting: CicdStep = {
+            ...typecheck,
+            status: "todo",
+            where: "",
+            wait: "waiting for the remote run of a1b2c3d to start",
+            remote: [{ file: "ci.yml", name: "Typecheck", runid: 0, status: "todo" }],
+            startedat: undefined,
+            finishedat: undefined,
+        };
+        const html = render(
+            live({ runs: [run("ci:wait", { steps: [waiting] })], summary: { running: 1, failed: 0, queued: 0 } }),
+            {
+                unfolded: ["ci:wait"],
+            }
+        );
+        expect(html).toContain("waiting for GitHub");
+        expect(html).toContain("run not started");
+    });
+
+    it("links the log of a remote step to its run on GitHub, and the log of a step that ran here to nothing", () => {
+        const logOf = (job: string) =>
+            renderToStaticMarkup(
+                <CicdLiveEnvProvider value={{ ...env, useLog: () => ({ text: "line one", shown: true, job }) }}>
+                    <CicdLiveBlocks live={mixedLive} now={Now} github={Github} unfolded={[mixed.id]} />
+                </CicdLiveEnvProvider>
+            );
+        const remote = logOf("typecheck");
+        expect(remote.match(/data-testid="cicd-live-remote-run"/g)).toHaveLength(1);
+        expect(remote).toContain("Run 9154 on GitHub");
+        expect(logOf("ledger")).not.toContain("cicd-live-remote-run");
+    });
+
+    it("tells a GitHub run which verdicts it gives to the local CI", () => {
+        const gh = run("gh:serves", {
+            source: "github",
+            place: "github",
+            name: "CI",
+            event: "push",
+            branch: "develop",
+            serves: ["Typecheck", "Vitest"],
+            steps: [],
+        });
+        const html = render(live({ runs: [gh], summary: { running: 1, failed: 0, queued: 0 } }));
+        expect(html).toContain("gives 2 verdicts to the local CI");
     });
 });
 

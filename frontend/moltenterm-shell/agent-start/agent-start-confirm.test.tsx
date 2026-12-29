@@ -30,10 +30,16 @@ describe("the question of a start past the budget, drawn in place", () => {
         expect(html).toContain('data-testid="agent-start-confirm"');
     });
 
-    it("says why: the limit, more agents than the computer takes, and a loaded computer", () => {
+    it("says why: the limit, more agents than the computer takes, and a computer under strain", () => {
         expect(render({ kind: "limit", working: 6, max: 6 })).toContain("that is the most this computer takes");
         expect(render({ kind: "over", working: 7, max: 6 })).toContain("more than the 6 this computer takes");
-        expect(render({ kind: "busy", working: 2, max: 6 })).toContain("This computer is loaded right now");
+        expect(render({ kind: "busy", working: 2, max: 6 })).toContain("This computer is under heavy strain right now");
+        expect(render({ kind: "busy", working: 2, max: 6, cause: "memory" })).toContain(
+            "This computer is short of memory right now"
+        );
+        expect(render({ kind: "busy", working: 2, max: 6, cause: "load" })).toContain(
+            "This computer is heavily loaded right now"
+        );
     });
 
     it("offers two answers: Not now first, and Start anyway as the risky confirmation", () => {

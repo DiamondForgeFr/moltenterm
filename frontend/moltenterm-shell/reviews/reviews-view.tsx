@@ -5,9 +5,10 @@
 // review, each with its ticket, CI, test report and merge state, read through the developer's gh by Mission Control's
 // collector. Each card shows one computed state (#1060, reviews-card.tsx), and the cards are grouped by whose turn it
 // is (#1061, #1876): Needs you, Ready to merge, In progress, With the agents, then Upcoming, Notes and Recently merged; the header's control
-// sorts them by state or by merge order. The numbered merge queue and the status line after a merge sit at the top of
-// Yours (#1062), once two PRs at least can merge now; the others say on their card why they wait (#1211). A hovered or focused card lights up the cards it conflicts with. Cards move instead of jumping
-// when they arrive, leave, reorder or change section (#1063, reviews-motion.tsx). A card opens the PR's assisted review; the keyboard walks the cards of the
+// sorts them by state or by merge order. The numbered merge queue sits at the top of Yours (#1062), once two PRs at
+// least can merge now, with the one message after a merge or a merge queue (#3122, reviews-report.tsx); the others say on their card why they wait (#1211). A hovered or focused card lights up the cards it conflicts with. Cards move instead of jumping
+// when they arrive, leave, reorder or change section (#1063, reviews-motion.tsx). A click on a card opens the PR's explanation, in a window over the panel (#3141,
+// reviews-explanation-window.tsx), or the Validate window when it can be merged now; the keyboard walks the cards of the
 // open sections (arrows, Home, End) and Enter opens one.
 
 import { atoms, getBlockMetaKeyAtom } from "@/app/store/global";
@@ -22,6 +23,7 @@ import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, phrase, useWordPhrase } from "../i18n/phrase";
 import { ActiveProject, MissionFrame, MissionHeader } from "../mission/mission-frame";
 import { MissionSnapshot } from "../mission/mission-model";
+import { topModal } from "../modal-focus";
 import type { ReviewMergeMethod } from "../review/review-client";
 import { ValidateSheet } from "../review/review-validate";
 import { projectRepoDir, readProjects } from "../sidebar/workspace-projects";
@@ -34,20 +36,21 @@ import { BatchBanner, BatchConfirmDialog, BatchPointer } from "./reviews-batch";
 import { batchPointerShown } from "./reviews-batch-agent";
 import { BatchRuns, useBatchRun } from "./reviews-batch-client";
 import {
+    batchActive,
     batchItemEnded,
     batchPlan,
     batchRetryRequest,
     batchRowMark,
-    batchShown,
     batchStartRequest,
     groupMergeRunning,
     queueItem,
     queueOrder,
 } from "./reviews-batch-model";
 import { ReviewRow } from "./reviews-card";
-import { busyAgentOf, type CardTurn, heldByFix, TurnTitleKeys } from "./reviews-card-model";
+import { busyAgentOf, heldByFix, TurnTitleKeys, type CardTurn } from "./reviews-card-model";
 import { CheckAgentsButton, CheckAgentsReport, useCheckAgents } from "./reviews-check";
 import { useReviews } from "./reviews-client";
+import { rowOpening, rowToFocus } from "./reviews-explanation-rules";
 import { EdgeWhere, ForecastLinks } from "./reviews-forecast";
 import { useForecastAnswer, useForecastWatch } from "./reviews-forecast-client";
 import { forecastRequestOf, forecastStatus } from "./reviews-forecast-model";
@@ -57,6 +60,7 @@ import { LeftoverOwnerCard } from "./reviews-leftover-owner";
 import { leftoverOwnerCard, leftoverTurnRows } from "./reviews-leftover-owner-model";
 import { leftoverRows } from "./reviews-leftovers-model";
 import { LegendButton } from "./reviews-legend";
+import { ReviewsMerges } from "./reviews-merges";
 import {
     nextRow,
     rebaseAskKey,
@@ -86,6 +90,7 @@ import {
     waitsForYou,
 } from "./reviews-owners-model";
 import { useViewScope, ViewScope } from "./reviews-owners-store";
+import { groupOfPr, placeFamilyOf } from "./reviews-place-family";
 import { NoneOpenSection, ProjectTail } from "./reviews-project-tail";
 import {
     AllProjects,
@@ -96,7 +101,7 @@ import {
     ReviewsProjectFilter,
     storedProjectFilter,
 } from "./reviews-projects-model";
-import { AfterMergeLine, MergeQueueBlock } from "./reviews-queue";
+import { MergeQueueBlock } from "./reviews-queue";
 import {
     cardRelations,
     edgeLine,
@@ -111,10 +116,12 @@ import {
     shownNumbersOf,
     withMerged,
 } from "./reviews-queue-model";
+import { MergeReportLive, MergeReportSlot } from "./reviews-report";
+import { MergeReports } from "./reviews-report-store";
 import { ReviewsSection } from "./reviews-section";
 import {
-    batchBannerTurn,
     cardStates,
+    familiesOf,
     filledAction,
     queueSectionOf,
     sectionOf,
@@ -123,7 +130,25 @@ import {
     withTurnShown,
 } from "./reviews-sections-model";
 import { ReviewsModel } from "./reviews-store";
-import { agentsSummary, leftoversSummary, readySummary, runningSummary, yoursSummary } from "./reviews-summary";
+import {
+    agentsSummary,
+    leftoversSummary,
+    progressSummary,
+    readySummary,
+    runningSummary,
+    yoursSummary,
+} from "./reviews-summary";
+import { PartSummaryRow, TicketCard } from "./reviews-ticket-card";
+import {
+    entryPrs,
+    entryWorks,
+    partHome,
+    readyParts,
+    sectionCount,
+    sectionEntries,
+    ticketGroups,
+    type SectionEntry,
+} from "./reviews-ticket-model";
 import { useUpcomingAnswer } from "./reviews-upcoming-client";
 import type { ReviewsViewModel } from "./reviews-view-model";
 import { useOutsideOtherProjects } from "./reviews-workspace";
@@ -147,6 +172,10 @@ const SecurityFixBlock = lazy(() => import("./reviews-security-fix").then((m) =>
 const AllProjectsList = lazy(() => import("./reviews-projects").then((m) => ({ default: m.AllProjectsList })));
 const ProjectWithoutFolder = lazy(() =>
     import("./reviews-projects").then((m) => ({ default: m.ProjectWithoutFolder }))
+);
+// The window a click on a row opens (FR-REV-040) loads with that first click, not with the start-up.
+const ExplanationWindow = lazy(() =>
+    import("./reviews-explanation-window").then((m) => ({ default: m.ExplanationWindow }))
 );
 
 export function ReviewsView({ model }: ViewComponentProps<ReviewsViewModel>) {
@@ -361,9 +390,11 @@ function ReviewsList({
     const word = useWordPhrase();
     const model = ReviewsModel.getInstance();
     const focus = useAtomValue(model.focusAtom);
+    const explain = useAtomValue(model.explainSheetAtom);
     const asks = useAtomValue(model.rebaseAsksAtom);
     const readied = useAtomValue(model.readiedAtom);
-    const afterMerges = useAtomValue(model.afterMergeAtom);
+    const reports = MergeReports.getInstance();
+    const mergeReports = useAtomValue(reports.reportsAtom);
     const groupOuts = useAtomValue(model.groupOutAtom);
     const queuedAsks = useAtomValue(ReviewsAskQueue.getInstance().asksAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
@@ -401,6 +432,16 @@ function ReviewsList({
     );
     const listSplit = scoped.shown;
     const listed = useMemo(() => [...listSplit.ready, ...listSplit.drafts], [listSplit]);
+    const listedNumbers = useMemo(() => new Set(listed.map((pr) => pr.number)), [listed]);
+    // The tickets that are one card with parts (FR-REV-037): the ones with a pull request the view lists.
+    const families = useMemo(() => familiesOf(listedAll, ctx), [listedAll, ctx]);
+    const tickets = useMemo(
+        () =>
+            ticketGroups(families, cards, ctx).filter((g) =>
+                g.parts.some((p) => p.pr != null && listedNumbers.has(p.pr.number))
+            ),
+        [families, cards, ctx, listedNumbers]
+    );
     // What the group actions say of the list they act on: whose it is, and how many others they leave alone.
     const groupScope = useMemo(() => scopeLabel(view.scope, scoped.hidden.length), [view.scope, scoped.hidden.length]);
     const mergedNumbers = useMemo(() => (answer.merged ?? []).map((pr) => pr.number), [answer.merged]);
@@ -427,22 +468,26 @@ function ReviewsList({
             ),
         [forecast, listSplit, listed, groupOut, cards, unblockFirst]
     );
-    const afterMerge = afterMerges[dir];
+    const report = mergeReports[dir];
     const queue = useMemo(
         () =>
             withMerged(
                 baseQueue,
-                afterMerge != null && afterMerge.read === (answer.githubat ?? 0) ? afterMerge.merged : [],
-                afterMerge?.ids
+                report != null && report.read === (answer.githubat ?? 0)
+                    ? report.merged.filter((n) => report.ids?.[n] != null)
+                    : [],
+                report?.ids
             ),
-        [baseQueue, afterMerge, answer.githubat]
+        [baseQueue, report, answer.githubat]
     );
     // The number each card shows (#1108), merged PRs included for the banner of the running merge queue.
     const shownIds = useMemo(() => shownNumbersOf(answer.merged ?? [], listed), [answer.merged, listed]);
     // The batch merge (FR-REV-025): the queue's steps in its order, the confirmation modal, and the merge queue they
     // join (FR-REV-026), which wavesrv publishes. Its banner sits in "In progress" (#1123, #1876), shown even with no card.
     const batchRun = useBatchRun(dir, answer.target);
-    const batchVisible = batchShown(batchRun);
+    // Only a queue that runs has a banner; once it ended its account is the merge report's message (#3122), and the
+    // queue leaves "In progress" and its count at once.
+    const batchRunning = batchActive(batchRun);
     // While a group merge runs its progress is the banner's and the order is not shown (#2318), by any panel of the
     // project: the run is wavesrv's.
     const groupRunning = groupMergeRunning(batchRun);
@@ -451,6 +496,20 @@ function ReviewsList({
     const ranks = useMemo(() => (shown ? queueRanks(queue) : {}), [queue, shown]);
     // Hidden once ended, the queue keeps a pointer there while its agent's session is open (#1128).
     const batchPointer = batchPointerShown(batchRun, ctx.states);
+    // #3002: a failed launch an agent took over since is hidden here at once; reading the queue again lets wavesrv see
+    // the same agent in its index and clear the stop in the kept queue, so it does not come back after a restart.
+    const takenOver = listed
+        .filter((pr) => cards[pr.number]?.batchTakenOver)
+        .map((pr) => pr.number)
+        .join(",");
+    useEffect(() => {
+        if (!takenOver || !dir || !answer.target) {
+            return;
+        }
+        BatchRuns.getInstance()
+            .get(dir, answer.target)
+            .catch((e) => console.log("reviews: merge queue", e));
+    }, [takenOver, dir, answer.target]);
     // Leftovers whose owner was asked (#1143) join the section of whose turn it is, after its PRs.
     const upcoming = useUpcomingAnswer(dir);
     const leftoverAsks = useLeftoverAsks(dir);
@@ -462,9 +521,6 @@ function ReviewsList({
             ),
         [upcoming, answer, leftoverAsks, view.names]
     );
-    // A queue that runs holds every other merge: its banner heads the list (#2141).
-    const bannerInWaiting = batchVisible && batchBannerTurn(batchRun) === "waiting";
-    const bannerOnTop = batchVisible && !bannerInWaiting;
     // The security fix block at the top of the list (FR-REV-036 AC17): the fix of each shared block of failed dependency
     // scans. While it needs the developer it holds the panel's one filled button.
     const consent = useSecurityFixConsent();
@@ -475,34 +531,63 @@ function ReviewsList({
     );
     const securityFilled = securityFilledBlock(securityBlocks);
     const sectionsByState = useMemo(() => {
-        let rtn = withTurnShown(sectionsByTurn(listed, cards, sort, ranks), "waiting", bannerInWaiting || batchPointer);
+        let rtn = withTurnShown(sectionsByTurn(listed, cards, sort, ranks), "waiting", batchPointer);
         rtn = withTurnShown(rtn, "waiting", (leftoverTurns.waiting?.length ?? 0) > 0);
+        rtn = withTurnShown(rtn, "waiting", tickets.length > 0);
         return withTurnShown(rtn, "yours", (leftoverTurns.yours?.length ?? 0) > 0);
-    }, [listed, cards, sort, ranks, bannerInWaiting, batchPointer, leftoverTurns]);
+    }, [listed, cards, sort, ranks, batchPointer, leftoverTurns, tickets]);
+    // What each section lists (FR-REV-037): a ticket with parts is one card, whole in In progress and by its parts in
+    // Ready to merge and Needs you; each pull request not in a ticket is a card of its own.
+    const baseEntries = useMemo(() => {
+        const rtn: Partial<Record<CardTurn, SectionEntry[]>> = {};
+        for (const s of sectionsByState) {
+            rtn[s.turn] = sectionEntries(s.turn, s.prs, tickets, cards);
+        }
+        return rtn;
+    }, [sectionsByState, tickets, cards]);
+    const ownerOfEntry = useCallback(
+        (entry: SectionEntry) => {
+            if (entry.kind === "pr") {
+                return ownerOf(entry.pr);
+            }
+            return entry.parts.map((p) => (p.pr != null ? ownerOf(p.pr) : "")).find((name) => name !== "") ?? "";
+        },
+        [ownerOf]
+    );
     // Without a filter, work in progress groups under the lead at the top of its owner's chain (FR-REV-034 AC7); the
     // work nobody owns folds into a group of its own. A section keeps the order its groups give it.
     const owned = useMemo(() => listedAll.some((pr) => ownerOf(pr) !== ""), [listedAll, ownerOf]);
     const [noAgentOpen, setNoAgentOpen] = useState(false);
     const leadGroups = useMemo(() => {
-        const rtn: Partial<Record<CardTurn, LeadGroup<ReviewPr>[]>> = {};
+        const rtn: Partial<Record<CardTurn, LeadGroup<SectionEntry>[]>> = {};
         if (view.names != null || !owned) {
             return rtn;
         }
         for (const s of sectionsByState) {
             if (s.turn === "waiting" || s.turn === "agents") {
-                rtn[s.turn] = groupByLead(s.prs, ownerOf, edges);
+                rtn[s.turn] = groupByLead(baseEntries[s.turn], ownerOfEntry, edges);
             }
         }
         return rtn;
-    }, [view.names, owned, sectionsByState, ownerOf, edges]);
+    }, [view.names, owned, sectionsByState, baseEntries, ownerOfEntry, edges]);
+    const entries = useMemo(() => {
+        const rtn: Partial<Record<CardTurn, SectionEntry[]>> = {};
+        for (const s of sectionsByState) {
+            rtn[s.turn] = leadGroups[s.turn] ? leadGroups[s.turn].flatMap((g) => g.rows) : baseEntries[s.turn];
+        }
+        return rtn;
+    }, [sectionsByState, leadGroups, baseEntries]);
+    // The pull requests of a section, in the order its cards are drawn: a pull request is one row of the keyboard and
+    // one count, whatever the sections its ticket shows in.
     const sections = useMemo(
         () =>
-            sectionsByState.map((s) =>
-                leadGroups[s.turn] ? { ...s, prs: leadGroups[s.turn].flatMap((g) => g.rows) } : s
-            ),
-        [sectionsByState, leadGroups]
+            sectionsByState.map((s) => ({
+                ...s,
+                prs: entries[s.turn].flatMap((e) => entryPrs(e, s.turn, cards, listedNumbers)),
+            })),
+        [sectionsByState, entries, cards, listedNumbers]
     );
-    const groupFolded = (turn: CardTurn, group: LeadGroup<ReviewPr>) =>
+    const groupFolded = (turn: CardTurn, group: LeadGroup<SectionEntry>) =>
         group.lead === NoLead && !noAgentOpen && (leadGroups[turn]?.length ?? 0) > 1;
     const filled = useMemo(
         () =>
@@ -527,7 +612,9 @@ function ReviewsList({
             leadGroups[s.turn]
                 ? {
                       ...s,
-                      prs: leadGroups[s.turn].filter((g) => !groupFolded(s.turn, g)).flatMap((g) => g.rows),
+                      prs: leadGroups[s.turn]
+                          .filter((g) => !groupFolded(s.turn, g))
+                          .flatMap((g) => g.rows.flatMap((e) => entryPrs(e, s.turn, cards, listedNumbers))),
                   }
                 : s
         ),
@@ -545,10 +632,28 @@ function ReviewsList({
         active == null || relations.partners.length === 0 ? [] : [active, ...relations.partners.map((p) => p.number)];
     const status = forecastStatus(forecast, forecastReq);
     const [confirming, setConfirming] = useState(false);
+    // Merge both in order from a Validate sheet (#2953): the confirmation of the group merge on those PRs only.
+    const groupAsk = useAtomValue(model.groupAskAtom);
+    const [confirmOnly, setConfirmOnly] = useState<number[]>(null);
+    useEffect(() => {
+        const ask = groupAsk?.dir === dir ? model.takeGroupAsk(dir) : null;
+        if (ask == null) {
+            return;
+        }
+        setConfirmOnly(ask.numbers);
+        setConfirming(true);
+    }, [groupAsk, dir, model]);
+    const closeConfirm = () => {
+        setConfirming(false);
+        setConfirmOnly(null);
+    };
     const queuePrs = useMemo(() => {
+        if (confirmOnly != null) {
+            return listSplit.ready.filter((pr) => confirmOnly.includes(pr.number));
+        }
         const numbers = new Set(queue.steps.filter((s) => !s.merged).map((s) => s.number));
         return listSplit.ready.filter((pr) => numbers.has(pr.number));
-    }, [queue, listSplit]);
+    }, [queue, listSplit, confirmOnly]);
     const plannedBatch = useMemo(
         () => (confirming ? batchPlan(forecast, queuePrs, listed, answer.target, unblockFirst) : null),
         [confirming, forecast, queuePrs, listed, answer.target, locale, unblockFirst]
@@ -565,6 +670,9 @@ function ReviewsList({
         if (groupRunning) {
             return phrase("reviews.batch.groupRunning", { base: answer.target });
         }
+        if (plannedBatch.outside != null) {
+            return null;
+        }
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         try {
             const order = queueOrder(
@@ -580,11 +688,12 @@ function ReviewsList({
         } catch (e) {
             return errorPhrase(e);
         }
-        setConfirming(false);
+        closeConfirm();
         return null;
     };
     // Try again on a PR the queue stopped (#1871): it alone goes back in the queue, the others stay as they are.
-    const retryBatchItem = async (number: number): Promise<Phrase> => {
+    // linear: Rebase with the agent (#2946), the queue's agent makes the branch a straight line first.
+    const retryBatchItem = async (number: number, linear?: boolean): Promise<Phrase> => {
         const item = batchRun?.items.find((it) => it.number === number);
         if (item == null) {
             return null;
@@ -592,19 +701,29 @@ function ReviewsList({
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         try {
             const order = queueOrder(forecast, listed, batchRun, [number], unblockFirst);
-            await BatchRuns.getInstance().add(batchRetryRequest(batchRun, item, workspaceId, order));
+            await BatchRuns.getInstance().add(batchRetryRequest(batchRun, item, workspaceId, order, linear));
         } catch (e) {
             return errorPhrase(e);
         }
         return null;
     };
+    const inRun = (n: number) => batchRunning && batchRun.items.some((it) => it.number === n);
     useEffect(() => {
-        model.noteQueueRead(dir, answer, listed, baseQueue, forecast, takenByQueue);
+        reports.noteRead(dir, answer, listed, baseQueue, forecast, takenByQueue, inRun);
     }, [dir, answer, listed, baseQueue, forecast]);
+    useEffect(() => {
+        reports.noteRun(dir, batchRun);
+    }, [dir, batchRun]);
     useEffect(() => {
         ReviewsAskQueue.getInstance().refresh(dir, listed);
         model.forgetLeftGroupOut(dir, listed);
     }, [dir, listed]);
+    useEffect(() => {
+        model.forgetLeftRowRuns(dir, listedAll);
+    }, [dir, listedAll]);
+    useEffect(() => {
+        model.clearRowErrors(dir);
+    }, [model, dir]);
     useLayoutEffect(() => {
         const el = listRef.current;
         if (long != null || el == null) {
@@ -641,7 +760,16 @@ function ReviewsList({
         }
         listRef.current?.querySelector<HTMLElement>(`[data-pr="${selected}"]`)?.scrollIntoView?.({ block: "nearest" });
     }, [selected, folds]);
-    const openReview = (pr: ReviewPr) => fireAndForget(() => model.openPullRequestReview(dir, pr, answer.repo));
+    const familyOf = (pr: ReviewPr) => placeFamilyOf(groupOfPr(tickets, pr.number), pr.number);
+    // A click on a row, or Enter on it (FR-REV-040): the window with the pull request's explanation opens over the panel; a
+    // pull request that can be merged now opens the Validate window, on its Explanation.
+    const openRow = (pr: ReviewPr) => {
+        if (rowOpening(cards[pr.number]) === "validate") {
+            model.openValidate(dir, pr, answer.repo, blockId, familyOf(pr));
+            return;
+        }
+        model.openExplanation(dir, pr, answer.repo, blockId);
+    };
     // A queue step brings its card into view, unfolding its section, and focuses it.
     const goToCard = (number: number) => {
         const turn = sectionOf(sections, number);
@@ -669,9 +797,17 @@ function ReviewsList({
         setHanding(true);
         fireAndForget(async () => {
             try {
-                await model.handOverAfterMerge(dir, answer.repo, listed);
+                await reports.handOver(dir, answer.repo, listed);
             } finally {
                 setHanding(false);
+                // The button that was pressed gives its place to Close when the hand-over failed: the focus stays on the
+                // message, not on the page.
+                requestAnimationFrame(() => {
+                    if (document.activeElement != null && document.activeElement !== document.body) {
+                        return;
+                    }
+                    listRef.current?.querySelector<HTMLElement>('[data-testid="reviews-report"] button')?.focus();
+                });
             }
         });
     };
@@ -694,7 +830,7 @@ function ReviewsList({
             const pr = rows.find((r) => r.number === current);
             if (pr != null) {
                 e.preventDefault();
-                openReview(pr);
+                openRow(pr);
             }
         }
     };
@@ -705,8 +841,8 @@ function ReviewsList({
         selected: selected === pr.number,
         marked: marked === pr.number,
         onSelect: () => setSelected(pr.number),
-        onOpen: () => openReview(pr),
-        onValidate: () => model.openValidate(dir, pr, answer.repo, blockId),
+        onOpen: () => openRow(pr),
+        onValidate: () => model.openValidate(dir, pr, answer.repo, blockId, familyOf(pr)),
         onAskRebase: () => model.askRebase(dir, pr, answer.repo),
         onInvestigate: () => model.investigate(dir, pr, answer.repo),
         rebaseAsk: asks[rebaseAskKey(dir, pr.number)],
@@ -719,13 +855,53 @@ function ReviewsList({
         groupMerge: shown ? queueChoice(queue, pr.number) : null,
         onGroupMerge: (inGroup: boolean) => model.setInGroupMerge(dir, pr.number, inGroup),
         queued: queuedAsks[rebaseAskKey(dir, pr.number)],
-        batchMark: batchRowMark(batchRun, pr.number, pr),
+        batchMark: cards[pr.number]?.batchTakenOver ? null : batchRowMark(batchRun, pr.number, pr),
         onBatchRetry: () => retryBatchItem(pr.number),
+        onBatchLinear: () => retryBatchItem(pr.number, true),
         owner: ownerFacts(ownerOf(pr), edges),
         ownerByHand: owned,
         afterFix: shown ? queueAfterFix(queue, pr.number) : null,
         onSeeAlert: seeAlert,
     });
+    // A pull request's row, or a ticket's card with its parts (FR-REV-037). A part in Ready to merge or Needs you is the
+    // panel's own row of its pull request, flat under the ticket; in In progress every part is read only, and the row of a
+    // pull request that is listed there is the one that carries its number on the keyboard.
+    const renderEntry = (entry: SectionEntry, turn: CardTurn) => {
+        if (entry.kind === "pr") {
+            return <ReviewRow key={entry.key} {...rowProps(entry.pr)} />;
+        }
+        const owner = ownerOfEntry(entry);
+        return (
+            <TicketCard key={entry.key} entry={entry} turn={turn} owner={ownerFacts(owner, edges)} ownerByHand={owned}>
+                {entry.parts.map((part) => {
+                    const pr = part.pr;
+                    const home = pr != null && listedNumbers.has(pr.number) && partHome(part, cards) === turn;
+                    if (turn === "waiting" || pr == null) {
+                        return (
+                            <PartSummaryRow
+                                key={part.key}
+                                part={part}
+                                home={home}
+                                selected={home && selected === pr.number}
+                                marked={home && marked === pr.number}
+                                onSelect={() => setSelected(pr.number)}
+                                onOpen={() => openRow(pr)}
+                            />
+                        );
+                    }
+                    return (
+                        <ReviewRow
+                            key={part.key}
+                            {...rowProps(pr)}
+                            owner={null}
+                            ownerByHand={false}
+                            part={{ kind: part.kind, number: part.number, url: part.url, title: part.title }}
+                        />
+                    );
+                })}
+            </TicketCard>
+        );
+    };
     // Everyone who owns work in the project, for the Owners menu: the pull requests and the tickets without one yet.
     const ownerCounts = useMemo(
         () =>
@@ -771,28 +947,23 @@ function ReviewsList({
                 inBlock={inBlock}
             />
         ) : null;
-        const afterLine = (
-            <AfterMergeLine
-                after={afterMerge}
-                busy={handing}
-                onHandOver={handOver}
-                onClose={() => model.closeAfterMerge(dir)}
-                inBlock={inBlock}
-            />
-        );
         return (
             <>
-                {inBlock && (afterMerge != null || mergeQueue != null) ? (
-                    <BlockRows>
-                        {afterLine}
-                        {mergeQueue}
-                    </BlockRows>
-                ) : (
-                    <>
-                        {afterLine}
-                        {mergeQueue}
-                    </>
-                )}
+                <MergeReportSlot
+                    dir={dir}
+                    report={report}
+                    busy={handing}
+                    blockId={blockId}
+                    inBlock={inBlock}
+                    onHandOver={handOver}
+                    onLater={() => reports.later(dir)}
+                    onClose={() => reports.close(dir)}
+                    onGoTo={goToCard}
+                    hasCard={(n) => sectionOf(sections, n) != null}
+                    focusTarget={() => listRef.current}
+                >
+                    {mergeQueue}
+                </MergeReportSlot>
                 {confirming && plannedBatch != null ? (
                     <BatchConfirmDialog
                         plan={plannedBatch}
@@ -800,7 +971,7 @@ function ReviewsList({
                         repo={answer.repo}
                         base={answer.target}
                         onStart={startBatch}
-                        onCancel={() => setConfirming(false)}
+                        onCancel={closeConfirm}
                     />
                 ) : null}
             </>
@@ -816,6 +987,10 @@ function ReviewsList({
             case "ready":
                 return readySummary(words, prs.length, firstInOrder);
             case "waiting": {
+                const cardsHere = entries.waiting ?? [];
+                if (cardsHere.some((e) => e.kind === "ticket")) {
+                    return progressSummary(words, cardsHere.length, readyParts(cardsHere));
+                }
                 const running = prs.filter((pr) => cards[pr.number]?.works);
                 return runningSummary(
                     words,
@@ -832,22 +1007,62 @@ function ReviewsList({
         }
     };
     const motionAround = [
-        afterMerge?.merged.join(" ") ?? "",
-        batchVisible ? "batch" : "",
+        report != null ? `${report.merged.join(" ")}#${report.seq}` : "",
+        batchRunning ? "batch" : "",
         shown ? queue.steps.map((s) => `${s.number}${s.merged ? "m" : ""}`).join(" ") : "",
     ].join("|");
+    // The window a row's click opened follows what this list says of the pull request now: its state, its place, its
+    // main action. One that left the list says what became of it.
+    const explained =
+        explain != null && explain.dir === dir && (!explain.blockId || explain.blockId === blockId) ? explain : null;
+    const closeExplanation = () => {
+        const number = explained?.number;
+        model.closeExplanation();
+        // The dialog gives the keyboard back to the element that opened it, which the list may have drawn again since, in
+        // another section: the row is looked for by its number, whatever the keyboard holds.
+        requestAnimationFrame(() => rowToFocus(listRef.current, number, topModal())?.focus());
+    };
+    const explainedPr = explained != null ? listedAll.find((pr) => pr.number === explained.number) : null;
+    // Leaving the list leaves its window: nothing keeps listening to a pull request nobody looks at.
+    useEffect(
+        () => () => {
+            const open = globalStore.get(model.explainSheetAtom);
+            if (open != null && open.dir === dir && (!open.blockId || open.blockId === blockId)) {
+                model.closeExplanation();
+            }
+        },
+        [model, dir, blockId]
+    );
     // A narrow panel keeps less room round its blocks (5 px, as the Settings page does on a narrow page): the tiles still
     // clear its edge, and a card keeps the width its tags need.
     return (
         <div className="@container/reviews flex min-h-0 flex-1 flex-col">
+            {explained != null ? (
+                <Suspense fallback={null}>
+                    <ExplanationWindow
+                        sheet={explained}
+                        row={explainedPr != null ? { ...rowProps(explainedPr), family: familyOf(explainedPr) } : null}
+                        gone={
+                            mergedNumbers.includes(explained.number) ||
+                            ReviewsMerges.getInstance().isMerged(dir, explained.number)
+                                ? "merged"
+                                : "closed"
+                        }
+                        onClose={closeExplanation}
+                        onLeave={() => model.closeExplanation()}
+                    />
+                </Suspense>
+            ) : null}
             <div
                 ref={listRef}
-                className="df-tile-room relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3 @max-[28rem]/reviews:[--df-tile-room:5px]"
+                className="df-tile-room relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3 outline-none @max-[28rem]/reviews:[--df-tile-room:5px]"
+                tabIndex={-1}
                 onKeyDown={onKeyDown}
                 onMouseOver={onPointerOver}
                 onMouseLeave={() => setHovered(null)}
                 data-role="molten-reviews"
             >
+                <MergeReportLive report={report} />
                 <OwnersFilterHost
                     filter={filter}
                     view={view}
@@ -894,7 +1109,7 @@ function ReviewsList({
                         ))}
                     </Suspense>
                 ) : null}
-                {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
+                {batchRunning ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
                 {queueTurn == null ? queueBlock(false) : null}
                 <div className="relative flex flex-col">
                     {sections.length === 0 ? (
@@ -904,7 +1119,8 @@ function ReviewsList({
                         {sections.map((section) => {
                             const isOpen = turnOpen(section.turn);
                             const turnLeftovers = leftoverTurns[section.turn] ?? [];
-                            const count = section.prs.length + turnLeftovers.length;
+                            const turnEntries = entries[section.turn] ?? [];
+                            const count = sectionCount(section.turn, turnEntries, section.prs) + turnLeftovers.length;
                             const groups = leadGroups[section.turn];
                             return (
                                 <ReviewsSection
@@ -922,7 +1138,7 @@ function ReviewsList({
                                     onToggle={() => ReviewsFolds.getInstance().set(section.turn, !isOpen)}
                                     testId={`reviews-section-${section.turn}-toggle`}
                                     working={
-                                        section.prs.some((pr) => cards[pr.number]?.works)
+                                        turnEntries.some((e) => entryWorks(e, cards))
                                             ? t("reviews.sections.working")
                                             : undefined
                                     }
@@ -935,13 +1151,9 @@ function ReviewsList({
                                 >
                                     {section.turn === checkTurn ? <CheckAgentsReport check={check} /> : null}
                                     {section.turn === queueTurn ? queueBlock(true) : null}
-                                    {section.turn === "waiting" && (bannerInWaiting || batchPointer) ? (
+                                    {section.turn === "waiting" && batchPointer ? (
                                         <BlockRows>
-                                            {bannerInWaiting ? (
-                                                <BatchBanner run={batchRun} ids={shownIds} inBlock />
-                                            ) : (
-                                                <BatchPointer run={batchRun} ids={shownIds} />
-                                            )}
+                                            <BatchPointer run={batchRun} ids={shownIds} />
                                         </BlockRows>
                                     ) : null}
                                     {isOpen && count > 0 ? (
@@ -976,12 +1188,9 @@ function ReviewsList({
                                                                       role="list"
                                                                       data-testid={`reviews-section-${section.turn}-list`}
                                                                   >
-                                                                      {group.rows.map((pr) => (
-                                                                          <ReviewRow
-                                                                              key={pr.number}
-                                                                              {...rowProps(pr)}
-                                                                          />
-                                                                      ))}
+                                                                      {group.rows.map((entry) =>
+                                                                          renderEntry(entry, section.turn)
+                                                                      )}
                                                                   </BlockRows>
                                                               )}
                                                           </Fragment>
@@ -994,9 +1203,7 @@ function ReviewsList({
                                                     data-testid={`reviews-section-${section.turn}-list`}
                                                 >
                                                     {groups == null
-                                                        ? section.prs.map((pr) => (
-                                                              <ReviewRow key={pr.number} {...rowProps(pr)} />
-                                                          ))
+                                                        ? turnEntries.map((entry) => renderEntry(entry, section.turn))
                                                         : null}
                                                     {turnLeftovers.map((row) => (
                                                         <LeftoverOwnerCard

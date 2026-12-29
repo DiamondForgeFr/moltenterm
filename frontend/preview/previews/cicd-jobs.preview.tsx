@@ -6,7 +6,7 @@
 // fixed on a Wednesday at 22:00 on this computer, so "next in 6 h" and "next in 4 d" read the same every time.
 // ?w=N the panel's width in px (default 1180; "fluid" follows the window, for moltenterm-jobs-toolbar-sweep.mjs), ?theme=light, ?lang=fr, ?query=text and ?filter=local|github narrow the list,
 // ?agents=0 has no coding agent in the workspace, ?empty=1 a project with no job, ?problems=1 an unreadable workflow and a
-// pipeline with problems.
+// pipeline with problems, ?runner=label the jobs of ci.yml running on the project's own machine of that label.
 
 import { Activity, Boxes, History, ListChecks } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -15,9 +15,11 @@ import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import type { CatalogueWorkflow, CiCatalogue, WorkflowTrigger } from "../../moltenterm-shell/mission/ci-jobs-model";
 import type { JobFilter } from "../../moltenterm-shell/mission/ci-jobs-page-model";
 import { CiJobsPage } from "../../moltenterm-shell/mission/ci-jobs-panel";
+import type { PlacementApi, PlacementChange } from "../../moltenterm-shell/mission/ci-jobs-where";
 import type { CiRunRecord } from "../../moltenterm-shell/mission/ci-model";
+import { RemoteCiBlock, type CiRunnersState } from "../../moltenterm-shell/mission/ci-runners-block";
 import type { CicdAction, CicdJob, CicdLast, CicdPlan } from "../../moltenterm-shell/mission/cicd-live-client";
-import type { PipelineDef } from "../../moltenterm-shell/mission/mission-model";
+import type { CiPlacements, PipelineDef } from "../../moltenterm-shell/mission/mission-model";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import "../../moltenterm-shell/suite/button.css";
@@ -280,7 +282,11 @@ const events: CicdJob[] = [
     }),
 ];
 
-const jobs: CicdJob[] = [...periodic, ...localCi, ...pipeline, ...events];
+// ?runner=label names a machine of the project's own on the jobs of ci.yml (#2982): the place tag shows its label.
+const runner = query.get("runner") ?? "";
+const jobs: CicdJob[] = [...periodic, ...localCi, ...pipeline, ...events].map((job) =>
+    runner && job.kind === "workflow" && job.file === "ci.yml" ? { ...job, runner } : job
+);
 
 const actions: CicdAction[] = [
     { id: "step:deploy-prod", kind: "deploy", place: "local", targetid: "deploy-prod", environment: "production" },
@@ -319,8 +325,24 @@ const ciRuns: CiRunRecord[] = [
     CiRun([
         { name: "ledger", status: "success", startedat: Now - 4 * Min, finishedat: Now - 3 * Min },
         { name: "lockfile", status: "success", startedat: Now - 4 * Min, finishedat: Now - 3 * Min },
-        { name: "typecheck", status: "success", startedat: Now - 3 * Min, finishedat: Now - 2 * Min },
-        { name: "vitest", status: "running", startedat: Now - 111_000 },
+        {
+            name: "typecheck",
+            status: "success",
+            startedat: Now - 3 * Min,
+            finishedat: Now - 2 * Min,
+            place: "remote",
+            url: "https://github.com/acme/orbit-notes/actions/runs/9154",
+            remote: [{ file: "ci.yml", name: "Typecheck", runid: 9154, status: "done", conclusion: "success" }],
+        },
+        {
+            name: "vitest",
+            status: "running",
+            startedat: Now - 111_000,
+            place: "remote",
+            where: "github-actions run 9154",
+            url: "https://github.com/acme/orbit-notes/actions/runs/9154",
+            remote: [{ file: "ci.yml", name: "Frontend", runid: 9154, status: "running" }],
+        },
         { name: "gotest", status: "queued" },
         { name: "build", status: "queued" },
     ]),
@@ -362,6 +384,66 @@ const withProblems =
           }
         : catalogue;
 
+// Where each job of the local CI goes (#2984): the answer of wavesrv's ciPlacements for a private repository, a project that
+// is not a SaaSFoundryAI one, so the repository's visibility is the default. ?where=0 leaves it out, ?changed=gotest shows the
+// row that follows a change of that job, written in a worktree of the project.
+const ByPrivate = { code: "mission.ci.placement.byPrivate" };
+const placements: CiPlacements = {
+    dir: Dir,
+    default: "visibility",
+    visibility: "private",
+    jobs: [
+        {
+            name: "ledger",
+            effective: "local",
+            source: "noremotejobs",
+            note: "no remote job runs this job's commands",
+            notetext: { code: "mission.ci.placement.noRemoteJobs" },
+        },
+        {
+            name: "lockfile",
+            effective: "local",
+            source: "noremotejobs",
+            note: "no remote job runs this job's commands",
+            notetext: { code: "mission.ci.placement.noRemoteJobs" },
+        },
+        {
+            name: "typecheck",
+            remotejobs: [".github/workflows/ci.yml / Typecheck"],
+            effective: "loaded",
+            source: "visibility",
+            note: "the repository is not public: on the remote CI while this computer is loaded",
+            notetext: ByPrivate,
+        },
+        {
+            name: "vitest",
+            placement: "remote",
+            remotejobs: [".github/workflows/ci.yml / Frontend"],
+            effective: "remote",
+            source: "placement",
+            note: "placed on the remote CI",
+            notetext: { code: "mission.ci.placement.placedRemote" },
+        },
+        {
+            name: "gotest",
+            remotejobs: [".github/workflows/ci.yml / Backend"],
+            effective: "loaded",
+            source: "visibility",
+            note: "the repository is not public: on the remote CI while this computer is loaded",
+            notetext: ByPrivate,
+        },
+        {
+            name: "build",
+            needscomputer: true,
+            remotejobs: [],
+            effective: "local",
+            source: "needscomputer",
+            note: "this job needs this computer",
+            notetext: { code: "mission.ci.placement.needsComputer" },
+        },
+    ],
+};
+
 const agent: AgentStateInfo = {
     blockid: "agent-1",
     agent: "claude",
@@ -377,9 +459,63 @@ const Tabs = [
     { value: "builds", label: "Builds et releases", icon: Boxes },
 ];
 
+const remoteState: CiRunnersState = {
+    answer: {
+        dir: Dir,
+        at: Now - 20_000,
+        saasfoundry: false,
+        problems: 0,
+        runners: [
+            {
+                label: runner,
+                from: "pipeline",
+                file: ".molten/project.json",
+                field: "ci.runner",
+                line: 7,
+                state: "online",
+                registered: 1,
+                since: Now - 12 * Min,
+                jobs: ["lint", "typecheck", "vitest", "gotest", "build"].map((name) => ({ name })),
+                files: [{ file: ".github/workflows/ci.yml", line: 14 }],
+                handed: [],
+            },
+        ],
+    },
+    error: null,
+    reading: false,
+    refresh: () => {},
+};
+
+function writtenInWorktree(job: string): PlacementChange {
+    return {
+        result: {
+            dir: Dir,
+            job,
+            placement: "remote",
+            changed: true,
+            file: `${Dir}/.claude/worktrees/feature-418/.molten/project.json`,
+            folder: Dir,
+            inproject: false,
+        },
+    };
+}
+
 function Panel() {
     const [text, setText] = useState(query.get("query") ?? "");
     const [filter, setFilter] = useState<JobFilter>((query.get("filter") as JobFilter) ?? "all");
+    const changedJob = query.get("changed");
+    const [changes, setChanges] = useState<Record<string, PlacementChange>>(
+        changedJob ? { [changedJob]: writtenInWorktree(changedJob) } : {}
+    );
+    const placement: PlacementApi | undefined =
+        query.get("where") === "0"
+            ? undefined
+            : {
+                  placements,
+                  changes,
+                  busy: "",
+                  choose: (job) => setChanges((current) => ({ ...current, [job]: writtenInWorktree(job) })),
+              };
     return (
         <div
             className="@container flex w-full flex-col overflow-hidden tabular-nums bg-(--block-bg-color) text-foreground"
@@ -418,6 +554,20 @@ function Panel() {
                 onQuery={setText}
                 onFilter={setFilter}
                 onRun={() => {}}
+                remote={
+                    runner ? (
+                        <RemoteCiBlock
+                            state={remoteState}
+                            dir={Dir}
+                            blockId="preview-block"
+                            now={Now}
+                            pipelinePath={`${Dir}/.molten/project.json`}
+                            workflows={[{ file: "ci.yml", path: `${Dir}/.github/workflows/ci.yml` }]}
+                        />
+                    ) : undefined
+                }
+                placement={placement}
+                runners={runner ? remoteState.answer : undefined}
             />
         </div>
     );

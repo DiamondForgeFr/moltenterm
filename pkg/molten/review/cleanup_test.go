@@ -21,6 +21,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
@@ -39,8 +40,11 @@ type cleanupFixture struct {
 	headOid string
 	// prHead: the head gh says it merged; headOid when empty.
 	prHead string
-	// closing: the PR's closingIssuesReferences as gh answers them.
+	// closing: the PR's closingIssuesReferences as gh answers them; body: its description; base: its base, develop when
+	// empty.
 	closing string
+	body    string
+	base    string
 
 	lock    sync.Mutex
 	ghCalls [][]string
@@ -168,8 +172,9 @@ func (f *cleanupFixture) gh(args []string) ([]byte, error) {
 	}
 	switch key {
 	case "pr view":
-		return []byte(fmt.Sprintf(`{"state":%q,"headRefName":"feature/7-thing","headRefOid":%q,"baseRefName":"develop","closingIssuesReferences":%s}`,
-			f.prState, cmp.Or(f.prHead, f.headOid), cmp.Or(f.closing, "[]"))), nil
+		body, _ := json.Marshal(f.body)
+		return []byte(fmt.Sprintf(`{"state":%q,"headRefName":"feature/7-thing","headRefOid":%q,"baseRefName":%q,"body":%s,"closingIssuesReferences":%s}`,
+			f.prState, cmp.Or(f.prHead, f.headOid), cmp.Or(f.base, "develop"), body, cmp.Or(f.closing, "[]"))), nil
 	case "issue view":
 		return []byte(fmt.Sprintf(`{"state":%q}`, f.issue)), nil
 	case "pr list":
@@ -377,33 +382,155 @@ func otherPrsByNumber(step *CleanupStepResult) map[int]CleanupPr {
 	return rtn
 }
 
-// #2700: the cleanup closes the issues the PR closes on GitHub, every one of them, and never a ticket read from its
-// branch or given by the caller; the board still moves the ticket the card names.
+// #2700, #3079: the cleanup closes and moves to Done the issues the PR closes on GitHub, every one of them, and never a
+// ticket read from its branch or given by the caller: sf-workflow's update-status closes the issue too, so a "Part of
+// #N" PR (or a release line's carry PR) leaves its ticket in its column and open.
 func TestCleanupClosesOnlyTheClosingIssues(t *testing.T) {
 	t.Parallel()
 	steps := []string{CleanupStepTicketClose, CleanupStepTicketDone}
-	guessed := makeCleanupFixture(t, true)
-	guessed.closing = "[]"
-	result := guessed.cleanup(CleanupRequest{Ticket: 7, Steps: steps})
-	if step := expectStep(t, result, CleanupStepTicketClose, CleanupStateSkipped); step.Code != CleanupCodeNoTicket {
-		t.Errorf("a ticket no closing reference names is not closed: %+v", step)
+	for _, given := range []int{0, 7} {
+		partOf := makeCleanupFixture(t, true)
+		partOf.closing = "[]"
+		result := partOf.cleanup(CleanupRequest{Ticket: given, Steps: steps})
+		for _, id := range steps {
+			if step := expectStep(t, result, id, CleanupStateSkipped); step.Code != CleanupCodeNotClosing || step.Ticket != 7 {
+				t.Errorf("ticket %d: %s names the ticket the PR does not close: %+v", given, id, step)
+			}
+		}
+		if writes := partOf.ghWrites(); len(writes) != 0 {
+			t.Errorf("ticket %d: gh writes: %q", given, writes)
+		}
+		if partOf.ghCount("issue view") != 0 {
+			t.Errorf("ticket %d: no issue is even read", given)
+		}
+		if calls := partOf.workflowCalls(); calls != "" {
+			t.Errorf("ticket %d: the board is not touched: %q", given, calls)
+		}
 	}
-	expectStep(t, result, CleanupStepTicketDone, CleanupStateDone)
-	if writes := guessed.ghWrites(); len(writes) != 0 {
-		t.Errorf("gh writes: %q", writes)
+
+	one := makeCleanupFixture(t, true)
+	result := one.cleanup(CleanupRequest{Ticket: 7, Steps: steps})
+	if step := expectStep(t, result, CleanupStepTicketDone, CleanupStateDone); step.Code != CleanupCodeMovedDone || step.Ticket != 7 {
+		t.Errorf("the closed ticket moves: %+v", step)
 	}
-	if guessed.ghCount("issue view") != 0 {
-		t.Errorf("no issue is even read")
+	if calls := one.workflowCalls(); calls != "status 7\nupdate-status 7 Done\n" {
+		t.Errorf("workflow calls: %q", calls)
 	}
 
 	several := makeCleanupFixture(t, true)
 	several.closing = `[{"number":7},{"number":0},{"number":9},{"number":7}]`
-	result = several.cleanup(CleanupRequest{Steps: steps})
+	result = several.cleanup(CleanupRequest{Ticket: 12, Steps: steps})
 	if step := expectStep(t, result, CleanupStepTicketClose, CleanupStateDone); step.Ticket != 7 {
 		t.Errorf("the step names the first closing issue: %+v", step)
 	}
 	if writes := several.ghWrites(); !slices.Equal(writes, []string{"issue close 7 --repo acme/app", "issue close 9 --repo acme/app"}) {
 		t.Errorf("gh writes: %q", writes)
+	}
+	if step := expectStep(t, result, CleanupStepTicketDone, CleanupStateDone); step.Ticket != 7 {
+		t.Errorf("the step names the first closing issue: %+v", step)
+	}
+	if calls := several.workflowCalls(); calls != "status 7\nupdate-status 7 Done\nstatus 9\nupdate-status 9 Done\n" {
+		t.Errorf("each closed ticket moves, and only those: %q", calls)
+	}
+}
+
+// #3079: GitHub links no closing issue for a PR that does not target the default branch (develop, a release line), so
+// the cleanup reads the closing keywords of its body as well, and the plan says the same thing before the merge.
+func TestCleanupReadsTheClosingKeywordsOfTheBody(t *testing.T) {
+	t.Parallel()
+	steps := []string{CleanupStepTicketClose, CleanupStepTicketDone}
+	run := func(base string, body string, closing string, issue string) (*cleanupFixture, CleanupResult) {
+		f := makeCleanupFixture(t, true)
+		f.base, f.body, f.closing, f.issue = base, body, closing, issue
+		return f, f.cleanup(CleanupRequest{Steps: steps})
+	}
+	planOf := func(f *cleanupFixture) map[string]CleanupStepResult {
+		closing := ticketref.ClosingIssues(nil, f.body, cleanupRepo)
+		merged := MergedPr{Dir: f.dir, Repo: cleanupRepo, Number: 7, Ticket: 7, Closing: closing, HeadRef: "feature/7-thing", BaseRef: cmp.Or(f.base, "develop")}
+		return cleanupStepIds(f.cleaner().Plan(context.Background(), merged))
+	}
+	for _, base := range []string{"develop", "rc-1.2.0"} {
+		f, result := run(base, "Fixes the thing.\n\nResolves #7\n", "[]", "OPEN")
+		if step := expectStep(t, result, CleanupStepTicketClose, CleanupStateDone); step.Code != CleanupCodeClosed || step.Ticket != 7 {
+			t.Errorf("%s: the Resolves ticket is closed: %+v", base, step)
+		}
+		if step := expectStep(t, result, CleanupStepTicketDone, CleanupStateDone); step.Code != CleanupCodeMovedDone || step.Ticket != 7 {
+			t.Errorf("%s: the Resolves ticket moves after it was closed: %+v", base, step)
+		}
+		if writes := f.ghWrites(); !slices.Equal(writes, []string{"issue close 7 --repo acme/app"}) {
+			t.Errorf("%s: gh writes: %q", base, writes)
+		}
+		if calls := f.workflowCalls(); calls != "status 7\nupdate-status 7 Done\n" {
+			t.Errorf("%s: workflow calls: %q", base, calls)
+		}
+		for id, s := range planOf(f) {
+			if (id == CleanupStepTicketClose || id == CleanupStepTicketDone) && (s.Code != "" || s.Ticket != 7) {
+				t.Errorf("%s: the plan says what the cleanup did: %s %+v", base, id, s)
+			}
+		}
+	}
+
+	f, result := run("develop", "Resolves #7", "[]", "CLOSED")
+	expectStep(t, result, CleanupStepTicketClose, CleanupStateSkipped)
+	if step := expectStep(t, result, CleanupStepTicketDone, CleanupStateDone); step.Ticket != 7 {
+		t.Errorf("an issue already closed still moves on the board: %+v", step)
+	}
+	if calls := f.workflowCalls(); calls != "status 7\nupdate-status 7 Done\n" {
+		t.Errorf("workflow calls: %q", calls)
+	}
+
+	f, result = run("develop", "Part of #7", "[]", "OPEN")
+	for id, s := range planOf(f) {
+		if (id == CleanupStepTicketClose || id == CleanupStepTicketDone) && s.Code != CleanupCodeNotClosing {
+			t.Errorf("part of: the plan: %s %+v", id, s)
+		}
+	}
+	for _, id := range steps {
+		if step := expectStep(t, result, id, CleanupStateSkipped); step.Code != CleanupCodeNotClosing {
+			t.Errorf("part of: %s: %+v", id, step)
+		}
+	}
+	if len(f.ghWrites()) != 0 || f.workflowCalls() != "" {
+		t.Errorf("part of: nothing is touched: %q %q", f.ghWrites(), f.workflowCalls())
+	}
+
+	f, result = run("develop", "Resolves #7\n<!-- Closes #8 -->\n`fixes #9`\n```\nresolves #10\n```\n> closes #11\nCloses other/app#12", `[{"number":7}]`, "OPEN")
+	if writes := f.ghWrites(); !slices.Equal(writes, []string{"issue close 7 --repo acme/app"}) {
+		t.Errorf("references and body naming #7 act once, the rest is ignored: %q", writes)
+	}
+	if calls := f.workflowCalls(); calls != "status 7\nupdate-status 7 Done\n" {
+		t.Errorf("workflow calls: %q", calls)
+	}
+	expectStep(t, result, CleanupStepTicketDone, CleanupStateDone)
+}
+
+// #3079: the plan sheet says before the merge what the cleanup does with the tickets: the closing issues are closed and
+// move, a ticket the PR does not close keeps its column.
+func TestCleanupPlanMovesOnlyTheClosingIssues(t *testing.T) {
+	t.Parallel()
+	f := makeCleanupFixture(t, true)
+	plan := func(ticket int, closing []int) map[string]CleanupStepResult {
+		merged := MergedPr{Dir: f.dir, Repo: cleanupRepo, Number: 7, Ticket: ticket, Closing: closing, HeadRef: "feature/7-thing", BaseRef: "develop"}
+		return cleanupStepIds(f.cleaner().Plan(context.Background(), merged))
+	}
+	for _, c := range []struct {
+		name    string
+		ticket  int
+		closing []int
+		code    string
+		want    int
+	}{
+		{"part of", 7, nil, CleanupCodeNotClosing, 7},
+		{"no ticket", 0, nil, CleanupCodeNoTicket, 0},
+		{"closes it", 7, []int{7}, "", 7},
+		{"closes others", 7, []int{9, 10}, "", 9},
+	} {
+		steps := plan(c.ticket, c.closing)
+		for _, id := range []string{CleanupStepTicketClose, CleanupStepTicketDone} {
+			if s := steps[id]; s.State != CleanupStatePlanned || s.Code != c.code || s.Ticket != c.want {
+				t.Errorf("%s: %s: %+v", c.name, id, s)
+			}
+		}
 	}
 }
 

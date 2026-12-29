@@ -21,11 +21,11 @@ func readArgs(pid int32, env []string) (Args, bool) {
 	if len(args.Argv) == 0 {
 		return Args{}, false
 	}
-	if len(env) > 0 {
-		// An environment that cannot be read (another user's) leaves the variables out: the arguments are still told.
-		if environ, err := os.ReadFile(filepath.Join(dir, "environ")); err == nil {
-			args.Env = pickEnv(environ, env)
-		}
+	if len(env) == 0 {
+		return args, true
 	}
-	return args, true
+	// The stat is read before the environment: it says whether the environment was all there when it was read (#3060).
+	stat, _ := os.ReadFile(filepath.Join(dir, "stat"))
+	environ, err := os.ReadFile(filepath.Join(dir, "environ"))
+	return withEnviron(args, stat, environ, err == nil, env)
 }

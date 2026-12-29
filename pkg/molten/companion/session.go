@@ -340,6 +340,17 @@ func (s *Session) currentTurn() *answer {
 	return s.turns[len(s.turns)-1]
 }
 
+// reusableTurn is the newest turn when it holds nothing yet: the next prompt is written into it instead of opening
+// another. StartTurn and SessionReader.LatestTurnState both read it, so what a surface is told about the next prompt is
+// what StartTurn does with it, for every agent: their adapters all start a turn through StartTurn.
+func (s *Session) reusableTurn() *answer {
+	cur := s.currentTurn()
+	if cur == nil || cur.hasText || cur.toolSinceText {
+		return nil
+	}
+	return cur
+}
+
 // StartTurn opens a new turn (the user sent a prompt). A turn with nothing in it yet is reused, so the several
 // records a prompt makes (Codex's task_started and user_message) make one turn. The previous turn's pending calls
 // are over: the user answered, or interrupted them.
@@ -351,8 +362,7 @@ func (s *Session) StartTurn(at int64) {
 	}
 	// A turn the agent left without its end recorded (interrupted) still had a last message.
 	s.closeTurnAnswer(false)
-	cur := s.currentTurn()
-	if cur != nil && !cur.hasText && !cur.toolSinceText {
+	if cur := s.reusableTurn(); cur != nil {
 		cur.at = at
 		return
 	}

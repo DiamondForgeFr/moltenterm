@@ -104,15 +104,26 @@ func TestClaudePlanAddsBrowser(t *testing.T) {
 	}
 }
 
-// With nothing else to add (managed hooks only, managed status line), the browser alone is added and the user's own
-// --settings stays where it was.
+// With no hook and no status line to add (managed hooks only, managed status line), the browser and the permission to read
+// its pictures are what the run gets: the user's own --settings is folded into the generated one. When the organization
+// also allows only its own permission rules, the browser is alone and the user's own --settings stays where it was.
 func TestClaudePlanBrowserOnly(t *testing.T) {
 	tree := makeFakeTree(t)
 	tree.write(t, tree.managed, `{"statusLine":{"type":"command","command":"corp"},"allowManagedHooksOnly":true}`)
 	tree.write(t, filepath.Join(tree.project, "mine.json"), `{"model":"x"}`)
-	plan, _, _ := planOf(t, tree.browserCtx("--settings", "mine.json", "-p", "hi"))
+	plan, _, raw := planOf(t, tree.browserCtx("--settings", "mine.json", "-p", "hi"))
 	browserAdded(t, plan)
-	if len(plan.Files) != 1 {
+	if len(plan.Files) != 2 || plan.Files[0].Kind != FileSettings || itemOf(plan.Added, molten.IntegrationBrowserPictures) == nil || string(raw["model"]) != `"x"` {
+		t.Fatalf("files %+v, settings %s", plan.Files, plan.Files[0].Data)
+	}
+	if got := plan.MakeArgs(fakePaths(plan)); !slices.Equal(got, []string{"--mcp-config=/gen/mcpconfig.json", "--settings", "/gen/settings.json", "-p", "hi"}) {
+		t.Fatalf("args %q", got)
+	}
+
+	tree.write(t, tree.managed, `{"statusLine":{"type":"command","command":"corp"},"allowManagedHooksOnly":true,"allowManagedPermissionRulesOnly":true}`)
+	plan, _, _ = planOf(t, tree.browserCtx("--settings", "mine.json", "-p", "hi"))
+	browserAdded(t, plan)
+	if len(plan.Files) != 1 || itemOf(plan.Skipped, molten.IntegrationBrowserPictures) == nil {
 		t.Fatalf("files %+v", plan.Files)
 	}
 	if got := plan.MakeArgs(fakePaths(plan)); !slices.Equal(got, []string{"--mcp-config=/gen/mcpconfig.json", "--settings", "mine.json", "-p", "hi"}) {
@@ -206,7 +217,7 @@ func TestClaudePlanBrowserAlreadyYours(t *testing.T) {
 	}
 	for _, s := range scopes {
 		tree := makeFakeTree(t)
-		body := strings.ReplaceAll(strings.ReplaceAll(s.body, "PROJECT", jsonPath(tree.project)), "HOME", jsonPath(tree.home))
+		body := strings.ReplaceAll(strings.ReplaceAll(s.body, "PROJECT", jsonPath(realPath(tree.project))), "HOME", jsonPath(tree.home))
 		tree.write(t, filepath.Join(tree.home, s.path), body)
 		plan, _, _ := planOf(t, tree.browserCtx())
 		if reason := browserSkipped(t, plan); reason != "already yours, in "+s.where {
@@ -241,8 +252,9 @@ func TestClaudePlanBrowserAlreadyYours(t *testing.T) {
 // below it: MoltenTerm adds its own server there.
 func TestClaudePlanBrowserLocalScopeIsTheProjectOnly(t *testing.T) {
 	mine := `{"mcpServers":{"molten-browser":{"command":"molten","args":["mcp","browser"]}}}`
+	// Claude Code keys the entry by the folder's real path (#2966).
 	global := func(tree fakeTree, folder string) {
-		tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(folder)+`:`+mine+`}}`)
+		tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(realPath(folder))+`:`+mine+`}}`)
 	}
 
 	tree := makeFakeTree(t)
@@ -297,6 +309,83 @@ func TestClaudePlanBrowserLocalScopeIsTheProjectOnly(t *testing.T) {
 	ctx.Cwd = filepath.Join(plain, "sub")
 	plan, _ = claudeAdapter{}.Plan(ctx)
 	browserAdded(t, plan)
+}
+
+// #2966: Claude Code looks the project's entry up by the real path of its key, exactly. An entry written under a
+// symlink alias of the project, with a trailing slash or with a "." segment is not loaded, so it is not counted as the
+// user's browser: MoltenTerm adds its own. A session started through the alias still finds the real path's entry.
+func TestClaudePlanBrowserLocalScopeExactKey(t *testing.T) {
+	mine := `{"mcpServers":{"molten-browser":{"command":"molten","args":["mcp","browser"]}}}`
+	tree := makeFakeTree(t)
+	real := realPath(tree.project)
+	alias := filepath.Join(tree.home, "app-link")
+	if err := os.Symlink(tree.project, alias); err != nil {
+		t.Fatal(err)
+	}
+	global := func(key string) {
+		tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(key)+`:`+mine+`}}`)
+	}
+
+	for _, key := range []string{alias, real + "/", real + "/.", filepath.Join(real, "pkg", "..") + "/"} {
+		global(key)
+		plan, _, _ := planOf(t, tree.browserCtx())
+		browserAdded(t, plan)
+		ctx := tree.browserCtx()
+		ctx.Cwd = alias
+		plan, _ = claudeAdapter{}.Plan(ctx)
+		browserAdded(t, plan)
+	}
+	if real != tree.project {
+		global(tree.project)
+		plan, _, _ := planOf(t, tree.browserCtx())
+		browserAdded(t, plan)
+	}
+
+	global(real)
+	for _, cwd := range []string{tree.project, alias} {
+		ctx := tree.browserCtx()
+		ctx.Cwd = cwd
+		plan, _ := claudeAdapter{}.Plan(ctx)
+		if reason := browserSkipped(t, plan); reason != "already yours, in ~/.claude.json (this project)" {
+			t.Fatalf("%s: the real path's entry is the project's: reason %q", cwd, reason)
+		}
+	}
+}
+
+// #2966: a session started through a link into a repository's subfolder (~/links/app -> ~/src/app/pkg/web) is that
+// subfolder: the repository's entry and the repository root's .mcp.json are the session's, as in Claude Code.
+func TestClaudePlanBrowserThroughLinkToSubfolder(t *testing.T) {
+	mine := `{"mcpServers":{"molten-browser":{"command":"molten","args":["mcp","browser"]}}}`
+	tree := makeFakeTree(t)
+	sub := filepath.Join(tree.project, "pkg", "web")
+	if err := os.MkdirAll(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(tree.home, "links", "app")
+	if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sub, link); err != nil {
+		t.Fatal(err)
+	}
+	ctx := tree.browserCtx()
+	ctx.Cwd = link
+
+	tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(realPath(tree.project))+`:`+mine+`}}`)
+	plan, _ := claudeAdapter{}.Plan(ctx)
+	if reason := browserSkipped(t, plan); reason != "already yours, in ~/.claude.json (this project)" {
+		t.Fatalf("the repository's entry: reason %q", reason)
+	}
+	tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(link)+`:`+mine+`}}`)
+	plan, _ = claudeAdapter{}.Plan(ctx)
+	browserAdded(t, plan)
+
+	tree.write(t, filepath.Join(tree.home, ".claude.json"), `{}`)
+	tree.write(t, filepath.Join(tree.project, ".mcp.json"), mine)
+	plan, _ = claudeAdapter{}.Plan(ctx)
+	if reason := browserSkipped(t, plan); reason != "already yours, in ~/src/app/.mcp.json" {
+		t.Fatalf("the repository root's .mcp.json: reason %q", reason)
+	}
 }
 
 func jsonPath(p string) string {

@@ -56,7 +56,7 @@ function git(extra: Partial<MissionGit> = {}): MissionGit {
 
 function stateOf(g: MissionGit) {
     const tree = toTreeData(g);
-    return releaseState(tree.tags, g.ahead ?? [], g.sincepublic ?? [], treeRules(tree));
+    return releaseState(tree.tags, g.ahead ?? [], treeRules(tree));
 }
 
 function milestone(title: string, open: number, closed: number, due?: string): Milestone {
@@ -137,6 +137,20 @@ describe("next public release card", () => {
         expect(empty.milestone.percent).toBe(0);
     });
 
+    it("draws the progress of the milestone the collector's proposal is, not one picked from a number of its own", () => {
+        const g = git();
+        const list = [
+            { ...milestone("1.1.0", 2, 2, "2026-11-01"), number: 11 },
+            { ...milestone("1.2.0", 1, 9), number: 12 },
+        ];
+        const reason = { channel: "public", how: "milestone" as const, base: "1.2.0", tag: "v1.2.0", reason: "" };
+        const proposals = { public: reason, rc: reason, milestone: { ...list[1] } };
+        const view = nextReleaseView(stateOf(g), g, list, "ok", proposals);
+        expect(view.milestone).toMatchObject({ title: "1.2.0", percent: 90, open: 1, closed: 9 });
+        const byVersion = nextReleaseView(stateOf(g), g, list, "ok", { public: reason, rc: reason });
+        expect(byVersion.milestone.title).toBe("1.2.0");
+    });
+
     it("says why there is no milestone on a project without GitHub", () => {
         const g = git();
         expect(nextReleaseView(stateOf(g), g, undefined, "norepo").milestoneNote).toBe(
@@ -165,13 +179,21 @@ describe("releases card", () => {
                 { name: "v1.0.0-1", sha: "a", date: "2026-09-20T10:00:00Z", notes: "# v1.0.0-1\n\nFirst." },
             ],
         });
-        const view = releasesView(stateOf(g));
+        const proposal = { channel: "public", how: "decision" as const, base: "1.0.0", tag: "v1.0.0", reason: "" };
+        const view = releasesView(stateOf(g), proposal);
         expect(view.rc).toMatchObject({ tag: "v1.0.0-2", date: "2026-10-03T10:00:00Z" });
         expect(view.rc.excerpt).toBe(
             "Every page's help now ends by showing where that page is configured.\n• The tour"
         );
         expect(view.public).toBeNull();
         expect(view.firstPublic).toBe("v1.0.0 will be the first.");
+    });
+
+    it("names no first public release of its own: without the collector's proposal there is none, and a refusal names none", () => {
+        const g = git({ tags: [{ name: "v1.0.0-1", sha: "a", date: "2026-09-20T10:00:00Z" }] });
+        expect(releasesView(stateOf(g)).firstPublic).toBe("");
+        const refused = { channel: "public", how: "refused" as const, tag: "v1.0.0", reason: "nothing" };
+        expect(releasesView(stateOf(g), refused).firstPublic).toBe("");
     });
 
     it("shows the last public release and the candidate after it", () => {

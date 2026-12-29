@@ -142,6 +142,9 @@ func (r *Restarter) followStep(ctx context.Context, f agentFollow, st *followSta
 	if f.origin.Kind == AgentOriginRelease {
 		return r.followRelease(ctx, f, st)
 	}
+	if f.origin.Kind == AgentOriginCarry {
+		return r.followCarry(ctx, f, st)
+	}
 	if r.env.BlockExists != nil && !r.env.BlockExists(ctx, f.blockId) {
 		r.resolveNotice(ctx, f)
 		return false

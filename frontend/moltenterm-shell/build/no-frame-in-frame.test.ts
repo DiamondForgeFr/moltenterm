@@ -204,6 +204,11 @@ const CssCards: CssCard[] = [
         why: "the bubble of what the developer said: a speech bubble tells who speaks, it holds no content of its own",
     },
     {
+        path: "frontend/moltenterm-shell/boss/brokk-queue.css",
+        selector: ".mt-qv-slot[data-hole]",
+        why: "the place a dragged task leaves in the Queue view's list while it is in the hand: a dashed hole, not a card",
+    },
+    {
         path: "frontend/moltenterm-shell/brainstorm/brainstorm-launch.css",
         selector: ".mt-bsl-chip",
         why: Chip,
@@ -229,7 +234,12 @@ const CssCards: CssCard[] = [
     {
         path: "frontend/moltenterm-shell/library/library.css",
         selector: ".mt-lib-mat-recover",
-        why: "the recovery's one line, on the Materials page's ground above the cards",
+        why: "the recovery's one line, on the Materials page's ground above the list",
+    },
+    {
+        path: "frontend/moltenterm-shell/library/library.css",
+        selector: ".mt-mat-view",
+        why: "the viewer's panel, on the Materials page's ground beside the list: its bar, stage, foot and blocks draw no box of their own",
     },
     {
         path: "frontend/moltenterm-shell/shortcuts/shortcut-overlay.css",

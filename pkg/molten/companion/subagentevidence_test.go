@@ -33,6 +33,8 @@ type evProc struct {
 	cwd   string
 	files []string
 	start time.Time
+	// name: the kernel's short name, zsh unless given.
+	name string
 }
 
 // evTable is the lead's process tree with the given processes under it, plus its MCP server, which always runs in the
@@ -57,7 +59,11 @@ func makeEvTable(procs ...evProc) evTable {
 		if !p.start.IsZero() {
 			start = p.start.UnixMilli()
 		}
-		list = append(list, proctree.Proc{Pid: p.pid, Ppid: ppid, Pgid: p.pid, Name: "zsh", StartMs: start})
+		name := p.name
+		if name == "" {
+			name = "zsh"
+		}
+		list = append(list, proctree.Proc{Pid: p.pid, Ppid: ppid, Pgid: p.pid, Name: name, StartMs: start})
 		cwds[p.pid], files[p.pid] = p.cwd, p.files
 	}
 	return evTable{

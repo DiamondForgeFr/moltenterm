@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -27,6 +28,8 @@ type SessionReader struct {
 	Path    string
 	adapter Adapter
 	handle  *transcriptHandle
+	// more: the last Poll left bytes of the transcript unread (its burst is caught up over the next polls).
+	more atomic.Bool
 }
 
 // OpenSessionReader checks the path is a session of the agent (under its session folder, in its layout) and opens it.
@@ -68,9 +71,11 @@ func (r *SessionReader) Poll() (SessionDigest, error) {
 	if r.handle == nil {
 		return SessionDigest{}, fmt.Errorf("the session reader is closed")
 	}
-	if res := r.handle.sync(readerMaxChunks); res.err != nil {
+	res := r.handle.sync(readerMaxChunks)
+	if res.err != nil {
 		return SessionDigest{}, res.err
 	}
+	r.more.Store(res.more)
 	var d SessionDigest
 	r.withSession(func(s *Session) { d = s.Digest() })
 	if d.Id == "" && r.adapter.Id() == molten.AgentIdClaude {
@@ -92,6 +97,40 @@ func (r *SessionReader) AnswerAt(index int) (AnswerView, bool) {
 	var ok bool
 	r.withSession(func(s *Session) { view, ok = s.Answer(index) })
 	return view, ok
+}
+
+// LatestTurn is the index of the newest turn read by Poll, with an answer or without (0 before the first): the turn a message
+// typed now cannot be the answer of. The count belongs to one reading of the transcript: Generation says which, and it
+// restarts with a new session file (CaughtUp tells whether the poll read it to its end).
+func (r *SessionReader) LatestTurn() int {
+	latest := 0
+	r.withSession(func(s *Session) { latest = s.nextTurn })
+	return latest
+}
+
+// LatestTurnState is LatestTurn, and whether the next prompt is written into that turn instead of opening one after it
+// (a turn that holds nothing yet: it ended on tool calls only, or was interrupted): the answer to that prompt then
+// counts under the index that is read now.
+func (r *SessionReader) LatestTurnState() (latest int, reused bool) {
+	r.withSession(func(s *Session) {
+		latest = s.nextTurn
+		reused = s.reusableTurn() != nil
+	})
+	return latest, reused
+}
+
+// Generation changes when the transcript was replaced or truncated, or read again from its start: the turn indexes of
+// another generation are not comparable.
+func (r *SessionReader) Generation() int64 {
+	if r.handle == nil {
+		return 0
+	}
+	return r.handle.t.generation()
+}
+
+// CaughtUp: the last Poll read the transcript to its end, so its turn count is not behind.
+func (r *SessionReader) CaughtUp() bool {
+	return !r.more.Load()
 }
 
 // PendingCalls is how many calls of the agent read by Poll wait for their result: a running tool, or a question to the
@@ -142,6 +181,40 @@ func (m *Manager) LinkedSession(blockId string) (string, string, bool) {
 		return pick.agent, pick.path, true
 	}
 	return m.discoverLinked(blockId, run)
+}
+
+// CarriedSession checks a transcript that wavesrv carried across its own restart for the terminal of a block, and gives its
+// resolved path when it still holds: it is a session of the agent that runs in that block now, inside that agent's own
+// session folder, and no other terminal follows or reports it. The hook's report is forgotten at a restart, and discovery
+// cannot tell the sessions of several terminals that share one folder (Brokk's), so nothing else links such a terminal until
+// its agent does something again. Any doubt is false; what else must hold of the file (it is unchanged since) is the
+// caller's.
+func (m *Manager) CarriedSession(blockId string, agent string, path string) (string, bool) {
+	if m.runOf == nil || agent == "" || path == "" {
+		return "", false
+	}
+	run, ok := m.runOf(blockId)
+	if !ok || run.Agent != agent {
+		return "", false
+	}
+	adapter := m.adapterFor(agent)
+	if adapter == nil {
+		return "", false
+	}
+	resolved, err := ValidateSessionPath(adapter, path)
+	if err != nil || m.takenByOther(blockId, resolved) {
+		return "", false
+	}
+	return resolved, true
+}
+
+// CarriedSession is the companion's answer for wavesrv's manager; false before Start.
+func CarriedSession(blockId string, agent string, path string) (string, bool) {
+	m := defaultManager
+	if m == nil {
+		return "", false
+	}
+	return m.CarriedSession(blockId, agent, path)
 }
 
 func (m *Manager) discoverLinked(blockId string, run molten.AgentRunInfo) (string, string, bool) {

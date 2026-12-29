@@ -22,6 +22,8 @@ const Allowed: Record<string, string> = {
     "reviews/reviews-order-store.ts": "the same move, for the Integration panel's sort and folds (#1758)",
     "boss/brokk-hub-store.ts":
         "what Brokk told and the Plus tard delay, handed from one view to the next within a run, so that a visit is not played again in each view (#2002); a restart starts them over",
+    "reviews/reviews-report-ledger.ts":
+        "the merges, merge queue runs and rebase needs the developer read, handed from one view to the next so that a message read in one leaves the others (#3122); it survives a restart and forgets what is older than the merged list's 7 days, and a run read is also dismissed at wavesrv",
 };
 
 const Root = "frontend/moltenterm-shell";

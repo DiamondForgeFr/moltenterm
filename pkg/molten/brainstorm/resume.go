@@ -5,22 +5,33 @@ package brainstorm
 
 import (
 	"bufio"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
 
 // The resume brief (FR-BOSS-010 AC10, DS-BOSS-010, #2248): when the developer loads a brainstorm, MoltenTerm writes in
 // Brokk's own folder where it stood (its title, the outline of its graph with the ids he grows it from, the last
-// exchanges), and the developer's next message tells him to read it. His session never reads the brainstorms folder:
-// this file holds the one brainstorm the developer chose, and goes when that brainstorm is forgotten.
+// exchanges), and the developer's next message names that file and tells him to read it. His session never reads the
+// brainstorms folder: each file holds the one brainstorm the developer chose, at that resume.
+//
+// Each resume has a file of its own (#3108): two resumes in a row never share one, so the session of the first reads its
+// brainstorm even when the second came before it read the file. A file goes when its session has ended (the service that
+// ends sessions says so, RemoveResumeFiles), when its brainstorm is forgotten (ClearResume), and at wavesrv's start, when
+// every session of the run before is dead (SweepResumes). Nothing goes when the developer moves to another brainstorm.
 
 const (
-	// ResumeFile is read by his brief's brainstorm section (pkg/molten/brokksession/brief-brainstorm.md).
-	ResumeFile = "brainstorm-resume.md"
+	// ResumePrefix and resumeSuffix frame the name of a resume brief: the brainstorm's id and a nonce of this resume.
+	ResumePrefix = "brainstorm-resume-"
+	resumeSuffix = ".md"
+	// LegacyResumeFile is the one file every resume used to share; nothing names it any more, and the start removes it.
+	LegacyResumeFile = "brainstorm-resume.md"
 	// BrokkFolderName must match pkg/molten/brokksession's FolderName (checked by its tests).
 	BrokkFolderName = "brokk"
 
@@ -28,6 +39,20 @@ const (
 	resumeTurns  = 8
 	resumeTurnCh = 600
 )
+
+// The brainstorm's id is checked before it is kept (checkedId), so it holds lowercase letters, digits and hyphens only; an
+// id that failed the check is empty, and its brief is written all the same.
+var resumeName = regexp.MustCompile(`^` + regexp.QuoteMeta(ResumePrefix) + `[a-z0-9-]{0,64}-[0-9a-f]{16}` + regexp.QuoteMeta(resumeSuffix) + `$`)
+
+// IsResumeFile tells whether name is the name of a resume brief MoltenTerm writes: nothing else in his folder is ever
+// removed through it.
+func IsResumeFile(name string) bool {
+	return resumeName.MatchString(name)
+}
+
+func resumeFileName(id string, nonce string) string {
+	return ResumePrefix + id + "-" + nonce + resumeSuffix
+}
 
 func resumeText(saved Saved) string {
 	var b strings.Builder
@@ -83,21 +108,36 @@ func resumeText(saved Saved) string {
 	return b.String()
 }
 
-// WriteResume writes the resume brief of saved into his folder, over the one of another brainstorm.
-func WriteResume(brokkDir string, saved Saved) error {
+// WriteResume writes the resume brief of saved into his folder, in a file of its own, and returns its name: the message
+// that tells his session to read it names that very file.
+func WriteResume(brokkDir string, saved Saved) (string, error) {
 	if brokkDir == "" {
-		return errors.New("no folder of his")
+		return "", errors.New("no folder of his")
 	}
 	if err := os.MkdirAll(brokkDir, 0o700); err != nil {
-		return err
+		return "", err
 	}
-	return writeAtomic(filepath.Join(brokkDir, ResumeFile), []byte(resumeText(saved)))
+	var nonce [8]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", err
+	}
+	name := resumeFileName(saved.Info.Id, hex.EncodeToString(nonce[:]))
+	if !IsResumeFile(name) {
+		return "", fmt.Errorf("the brainstorm's id %q cannot name a file", saved.Info.Id)
+	}
+	if err := writeAtomic(filepath.Join(brokkDir, name), []byte(resumeText(saved))); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
-// resumeOf is the id of the brainstorm his folder's resume brief is about; ok is false when there is none MoltenTerm
-// wrote.
-func resumeOf(brokkDir string) (id string, ok bool) {
-	file, err := os.Open(filepath.Join(brokkDir, ResumeFile))
+// resumeOf is the id of the brainstorm a resume brief of his folder is about; ok is false when the file is not one
+// MoltenTerm wrote.
+func resumeOf(brokkDir string, name string) (id string, ok bool) {
+	if !IsResumeFile(name) && name != LegacyResumeFile {
+		return "", false
+	}
+	file, err := os.Open(filepath.Join(brokkDir, name))
 	if err != nil {
 		return "", false
 	}
@@ -113,33 +153,69 @@ func resumeOf(brokkDir string) (id string, ok bool) {
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(line, resumeMarker), "-->")), true
 }
 
-func removeResumeFile(brokkDir string) error {
-	err := os.Remove(filepath.Join(brokkDir, ResumeFile))
+func removeResumeFile(brokkDir string, name string) error {
+	err := os.Remove(filepath.Join(brokkDir, name))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
 }
 
-// RemoveResume takes away the resume brief MoltenTerm wrote, whichever brainstorm it is about: a new idea leaves none
-// of the one before. A file of that name MoltenTerm did not write stays.
-func RemoveResume(brokkDir string) error {
+// resumeFiles lists the names of the resume briefs MoltenTerm wrote in his folder.
+func resumeFiles(brokkDir string) []string {
+	entries, err := os.ReadDir(brokkDir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.Type().IsRegular() && (IsResumeFile(entry.Name()) || entry.Name() == LegacyResumeFile) {
+			if _, ok := resumeOf(brokkDir, entry.Name()); ok {
+				names = append(names, entry.Name())
+			}
+		}
+	}
+	return names
+}
+
+// RemoveResumeFiles takes away the named resume briefs, the ones of a session that has ended. A name that is not one
+// MoltenTerm writes, or a file that is not its own, stays.
+func RemoveResumeFiles(brokkDir string, names []string) error {
 	if brokkDir == "" {
 		return nil
 	}
-	if _, ok := resumeOf(brokkDir); !ok {
-		return nil
+	var first error
+	for _, name := range names {
+		if _, ok := resumeOf(brokkDir, name); !ok {
+			continue
+		}
+		if err := removeResumeFile(brokkDir, name); err != nil && first == nil {
+			first = err
+		}
 	}
-	return removeResumeFile(brokkDir)
+	return first
 }
 
-// ClearResume removes the resume brief when it is the forgotten brainstorm's (AC10d); another's stays.
+// SweepResumes takes away every resume brief MoltenTerm wrote, the one file they all shared before included: it runs at
+// wavesrv's start, when no session of the run before is used again, so none can be reading one.
+func SweepResumes(brokkDir string) error {
+	if brokkDir == "" {
+		return nil
+	}
+	return RemoveResumeFiles(brokkDir, resumeFiles(brokkDir))
+}
+
+// ClearResume removes the resume briefs of the forgotten brainstorm (AC10d), whatever resume wrote them; another
+// brainstorm's stay.
 func ClearResume(brokkDir string, id string) error {
 	if brokkDir == "" {
 		return nil
 	}
-	if of, ok := resumeOf(brokkDir); !ok || of != id {
-		return nil
+	var names []string
+	for _, name := range resumeFiles(brokkDir) {
+		if of, ok := resumeOf(brokkDir, name); ok && of == id {
+			names = append(names, name)
+		}
 	}
-	return removeResumeFile(brokkDir)
+	return RemoveResumeFiles(brokkDir, names)
 }

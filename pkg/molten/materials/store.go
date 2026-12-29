@@ -323,6 +323,18 @@ func snapshotMaterial(m molten.Material) molten.Material {
 		place := *m.LastOpened
 		m.LastOpened = &place
 	}
+	if m.Index != nil {
+		index := *m.Index
+		m.Index = &index
+	}
+	m.Tags = append([]string(nil), m.Tags...)
+	m.TagsRemoved = append([]string(nil), m.TagsRemoved...)
+	if len(m.Tags) == 0 {
+		m.Tags = nil
+	}
+	if len(m.TagsRemoved) == 0 {
+		m.TagsRemoved = nil
+	}
 	return m
 }
 

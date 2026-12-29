@@ -28,6 +28,23 @@ export function rerunPrChecks(dir: string, number: number): Promise<unknown> {
     return reviewsRerunFailed(dir, number);
 }
 
+// Reruns the failed checks of several pull requests of a card, one after the other (GitHub takes them one at a time): the
+// numbers that went through, and the first failure of the others, which the card tells (FR-BOSS-016).
+export async function rerunFailedOf(dir: string, numbers: number[]): Promise<{ done: number[]; failure: unknown }> {
+    const done: number[] = [];
+    let failure: unknown = null;
+    for (const number of numbers) {
+        try {
+            if ((await rerunPrChecks(dir, number)) !== false) {
+                done.push(number);
+            }
+        } catch (e) {
+            failure = failure ?? e;
+        }
+    }
+    return { done, failure };
+}
+
 export function openPrPage(url: string): Promise<boolean> {
     return openWebLink(url);
 }

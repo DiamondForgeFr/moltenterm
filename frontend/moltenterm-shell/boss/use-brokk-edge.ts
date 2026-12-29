@@ -21,6 +21,7 @@ import {
 } from "./brokk-edge-model";
 import { BrokkEdgeModel } from "./brokk-edge-store";
 import { BrokkHubModel } from "./brokk-hub-store";
+import { BrokkTipsModel } from "./brokk-tips-store";
 import { useAvatarKeys, useHubSelect } from "./use-brokk-hub";
 
 export function useBrokkEdge(asideRef: React.RefObject<HTMLElement>): { place: SidebarPlace; shape: EdgeShape } {
@@ -33,6 +34,8 @@ export function useBrokkEdge(asideRef: React.RefObject<HTMLElement>): { place: S
     const ready = useHubSelect((view) => view.ready);
     const visit = useHubSelect((view) => view.visit != null);
     const cue = useHubSelect((view) => view.cue);
+    // A tip is up beside his face (FR-BOSS-015, #2941): the strip stays out for it.
+    const tip = useAtomValue(BrokkTipsModel.getInstance().upAtom, { store: globalStore });
     // A tell is a request to come out for news; it lasts until its motion ends.
     const [tell, setTell] = useState(0);
     const [telling, setTelling] = useState(false);
@@ -47,7 +50,7 @@ export function useBrokkEdge(asideRef: React.RefObject<HTMLElement>): { place: S
     const comingKey = coming.join("\n");
     const held = useHubSelect((view) => view.heldKeys);
     const heldKey = held.join("\n");
-    const shape = edgeShapeOf(place, { visit, cue, telling });
+    const shape = edgeShapeOf(place, { visit, cue, telling, tip });
 
     useEffect(
         () => edgeModel.tell(keys, looking, ready, coming, held),

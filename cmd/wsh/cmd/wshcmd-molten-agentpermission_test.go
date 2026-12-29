@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
 	"github.com/wavetermdev/waveterm/pkg/molten/keepawake"
 )
 
@@ -79,8 +80,12 @@ func TestAgentPermissionPrintsOnlyAnAllow(t *testing.T) {
 // Notification event); an approved one, or an input that is no request, does not.
 func TestAgentPermissionReportsWaiting(t *testing.T) {
 	var waits []string
+	var reports []agenthook.AgentStateRequest
 	previous := reportPermissionWaiting
-	reportPermissionWaiting = func(blockId string, agent string) { waits = append(waits, blockId+"/"+agent) }
+	reportPermissionWaiting = func(req agenthook.AgentStateRequest) {
+		waits = append(waits, req.BlockId+"/"+req.Agent)
+		reports = append(reports, req)
+	}
 	t.Cleanup(func() { reportPermissionWaiting = previous })
 	var out bytes.Buffer
 	answer := func(decision string, err error) func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
@@ -94,6 +99,17 @@ func TestAgentPermissionReportsWaiting(t *testing.T) {
 	runAgentPermission(strings.NewReader("nope"), &out, "block-1", "codex", answer("", nil))
 	if strings.Join(waits, ",") != "block-1/codex,block-1/claude" {
 		t.Fatalf("waiting reports %v", waits)
+	}
+	// #3101: the first report of the wait names the main session's transcript, a sub-agent's names the sub-agent; it
+	// opens the dialog, so it is never taken for a cancelled request's late report.
+	if r := reports[1]; r.State != molten.AgentStateWaiting || r.Transcript != "/Users/me/.claude/projects/x/abc123.jsonl" || r.WaitFor != "" || !r.Opened {
+		t.Fatalf("the main session's wait %+v", r)
+	}
+	reports = nil
+	sub := strings.Replace(recordedPermissionInput, `"session_id":"abc123",`, `"session_id":"abc123","agent_id":"sub-7",`, 1)
+	runAgentPermission(strings.NewReader(sub), &out, "block-1", "claude", answer("", nil))
+	if len(reports) != 1 || reports[0].WaitFor != "sub-7" || reports[0].Transcript != "" {
+		t.Fatalf("a sub-agent's wait %+v", reports)
 	}
 }
 

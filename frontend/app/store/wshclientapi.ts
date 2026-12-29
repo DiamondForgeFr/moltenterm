@@ -378,6 +378,24 @@ export class RpcApiType {
         return client.wshRpcCall("filestream", data, opts);
     }
 
+    // command "filetransfer" [call]
+    FileTransferCommand(client: WshClient, data: CommandFileTransferData, opts?: RpcOpts): Promise<FileTransferRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "filetransfer", data, opts);
+        return client.wshRpcCall("filetransfer", data, opts);
+    }
+
+    // command "filetransfercancel" [call]
+    FileTransferCancelCommand(client: WshClient, data: CommandFileTransferCancelData, opts?: RpcOpts): Promise<boolean> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "filetransfercancel", data, opts);
+        return client.wshRpcCall("filetransfercancel", data, opts);
+    }
+
+    // command "filetransfercheck" [call]
+    FileTransferCheckCommand(client: WshClient, data: CommandFileTransferCheckData, opts?: RpcOpts): Promise<FileTransferCheckRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "filetransfercheck", data, opts);
+        return client.wshRpcCall("filetransfercheck", data, opts);
+    }
+
     // command "filewrite" [call]
     FileWriteCommand(client: WshClient, data: FileData, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "filewrite", data, opts);
@@ -730,6 +748,24 @@ export class RpcApiType {
     RemoteFileTouchCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotefiletouch", data, opts);
         return client.wshRpcCall("remotefiletouch", data, opts);
+    }
+
+    // command "remotefiletransfer" [call]
+    RemoteFileTransferCommand(client: WshClient, data: CommandRemoteFileTransferData, opts?: RpcOpts): Promise<FileTransferRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotefiletransfer", data, opts);
+        return client.wshRpcCall("remotefiletransfer", data, opts);
+    }
+
+    // command "remotefiletransfercancel" [call]
+    RemoteFileTransferCancelCommand(client: WshClient, data: CommandFileTransferCancelData, opts?: RpcOpts): Promise<boolean> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotefiletransfercancel", data, opts);
+        return client.wshRpcCall("remotefiletransfercancel", data, opts);
+    }
+
+    // command "remotefiletransfercheck" [call]
+    RemoteFileTransferCheckCommand(client: WshClient, data: CommandRemoteFileTransferCheckData, opts?: RpcOpts): Promise<FileTransferCheckRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotefiletransfercheck", data, opts);
+        return client.wshRpcCall("remotefiletransfercheck", data, opts);
     }
 
     // command "remotegetinfo" [call]

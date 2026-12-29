@@ -1,7 +1,9 @@
 # Copyright 2026, DiamondForge
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Builds and tests pull requests to develop and main, and pushes to them. A draft pull request runs the quick
+# Builds and tests pull requests to develop, main and the release lines (rc-X.Y.Z, FR-REL-007), and pushes to them: a
+# fix's pull request into a line gets the checks it would get into develop, and the line's own run is the CI its
+# promotion to main waits for. A draft pull request runs the quick
 # checks, the test selection and, when a manifest changed, the security scan; marking it ready runs the rest, and
 # returning it to draft cancels that run. A pull request runs only what its change affects (Affected tests,
 # scripts/moltenterm-affected.mjs, #2011); a push to develop or main, a run started by hand or by ci-nightly.yml, and the
@@ -11,10 +13,10 @@ name: CI
 
 on:
     pull_request:
-        branches: [develop, main]
+        branches: [develop, main, "rc-*"]
         types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     push:
-        branches: [develop, main]
+        branches: [develop, main, "rc-*"]
     workflow_dispatch:
 
 permissions:
@@ -445,11 +447,12 @@ jobs:
                   fi
 
     report:
-        # A failed full run on develop or main (a push, or the nightly dispatch) opens an issue, or adds to the one still
-        # open. It never blocks a pull request: it is how a gap in the selection, or a flaky test, surfaces within a day.
+        # A failed full run on develop, main or a release line (a push, or the nightly dispatch) opens an issue, or adds to
+        # the one still open. It never blocks a pull request: it is how a gap in the selection, or a flaky test, surfaces
+        # within a day.
         name: Report a failed full run
         needs: [select, quick, security, frontend, backend, macos-frontend, macos-backend, perf]
-        if: always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && contains(needs.*.result, 'failure')
+        if: always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/rc-')) && contains(needs.*.result, 'failure')
         runs-on: ubuntu-latest
         timeout-minutes: 5
         permissions:

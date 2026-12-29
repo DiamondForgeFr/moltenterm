@@ -30,14 +30,24 @@ export const MaterialKindImage = "image";
 export const MaterialKindVideo = "video";
 export const MaterialKindText = "text";
 export const MaterialKindDocument = "document";
+// A file of the work folder of a type Materials never keeps (json, yaml, toml, code, an archive): listed, never copied.
+export const MaterialKindOther = "other";
+
+export const MaterialShownCommand = "moltenmaterialshown";
 
 export const MaterialSourcePublished = "published";
 export const MaterialSourceNamed = "named";
 export const MaterialSourceDeclared = "declared";
 export const MaterialSourceBrought = "brought";
+// A local page an agent opened in MoltenTerm's browser, and a file written in the project's work folder (#2969).
+export const MaterialSourceOpened = "opened";
+export const MaterialSourceWork = "work";
 
 export const MaterialCopyKept = "kept";
 export const MaterialCopyTooLarge = "toolarge";
+export const MaterialCopyType = "type";
+// A file the secret detection refused: it is not indexed (FR-MAT-020 AC8) and has no keyword, about line or text.
+export const MaterialCopySecret = "secret";
 
 // Undo of a deleted copy (AC11).
 export const MaterialUndoMs = 10000;
@@ -75,11 +85,37 @@ export type Material = {
     tool?: string;
     sessionid?: string;
     subject?: string;
+    // The ticket the material belongs to, for the grouping by ticket: that of its work folder, else its session's.
     ticket?: number;
+    // The folder of the project's work folder that holds the original ("2969-work-folder", "misc/2026-12-15").
+    workfolder?: string;
+    // The file as the agent showed it, when the original is its copy in the work folder.
+    shown?: string;
     workspaceid?: string;
     blockid?: string;
     created: number;
     updated: number;
+    // The metadata index (FR-MAT-020, materials-metadata.ts): what an agent said, the keywords, the ticket's title, and
+    // what was read out of the copy. The text itself is read on demand.
+    about?: string;
+    tags?: string[];
+    tagsremoved?: string[];
+    tickettitle?: string;
+    index?: MaterialIndex;
+};
+
+// What was read out of a material's copy, on this computer (pkg/molten/agentmaterials.go, MaterialIndex).
+export type MaterialIndex = {
+    version: number;
+    hash?: string;
+    words?: number;
+    headings?: number;
+    pages?: number;
+    lead?: string;
+    // The first distinct words of the text, space apart: what the search reads of it (pkg/molten/agentmaterials.go).
+    terms?: string;
+    // The read of this version began and has not ended (a crash in the reader leaves it so): it has no text.
+    reading?: boolean;
 };
 
 export type MaterialsProject = { key: string; folder?: string; name?: string; count?: number };
@@ -177,7 +213,9 @@ export function groupMaterials(materials: Material[], now: number, locale: strin
     return groups;
 }
 
-// Every word in the title, the original name, the agent, the session's subject, the ticket (#1318) or the host (AC6).
+// Every word in the title, the original name, the agent, the session's subject, the ticket (#1318) or the host (AC6), and
+// what the metadata index adds (FR-MAT-020): the ticket's title, the about line, the keywords, and the words of the text
+// (the first distinct ones: the text itself is read on demand), none of which a file refused for a possible secret has.
 export function materialSearchTexts(m: Material): string[] {
     return [
         m.title,
@@ -187,7 +225,11 @@ export function materialSearchTexts(m: Material): string[] {
         m.agent,
         m.subject,
         m.ticket ? `#${m.ticket}` : "",
+        m.workfolder,
         linkHost(m.link),
+        ...(m.copy === MaterialCopySecret
+            ? []
+            : [m.tickettitle, m.about, ...(m.tags ?? []), m.index?.lead, m.index?.terms]),
     ];
 }
 
@@ -200,6 +242,9 @@ export function filterMaterials(materials: Material[], query: string): Material[
 export type MaterialForm = { key: string; warn: boolean };
 
 export function materialForm(m: Material): MaterialForm {
+    if (m?.copy === MaterialCopyType) {
+        return { key: "notCopiedType", warn: true };
+    }
     const copied = materialCopied(m);
     if (copied && m.link) {
         return { key: "linkCopy", warn: false };
@@ -225,6 +270,10 @@ export function materialOriginKey(m: Material): string {
             return m.agent ? "declaredBy" : "declared";
         case MaterialSourceBrought:
             return "brought";
+        case MaterialSourceOpened:
+            return m.agent ? "openedBy" : "opened";
+        case MaterialSourceWork:
+            return m.agent ? "workBy" : "work";
     }
     return null;
 }
@@ -282,6 +331,8 @@ export function materialOpenPlan(m: Material): MaterialOpen {
             return m.link ? { how: "browser", url: m.link } : null;
         case MaterialKindDocument:
             return file ? { how: "native", path: file } : null;
+        case MaterialKindOther:
+            return file ? { how: "folder", path: file } : null;
     }
     if (m.link) {
         return { how: "browser", url: m.link };
@@ -373,7 +424,7 @@ export const MaterialRequestedLimit = 500 * 1000 * 1000;
 export type MaterialKeepOffer = "keep" | "keepanyway";
 
 export function materialKeepOffer(m: Material): MaterialKeepOffer {
-    if (m == null || materialCopied(m) || !m.original || m.originalgone) {
+    if (m == null || materialCopied(m) || !m.original || m.originalgone || m.copy === MaterialCopyType) {
         return null;
     }
     if (m.copy === "secret") {
@@ -428,15 +479,7 @@ export function recoveredParts(r: MaterialsRecovered): RecoveredPart[] {
     return parts;
 }
 
-// ---------- Cards (#1546, DS-MAT-010) ----------
-
-// From this width the section lays its days out as cards, which fill the width in as many columns as fit; below it keeps
-// the rows. A window about 1000 px wide leaves the section near 820 px.
-export const MaterialsCardsMinWidth = 520;
-
-// From this width a selected material opens in a panel at the right of the grid (a window about 1000 px wide leaves
-// the grid two columns); in a narrower section its actions stay on the card.
-export const MaterialsDetailMinWidth = 760;
+// ---------- Readable titles and places (#1546, DS-MAT-010) ----------
 
 function decodeSegment(segment: string): string {
     try {
@@ -557,16 +600,7 @@ export function materialPlaceText(
     return { key: "library.materials.place.lastOpen", vars: { place: placeName(shown(last.workspace), last.view) } };
 }
 
-// The one state chip of a card: none for a plain link, whose kind chip already says it.
-export function materialStateChip(m: Material): MaterialForm {
-    const form = materialForm(m);
-    if (form.key === "link" && m.kind === MaterialKindLink) {
-        return null;
-    }
-    return form;
-}
-
-// What fills a card's visual: a local image (its preview, else the image itself), a capture, or the kind icon.
+// What fills a row's thumbnail: a local image (its preview, else the image itself), a capture, or the kind icon.
 export type MaterialVisual = { path?: string; version?: number };
 
 function materialOriginal(m: Material): string {
@@ -600,24 +634,6 @@ export function materialVisual(m: Material): MaterialVisual {
         }
     }
     return materialCapture(m);
-}
-
-// The larger preview of the panel that opens on a selected material: an image shows the kept copy or the original
-// before its small preview, a page or a link the same capture as its card.
-export function materialLargeVisual(m: Material): MaterialVisual {
-    if (m == null) {
-        return {};
-    }
-    if (m.kind === MaterialKindImage) {
-        if (materialCopied(m) && m.copypath) {
-            return { path: m.copypath };
-        }
-        const original = materialOriginal(m);
-        if (original) {
-            return { path: original };
-        }
-    }
-    return materialVisual(m);
 }
 
 // ---------- Which project's materials (#1816, FR-MAT-002 AC15) ----------
@@ -696,38 +712,4 @@ export function materialProjectName(
         return activeName;
     }
     return projectDisplayName((projects ?? []).find((p) => p.key === m.project));
-}
-
-export type CardRect = { left: number; top: number; width: number; height: number };
-export type GridMove = "up" | "down" | "left" | "right";
-
-// The card the arrow keys go to: left and right in reading order, up and down to the nearest card of the row above or
-// below. The day headings break the columns, so it is read from where the cards stand.
-export function gridNeighbor(rects: CardRect[], index: number, move: GridMove): number {
-    const n = rects?.length ?? 0;
-    if (n === 0 || index < 0 || index >= n) {
-        return index;
-    }
-    if (move === "left" || move === "right") {
-        return Math.min(n - 1, Math.max(0, index + (move === "right" ? 1 : -1)));
-    }
-    const cur = rects[index];
-    const cx = cur.left + cur.width / 2;
-    const cy = cur.top + cur.height / 2;
-    let best = index;
-    let bestDy = Infinity;
-    let bestDx = Infinity;
-    rects.forEach((r, i) => {
-        const dy = move === "down" ? r.top + r.height / 2 - cy : cy - (r.top + r.height / 2);
-        if (i === index || dy <= cur.height / 2) {
-            return;
-        }
-        const dx = Math.abs(r.left + r.width / 2 - cx);
-        if (dy < bestDy - 1 || (Math.abs(dy - bestDy) <= 1 && dx < bestDx)) {
-            best = i;
-            bestDy = dy;
-            bestDx = dx;
-        }
-    });
-    return best;
 }

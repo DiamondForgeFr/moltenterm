@@ -286,6 +286,19 @@ describe("what a bubble on screen listens to (FR-BOSS-007, AC3 and AC14)", () =>
         stop();
     });
 
+    // FR-BOSS-015 (#2941): a tip comes only to a developer who is here, which the same listener tells.
+    it("keeps the last input of any kind, which his tips read to know the developer is here", () => {
+        const target = fakeTarget();
+        const stop = model().watch(target);
+        expect(model().lastInputAt).toBeNull();
+        target.dispatch("pointermove");
+        expect(model().lastInputAt).toBe(Start.getTime());
+        vi.advanceTimersByTime(Min);
+        target.dispatch("keydown");
+        expect(model().lastInputAt).toBe(Start.getTime() + Min);
+        stop();
+    });
+
     // #2203: Brokk has one tracker of the developer's presence, and the moments of a kind colleague read it.
     it("feeds the kind colleague from its one input listener, and stops it with the bubble", () => {
         Colleague.start.mockClear();

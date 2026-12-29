@@ -21,6 +21,7 @@ import { t } from "../i18n/i18n";
 import { registerNotificationGesture } from "../notifications-store";
 import { showTabFromHere } from "../opener-tab";
 import { AgentMode, AgentStart, openReviewTab, ReviewPrInfo, ReviewRestartResult } from "../review/review-client";
+import { carryGesture, CarryGesture } from "./carry-gesture";
 import { reviewsCardGesture, ReviewsCardGesture } from "./reviews-card-gesture";
 import { investigateGesture, InvestigateGesture } from "./reviews-queue-gesture";
 import { reviewsResendGesture, ReviewsResendGesture } from "./reviews-resend-gesture";
@@ -196,12 +197,14 @@ export async function validateAgentChoice(pending: PendingChoice, picked: string
     }
 }
 
-// showStartedAgent: with the developer, the window shows the agent's tab; out of sight, nothing moves.
-export function showStartedAgent(mode: AgentMode, result: ReviewRestartResult) {
+// showStartedAgent: with the developer, the window shows the agent's tab; out of sight, nothing moves. True when the tab was
+// shown.
+export function showStartedAgent(mode: AgentMode, result: ReviewRestartResult): boolean {
     if (mode !== "together" || !result?.tabid || result.hidden) {
-        return;
+        return false;
     }
     showTabFromHere(result.tabid);
+    return true;
 }
 
 function readPrInfo(value: any): ReviewPrInfo {
@@ -236,6 +239,7 @@ export function AgentChoiceHost() {
     useEffect(() => registerNotificationGesture(ReviewsCardGesture, reviewsCardGesture), []);
     useEffect(() => registerNotificationGesture(ReviewsResendGesture, reviewsResendGesture), []);
     useEffect(() => registerNotificationGesture(SecurityFixStopGesture, securityFixStopGesture), []);
+    useEffect(() => registerNotificationGesture(CarryGesture, carryGesture), []);
     if (pending == null) {
         return null;
     }

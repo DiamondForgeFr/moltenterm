@@ -47,6 +47,9 @@ const (
 	CicdStepDone    = "done"
 	CicdStepFailed  = "failed"
 
+	// A local CI job done without running: its green verdict on the same tree was reused (#2988).
+	CicdConclusionReused = "reused"
+
 	// The actions of the plan: their ids are these words, then ":" and the build's, step's or sync's own id (a workflow's
 	// file), and "ci" and "release" alone.
 	CicdActionCi      = "ci"
@@ -84,6 +87,8 @@ type CicdStep struct {
 	Status string `json:"status"`
 	// The job's own result when it says more than the status: cancelled, skipped, timed_out.
 	Conclusion string `json:"conclusion,omitempty"`
+	// With the reused conclusion, the commit whose verdict on the same tree was kept, when the verdict named it.
+	ReusedFrom string `json:"reusedfrom,omitempty"`
 	Lane       string `json:"lane,omitempty"`
 	StartedAt  int64  `json:"startedat,omitempty"`
 	FinishedAt int64  `json:"finishedat,omitempty"`
@@ -94,6 +99,32 @@ type CicdStep struct {
 	Url  string `json:"url,omitempty"`
 	// A GitHub job's own steps, in order.
 	Substeps []CicdSubstep `json:"substeps,omitempty"`
+	// Where a job of the local CI runs (#2984, FR-MC-053): CiPlaceLocal or CiPlaceRemote, why when it could have run
+	// elsewhere, and for a remote one the run that runs it, what it waits for and the remote jobs that stand for it. Back: it
+	// started remote and runs here now. Runner is the label of the project's own machine that ran it (#2982), when one did.
+	Place    string       `json:"place,omitempty"`
+	Why      string       `json:"why,omitempty"`
+	WhyText  *uimsg.Text  `json:"whytext,omitempty"`
+	Where    string       `json:"where,omitempty"`
+	Runner   string       `json:"runner,omitempty"`
+	Wait     string       `json:"wait,omitempty"`
+	WaitText *uimsg.Text  `json:"waittext,omitempty"`
+	Back     bool         `json:"back,omitempty"`
+	Remote   []CicdRemote `json:"remote,omitempty"`
+}
+
+// CicdRemote is a job of the remote CI that gives a job of the local CI its verdict, with the step it is at while it runs
+// (the GitHub run of the same answer says it).
+type CicdRemote struct {
+	File       string `json:"file,omitempty"`
+	Name       string `json:"name"`
+	RunId      int64  `json:"runid"`
+	Url        string `json:"url,omitempty"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion,omitempty"`
+	Sub        string `json:"sub,omitempty"`
+	SubIndex   int    `json:"subindex,omitempty"`
+	SubTotal   int    `json:"subtotal,omitempty"`
 }
 
 type CicdSubstep struct {
@@ -182,6 +213,8 @@ type CicdRun struct {
 	Cancel bool `json:"cancel,omitempty"`
 	// A GitHub run that failed: its jobs can be run again.
 	Rerun *CicdRerunKey `json:"rerun,omitempty"`
+	// A GitHub run that gives verdicts to jobs of the local CI (#2984): the jobs' names, for "gives 3 verdicts to the local CI".
+	Serves []string `json:"serves,omitempty"`
 }
 
 // CicdRerunKey is what starts a finished run again with the commands that exist: a GitHub run's id (failed jobs only
@@ -309,6 +342,9 @@ type CicdJob struct {
 	If          string   `json:"if,omitempty"`
 	Needs       []string `json:"needs,omitempty"`
 	Uses        string   `json:"uses,omitempty"`
+	// Runner is the label of the project's own machine that a workflow's job asks for with `runs-on` (#2982): the Jobs tab
+	// says it where it says GitHub.
+	Runner string `json:"runner,omitempty"`
 	// Where the Jobs tab files it, and every event that starts it (a workflow's `on:`); a job started by hand has none.
 	Trigger  string            `json:"trigger"`
 	Triggers []WorkflowTrigger `json:"triggers"`

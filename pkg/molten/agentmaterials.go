@@ -30,6 +30,13 @@ const (
 	MaterialOpenedCommand = "moltenmaterialopened"
 	// MaterialPanelCaptureCommand: the still capture of a panel showing a page or a link, kept as the card's visual (#1560).
 	MaterialPanelCaptureCommand = "moltenmaterialpanelcapture"
+	// MaterialShownCommand: an agent opened a local page (a file: address) in MoltenTerm's browser; the registry copies it
+	// into the work folder of the ticket at hand (FR-MAT-003 AC5, #2969). A terminal says it for its own block only.
+	MaterialShownCommand = "moltenmaterialshown"
+	// MaterialTagCommand: the developer adds or removes a keyword of a material, from a window only (FR-MAT-020 AC5, AC6).
+	MaterialTagCommand = "moltenmaterialtag"
+	// MaterialTextCommand: the text read out of a material's copy for the search, from a window only (FR-MAT-020 AC3).
+	MaterialTextCommand = "moltenmaterialtext"
 
 	// The drawer of the workspaces without a project ("No project").
 	MaterialsNoProject = "noproject"
@@ -41,13 +48,19 @@ const (
 	MaterialKindVideo    = "video"
 	MaterialKindText     = "text"
 	MaterialKindDocument = "document"
+	// MaterialKindOther: a file of the work folder whose type Materials never keeps (json, yaml, toml, code, an archive...).
+	// It is listed, never copied: its copy state is MaterialCopyType (FR-MAT-001 AC18).
+	MaterialKindOther = "other"
 
 	// Where a material came from: published to the cloud (signal 1), named in an answer (2, 3), declared with
-	// `molten material add` (5), brought by the developer (6, FR-MAT-003).
+	// `molten material add` (5), brought by the developer (6, FR-MAT-003), opened by an agent in MoltenTerm's browser
+	// as a local page (4), written in a work folder (7, FR-MAT-001 AC18).
 	MaterialSourcePublished = "published"
 	MaterialSourceNamed     = "named"
 	MaterialSourceDeclared  = "declared"
 	MaterialSourceBrought   = "brought"
+	MaterialSourceOpened    = "opened"
+	MaterialSourceWork      = "work"
 
 	// The state of a material's copy; "" for a link without a source.
 	MaterialCopyKept      = "kept"
@@ -56,6 +69,9 @@ const (
 	MaterialCopySecret    = "secret"
 	MaterialCopyMissing   = "missing"
 	MaterialCopyFailed    = "failed"
+	// MaterialCopyType: the file is of a type Materials never keeps ("Not copied: type"); it stays listed so nothing of
+	// the work folder is dropped silently.
+	MaterialCopyType = "type"
 )
 
 // MaterialsRequest is the data of every materials command. A terminal names its own block; a window names a workspace,
@@ -82,6 +98,12 @@ type MaterialsRequest struct {
 	Image string   `json:"image,omitempty"`
 	Urls  []string `json:"urls,omitempty"`
 	File  string   `json:"file,omitempty"`
+	// About, Tags: what an agent says of the material it declares (`molten material add --about --tag`, FR-MAT-020 AC4).
+	About string   `json:"about,omitempty"`
+	Tags  []string `json:"tags,omitempty"`
+	// Tag, Remove: the developer's keyword edit (MaterialTagCommand): Tag is added, or removed when Remove is set.
+	Tag    string `json:"tag,omitempty"`
+	Remove bool   `json:"remove,omitempty"`
 }
 
 // MaterialPlace is the view a material was last open in (#1546). The names are kept as they were then, so a closed
@@ -143,15 +165,66 @@ type Material struct {
 	// LastOpened: the view a window last saw it open in, nil when never seen open.
 	LastOpened *MaterialPlace `json:"lastopened,omitempty"`
 	// Agent: the agent's first name; Tool: its id (claude, codex), "" for the developer.
-	Agent       string `json:"agent,omitempty"`
-	Tool        string `json:"tool,omitempty"`
-	SessionId   string `json:"sessionid,omitempty"`
-	Subject     string `json:"subject,omitempty"`
-	Ticket      int    `json:"ticket,omitempty"`
+	Agent     string `json:"agent,omitempty"`
+	Tool      string `json:"tool,omitempty"`
+	SessionId string `json:"sessionid,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+	// Ticket: the ticket the material belongs to, for the grouping by ticket. A file of a ticket's work folder carries
+	// that folder's ticket; any other material, the ticket of the session that made it (0 for none).
+	Ticket int `json:"ticket,omitempty"`
+	// WorkFolder: the folder of the project's work folder that holds the original ("2969-work-folder", "misc/2026-12-15");
+	// empty for a material that is not in a work folder (FR-MAT-001 AC18).
+	WorkFolder string `json:"workfolder,omitempty"`
+	// Shown: the file as the agent showed it, when a copy of it was put in the work folder and Original is that copy: a
+	// second sighting of the same file finds the material by it and makes no second copy (FR-MAT-003 AC5).
+	Shown string `json:"shown,omitempty"`
+	// Stamp: what the original's files were when the copy was made (their sizes and times), so a folder that is read again
+	// copies only what changed.
+	Stamp       string `json:"stamp,omitempty"`
 	WorkspaceId string `json:"workspaceid,omitempty"`
 	BlockId     string `json:"blockid,omitempty"`
 	Created     int64  `json:"created"`
 	Updated     int64  `json:"updated"`
+	// About: the one line an agent gave about the material (FR-MAT-020 AC4).
+	About string `json:"about,omitempty"`
+	// Tags: the material's keywords, what agents declared and the developer added, less what the developer removed.
+	// TagsRemoved: the keywords the developer removed, which an agent's later declaration cannot bring back (AC6).
+	Tags        []string `json:"tags,omitempty"`
+	TagsRemoved []string `json:"tagsremoved,omitempty"`
+	// TicketTitle: the title of Ticket, read from the work folder's name, else from GitHub with gh (AC2); empty for none.
+	TicketTitle string `json:"tickettitle,omitempty"`
+	// Index: what was read out of the copy for the search (AC3); nil until the copy was read. The text is in the item's
+	// own file (Store.Text), never in the index of the drawer.
+	Index *MaterialIndex `json:"index,omitempty"`
+}
+
+// MaxTerms is how many distinct words of a text the search keeps in the list (MaterialIndex.Terms).
+const MaxTerms = 300
+
+// MaterialIndex says what was read out of a material's copy, on this computer, for the search and the viewer's "To find
+// it again" block (FR-MAT-020). Words is 0 for a kind that has no text (an image, a video, a document): its row is not shown.
+type MaterialIndex struct {
+	// Version: the format of the index, so a better reader can read the copies again.
+	Version int `json:"version"`
+	// Hash: the copy's version that was read; a new version is read again.
+	Hash string `json:"hash,omitempty"`
+	// Reading: the read of this version began and has not ended. It is saved before the reader runs, so that a file that
+	// takes the process down is not read again at each start: a version found so is left as it is, with no text.
+	Reading bool `json:"reading,omitempty"`
+	Words   int  `json:"words,omitempty"`
+	// Headings: the headings of a Markdown file or an HTML page; Pages: the pages of a PDF.
+	Headings int `json:"headings,omitempty"`
+	Pages    int `json:"pages,omitempty"`
+	// Lead: the first line of the text, for the row.
+	Lead string `json:"lead,omitempty"`
+	// Terms: the first distinct words of the text, space apart, which the search reads in the list (the text itself is
+	// read on demand, and is too big for the list). Bounded: MaxTerms words.
+	Terms string `json:"terms,omitempty"`
+}
+
+// MaterialText is the answer of MaterialTextCommand.
+type MaterialText struct {
+	Text string `json:"text"`
 }
 
 // MaterialWorkFile is a file an agent wrote outside the repository without showing it: listed, never copied by itself.
@@ -218,10 +291,19 @@ type MaterialsChanged struct {
 	Ids     []string `json:"ids,omitempty"`
 }
 
+// MaterialIndexed tells whether a material has an index entry: a file refused for a possible secret has none, so the
+// search reads neither its text, its file name, its keywords nor its about line, and its viewer shows no metadata
+// (FR-MAT-020 AC8).
+func MaterialIndexed(m Material) bool {
+	return m.Copy != MaterialCopySecret
+}
+
 // MaterialForm says in one word what a material holds, for `molten material list`.
 func MaterialForm(m Material) string {
 	copied := m.Copy == MaterialCopyKept && len(m.Versions) > 0
 	switch {
+	case m.Copy == MaterialCopyType:
+		return "Not copied: type"
 	case copied && m.Link != "":
 		return "copy+link"
 	case copied:

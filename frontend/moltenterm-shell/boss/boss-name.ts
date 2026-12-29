@@ -7,6 +7,8 @@
 // must match pkg/wconfig/settingsconfig.go
 export const BossNameSettingKey = "boss:name";
 export const BossShowSettingKey = "boss:show";
+// His tips (FR-BOSS-015, #2941): on unless the developer turned them off.
+export const BossTipsSettingKey = "boss:tips";
 
 export const DefaultBossName = "Brokk";
 export const MaxBossNameLength = 24;

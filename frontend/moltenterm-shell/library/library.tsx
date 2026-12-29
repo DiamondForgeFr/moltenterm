@@ -1168,6 +1168,8 @@ export function Library({
     const t = useT();
     const tc = useTCount();
     const [query, setQuery] = useState("");
+    // Materials draws its own search field, into the header: it holds the materials the field counts (FR-MAT-018).
+    const [searchSlot, setSearchSlot] = useState<HTMLElement>(null);
     const [suggest, setSuggest] = useState(false);
     const prefs = LibraryPrefs.getInstance();
     const savedSettingsTab = useAtomValue(prefs.settingsTabAtom);
@@ -1334,7 +1336,9 @@ export function Library({
                         <h3>{t(`library.sections.${info.key}.title`)}</h3>
                         <p>{sub}</p>
                     </div>
-                    {info.search ? (
+                    {section === "materials" ? (
+                        <div ref={setSearchSlot} className="mt-mat-search-slot" data-testid="library-search-slot" />
+                    ) : info.search ? (
                         <SearchField
                             className="ml-auto w-[min(260px,45%)]"
                             value={query}
@@ -1353,7 +1357,7 @@ export function Library({
                     {section === "panels" ? <PanelsSection onApps={onApps} /> : null}
                     {section === "ai" ? <SentToAiSection entries={entries} query={query} /> : null}
                     {section === "materials" ? (
-                        <MaterialsSection view={materials.view} failed={materials.failed} query={query} />
+                        <MaterialsSection view={materials.view} failed={materials.failed} searchSlot={searchSlot} />
                     ) : null}
                     {section === "putaway" ? <PutAwaySection entries={entries} query={query} /> : null}
                     {section === "settings" ? (

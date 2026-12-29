@@ -97,7 +97,9 @@ export class ReviewsAnswers {
     }
 }
 
-// passive: the rail's counts (#688); wavesrv never starts the reports query for it.
+// passive: the rail's counts (#688). From a window, wavesrv also starts the reports query once per pull request and head
+// for a pull request that waits on the read of its threads alone, so it is ready to merge with the panel closed
+// (FR-REV-039); the ships and the security scans are the panel's, never the rail's.
 export async function reviewsGet(dir: string, force?: boolean, passive?: boolean): Promise<ReviewsAnswer> {
     const answer: ReviewsAnswer = await TabRpcClient.wshRpcCall(
         ReviewsCommand,
@@ -193,13 +195,47 @@ export function useReviews(dir: string, snapshot: MissionSnapshot): ReviewsState
     return { answer, error: error == null ? null : word(error), refresh };
 }
 
-// The rail's Reviews counts (#688) for the window's active project: a passive ask now, every RailPollMs while the
-// window shows, on the window's focus, and when the collector or the reports move. A view that is not on screen makes
-// none of these asks: it makes one when it shows again (#2154).
-export function watchReviewsRail(
-    dir: string,
-    activity: Pick<TabActivity, "stateAtom" | "every"> = TabActivity.getInstance()
-): () => void {
+type RailActivity = Pick<TabActivity, "stateAtom" | "every">;
+
+type SharedRailWatch = { users: number; stop: () => void };
+
+// The watches of a page, by project: the sidebar watches the projects of its workspace and Brokk watches those of every
+// workspace (reviews-followed.ts), so a project both want is watched once.
+const SharedRailWatches = new WeakMap<RailActivity, Map<string, SharedRailWatch>>();
+
+// The rail's Reviews counts (#688) of a project: a passive ask now, every RailPollMs while the window shows, on the
+// window's focus, and when the collector or the reports move. A view that is not on screen makes none of these asks: it
+// makes one when it shows again (#2154). A project several readers watch is asked once for all of them.
+export function watchReviewsRail(dir: string, activity: RailActivity = TabActivity.getInstance()): () => void {
+    let watches = SharedRailWatches.get(activity);
+    if (watches == null) {
+        watches = new Map();
+        SharedRailWatches.set(activity, watches);
+    }
+    let shared = watches.get(dir);
+    if (shared == null) {
+        shared = { users: 0, stop: startReviewsRailWatch(dir, activity) };
+        watches.set(dir, shared);
+    }
+    shared.users++;
+    const held = shared;
+    const kept = watches;
+    let released = false;
+    return () => {
+        if (released) {
+            return;
+        }
+        released = true;
+        held.users--;
+        if (held.users > 0) {
+            return;
+        }
+        held.stop();
+        kept.delete(dir);
+    };
+}
+
+function startReviewsRailWatch(dir: string, activity: RailActivity): () => void {
     const ask = () => {
         reviewsGet(dir, false, true).catch(() => {});
     };

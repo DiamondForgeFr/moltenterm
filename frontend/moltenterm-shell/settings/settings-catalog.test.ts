@@ -8,12 +8,14 @@ vi.mock("../workspace-project", () => ({ ProjectMetaKey: "molten:project", Works
 import builtinDefaults from "../../../pkg/wconfig/defaultconfig/settings.json";
 import settingsSchema from "../../../schema/settings.json";
 import { integrationRunRows, integrationRunText } from "../agent-integration-runs";
+import { BossTipsSettingKey } from "../boss/boss-name";
 import { BrokkTableGroup, BrokkTableKey } from "../boss/brokk-coming-card";
 import { hasKey, translate } from "../i18n/i18n-core";
 import { SuiteIcons } from "../suite/suite-icons";
 import {
     buildCatalog,
     clampSetting,
+    ConfirmConsentKeys,
     confirmedOn,
     ConfirmOnKeys,
     consentMeta,
@@ -462,14 +464,14 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
     const tr = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
     const trFr = (key: string, vars?: Record<string, string | number>) => translate("fr", key, vars);
 
-    it("holds the name, Show the avatar and his proximity, then the table of when he comes, and no longer the bubble's collapse (FR-BOSS-009, AC4, AC13, AC75)", () => {
+    it("holds the name, Show the avatar, his proximity and his tips, then the table of when he comes, and no longer the bubble's collapse (FR-BOSS-009, AC4, AC13, AC75, FR-BOSS-015)", () => {
         const keys = sectionEntries(catalog(), "boss").map((e) => e.key);
-        expect(keys.slice(0, 3)).toEqual(["boss:name", "boss:show", "boss:proximity"]);
+        expect(keys.slice(0, 4)).toEqual(["boss:name", "boss:show", "boss:proximity", "boss:tips"]);
         // The folders of his brainstorms (#2246, #2250), on every channel since #2320.
-        expect(keys.slice(3, 5)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
+        expect(keys.slice(4, 6)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
         // His agent's permission requests (#2257), before the table.
-        expect(keys[5]).toBe("boss:autoapprove");
-        expect(keys.slice(6)).toEqual([
+        expect(keys[6]).toBe("boss:autoapprove");
+        expect(keys.slice(7)).toEqual([
             "boss:visitsecurity",
             "boss:visitblocked",
             "boss:visiterror",
@@ -520,6 +522,7 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
                 e.key !== "boss:name" &&
                 e.key !== "boss:show" &&
                 e.key !== "boss:proximity" &&
+                e.key !== "boss:tips" &&
                 e.key !== "boss:brainstormsdir" &&
                 e.key !== "boss:projectsdir" &&
                 e.key !== "boss:autoapprove"
@@ -553,6 +556,23 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
         expect(english.find((c) => c.value === "discreet").hint).toContain("nothing goes to his model");
     });
 
+    // FR-BOSS-015 (#2941): his tips are a switch of their own, on unless turned off, next to the proximity that does not touch it.
+    it("holds his tips as a switch, on by default, in the Avatar group, after his proximity", () => {
+        expect(entry("boss:tips")).toMatchObject({ control: "toggle", defaultValue: true, group: "Avatar" });
+        const keys = sectionEntries(catalog(), "boss").map((e) => e.key);
+        expect(keys.indexOf("boss:tips")).toBe(keys.indexOf("boss:proximity") + 1);
+        for (const [code, translateTo, label] of [
+            ["en", tr, "His tips"],
+            ["fr", trFr, "Ses astuces"],
+        ] as const) {
+            const localized = localizeSettingEntry(entry("boss:tips"), translateTo);
+            expect(localized.label, code).toBe(label);
+            expect(localized.description, code).toMatch(/\S/);
+            expect(localized.description, code).not.toMatch(/\n/);
+        }
+        expect(BossTipsSettingKey).toBe("boss:tips");
+    });
+
     it("shows the avatar by default, as a toggle", () => {
         expect(entry("boss:show")).toMatchObject({ control: "toggle", defaultValue: true, label: "Show the avatar" });
     });
@@ -582,18 +602,23 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
 
     it("speaks French for its settings and the table's rows", () => {
         const localized = localizeCatalog(sectionEntries(catalog(), "boss"), trFr);
-        expect(localized.slice(0, 3).map((e) => e.label)).toEqual(["Nom", "Afficher l'avatar", "Proximité"]);
-        expect(localized.slice(0, 3).every((e) => e.group === "Avatar")).toBe(true);
-        expect(localized.slice(3, 5).map((e) => e.key)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
+        expect(localized.slice(0, 4).map((e) => e.label)).toEqual([
+            "Nom",
+            "Afficher l'avatar",
+            "Proximité",
+            "Ses astuces",
+        ]);
+        expect(localized.slice(0, 4).every((e) => e.group === "Avatar")).toBe(true);
+        expect(localized.slice(4, 6).map((e) => e.key)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
         expect(
-            localized.slice(3, 5).every((e) => e.group === "Brainstorms" && e.label !== "" && e.description !== "")
+            localized.slice(4, 6).every((e) => e.group === "Brainstorms" && e.label !== "" && e.description !== "")
         ).toBe(true);
-        expect(localized[5]).toMatchObject({
+        expect(localized[6]).toMatchObject({
             key: "boss:autoapprove",
             label: "Approuver les demandes de son agent sans me demander",
             group: "Son agent",
         });
-        const table = localized.slice(6);
+        const table = localized.slice(7);
         expect(table.every((e) => e.group === "Quand il vient me chercher")).toBe(true);
         expect(table.find((e) => e.key === "boss:visitblocked").label).toBe("Un agent attend ma réponse");
         expect(table.find((e) => e.key === "boss:visitci").options.map((o) => o.label)).toEqual([
@@ -663,5 +688,141 @@ describe("the security fix setting (FR-REV-036 AC10)", () => {
         expect(confirmedOn("review:securityfix", true, {})).toBe(false);
         expect(confirmedOn("review:securityfix", true, { "molten:securityfix": true })).toBe(false);
         expect(confirmedOn("review:securityfix", false, { "molten:securityfix": 1234 })).toBe(false);
+    });
+});
+
+// #3129, #3140, FR-REV-039: a pull request's text and changed lines go to the coding agent under their own setting, never
+// the ticket summaries'. It is on unless the developer turns it off: nothing is asked and no agreement is recorded, and
+// the three settings that still ask keep their confirmation.
+describe("the explanations' own setting (FR-REV-039)", () => {
+    const tr = (key: string) => translate("en", key);
+    const trFr = (key: string) => translate("fr", key);
+
+    it("sits with the code review settings, on by default, as a plain switch that asks nothing", () => {
+        const setting = entry("review:explainpr");
+        expect(setting).toMatchObject({
+            control: "toggle",
+            section: "agents",
+            group: "Code review",
+            defaultValue: true,
+        });
+        expect(ConfirmOnKeys.has("review:explainpr")).toBe(false);
+        expect(ConfirmConsentKeys["review:explainpr"]).toBeUndefined();
+        expect(consentMeta("review:explainpr", true, 1234)).toBeNull();
+        expect(confirmedOn("review:explainpr", true, {})).toBe(true);
+        expect(confirmedOn("review:explainpr", false, {})).toBe(false);
+        for (const key of ["boss:autoapprove", "companion:ticketsummaries", "review:securityfix"]) {
+            expect(ConfirmOnKeys.has(key), key).toBe(true);
+            expect(ConfirmConsentKeys[key], key).toBeDefined();
+        }
+        for (const translateTo of [tr, trFr]) {
+            for (const part of ["label", "description"]) {
+                const key = `settings.items.review:explainpr.${part}`;
+                expect(translateTo(key), key).not.toBe(key);
+            }
+            for (const part of ["confirm", "confirmOn", "confirmCancel"]) {
+                const key = `settings.items.review:explainpr.${part}`;
+                expect(translateTo(key), key).toBe(key);
+            }
+        }
+    });
+
+    it("is named by what it does", () => {
+        expect(tr("settings.items.review:explainpr.label")).toBe("Explain pull requests automatically");
+        expect(trFr("settings.items.review:explainpr.label")).toBe("Expliquer les PR automatiquement");
+    });
+
+    it("says what is sent, when and how often, in both languages", () => {
+        const en = tr("settings.items.review:explainpr.description");
+        for (const piece of [
+            "As soon as a pull request is ready to merge, or when its Validate window opens",
+            "title, description and branch names of the pull request",
+            "commit messages",
+            "names of its changed files",
+            "labels and first lines of its tickets",
+            "titles of the other parts of those tickets",
+            "changed lines",
+            "what looks like a secret left out",
+            "their names too",
+            "10 times an hour",
+            "40 times a day",
+            "no tool",
+            "from a fork is written only when its window opens",
+            "Explain button",
+        ]) {
+            expect(en, piece).toContain(piece);
+        }
+        const fr = trFr("settings.items.review:explainpr.description");
+        for (const piece of [
+            "Dès qu'une pull request est prête à fusionner, ou quand sa fenêtre Valider s'ouvre",
+            "titre, la description et les noms de branches de la pull request",
+            "messages de commit",
+            "noms de ses fichiers modifiés",
+            "étiquettes et les premières lignes de ses tickets",
+            "titres des autres parties de ces tickets",
+            "lignes modifiées",
+            "sans ce qui ressemble à un secret",
+            "noms compris",
+            "10 fois par heure",
+            "40 fois par jour",
+            "aucun outil",
+            "d'un fork n'est écrite qu'à l'ouverture de sa fenêtre",
+            "bouton Expliquer",
+        ]) {
+            expect(fr, piece).toContain(piece);
+        }
+        expect(fr).not.toMatch(/ :/);
+    });
+
+    it("tells in the byline's tip what was sent, the other parts and the files left out included, and in a sentence of its own where to turn it off, a no-break space before a French colon", () => {
+        const en = tr("review.validate.bylineTip");
+        for (const piece of [
+            "Sent to your coding agent",
+            "no tool",
+            "title, description and branch names of the pull request",
+            "commit messages",
+            "names of its changed files",
+            "first lines of its tickets",
+            "titles of the other parts of those tickets",
+            "changed lines",
+            "what looks like a secret and the files that usually hold secrets left out",
+        ]) {
+            expect(en, piece).toContain(piece);
+        }
+        expect(en).not.toContain("Settings › Agents › Code review");
+        expect(tr("review.validate.bylineTipOff")).toBe("To turn this off: Settings › Agents › Code review.");
+        const fr = trFr("review.validate.bylineTip");
+        for (const piece of [
+            "Envoyé à votre agent de code",
+            "aucun outil",
+            "titre, la description et les noms de branches de la pull request",
+            "messages de commit",
+            "noms de ses fichiers modifiés",
+            "premières lignes de ses tickets",
+            "titres des autres parties de ces tickets",
+            "lignes modifiées",
+            "sans ce qui ressemble à un secret ni les fichiers qui en contiennent d'ordinaire",
+        ]) {
+            expect(fr, piece).toContain(piece);
+        }
+        expect(fr).not.toContain("Réglages › Agents › Revue de code");
+        expect(trFr("review.validate.bylineTipOff")).toBe(
+            "Pour le désactiver\u00a0: Réglages › Agents › Revue de code."
+        );
+        expect(fr).toContain("\u00a0:");
+        expect(fr).not.toMatch(/ :/);
+    });
+
+    it("tells in the button's tip the same things, and keeps the way to turn it off in a sentence of its own", () => {
+        const en = tr("review.validate.note.sends");
+        const fr = trFr("review.validate.note.sends");
+        expect(en).toContain("titles of their other parts");
+        expect(en).toContain("the files that usually hold secrets left out");
+        expect(en).not.toContain("Settings › Agents");
+        expect(tr("review.validate.note.sendsOff")).toContain("Settings › Agents › Code review");
+        expect(fr).toContain("titres de leurs autres parties");
+        expect(fr).toContain("ni les fichiers qui en contiennent d'ordinaire");
+        expect(fr).not.toContain("Réglages › Agents");
+        expect(trFr("review.validate.note.sendsOff")).toContain("Réglages › Agents › Revue de code");
     });
 });

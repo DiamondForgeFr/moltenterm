@@ -121,14 +121,14 @@ describe("agent states of a view cut off from the events (#1950)", () => {
         expect(names(cadrage)).toEqual(["Arthur:working", "Lea:idle", "Rose:working"]);
 
         // Cadrage stays hidden and no longer follows the events.
-        publish(agent("b-victoire", "Victoire", "working"), securite);
+        publish(agent("b-vesper", "Vesper", "working"), securite);
         publish(agent("b-amelie", "Amelie", "waiting"), securite);
         publish({ blockid: "b-rose", version: ++version, cleared: true }, securite);
         expect(names(cadrage)).toEqual(["Arthur:working", "Lea:idle", "Rose:working"]);
 
         bringToFront();
         await settle();
-        expect(names(cadrage)).toEqual(["Amelie:waiting", "Arthur:working", "Lea:idle", "Victoire:working"]);
+        expect(names(cadrage)).toEqual(["Amelie:waiting", "Arthur:working", "Lea:idle", "Vesper:working"]);
         expect(names(cadrage)).toEqual(names(securite));
     });
 
@@ -138,13 +138,13 @@ describe("agent states of a view cut off from the events (#1950)", () => {
         await settle();
 
         publish(agent("b-arthur", "Arthur", "waiting"));
-        publish(agent("b-victoire", "Victoire", "working"));
+        publish(agent("b-vesper", "Vesper", "working"));
         reconnectHandler(
             () => {},
             () => {}
         )();
         await settle();
-        expect(names(view)).toEqual(["Arthur:waiting", "Victoire:working"]);
+        expect(names(view)).toEqual(["Arthur:waiting", "Vesper:working"]);
     });
 
     it("a view recreated by the tab view budget shows the agents of the moment", async () => {
@@ -164,13 +164,13 @@ describe("agent states of a view cut off from the events (#1950)", () => {
         const view = openView();
         await settle();
 
-        // The snapshot is taken before Victoire starts; her event reaches the view before the answer does.
+        // The snapshot is taken before Vesper starts; her event reaches the view before the answer does.
         m.hold = { release: null };
         bringToFront();
-        view.onEvent({ data: agent("b-victoire", "Victoire", "working") });
+        view.onEvent({ data: agent("b-vesper", "Vesper", "working") });
         m.hold.release();
         await settle();
-        expect(names(view)).toEqual(["Arthur:working", "Victoire:working"]);
+        expect(names(view)).toEqual(["Arthur:working", "Vesper:working"]);
     });
 
     it("an older snapshot never brings back an agent an event cleared", async () => {

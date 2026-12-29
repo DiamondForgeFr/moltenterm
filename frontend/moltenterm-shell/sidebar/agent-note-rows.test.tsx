@@ -123,8 +123,11 @@ describe("a note on an agent's row", () => {
     it("is text, never markup", () => {
         seedNotes({ b1: "<img src=x onerror=alert(1)>" });
         const html = section([agent("b1", "Arthur")]);
-        expect(html).not.toContain("<img");
+        expect(html).not.toContain("<img src=x");
         expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+        // The escaped words stay in the text and in the tooltip, so the check is on the tags: with their values taken out,
+        // no tag carries an onerror attribute.
+        expect(html.replace(/="[^"]*"/g, '=""')).not.toMatch(/<[^>]*\sonerror\s*=/);
     });
 });
 
@@ -148,6 +151,15 @@ describe("the field in place of the row's text", () => {
     it("starts empty for an agent without a note", () => {
         AgentNotesModel.getInstance().startEdit("row:b1", "ws1", "b1");
         expect(section([agent("b1", "Arthur")])).toContain('value=""');
+    });
+
+    it("is not a button while the field is open: the field is beside no button role, and the head is not reached as one", () => {
+        AgentNotesModel.getInstance().startEdit("row:b1", "ws1", "b1");
+        const html = section([agent("b1", "Arthur", "working")]);
+        expect(html).toContain('data-testid="sidebar-agent-note-field"');
+        expect(html).toContain('class="mt-sb-acard-head"');
+        expect(html).not.toContain('role="button"');
+        expect(html).not.toContain('tabindex="0"');
     });
 });
 
@@ -212,7 +224,7 @@ describe("a sub-agent's row", () => {
     it("gets the field in its place, as a block, not a button holding an input", () => {
         AgentNotesModel.getInstance().startEdit("sub:b1/s1", "ws1", "b1/s1");
         const html = subLeaf();
-        expect(html).toContain("mt-sb-leaf is-noting");
+        expect(html).toContain("mt-sb-person is-noting");
         expect(html).toContain('data-testid="sidebar-agent-note-field"');
         expect(html).not.toContain("<button");
     });
@@ -298,7 +310,9 @@ describe("the context menu, on every kind of row", () => {
 });
 
 describe("the rows' wiring", () => {
-    const source = fs.readFileSync(path.resolve(__dirname, "sidebar-agents.tsx"), "utf8");
+    const source = ["sidebar-agents.tsx", "sidebar-agent-card.tsx"]
+        .map((file) => fs.readFileSync(path.resolve(__dirname, file), "utf8"))
+        .join("\n");
 
     it("opens the note menu from the contextmenu event of an agent row, a sub-agent row and a linked-agent row", () => {
         expect(source.match(/onContextMenu=\{\(e\) => showAgentNoteMenu\(e, subject\)\}/g)).toHaveLength(2);

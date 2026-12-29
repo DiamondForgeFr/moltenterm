@@ -10,6 +10,7 @@ import { CompanionViewModel, MoltentermCompanionView } from "./companion/compani
 import { CicdViewModel, MoltentermCicdView } from "./mission/cicd-view-model";
 import { LineMapViewModel, MoltentermLineMapView } from "./mission/line-map-view-model";
 import { MoltentermPipelineView, PipelineViewModel } from "./mission/pipeline-tab-view-model";
+import { MoltentermRunnerGuideView, RunnerGuideViewModel } from "./mission/runner-guide-view-model";
 import { MoltentermMorphDesignView, MorphDesignViewModel } from "./morph-design/morph-design-view-model";
 import { LegacyTimelineView, MoltentermProjectView } from "./project/project-model";
 import { ProjectViewModel } from "./project/project-view-model";
@@ -29,6 +30,7 @@ export function registerMoltentermViews(registry: Map<string, ViewModelClass>) {
     registry.set(MoltentermProjectView, ProjectViewModel);
     registry.set(MoltentermOnboardingView, OnboardingViewModel);
     registry.set(MoltentermPipelineView, PipelineViewModel);
+    registry.set(MoltentermRunnerGuideView, RunnerGuideViewModel);
     registry.set(MoltentermMorphDesignView, MorphDesignViewModel);
     registry.set(MoltentermReviewsView, ReviewsViewModel);
     registry.set(MoltentermReviewView, ReviewViewModel);

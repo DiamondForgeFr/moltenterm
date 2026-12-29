@@ -450,14 +450,25 @@ func (m *Manager) openPage(ctx context.Context, s sessionInfo, loc BlockLocation
 	head := jsonText(map[string]any{"tabId": tabId, "result": fmt.Sprintf("opened tab %d", tabId), "reused": false})
 	sentence := fmt.Sprintf("Opened tab %d in the browser panel next to the terminal%s.", tabId, note)
 	navArgs, _ := json.Marshal(map[string]any{"tabId": tabId, "url": target})
+	m.awaitPage(s.id, tabId, true)
 	loaded, entry := m.navigate(ctx, s, loc, navArgs)
 	entry.tabId = tabId
-	if loaded.IsError {
-		loaded.Content = append(loaded.Content, mcpbrowser.ContentItem{Type: mcpbrowser.ContentText,
-			Text: fmt.Sprintf("Tab %d is open and empty: the page was not loaded in it.", tabId)})
-		return loaded, entry
+	if !loaded.IsError {
+		m.awaitPage(s.id, tabId, false)
+		return mcpbrowser.TextResult(head + "\n" + sentence + "\n" + firstText(loaded)), entry
 	}
-	return mcpbrowser.TextResult(head + "\n" + sentence + "\n" + firstText(loaded)), entry
+	// The tab was made for this page alone: when the page never came (#3110), the tab goes too. A call the agent
+	// cancelled meanwhile loaded nothing either.
+	outcome := unloadedKept
+	if neverLoaded(loaded) || ctx.Err() != nil {
+		outcome = m.closeUnloadedTab(s.id, tabId)
+	} else {
+		m.awaitPage(s.id, tabId, false)
+	}
+	if line := unloadedText(tabId, outcome); line != "" {
+		loaded.Content = append(loaded.Content, mcpbrowser.ContentItem{Type: mcpbrowser.ContentText, Text: line})
+	}
+	return loaded, entry
 }
 
 // The user's question about a page of theirs (#2333, DS-BRW-017).

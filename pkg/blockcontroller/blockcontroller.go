@@ -325,6 +325,12 @@ func sendConnMonitorInputNotification(controller Controller) {
 }
 
 func SendInput(blockId string, inputUnion *BlockInputUnion) error {
+	// MOLTENTERM-PATCH (#3108): wavesrv's orderly stop seals the input of every terminal, so what the watch saw is all a
+	// terminal received (pkg/molten/attention/inputseal.go)
+	if !attention.BeginTerminalInput() {
+		return fmt.Errorf("wavesrv is stopping: no input reaches the terminal %s", blockId)
+	}
+	defer attention.EndTerminalInput()
 	controller := getController(blockId)
 	if controller == nil {
 		return fmt.Errorf("no controller found for block %s", blockId)

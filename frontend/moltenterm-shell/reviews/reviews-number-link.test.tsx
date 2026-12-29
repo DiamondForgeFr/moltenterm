@@ -166,7 +166,7 @@ describe("the numbers of an Integration card (#1921)", () => {
         const chip = tagOf(html, "reviews-card-pr");
         expect(chip).toContain('aria-label="Open pull request #1144"');
         expect(chip).toContain('data-url="https://github.com/acme/app/pull/1144"');
-        expect(html).toContain(">#1124</button>");
+        expect(html).toContain(">Ticket #1124</button>");
         expect(html).toContain(">PR #1144</button>");
     });
 

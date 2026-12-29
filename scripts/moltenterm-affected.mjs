@@ -50,7 +50,10 @@ export const VitestSetupFiles = ["frontend/moltenterm-shell/i18n/i18n-test-setup
 // What `go test ./cmd/... ./pkg/...` covers; db/ and tsunami/ (a replaced module) only carry changes to them.
 export const GoTestRoots = ["cmd/", "pkg/"];
 export const GoSourceRoots = ["cmd/", "pkg/", "db/", "tsunami/"];
-export const FullGoArgs = ["test", "./cmd/...", "./pkg/..."];
+// The git-heavy packages (mission, release, review) take 3 to 4 min on a calm computer and twice that on a loaded
+// one: Go's default 10 min killed healthy runs (#3042). A hanging test still fails, at 20 min.
+export const GoTestTimeout = "-timeout=20m";
+export const FullGoArgs = ["test", GoTestTimeout, "./cmd/...", "./pkg/..."];
 export const FullVitestArgs = ["vitest", "run"];
 
 // A change here can move any test, and no graph says which.
@@ -686,10 +689,10 @@ async function selectVitest(root, plan) {
 
 // ---- output
 
-function goCommand(go, extra) {
+export function goCommand(go, extra) {
     return go.full != null
         ? ["go", ...FullGoArgs, ...extra]
-        : ["go", "test", ...go.packages.map((pkg) => `./${pkg.dir}`), ...extra];
+        : ["go", "test", GoTestTimeout, ...go.packages.map((pkg) => `./${pkg.dir}`), ...extra];
 }
 
 function vitestCommand(vitest, extra) {

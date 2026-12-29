@@ -42,6 +42,7 @@ vi.mock("@/util/util", () => ({
 import {
     AccountAddCommand,
     AccountBindCommand,
+    AccountIdentityCommand,
     AccountPaneCommand,
     AccountRemoveCommand,
     AccountRenameCommand,
@@ -96,6 +97,8 @@ const perso = {
     folder: "",
     var: "X",
     defaultfolder: true,
+    color: "1",
+    label: "P",
     state: "signedin",
     usedby: {},
 };
@@ -338,6 +341,30 @@ describe("the writes", () => {
     it("renames by id", async () => {
         await AgentAccounts.getInstance().rename("pro", "Work");
         expect(calls[0]).toEqual({ command: AccountRenameCommand, data: { id: "pro", name: "Work" } });
+    });
+
+    it("sets the identity of an account by id, with an empty icon when it has none, then reads the list again (FR-ACCT-015)", async () => {
+        answers[AccountIdentityCommand] = { ...perso, color: "3", label: "PRO" };
+        const model = AgentAccounts.getInstance();
+        await model.setIdentity({ id: "perso", color: "3", label: "PRO" });
+        await model.setIdentity({ id: "perso", color: "4", label: "P", icon: "star" });
+        const writes = calls.filter((c) => c.command === AccountIdentityCommand);
+        expect(writes[0].data).toEqual({ id: "perso", color: "3", label: "PRO", icon: "" });
+        expect(writes[1].data).toEqual({ id: "perso", color: "4", label: "P", icon: "star" });
+        expect(calls.map((c) => c.command)).toEqual([
+            AccountIdentityCommand,
+            AccountsListCommand,
+            AccountIdentityCommand,
+            AccountsListCommand,
+        ]);
+    });
+
+    it("passes the refusal of an identity on, and still reads the list again", async () => {
+        answers[AccountIdentityCommand] = new Error("accounts.badLabel");
+        await expect(
+            AgentAccounts.getInstance().setIdentity({ id: "perso", color: "1", label: "TOOLONG" })
+        ).rejects.toThrow("accounts.badLabel");
+        expect(calls.map((c) => c.command)).toEqual([AccountIdentityCommand, AccountsListCommand]);
     });
 
     it("removes with a replacement only when one is named", async () => {

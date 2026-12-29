@@ -105,7 +105,6 @@ describe("bookmarkAddress", () => {
         expect(bookmarkAddress("").problem).toBe("browser.bookmarks.problem.noAddress");
         expect(bookmarkAddress("   ").problem).toBe("browser.bookmarks.problem.noAddress");
         for (const unsafe of [
-            "file:///etc/passwd",
             "javascript:alert(1)",
             "data:text/html,<b>x</b>",
             "ftp://example.com/",
@@ -116,6 +115,49 @@ describe("bookmarkAddress", () => {
             expect(bookmarkAddress(unsafe).problem, unsafe).toBe("browser.bookmarks.problem.notWeb");
         }
         expect(bookmarkAddress("just some words").problem).toBe("browser.bookmarks.problem.notAddress");
+    });
+
+    it("keeps a file of this computer, written file:///<path> (FR-BRW-027)", () => {
+        expect(bookmarkAddress("file:///home/dev/page.html").value).toBe("file:///home/dev/page.html");
+        expect(bookmarkAddress("  FILE:///home/dev/my page.html  ").value).toBe("file:///home/dev/my%20page.html");
+        expect(bookmarkAddress("file://localhost/home/dev/page.html").value).toBe("file:///home/dev/page.html");
+        expect(bookmarkAddress("file:///C:/Users/dev/page.html").value).toBe("file:///C:/Users/dev/page.html");
+        expect(bookmarkAddress("file:///home/dev/page.html#section-2").value).toBe(
+            "file:///home/dev/page.html#section-2"
+        );
+    });
+
+    it("refuses a file of another computer, a bare path and every path that is not the one shown", () => {
+        for (const unsafe of [
+            "file://server/share/page.html",
+            "file://server.example.test/page.html",
+            "file:////server/share/page.html",
+            "file://localhost//server/share/page.html",
+            "file:/home/dev/page.html",
+            "file://user:secret@localhost/home/dev/page.html",
+            "file://localhost:8080/home/dev/page.html",
+            "file:///home/dev/../../etc/passwd",
+            "file:///home/dev/./page.html",
+            "file:///home/dev/%2e%2e/%2E%2E/etc/passwd",
+            "file:///home/dev%2f..%2fetc/passwd",
+            "file:///home/dev%5c..%5cetc/passwd",
+            "file:///home/dev\\page.html",
+            "file:///home/dev/pa%07ge.html",
+            "file:///home/dev/%E2%80%AEml.egap",
+            "file:///home/dev/%FFpage.html",
+        ]) {
+            expect(bookmarkAddress(unsafe).problem, unsafe).toBe("browser.bookmarks.problem.notWeb");
+        }
+        for (const bare of ["/etc/passwd", "~/page.html", "docs/page.html"]) {
+            expect(bookmarkAddress(bare).problem, bare).toBe("browser.bookmarks.problem.notAddress");
+        }
+    });
+
+    it("refuses a file address that is too long", () => {
+        const long = "file:///" + "a".repeat(BookmarkLimits.url);
+        expect(bookmarkAddress(long).problem).toBe("browser.bookmarks.problem.notWeb");
+        const near = "file:///" + "a".repeat(BookmarkLimits.url - 20);
+        expect(bookmarkAddress(near).value).toBe(near);
     });
 
     it("refuses a user name or a password in the address, and one that is too long", () => {
@@ -132,7 +174,9 @@ describe("bookmarkAddress", () => {
         expect(bookmarkablePage("about:blank#moltenterm-start")).toBe("");
         expect(bookmarkablePage("")).toBe("");
         expect(bookmarkablePage(undefined)).toBe("");
-        expect(bookmarkablePage("file:///tmp/page.html")).toBe("");
+        expect(bookmarkablePage("file:///tmp/page.html")).toBe("file:///tmp/page.html");
+        expect(bookmarkablePage("file://server/share/page.html")).toBe("");
+        expect(bookmarkablePage("file:///tmp/../etc/passwd")).toBe("");
         const long = "https://example.com/" + "a".repeat(BookmarkLimits.url);
         expect(bookmarkablePage(long)).toBe(long);
         const withPassword = "https://user:secret@example.com/";
@@ -578,9 +622,31 @@ describe("what the client stores", () => {
     });
 
     it("ignores a bookmark whose address is not a safe web address, whoever wrote it", () => {
-        const unsafe = ["javascript:alert(1)", "file:///etc/passwd", "https://user:pw@x.example/", "vscode://x", ""];
+        const unsafe = [
+            "javascript:alert(1)",
+            "file://server/share/page.html",
+            "file:////server/share/page.html",
+            "file:///home/dev/../../etc/passwd",
+            "/etc/passwd",
+            "https://user:pw@x.example/",
+            "vscode://x",
+            "",
+        ];
         const read = readStore(stored([rec(), ...unsafe.map((url, i) => rec({ id: `u${i}`, url }))]));
         expect(read.records.map((b) => b.id)).toEqual(["b1"]);
+    });
+
+    it("keeps a file of this computer, titled by its file name when it has no title (FR-BRW-027)", () => {
+        const read = readStore(
+            stored([
+                rec({ id: "f1", url: "file:///home/dev/my%20spec.html", title: "" }),
+                rec({ id: "f2", url: "file:///home/dev/report.pdf", title: "The report" }),
+            ])
+        );
+        expect(read.records.map((b) => [b.id, b.url, b.title])).toEqual([
+            ["f1", "file:///home/dev/my%20spec.html", "my spec.html"],
+            ["f2", "file:///home/dev/report.pdf", "The report"],
+        ]);
     });
 
     it("drops a record with no id, a repeated id or no valid place, and a repeated place", () => {

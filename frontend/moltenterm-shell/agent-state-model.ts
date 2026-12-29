@@ -44,6 +44,20 @@ export type MachineLoad = { known: boolean; load1?: number; cores?: number; perc
 // read it, only while they show.
 export const ResourcesCommand = "moltenresources";
 
+// The developer gives back the heavy-work slot of a command that did nothing for long (#3063, FR-MC-058). Answered to a window
+// only: an agent or a terminal that asks is refused.
+export const SlotFreeCommand = "moltenslotfree";
+
+// must match FreeResult in pkg/molten/resources/idle.go: what freeing a slot did. reason says why not: "gone" (no such slot
+// any more: its command ended or it was freed) or "active" (its command works again). run is the command whose slot was
+// given back, next the run that got it, when one did.
+export type SlotFreeResult = {
+    freed: boolean;
+    reason?: "gone" | "active";
+    run?: ResourcesHeavyRun;
+    next?: ResourcesHeavyRun;
+};
+
 // must match HeavyRun in pkg/molten/resources/view.go: a heavy command that holds a place, waits for one or runs outside
 // the queue. Only the fields that mean something for its list are set; since is when it started or began to waiting
 // (Unix ms), cores and mem what its process tree takes now (cores busy, bytes resident).
@@ -62,6 +76,11 @@ export type ResourcesHeavyRun = {
     position?: number;
     cores?: number;
     mem?: number;
+    // Since when the process tree of a held place did almost nothing (Unix ms, #3063): absent while it works, and when it
+    // could not be read over the whole period (holders only).
+    idlesince?: number;
+    // The place of this command was given back while it runs, so it runs with none (outside only, #3063).
+    freed?: boolean;
 };
 
 // must match Machine in pkg/molten/resources/view.go: a number the system did not give is absent, never guessed.
@@ -117,6 +136,10 @@ export type ResourcesAgents = {
     max: number;
     available: number;
     reason?: string;
+    // The limit that refuses an agent, with reason "machinebusy": "memory" (a critical pressure, or the memory available under
+    // its floor) or "load" (the 5-minute load at 10 per core or more) (#3066). A warning pressure or a loaded computer alone
+    // refuse nothing.
+    cause?: "memory" | "load";
     perslot: number;
     permem: number;
     // Where those two come from, and since when what was learned was taken (Unix ms, absent unless learned) (#2773).
@@ -132,12 +155,17 @@ export type ResourcesAgents = {
 // automatic gives with the other settings as they are. The memory is in bytes.
 export type ResourcesSetting = { set: boolean; value: number; auto: number };
 
+// must match Switch in pkg/molten/resources/settings.go: a setting that is on or off (#3063).
+export type ResourcesSwitch = { set: boolean; value: boolean; auto: boolean };
+
 // must match SettingsView in pkg/molten/resources/settings.go (#2773)
 export type ResourcesSettings = {
     reservecores: ResourcesSetting;
     reservemem: ResourcesSetting;
     slots: ResourcesSetting;
     agents: ResourcesSetting;
+    // An idle slot is freed by itself when another run waits: on unless the developer turned it off (#3063).
+    freeidle?: ResourcesSwitch;
 };
 
 // must match Disk in pkg/molten/resources/disk.go: the volume the data lives on, absent when it could not be read.

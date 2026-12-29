@@ -51,6 +51,8 @@ describe("heavyPackageOf", () => {
         ["/repo/node_modules/lowlight/lib/index.js", "lowlight"],
         ["/repo/node_modules/parse5/dist/index.js", "parse5"],
         ["/repo/node_modules/css-tree/lib/index.js", "css-tree"],
+        // The image of a dragged panel loads with the first drag (#3022).
+        ["/repo/node_modules/html-to-image/es/index.js", "html-to-image"],
         ["/repo/node_modules/remarkable/index.js", null],
         ["/repo/node_modules/airbnb-prop-types/index.js", null],
         ["/repo/node_modules/react/index.js", null],
@@ -65,6 +67,14 @@ describe("heavySourceOf", () => {
     it.each([
         ["/repo/frontend/app/element/markdown.tsx", "app/element/markdown.tsx"],
         ["C:\\repo\\frontend\\moltenterm-shell\\reviews\\reviews-view.tsx", "moltenterm-shell/reviews/reviews-view.tsx"],
+        // What the first paint does not draw (#3022).
+        ["/repo/frontend/builder/builder-app.tsx", "builder/builder-app.tsx"],
+        ["/repo/frontend/app/onboarding/onboarding.tsx", "app/onboarding/onboarding.tsx"],
+        ["/repo/frontend/molten/molten-start.ts", "molten/molten-start.ts"],
+        ["/repo/frontend/moltenterm-shell/settings/settings-view.tsx", "moltenterm-shell/settings/settings-view.tsx"],
+        ["/repo/frontend/moltenterm-shell/agent-links/agent-links-menu.tsx", "moltenterm-shell/agent-links/agent-links-menu.tsx"],
+        ["/repo/frontend/moltenterm-shell/agent-links/agent-links-button.tsx", null],
+        ["/repo/frontend/moltenterm-shell/settings/settings-open.ts", null],
         ["/repo/frontend/moltenterm-shell/reviews/reviews-view-model.ts", null],
         ["/repo/frontend/moltenterm-shell/lazy/markdown-lazy.tsx", null],
         ["/repo/frontend/app/element/markdown-util.ts", null],

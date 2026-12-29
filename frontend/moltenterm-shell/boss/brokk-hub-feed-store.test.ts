@@ -61,7 +61,6 @@ function window_(
         drag: atom(false) as PrimitiveAtom<boolean>,
         card: atom(over.card ?? false) as PrimitiveAtom<boolean>,
         openDone: atom(null) as PrimitiveAtom<ReadonlySet<string>>,
-        hidden: atom([]) as PrimitiveAtom<string[]>,
     };
     const clock = { now: T };
     const state = { panels: 0 };
@@ -91,7 +90,6 @@ function window_(
         dragAtom: sources.drag,
         cardOpenAtom: sources.card,
         openDoneAtom: sources.openDone,
-        hiddenKeysAtom: sources.hidden,
     });
     const list = (...items: ToHandleItem[]) => store.set(sources.rows, { items, info: [], parked: 0 });
     return { store, sources, clock, state, hub, stop, list, written };
@@ -174,45 +172,44 @@ describe("what feeds Brokk's hub (FR-BOSS-009, AC11)", () => {
         expect(w.state.panels).toBe(0);
     });
 
-    // FR-BOSS-009, #2476: a window shows the events of its own context. The hub is fed every event, so an event that is
-    // merely out of the window's scope has not ended: what was told of it is not forgotten for every view.
-    describe("the events of another context (#2476)", () => {
-        it("leaves them out of what he shows and counts, and brings them back when the window changes context", () => {
+    // FR-BOSS-013, #2927: every window shows the events of every context, and its own context only orders the rows. A
+    // window that changes context feeds the hub the same rows in another order: nothing is forgotten, nothing is told twice.
+    describe("a window that changes context (#2927)", () => {
+        const a = () => item("agent:a", "waiting", T - 6 * Min);
+        const b = () => item("agent:b", "waiting", T - 7 * Min);
+
+        it("shows and counts the events of every context, in whatever order the rows come", () => {
             const w = window_();
-            w.list(item("agent:a", "waiting", T - 6 * Min), item("agent:b", "waiting", T - 7 * Min));
+            w.list(a(), b());
             expect(w.hub.getView().visit?.keys).toEqual(["agent:b", "agent:a"]);
-            w.store.set(w.sources.hidden, ["agent:b"]);
-            expect(w.hub.getView().visit?.keys).toEqual(["agent:a"]);
-            expect(w.hub.getView().badgeKeys).toEqual(["agent:a"]);
-            w.store.set(w.sources.hidden, []);
+            expect(w.hub.getView().badgeKeys).toEqual(["agent:a", "agent:b"]);
+            w.list(b(), a());
             expect(w.hub.getView().visit?.keys).toEqual(["agent:b", "agent:a"]);
+            expect(w.hub.getView().badgeKeys).toEqual(["agent:a", "agent:b"]);
         });
 
-        it("does not tell again what was told, when the window looks away and comes back", () => {
+        it("does not tell again what was told, when the rows change order", () => {
             const w = window_();
-            w.list(item("agent:a", "waiting", T - 6 * Min));
+            w.list(a(), b());
             w.store.set(w.sources.card, true);
             w.store.set(w.sources.card, false);
             expect(w.hub.getView().visit).toBeNull();
-            w.store.set(w.sources.hidden, ["agent:a"]);
-            expect(w.hub.getView().badge).toBe(0);
             w.clock.now += 5 * Min;
-            w.store.set(w.sources.hidden, []);
+            w.list(b(), a());
             expect(w.hub.getView().visit).toBeNull();
-            expect(w.hub.getView().badgeKeys).toEqual(["agent:a"]);
+            expect(w.hub.getView().cue).toBe(false);
+            expect(w.hub.getView().badgeKeys).toEqual(["agent:a", "agent:b"]);
         });
 
-        it("never writes, for every view, that an event of another context ended: it did not", () => {
+        it("writes, for every view, nothing but what was told, however the rows are ordered", () => {
             const w = window_();
-            w.list(item("agent:a", "waiting", T - 6 * Min));
+            w.list(a(), b());
             w.store.set(w.sources.card, true);
             w.store.set(w.sources.card, false);
-            expect(toldMarks(w).map((mark) => mark.rank)).toEqual([2]);
-            w.store.set(w.sources.hidden, ["agent:a"]);
-            w.store.set(w.sources.hidden, []);
-            expect(toldMarks(w).map((mark) => mark.rank)).toEqual([2]);
-            w.list();
-            expect(toldMarks(w).map((mark) => mark.rank)).toEqual([-1]);
+            expect(toldMarks(w).map((mark) => mark.rank)).toEqual([2, 2]);
+            w.list(b(), a());
+            w.list(a(), b());
+            expect(toldMarks(w).map((mark) => mark.rank)).toEqual([2, 2]);
         });
     });
 

@@ -10,6 +10,7 @@
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import { sharedSecurityPrNumbers, type SecurityAdvisory, type SecurityBlock } from "./reviews-security-model";
 import {
+    isSecurityFixPr,
     isSecurityUnblockActed,
     mergedSecurityFixes,
     securityFixOfBlock,
@@ -196,9 +197,38 @@ function viewOf(
     };
 }
 
+function union<T>(a: readonly T[], b: readonly T[], keyOf: (item: T) => string): T[] {
+    const seen = new Set(a.map(keyOf));
+    return [...a, ...b.filter((item) => !seen.has(keyOf(item)))];
+}
+
+// Two blocks one fix stands for are one card (#3064): the advisories and pull requests of both, under the first's key, so
+// "Stop" or "See the alert" never stands twice for one fix and nothing either block held is lost.
+function joinedView(view: SecurityFixBlockView, block: SecurityBlock): SecurityFixBlockView {
+    const advisoryKey = (advisory: SecurityAdvisory) => `${advisory.id}\u0000${advisory.package ?? ""}`;
+    const joined: SecurityBlock = {
+        ...view.block,
+        advisories: union(view.block.advisories, block.advisories, advisoryKey),
+        prs: union(view.block.prs, block.prs, (pr) => String(pr.number)),
+        trunkfailing: view.block.trunkfailing || block.trunkfailing,
+        trunknamed: view.block.trunknamed || block.trunknamed,
+        trunkrun: Math.max(view.block.trunkrun ?? 0, block.trunkrun ?? 0) || undefined,
+    };
+    const fix = view.fix;
+    const own = (fix.unblocks?.length ?? 0) > 0 && view.step === "merged";
+    const more = own ? [] : sharedSecurityPrNumbers(block).filter((number) => !isSecurityFixPr(fix, number));
+    return {
+        ...view,
+        block: joined,
+        advisories: union(view.advisories, block.advisories, advisoryKey),
+        prs: union(view.prs, more, String),
+    };
+}
+
 // securityFixBlocks: the blocks the panel shows, at the top of the list: each shared block with the fix that stands for it,
 // then the fixes that merged lately and whose blocked pull requests are still to resume. A merged fix with nothing to
-// unblock, or one the developer hid, shows nothing; a block whose merged fix is old asks again. now: Unix ms.
+// unblock, or one the developer hid, shows nothing; a block whose merged fix is old asks again. Blocks one fix stands for
+// are one card. now: Unix ms.
 export function securityFixBlockViews(
     answer: ReviewsAnswer,
     consent: SecurityFixConsent,
@@ -207,25 +237,39 @@ export function securityFixBlockViews(
 ): SecurityFixBlockView[] {
     const views: SecurityFixBlockView[] = [];
     const told = new Set<string>();
+    // The card each fix already has, by the fix; -1 when its card is hidden.
+    const cardOf = new Map<SecurityFix, number>();
     for (const block of answer?.securityblocks ?? []) {
         if (!block.shared || told.has(block.fingerprint)) {
             continue;
         }
         let fix = securityFixOfBlock(answer, block);
+        if (fix?.state === "merged" && !mergedStillShown(fix, now)) {
+            fix = null;
+        }
+        if (fix != null && cardOf.has(fix)) {
+            const at = cardOf.get(fix);
+            if (at >= 0) {
+                views[at] = joinedView(views[at], block);
+            }
+            continue;
+        }
         if (fix?.state === "merged") {
             told.add(fix.fingerprint);
-            if (mergedStillShown(fix, now)) {
-                const view = viewOf(answer, block, fix, consent);
-                if (view.prs.length > 0 && !hidden.dismissed(mergedFixKey(fix))) {
-                    views.push(view);
-                }
-                continue;
+            const view = viewOf(answer, block, fix, consent);
+            const shown = view.prs.length > 0 && !hidden.dismissed(mergedFixKey(fix));
+            cardOf.set(fix, shown ? views.length : -1);
+            if (shown) {
+                views.push(view);
             }
-            fix = null;
+            continue;
         }
         const view = viewOf(answer, block, fix, consent);
         if (view.step === "ask" && hidden.later(view.key)) {
             continue;
+        }
+        if (fix != null) {
+            cardOf.set(fix, views.length);
         }
         views.push(view);
     }

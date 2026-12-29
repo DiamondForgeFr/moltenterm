@@ -25,6 +25,8 @@ import {
     historyRuns,
     historyTimeText,
     localHistoryRun,
+    reusedJobs,
+    reusedText,
     runAt,
     scheduledLines,
     trunkBranches,
@@ -162,6 +164,43 @@ describe("a run of the local CI as a row of the live answer", () => {
             ["todo", undefined],
             ["running", undefined],
         ]);
+    });
+
+    // #2988: a job green already on the same tree is done without running, and says the commit it was reused from.
+    it("tells the jobs reused from the same tree, grouped by the commit they passed on", () => {
+        const run = ciHistoryRun(
+            ciRun("r6", {
+                status: "success",
+                sha: "ccccccc333",
+                jobs: [
+                    { name: "lint", status: "success", reused: true, reusedfrom: "aaaaaaa111" },
+                    { name: "go", title: "Go tests", status: "success" },
+                    { name: "unit", status: "success", reused: true, reusedfrom: "aaaaaaa111" },
+                    { name: "e2e", status: "success", reused: true },
+                    { name: "web", status: "success", reused: true, reusedfrom: "ccccccc333" },
+                ],
+            })
+        );
+        expect(run.steps.map((s) => [s.status, s.conclusion, s.reusedfrom])).toEqual([
+            ["done", "reused", "aaaaaaa111"],
+            ["done", undefined, undefined],
+            ["done", "reused", "aaaaaaa111"],
+            ["done", "reused", undefined],
+            ["done", "reused", "ccccccc333"],
+        ]);
+        const groups = reusedJobs(run.steps);
+        expect(groups).toEqual([
+            { sha: "aaaaaaa111", jobs: ["lint", "unit"] },
+            { sha: "", jobs: ["e2e"] },
+            { sha: "ccccccc333", jobs: ["web"] },
+        ]);
+        // Another commit is named; an older verdict that kept none names none; this very commit says so.
+        expect(groups.map((g) => reusedText(g, run.sha))).toEqual([
+            "Not run again, same tree as aaaaaaa: lint, unit",
+            "Not run again, green on the same tree: e2e",
+            "Not run again, already green on this commit: web",
+        ]);
+        expect(reusedJobs(ciHistoryRun(ciRun("r7", {})).steps)).toEqual([]);
     });
 
     it("names the branch a detached run is at when only one is", () => {
@@ -744,5 +783,72 @@ describe("the scheduled workflows", () => {
     it("hold nothing for a project with no schedule, or while GitHub is not read", () => {
         expect(scheduledLines({ state: "ok", runs: [], workflows: [] } as MissionGithub, new Date(Now))).toEqual([]);
         expect(scheduledLines(null, new Date(Now))).toEqual([]);
+    });
+});
+
+describe("where each job of a finished run ran (#2984)", () => {
+    const RunUrl = "https://github.com/acme/orbit/actions/runs/9154";
+
+    function placed(over: Partial<CiRunRecord> = {}): CiRunRecord {
+        return ciRun("20261201-7", {
+            status: "failure",
+            jobs: [
+                { name: "lint", title: "Lint", status: "success", place: "local" },
+                {
+                    name: "vitest",
+                    title: "Vitest",
+                    status: "failure",
+                    place: "remote",
+                    why: "remote: this computer is loaded",
+                    whytext: { code: "mission.ci.overflow.loaded" },
+                    where: "github-actions run 9154",
+                    url: RunUrl,
+                    remote: [
+                        { file: "ci.yml", name: "Frontend", runid: 9154, url: `${RunUrl}/job/7`, status: "failed" },
+                    ],
+                },
+                { name: "gotest", title: "Go tests", status: "success", place: "local", back: true, why: "local: x" },
+            ],
+            ...over,
+        });
+    }
+
+    it("keeps, per job, where it ran, why, the remote run and whether it came back", () => {
+        const steps = ciHistoryRun(placed()).steps;
+        expect(steps.map((s) => [s.id, s.place, s.back ?? false])).toEqual([
+            ["lint", "local", false],
+            ["vitest", "remote", false],
+            ["gotest", "local", true],
+        ]);
+        expect(steps[1]).toMatchObject({
+            why: "remote: this computer is loaded",
+            where: "github-actions run 9154",
+            url: RunUrl,
+            remote: [{ name: "Frontend", runid: 9154 }],
+        });
+    });
+
+    it("files a run with jobs on both sides under this computer and under GitHub", () => {
+        const mixed = ciHistoryRun(placed());
+        expect(filterHistory([mixed], "local")).toHaveLength(1);
+        expect(filterHistory([mixed], "github")).toHaveLength(1);
+    });
+
+    it("files a run that handed every job over under GitHub only, and a run that kept every job here under this computer", () => {
+        const away = ciHistoryRun(
+            placed({ jobs: [{ name: "vitest", status: "success", place: "remote", remote: [] }] })
+        );
+        const kept = ciHistoryRun(placed({ jobs: [{ name: "lint", status: "success", place: "local" }] }));
+        expect(filterHistory([away], "local")).toHaveLength(0);
+        expect(filterHistory([away], "github")).toHaveLength(1);
+        expect(filterHistory([kept], "local")).toHaveLength(1);
+        expect(filterHistory([kept], "github")).toHaveLength(0);
+    });
+
+    it("files a run from before the place was kept, and a GitHub run, as it was", () => {
+        const old = ciHistoryRun(ciRun("20261130-1"));
+        const github = githubHistoryRun(ghRun(7));
+        expect(filterHistory([old, github], "local")).toEqual([old]);
+        expect(filterHistory([old, github], "github")).toEqual([github]);
     });
 });

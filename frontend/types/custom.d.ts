@@ -160,6 +160,9 @@ declare global {
         openNativePath(filePath: string): void; // open-native-path
         revealNativePath(filePath: string): void; // reveal-native-path; MOLTENTERM-PATCH (#1575)
         copyFileToClipboard(filePath: string): Promise<"copied" | "unsupported" | "invalid" | "failed">; // moltenterm-copy-file; MOLTENTERM-PATCH (#2115): puts the file itself on the clipboard (FR-FILE-005)
+        trashItem(filePath: string): Promise<"trashed" | "invalid" | "missing" | "denied" | "failed">; // moltenterm-trash-item; MOLTENTERM-PATCH (#2899): moves one entry of this computer to the system trash, never deletes it (FR-FILE-006)
+        copyFilesToClipboard(filePaths: string[]): Promise<{ result: "copied" | "unsupported" | "invalid" | "failed"; marker: string }>; // moltenterm-copy-files; MOLTENTERM-PATCH (#2899): puts every file, folder and link on the clipboard in one item (FR-FILE-006)
+        readClipboardFiles(): Promise<{ marker: string; files: string[] }>; // moltenterm-read-clipboard-files; MOLTENTERM-PATCH (#2899): the files the clipboard carries, and a marker that changes with it (FR-FILE-006)
         openThirdPartyNotices: () => Promise<boolean>; // moltenterm-open-third-party-notices; MOLTENTERM-PATCH (#2126): false when the build holds no notices file
         openWorkspaceWindow: (workspaceId: string) => Promise<"opened" | "focused" | "invalid">; // moltenterm-open-workspace-window; MOLTENTERM-PATCH (#2476): "Open a context in a new window" opens a window on a workspace, or brings the window that shows it forward
         captureScreenshot(rect: Electron.Rectangle, opts?: { width?: number; flatSkipTop?: number }): Promise<string>; // capture-screenshot; MOLTENTERM-PATCH (#1545, #1814): optional thumbnail width (a JPEG), and the share of the top left out when a frame of one flat colour is refused (the answer is then "")
@@ -240,6 +243,10 @@ declare global {
         live?: jotai.Atom<ContextMenuItem>;
         action?: { label: string; kind?: "primary" | "secondary" | "busy" | "done"; icon?: "rotate" | "plug" };
         tone?: "muted" | "danger";
+        // MOLTENTERM-PATCH (#2906): the tag of an account (FR-ACCT-015) before the label, which is the account's name; with
+        // name set, the tag and that name come after the label (a row that says "the account of this workspace is"). tag is the
+        // tag's accessible name. A native menu has no tag: it folds the name into the sublabel.
+        account?: { color: string; label: string; icon?: string; tag: string; name?: string };
     };
 
     type KeyPressDecl = {
@@ -336,6 +343,7 @@ declare global {
         title?: string;
         icon?: string;
         busy?: boolean; // MOLTENTERM-PATCH (#1714): the pill draws the domino loader (DS-SHELL-154)
+        className?: string; // MOLTENTERM-PATCH (#2899): `mt-pill-folds` keeps the mark alone in a slot with no room for the words
         onClick?: () => void;
     };
 

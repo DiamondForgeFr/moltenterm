@@ -111,7 +111,7 @@ export function allUpcoming(sources: readonly AllSource[], states: AgentStatesDa
     const waits = (blockId: string) => states?.states?.[blockId]?.state === "waiting";
     let count = 0;
     const perProject = sources.map((source) => {
-        const rows = upcomingRows(source.upcoming, source.answer).filter((b) =>
+        const rows = upcomingRows(source.upcoming, source.answer, states).filter((b) =>
             inScope(branchOwner(source.upcoming, b.branch), names)
         );
         count += rows.length;

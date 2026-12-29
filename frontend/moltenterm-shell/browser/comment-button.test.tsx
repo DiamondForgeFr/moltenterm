@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { AnnotateSession } from "./annotate-session";
 import { CommentButton, type CommentTab } from "./comment-button";
+import { LocalPageAllow } from "./local-page";
 
 const Noop = () => {};
 const Tab: CommentTab = { id: "tab-1", url: "http://localhost:5173/shop" };
@@ -73,15 +74,41 @@ describe("the Comment button", () => {
     it("is shown on a page that cannot be commented on, dimmed and saying why", () => {
         for (const tab of [
             { ...Tab, url: "about:blank" },
-            { ...Tab, url: "file:///etc/hosts" },
+            { ...Tab, url: "file://server/share/page.html", allowed: true },
+            { ...Tab, url: "file:///home/dev/../../etc/hosts", allowed: true },
             { ...Tab, engine: "firefox" },
         ]) {
             const html = draw(new AnnotateSession(), tab);
             expect(html).toContain("opacity-40");
             expect(html).toContain('aria-disabled="true"');
-            expect(html).toContain('data-tip="Comments work on web pages only"');
+            expect(html).toContain('data-tip="Comments work on web pages and local files"');
         }
         expect(draw(new AnnotateSession())).toContain('aria-disabled="false"');
+    });
+
+    it("works on a file of this computer once it shows, and waits for the question before (FR-BRW-027, FR-BRW-014)", () => {
+        const file = { ...Tab, url: "file:///home/dev/page.html" };
+        const asking = draw(new AnnotateSession(), file);
+        expect(asking).toContain('aria-disabled="true"');
+        expect(asking).toContain("opacity-40");
+        expect(asking).toContain('data-tip="Open the file first: you can comment on it once it shows"');
+
+        const shown = draw(new AnnotateSession(), { ...file, allowed: true });
+        expect(shown).toContain('aria-disabled="false"');
+        expect(shown).not.toContain("opacity-40");
+        expect(shown).toMatch(/data-tip="Comment on this page \(/);
+
+        const remembered = renderToStaticMarkup(
+            <Provider store={globalStore}>
+                <CommentButton
+                    session={new AnnotateSession()}
+                    tab={file}
+                    remembered={{ "/home/dev/page.html": LocalPageAllow }}
+                    onStart={Noop}
+                />
+            </Provider>
+        );
+        expect(remembered).toContain('aria-disabled="false"');
     });
 
     it("is in French too", () => {

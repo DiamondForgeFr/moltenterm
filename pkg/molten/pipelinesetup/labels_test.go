@@ -97,7 +97,7 @@ func TestMoltenTermLayoutOffersNoLabels(t *testing.T) {
 // pre1046FalseLabel: the pre-#1046 repository, with one more label the developer will dismiss.
 func pre1046FalseLabel(t *testing.T) string {
 	t.Helper()
-	dir := pre1046Repository(t, nil)
+	dir := pre1046Repository(t, withPromoteTag)
 	writeFiles(t, dir, map[string]string{"NOTES.md": "# Notes\n\nPlugin version: 0.1.0\n"})
 	gitIn(t, dir, "add", "NOTES.md")
 	gitIn(t, dir, "commit", "--quiet", "-m", "docs(#3): notes")

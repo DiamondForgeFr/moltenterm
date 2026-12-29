@@ -14,6 +14,7 @@ import {
     fieldWithReturned,
     IdleTalk,
     isQuestion,
+    isSignedOut,
     keepsText,
     MaxFieldLines,
     MaxMessageLength,
@@ -22,6 +23,7 @@ import {
     PermissionKinds,
     permitChoices,
     questionAnswers,
+    resendsAfterSignIn,
     SendingTalk,
     sendsOnKey,
     sendsOnPick,
@@ -80,6 +82,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             reason: "",
             agentName: "Claude Code",
             started: true,
+            restarted: false,
             reply: "Two.",
             where: { workspaceid: "w", tabid: "t", blockid: "b" },
         });
@@ -158,9 +161,23 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             [{ status: "failed", reason: "lookup" }, "boss.panel.talk.lookupFailed", "retry"],
             [{ status: "failed", reason: "gone" }, "boss.panel.talk.gone", "retry"],
             [{ status: "failed", reason: "noagent", ...where }, "boss.panel.talk.agentStopped", "retry"],
+            // #3106: Try again starts his agent once more, in a new terminal of his.
+            [{ status: "failed", reason: "agentended", ...where }, "boss.panel.talk.agentEnded", "retry"],
+            // #3108: his terminal waits for something that is the developer's (a start-up line of his shell asks a
+            // passphrase): his agent could not start, and his terminal is the way out, first. Never typed in.
+            [{ status: "failed", reason: "terminalwaits", ...where }, "boss.panel.talk.terminalWaits", "openTerminal"],
+            [{ status: "failed", reason: "terminalwaits" }, "boss.panel.talk.terminalWaits", "retry"],
+            // #3108: the session the message was written for was left since: nothing was sent.
+            [{ status: "failed", reason: "left" }, "boss.panel.talk.sessionLeft", "retry"],
             [{ status: "failed", reason: "notsubmitted", ...where }, "boss.panel.talk.notSubmitted", "retry"],
             [{ status: "failed", reason: "humandraft", ...where }, "boss.panel.talk.humanDraft", "clearAndSend"],
             [{ status: "failed", reason: "unknownprompt", ...where }, "boss.panel.talk.unknownPrompt", "clearAndSend"],
+            // #3094: a retry never leaves the shell mode; emptying the prompt does.
+            [{ status: "failed", reason: "shellmode", ...where }, "boss.panel.talk.shellMode", "clearAndSend"],
+            // FR-BOSS-018: his agent's own evidence says its sign-in was refused; a retry fails the same way, so the way
+            // out is the sign-in that exists.
+            [{ status: "failed", reason: "signedout" }, "boss.panel.talk.signedOut", "signIn"],
+            [{ status: "failed", reason: "signedout", ...where }, "boss.panel.talk.signedOut", "signIn"],
             [null, "boss.panel.talk.unreachable", "retry"],
         ];
         for (const [result, key, way] of causes) {
@@ -176,8 +193,46 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
                 expect(text, `${lang} ${key}`).not.toMatch(/injoignable|could not be reached/);
             }
         }
-        expect(new Set(causes.map(([, key]) => key)).size).toBe(11);
+        expect(new Set(causes.map(([, key]) => key)).size).toBe(16);
         expect(talkStateOf(null).reason).toBe(UnreachableReason);
+    });
+
+    // #3108: his agent stopped in the middle of an answer. The message says so; nothing sends it again by itself, so no
+    // way out is offered beside the note, and the field takes the next message.
+    it("says an answer was cut because his agent stopped, with no way to send it again", () => {
+        const where = { workspaceid: "w", tabid: "t", blockid: "b" };
+        const cut = talkStateOfWire({ phase: "failed", reason: "cut", where });
+        expect(talkNoteKey(cut)).toBe("boss.panel.talk.answerCut");
+        expect(talkWayOut(cut)).toBeNull();
+        expect(talkTerminalAside(cut)).toBe(true);
+        for (const key of [
+            "boss.panel.talk.answerCut",
+            "boss.panel.talk.terminalWaits",
+            "boss.panel.talk.sessionLeft",
+        ]) {
+            for (const texts of [En, Fr]) {
+                expect(textAt(texts, key)).toMatch(/\S/);
+            }
+        }
+        expect(textAt(En, "boss.panel.talk.answerCut")).toMatch(/\{name\}/);
+        expect(textAt(Fr, "boss.panel.talk.answerCut")).toMatch(/\{name\}/);
+        expect(textAt(En, "boss.panel.talk.terminalWaits")).toMatch(/waits|waiting/);
+    });
+
+    // #3106: his agent had ended; the message started a new session, and his window says it holds no earlier exchange.
+    it("says once that a new session started when his agent had ended (#3106)", () => {
+        const restarted = talkStateOfWire({ phase: "answering", started: true, restarted: true });
+        expect(restarted.restarted).toBe(true);
+        expect(talkNoteKey(restarted)).toBe("boss.panel.talk.thinkingRestarted");
+        expect(talkNoteKey(talkStateOfWire({ phase: "answering", started: true }))).toBe("boss.panel.talk.thinking");
+        expect(talkNoteKey({ ...restarted, phase: "answered" })).toBeNull();
+        for (const texts of [En, Fr]) {
+            expect(textAt(texts, "boss.panel.talk.thinkingRestarted")).toMatch(/\{name\}/);
+        }
+        const where = { workspaceid: "w", tabid: "t", blockid: "b" };
+        const ended = talkStateOfWire({ phase: "failed", reason: "agentended", where });
+        expect(talkWayOut(ended)).toBe("retry");
+        expect(talkTerminalAside(ended)).toBe(true);
     });
 
     it("gives every failure a way out (#2028)", () => {
@@ -194,9 +249,60 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
         for (const phase of ["idle", "sending", "starting", "queued", "answering", "answered"] as const) {
             expect(talkWayOut({ ...IdleTalk, phase }), phase).toBeNull();
         }
-        for (const way of ["chooseAgent", "retry", "openTerminal", "clearAndSend"] as const) {
+        for (const way of ["chooseAgent", "retry", "openTerminal", "clearAndSend", "signIn"] as const) {
             expect(talkWayOutKey(way)).toMatch(/^boss\.panel\.talk\./);
         }
+    });
+
+    // FR-BOSS-018, AC-1 and AC-9: one plain sentence naming the agent, never "agent ended" nor busy, with its own button,
+    // in both languages, naming no machine.
+    it("says his agent must be signed in again, naming it, with Sign in again as the way out", () => {
+        const state = talkStateOfWire({ phase: "failed", reason: "signedout", agentname: "Claude Code" });
+        expect(isSignedOut(state)).toBe(true);
+        expect(state.agentName).toBe("Claude Code");
+        expect(talkNoteKey(state)).toBe("boss.panel.talk.signedOut");
+        expect(talkWayOutKey(talkWayOut(state))).toBe("boss.panel.talk.signInAgain");
+        expect(talkTerminalAside(state)).toBe(false);
+        expect(talkWaits(state)).toBe(false);
+        for (const other of ["agentended", "terminalwaits", "gone", "cut"]) {
+            expect(isSignedOut(talkStateOfWire({ phase: "failed", reason: other }))).toBe(false);
+        }
+        expect(isSignedOut(talkStateOfWire({ phase: "answering" }))).toBe(false);
+        for (const [lang, texts] of [
+            ["en", En],
+            ["fr", Fr],
+        ] as const) {
+            const note = textAt(texts, "boss.panel.talk.signedOut");
+            expect(note, lang).toMatch(/\{agent\}/);
+            expect(note, lang).toMatch(/\{name\}/);
+            expect(textAt(texts, "boss.panel.talk.signInAgain"), lang).toMatch(/\S/);
+            expect(textAt(texts, "boss.panel.menuSignIn"), lang).toMatch(/\{name\}/);
+            for (const key of ["boss.panel.talk.signedOut", "boss.panel.talk.signInAgain", "boss.panel.menuSignIn"]) {
+                expect(textAt(texts, key), `${lang} ${key}`).not.toMatch(/\bMac\b|macOS|Finder|Windows|Linux/);
+            }
+        }
+    });
+
+    // FR-BOSS-018, AC-4: the message that was refused goes once by itself after a confirmed sign-in, and only when nothing
+    // moved since.
+    it("sends again only the message the field still holds, while the talk still says the sign-in", () => {
+        const refused = talkStateOfWire({ phase: "failed", reason: "signedout", agentname: "Claude Code" });
+        expect(resendsAfterSignIn("clean the branches", "clean the branches", refused)).toBe(true);
+        expect(resendsAfterSignIn("clean the branches", "  clean the branches \n", refused)).toBe(true);
+        expect(resendsAfterSignIn("clean the branches", "", refused)).toBe(false);
+        expect(resendsAfterSignIn("clean the branches", "clean the branches now", refused)).toBe(false);
+        expect(resendsAfterSignIn("", "", refused)).toBe(false);
+        expect(resendsAfterSignIn("   ", "   ", refused)).toBe(false);
+        expect(resendsAfterSignIn("clean the branches", "clean the branches", IdleTalk)).toBe(false);
+        expect(resendsAfterSignIn("clean the branches", "clean the branches", SendingTalk)).toBe(false);
+        expect(
+            resendsAfterSignIn(
+                "clean the branches",
+                "clean the branches",
+                talkStateOfWire({ phase: "failed", reason: "agentended" })
+            )
+        ).toBe(false);
+        expect(resendsAfterSignIn(null, null, refused)).toBe(false);
     });
 
     // #2257: talking to him never needs leaving his layer. His terminal is never the main way out of a note; it stays
@@ -209,6 +315,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             { ...IdleTalk, phase: "failed", reason: "refused", where },
             { ...IdleTalk, phase: "failed", reason: "humandraft", where },
             { ...IdleTalk, phase: "failed", reason: "unknownprompt", where },
+            { ...IdleTalk, phase: "failed", reason: "shellmode", where },
             { ...IdleTalk, phase: "unread", where },
             { ...IdleTalk, phase: "noreply", where },
             { ...IdleTalk, phase: "needsanswer", where },
@@ -225,6 +332,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             "refused",
             "humandraft",
             "unknownprompt",
+            "shellmode",
             "unread",
             "noreply",
             "needsanswer",

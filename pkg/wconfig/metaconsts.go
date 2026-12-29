@@ -74,6 +74,7 @@ const (
 	ConfigKey_ReviewReviewerName             = "review:reviewername"
 	ConfigKey_ReviewValidateGreenOnly        = "review:validategreenonly"
 	ConfigKey_ReviewSecurityFix              = "review:securityfix"
+	ConfigKey_ReviewExplainPr                = "review:explainpr"
 
 	ConfigKey_AppLanguage                    = "app:language"
 
@@ -170,6 +171,7 @@ const (
 	ConfigKey_BossQuietTo                    = "boss:quietto"
 	ConfigKey_BossNeverCome                  = "boss:nevercome"
 	ConfigKey_BossProximity                  = "boss:proximity"
+	ConfigKey_BossTips                       = "boss:tips"
 	ConfigKey_BossUsageShow                  = "boss:usageshow"
 	ConfigKey_BossUsageHide                  = "boss:usagehide"
 	ConfigKey_BossBrainstormsDir             = "boss:brainstormsdir"
@@ -182,6 +184,7 @@ const (
 	ConfigKey_MoltenResourcesReserveMem      = "molten:resources:reservemem"
 	ConfigKey_MoltenResourcesSlots           = "molten:resources:slots"
 	ConfigKey_MoltenResourcesAgents          = "molten:resources:agents"
+	ConfigKey_MoltenResourcesFreeIdle        = "molten:resources:freeidle"
 
 	ConfigKey_MoltentermSettingsReveal       = "moltenterm:settingsreveal"
 	ConfigKey_MoltentermTheme                = "moltenterm:theme"
@@ -198,6 +201,7 @@ const (
 	ConfigKey_MoltentermBrowserInspectorSize = "moltenterm:browserinspectorsize"
 	ConfigKey_MoltentermSearchEngineNote     = "moltenterm:searchenginenote"
 	ConfigKey_MoltentermAnnotateHint         = "moltenterm:annotatehint"
+	ConfigKey_MoltentermValidateTech         = "moltenterm:validatetech"
 
 	ConfigKey_WidgetClear                    = "widget:*"
 	ConfigKey_WidgetShowHelp                 = "widget:showhelp"

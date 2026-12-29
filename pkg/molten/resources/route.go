@@ -3,6 +3,8 @@
 
 package resources
 
+import "slices"
+
 // Default is wavesrv's reader. Nothing is read until somebody asks.
 var Default = MakeReader()
 
@@ -19,6 +21,7 @@ func (r *Reader) View(runs []AgentRun, settings Settings) View {
 	if outside.has {
 		heavy.Outside, heavy.OutsideUnavailable = outside.rows, outside.unavailable
 	}
+	heavy.Outside = append(slices.Clone(heavy.Outside), heavy.Freed...)
 	now := r.src.now()
 	return Budget(Inputs{
 		At: now.UnixMilli(), Machine: machine, Agents: agents, Heavy: heavy, Settings: settings,

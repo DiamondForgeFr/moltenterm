@@ -180,6 +180,106 @@ describe("the source is on screen (FR-MC-019, #2026)", () => {
         expect(lookedAt([download], view())).toEqual({ focused: [], shown: [] });
     });
 
+    describe("a pull request's notification (FR-BOSS-014, FR-BOSS-009 AC120)", () => {
+        const InIntegration = (over: Partial<AgentSeenView> = {}): AgentSeenView => ({
+            active: true,
+            blockIds: ["r1"],
+            focusedBlockId: "r1",
+            prDirs: ["/work/x"],
+            ...over,
+        });
+        // The merge queue's cards (pkg/molten/review/batch_notify.go): no pane, a click action that opens the card.
+        const prCard = (id: string, dir: string, over: Partial<MoltentermNotification> = {}) =>
+            notice(id, {
+                blockid: undefined,
+                actions: [
+                    {
+                        id: "card",
+                        label: "Show in Integration",
+                        kind: "gesture",
+                        gesture: "reviews:card",
+                        args: { dir, number: 7 },
+                        lasting: true,
+                    },
+                ],
+                ...over,
+            });
+
+        it("is settled, whatever its kind, once the Integration panel of its project is in view", () => {
+            const entries = [
+                prCard("blocked", "/work/x"),
+                prCard("failed", "/work/x", { kind: "error" }),
+                prCard("merged", "/work/x", { kind: "success" }),
+                prCard("note", "/work/x", { kind: "info" }),
+            ];
+            expect(lookedAt(entries, InIntegration(), [])).toEqual({
+                focused: ["blocked", "failed", "merged", "note"],
+                shown: [],
+            });
+        });
+
+        it("is the card of its own project: another project's Integration panel, or none, settles nothing", () => {
+            const entries = [prCard("blocked", "/work/x")];
+            expect(lookedAt(entries, InIntegration({ prDirs: ["/work/y"] }), [])).toEqual({ focused: [], shown: [] });
+            expect(lookedAt(entries, InIntegration({ prDirs: undefined }), [])).toEqual({ focused: [], shown: [] });
+            expect(lookedAt(entries, InIntegration({ active: false }), [])).toEqual({ focused: [], shown: [] });
+        });
+
+        it("takes the folder as the Integration panel writes it, with or without a trailing separator", () => {
+            expect(lookedAt([prCard("a", "/work/x/")], InIntegration(), [])).toEqual({ focused: ["a"], shown: [] });
+            expect(lookedAt([prCard("a", "/work/x")], InIntegration({ prDirs: ["/work/x/"] }), [])).toEqual({
+                focused: ["a"],
+                shown: [],
+            });
+        });
+
+        it("leaves alone what asks for an answer, an agent that waits or stopped, and what is closed", () => {
+            const entries = [
+                prCard("waiting", "/work/x", { blockid: "t9", source: "agent" }),
+                prCard("stopped", "/work/x", { blockid: "t9", source: "agent", kind: "error" }),
+                prCard("closed", "/work/x", { archived: T }),
+                prCard("resolved", "/work/x", { resolved: T }),
+            ];
+            expect(lookedAt(entries, InIntegration(), [])).toEqual({ focused: [], shown: [] });
+        });
+
+        it("is settled at once by the watcher, never twice, and a new block is a new card", () => {
+            const source = atom({ entries: [], view: InIntegration({ active: false }) }) as PrimitiveAtom<LookSource>;
+            const settled: string[][] = [];
+            const stop = new NotificationLookWatcher(
+                source,
+                (ids) => {
+                    settled.push(ids);
+                },
+                1500
+            ).start();
+            try {
+                const blocked = prCard("blocked", "/work/x");
+                globalStore.set(source, { entries: [blocked], view: InIntegration({ active: false }) });
+                expect(settled).toEqual([]);
+                globalStore.set(source, { entries: [blocked], view: InIntegration() });
+                expect(settled).toEqual([["blocked"]]);
+                globalStore.set(source, { entries: [blocked], view: InIntegration({ blockIds: [] }) });
+                globalStore.set(source, { entries: [blocked], view: InIntegration() });
+                expect(settled).toEqual([["blocked"]]);
+                const anew = prCard("anew", "/work/x");
+                globalStore.set(source, { entries: [blocked, anew], view: InIntegration() });
+                expect(settled).toEqual([["blocked"], ["anew"]]);
+            } finally {
+                stop();
+            }
+        });
+
+        it("is no pull request's card when its click action is another one", () => {
+            const other = prCard("other", "/work/x", {
+                actions: [
+                    { id: "open", label: "Open", kind: "gesture", gesture: "somewhere:else", args: { dir: "/work/x" } },
+                ],
+            });
+            expect(lookedAt([other], InIntegration(), [])).toEqual({ focused: [], shown: [] });
+        });
+    });
+
     describe("the watcher", () => {
         let source: PrimitiveAtom<LookSource>;
         let settled: string[][];

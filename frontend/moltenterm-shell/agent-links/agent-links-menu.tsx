@@ -1,19 +1,18 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The connections icon of a terminal's header and its menu (FR-CONT-022): the agents of the terminal and, per agent,
-// every MoltenTerm connection with its state and action; then the terminal's handoffs and the site permissions of the
-// agents. Only narrowing actions and the developer's explicit answers: Stop, Revoke, Unblock and typing into the
-// agent ask first, nothing is approved without a click.
+// The menu of the connections icon of a terminal's header (FR-CONT-022; the icon is agent-links-button.tsx): the agents
+// of the terminal and, per agent, every MoltenTerm connection with its state and action; then the terminal's handoffs
+// and the site permissions of the agents. Only narrowing actions and the developer's explicit answers: Stop, Revoke,
+// Unblock and typing into the agent ask first, nothing is approved without a click.
 
 import { getSettingsKeyAtom } from "@/app/store/global";
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { answerAgentHandoff } from "../agent-handoff";
 import { gateMessage, useActionGate } from "../agent-info/agent-action-gate";
 import { useFeatureMatrix } from "../agent-info/agent-features-model";
-import { AgentInfoModel } from "../agent-info/agent-info-store";
 import { AgentNameLockMark, useLockProjectLabel } from "../agent-name-lock-mark";
 import { asksToMove, lockFailureText, nameAction, unlockFailureText } from "../agent-name-locks-model";
 import { lockAgentName, unlockAgentName } from "../agent-name-locks-store";
@@ -24,7 +23,6 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MenuPopover } from "../menu/menu-popover";
 import { MoltentermNotifications } from "../notifications-store";
-import { SidebarModel } from "../sidebar/sidebar-store";
 import { StateMark, type StateMarkKind } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { InlineConfirm } from "../suite/inline-confirm";
@@ -39,21 +37,17 @@ import {
     agentLinkRows,
     agentTitle,
     BlockLinks,
-    headerBadge,
     LinkAction,
     linkActions,
     LinkRow,
     linkStateKey,
     needsAgentStep,
-    openRequestFor,
     PairEntry,
     PairsResult,
     PendingEntry,
     repairHint,
-    showLinksIcon,
     siteEntries,
     versionNoteKey,
-    waitingHandoffs,
 } from "./agent-links-model";
 import { AgentLinks } from "./agent-links-store";
 
@@ -626,7 +620,8 @@ function useLinksMenuProps(blockId: string): MenuProps {
     };
 }
 
-function LinksMenu({ blockId, anchor, onClose }: { blockId: string; anchor: Element; onClose: () => void }) {
+// Opened by the header's button (agent-links-button.tsx), which loads this file with the first click.
+export function LinksMenu({ blockId, anchor, onClose }: { blockId: string; anchor: Element; onClose: () => void }) {
     const t = useT();
     const props = useLinksMenuProps(blockId);
     return (
@@ -647,71 +642,3 @@ export function AgentLinksPanel({ blockId }: { blockId: string }) {
     const props = useLinksMenuProps(blockId);
     return <LinksMenuBody {...props} />;
 }
-
-// The 4th header icon (beside the command panel trigger, magnify and close): on a terminal holding an agent or a
-// MoltenTerm MCP link, with the worst state as its badge.
-export const AgentLinksHeaderButton = memo(({ blockId, termHeader }: { blockId: string; termHeader: boolean }) => {
-    const t = useT();
-    const store = AgentLinks.getInstance();
-    const links = useAtomValue(store.blockAtom(termHeader ? blockId : null));
-    const agent = useAtomValue(AgentStates.getInstance().blockAtom(termHeader ? blockId : null));
-    const notifications = useAtomValue(MoltentermNotifications.getInstance().entriesAtom);
-    const openRequest = useAtomValue(store.openRequestAtom);
-    const sidebarOn = useAtomValue(SidebarModel.getInstance().enabledAtom);
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const [open, setOpen] = useState(false);
-    const visible = termHeader && showLinksIcon(agent != null, links);
-
-    useEffect(() => {
-        if (!visible || !openRequestFor(openRequest, blockId, Date.now())) {
-            return;
-        }
-        store.clearOpenRequest();
-        setOpen(true);
-    }, [visible, openRequest, blockId]);
-
-    if (!visible) {
-        return null;
-    }
-    const badge = headerBadge(links, waitingHandoffs(notifications, blockId));
-    const status = t(badge ? `agentLinks.icon.${badge}` : "agentLinks.icon.ok");
-    const title =
-        agent != null && sidebarOn
-            ? `${t("agentInfo.plugTitle", { name: agent.firstname || agent.agentname || agent.agent })}\n${status}`
-            : status;
-    return (
-        <>
-            <button
-                ref={buttonRef}
-                type="button"
-                className="wave-iconbutton relative cursor-pointer"
-                data-tip={title}
-                aria-label={title}
-                aria-haspopup="dialog"
-                aria-expanded={open}
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    // Under the workspace sidebar the plug opens everything about the agent (FR-SHELL-084), whose
-                    // Connections keep this menu; a terminal without a detected agent keeps the menu itself.
-                    if (agent != null && sidebarOn) {
-                        AgentInfoModel.getInstance().open(blockId);
-                        return;
-                    }
-                    setOpen(!open);
-                }}
-                data-testid="agent-links-button"
-                data-badge={badge ?? "none"}
-            >
-                <i className="fa fa-solid fa-plug" />
-                {badge ? (
-                    <StateMark kind={badge === "broken" ? "blocked" : "waiting"} className="absolute top-0 right-0" />
-                ) : null}
-            </button>
-            {open && buttonRef.current ? (
-                <LinksMenu blockId={blockId} anchor={buttonRef.current} onClose={() => setOpen(false)} />
-            ) : null}
-        </>
-    );
-});
-AgentLinksHeaderButton.displayName = "AgentLinksHeaderButton";

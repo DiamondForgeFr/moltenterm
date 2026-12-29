@@ -12,8 +12,8 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, createStore, PrimitiveAtom } from "jotai";
+import { allAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
-import { ContextScope } from "../contexts/context-scope";
 import { BossBubbleModel } from "./boss-store";
 import { AskedExpression, BrokkExpression, rose } from "./brokk-ask-model";
 import { BrokkColleagueModel } from "./brokk-colleague-store";
@@ -57,6 +57,9 @@ export class BrokkExpressionsModel {
     moodAtom = atom(EmptyMood) as PrimitiveAtom<MoodMemory>;
     // The last keystroke seen on the page: the scene calms his blinks while the developer types.
     lastKeyAtAtom = atom(null) as PrimitiveAtom<number>;
+    // The last input of any kind on the page (Unix ms), read at the moment it is needed: his tips come only to a developer
+    // who is here (brokk-tips.ts). Not an atom: pointer moves arrive by the hundred and nothing draws from it.
+    lastInputAt: number = null;
 
     // When the mood this page holds was written to the shared record, by it or another page.
     private moodAt = 0;
@@ -177,7 +180,7 @@ export class BrokkExpressionsModel {
         const stopForge = watchBrokk(
             {
                 store: globalStore,
-                agentsAtom: ContextScope.getInstance().scopedAgentsAtom,
+                agentsAtom: allAgentsAtom(agents.dataAtom),
                 agentsLoadedAtom: agents.loadedAtom,
                 toHandleAtom: bubble.toHandleAtom,
                 now: () => Date.now(),
@@ -196,6 +199,7 @@ export class BrokkExpressionsModel {
         const stopColleague = colleague.start();
         let last = Date.now();
         const onInput = () => {
+            this.lastInputAt = Date.now();
             const seen = presenceAfter(last, Date.now());
             last = seen.last;
             if (seen.returnedSince != null) {

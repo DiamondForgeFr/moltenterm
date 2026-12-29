@@ -206,25 +206,9 @@ func claudeGlobalConfigPath(env molten.AgentEnv) string {
 	return filepath.Join(env.Home, claudeGlobalConfig)
 }
 
-// claudeProjectKey is the folder Claude Code keys a session's local scope by in ~/.claude.json (#2883): the main
-// checkout of the git repository the folder lies in (a linked worktree counts as its repository's main checkout), else
-// the folder itself. An entry under any other folder, a parent of it included, is not loaded: Claude Code 2.1.339 was
-// checked with `claude mcp get` from a subfolder, a worktree and a folder outside git.
-func claudeProjectKey(cwd string) string {
-	cwd = filepath.Clean(cwd)
-	root := molten.FindGitRoot(cwd)
-	if root == "" {
-		return cwd
-	}
-	if main := molten.MainCheckoutOfTree(root); main != "" {
-		return filepath.Clean(main)
-	}
-	return root
-}
-
 // claudeBrowserInGlobalConfig looks for molten-browser in ~/.claude.json: at the top (user scope) and under the
-// projects entry of the session's project (local scope, claudeProjectKey). The entries of other folders, its parents
-// included, are not the session's.
+// projects entry of the session's project (local scope, molten.ClaudeProjectKey). The entries of other folders, its
+// parents included, are not the session's.
 func claudeBrowserInGlobalConfig(ctx LaunchContext) (string, error) {
 	path := claudeGlobalConfigPath(ctx.Env)
 	display := molten.DisplayHomePath(ctx.Env, path)
@@ -251,11 +235,12 @@ func claudeBrowserInGlobalConfig(ctx LaunchContext) (string, error) {
 	if ctx.Cwd == "" || !filepath.IsAbs(ctx.Cwd) {
 		return "", nil
 	}
-	key := claudeProjectKey(ctx.Cwd)
-	for folder, project := range parsed.Projects {
-		if project.hasBrowser() && sameFolder(folder, key) {
-			return display + " (this project)", nil
-		}
+	// Claude Code looks the entry up by the real path of the key, exactly (#2892, #2966): an entry written under a
+	// symlink alias, with a trailing slash or in another case is not loaded, so the entry keys are never cleaned or
+	// resolved here.
+	// The key is taken from the resolved session folder: a link into a repository's subfolder is that subfolder.
+	if project, ok := parsed.Projects[realPath(molten.ClaudeProjectKey(molten.ClaudeSessionDir(ctx.Cwd)))]; ok && project.hasBrowser() {
+		return display + " (this project)", nil
 	}
 	return "", nil
 }
@@ -273,14 +258,16 @@ func readGlobalConfig(path string) ([]byte, error) {
 
 // claudeBrowserInProjectFiles looks for molten-browser in the .mcp.json of the folder and of each parent, up to the
 // root, as Claude Code loads them: unlike the local scope, a parent's .mcp.json applies, past the repository's root too
-// (checked with Claude Code 2.1.339, #2883).
+// (checked with Claude Code 2.1.339, #2883), from the session folder with its symlinks resolved (#2966).
 func claudeBrowserInProjectFiles(ctx LaunchContext) (string, error) {
-	if ctx.Cwd == "" || !filepath.IsAbs(ctx.Cwd) {
-		return "", nil
+	// The folders are resolved, so the home folder is too before it is shortened to ~.
+	displayEnv := ctx.Env
+	if filepath.IsAbs(displayEnv.Home) {
+		displayEnv.Home = realPath(displayEnv.Home)
 	}
-	for dir := filepath.Clean(ctx.Cwd); ; dir = filepath.Dir(dir) {
+	for _, dir := range molten.ClaudeMcpJsonDirs(ctx.Cwd) {
 		path := filepath.Join(dir, claudeProjectMcpFile)
-		display := molten.DisplayHomePath(ctx.Env, path)
+		display := molten.DisplayHomePath(displayEnv, path)
 		data, err := readBounded(path)
 		if err == nil {
 			var doc claudeMcpDoc
@@ -294,10 +281,8 @@ func claudeBrowserInProjectFiles(ctx LaunchContext) (string, error) {
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return "", unreadableFile(display)
 		}
-		if dir == filepath.Dir(dir) {
-			return "", nil
-		}
 	}
+	return "", nil
 }
 
 // MoltenPath is the molten command of a MoltenTerm data folder (<data>/bin/molten, a link to wsh or the molten

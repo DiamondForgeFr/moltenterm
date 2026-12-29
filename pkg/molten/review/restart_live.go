@@ -44,7 +44,12 @@ func (s *Service) AskRebase(ctx context.Context, req RebaseRequest) (RestartResu
 	if s.restarter == nil {
 		return RestartResult{}, rebaseUnavailableError()
 	}
-	return s.restarter.AskRebase(ctx, req)
+	res, err := s.restarter.AskRebase(ctx, req)
+	// #3002: a merge queue stopped on the PR because its agent could not start is answered by the agent now on it.
+	if err == nil && s.batch != nil && rebaseTookOver(res) {
+		s.batch.TakeOver(req.Dir, req.BaseRef, req.Number)
+	}
+	return res, err
 }
 
 func (s *Service) AskInvestigate(ctx context.Context, req InvestigateRequest) (RestartResult, error) {
@@ -77,6 +82,15 @@ func (s *Service) AskReleaseResolve(ctx context.Context, req ReleaseResolveReque
 		return RestartResult{}, rebaseUnavailableError()
 	}
 	return s.restarter.AskReleaseResolve(ctx, req)
+}
+
+// AskCarryResolve is the developer's click on Hand it to the agent on the notification of a carry that conflicts
+// (FR-REL-008, #2912).
+func (s *Service) AskCarryResolve(ctx context.Context, req CarryResolveRequest) (RestartResult, error) {
+	if s.restarter == nil {
+		return RestartResult{}, rebaseUnavailableError()
+	}
+	return s.restarter.AskCarryResolve(ctx, req)
 }
 
 // AskSecurityFix is the developer's click on Launch the fix of a shared security block (#2589).
@@ -113,6 +127,7 @@ func liveRestartEnv(git reviewsession.GitRunner) RestartEnv {
 		return mission.LiveBranchAgents(dir)
 	}
 	env.SecurityFix = liveSecurityFixEnv()
+	env.Queue = liveQueueEnv()
 	return env
 }
 

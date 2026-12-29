@@ -13,11 +13,16 @@ your settings files are only read, and what is added lives in MoltenTerm's data 
 
 | Agent | Added to the run | How |
 | --- | --- | --- |
-| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), a sub-agent's own `molten agent plan` and the heavy commands (`PreToolUse` on the `Bash` calls that run them: see "Heavy commands" below), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
+| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), a sub-agent's own `molten agent plan` and the heavy commands (`PreToolUse` on the `Bash` calls that run them: see "Heavy commands" below), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server, and the permission to read the pictures of the `molten browser` commands (one `Read` rule for their folder, `<data>/molten/browser-captures/`, which gives no write access; it joins the rules you allow) | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
 | Codex | The same state hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SubagentStart`, `SubagentStop`), a `PreToolUse` hook on the shell calls that runs the heavy commands through a heavy-work slot ("Heavy commands" below) and the coffee approvals hook, which Codex runs once you trust them in `/hooks`; until then, a notify wrapper that runs your own `notify` first, then reports done and links the session; Codex's own notifications for what waits for you (approvals, questions), sent to the pane whatever the focus; the MoltenTerm browser server | `-c hooks.<Event>=...`, `-c notify=...`, `-c tui.notifications=...` and `-c mcp_servers.molten-browser...`, added before your arguments |
 
+Codex needs no such rule: its sandbox modes read files anywhere and its approvals are for writes and commands, so a picture
+of `molten browser` is read without a question.
+
 Both agents' hooks run the same command, `molten agent hook --agent <claude|codex>`: Claude Code and Codex give a
-hook the same JSON input, and the handler reads the event from it (`hook_event_name`). Codex trusts a hook against
+hook the same JSON input, and the handler reads the event from it (`hook_event_name`). At each `SessionStart` it also
+tells the agent who it is in MoltenTerm: that it has a first name (`molten agent whoami` prints it), and how it signs
+its commits and pull requests. That does not depend on the browser server or on a skill. Codex trusts a hook against
 its exact definition, which MoltenTerm never changes: trust MoltenTerm's hooks once in Codex's `/hooks` (the first
 run warns that hooks need review) and every later run uses them. MoltenTerm never trusts them for you and never
 passes `--dangerously-bypass-hook-trust`.
@@ -43,11 +48,17 @@ and it hands its work to the agent of that first name with a brief (goal, contex
 MoltenTerm's data folder, after you allow it. Its instructions tell the agent its own first name. From a shell, the
 same is `molten agent list --active` and `molten agent send <name> --goal "..."`.
 
-The browser itself needs no MCP server either: from a shell, `molten browser list|open|read|show|close` runs the same
-tools with the same rules (the first action on a site asks you, a tab you stopped or took over is refused), so an agent
-MoltenTerm does not start with its server, Kimi Code included, opens a page in the panel next to its terminal and reads
-it. If you stopped an agent's browser server from the terminal's connections menu, its commands are refused too. See
-`pages.md` in the folder `molten docs` prints.
+The browser is driven from the command line first, and needs no MCP server: every tool of the browser server is a `molten
+browser` command (`list`, `open`, `read`, `find`, `click`, `type`, `screenshot`, `forget`...) with the same rules (the
+first action on a site asks you, a tab you stopped or took over is refused), so an agent whose server MoltenTerm does not
+start, Kimi Code included, or whose server dropped (a stdio server that stopped is not restarted), opens a page in the
+panel next to its terminal, drives it and reads it. A screenshot is a file in a folder MoltenTerm keeps for the session
+and deletes by itself (the agent forgets it once read, else MoltenTerm deletes it after 10 minutes, at the session's end
+and at start). The `mt-browser` skill, installed in every agent, teaches the commands, the agent's first name and how it
+signs its work, so an agent without the server knows them as well as one with it. If you stopped an agent's browser server
+from the terminal's connections menu, its commands are refused too. To know what MoltenTerm added to an agent's run, run
+`molten agent integration status`: it reads the launcher's own report, which an agent's own list of servers (that starts
+each server to test it) does not know. See `pages.md` and `mt-browser.md` in the folder `molten docs` prints.
 
 A first name can be locked for a project, from the agent's Connections: a new agent started in that project gets the
 name back, and no agent of another project gets it. `list_agents` lists a locked name no agent holds as "locked for

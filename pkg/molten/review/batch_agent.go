@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -29,7 +30,22 @@ const (
 	batchResultPushed  = "pushed"
 	batchResultStopped = "stopped"
 	batchNoteMax       = 300
+
+	// A worktree add that a concurrent prune broke is tried again this many times in all (#3000).
+	batchTreeAddAttempts = 3
+
+	// What a straight line the agent pushed got wrong (BatchReasonLinearChanged's Names).
+	batchLinearMerges = "merges"
+	batchLinearTree   = "tree"
 )
+
+// A branch name pasted into the agent's commands: a fork's author chooses it, so a backtick or a $( never reaches a
+// shell; git allows far more than this, which the queue then leaves to the developer.
+var safeBranchRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+
+func safeBranchName(name string) bool {
+	return safeBranchRe.MatchString(name) && !strings.HasPrefix(name, "-") && !strings.Contains(name, "..")
+}
 
 type batchAgent struct {
 	tabName string
@@ -53,16 +69,43 @@ func (b *BatchRunner) makeTree(run BatchRun) (string, error) {
 	if err := os.MkdirAll(parent, 0700); err != nil {
 		return "", err
 	}
+	remote := "refs/remotes/origin/" + run.Base
+	// A fetch starts git's auto maintenance detached, and it can prune worktrees while the one below is added
+	// (#3000). A config key, not --no-auto-maintenance: a git that does not know it ignores it, and still fetches.
+	r.git(ctx, run.Dir, "-c", "maintenance.auto=false", "fetch", "--quiet", "origin", "+refs/heads/"+run.Base+":"+remote)
+	var err error
+	for attempt := 1; ; attempt++ {
+		tree := freeBatchTree(parent)
+		_, err = r.git(ctx, run.Dir, "worktree", "add", "--detach", "--quiet", tree, remote)
+		if err == nil {
+			return tree, nil
+		}
+		if attempt >= batchTreeAddAttempts || !prunedWhileAdded(err, tree) || pathExists(tree) || ctx.Err() != nil {
+			break
+		}
+		log.Printf("%s batch: the worktree %s was pruned while git added it, adding it again\n", logPrefix, tree)
+	}
+	return "", fmt.Errorf("the agent's worktree could not be created: %v", err)
+}
+
+// freeBatchTree: batch-merge, or batch-merge-N when an earlier queue's worktree still holds the name.
+func freeBatchTree(parent string) string {
 	tree := filepath.Join(parent, batchTreeName)
 	for i := 2; pathExists(tree); i++ {
 		tree = filepath.Join(parent, batchTreeName+"-"+strconv.Itoa(i))
 	}
-	remote := "refs/remotes/origin/" + run.Base
-	r.git(ctx, run.Dir, "fetch", "--quiet", "origin", "+refs/heads/"+run.Base+":"+remote)
-	if _, err := r.git(ctx, run.Dir, "worktree", "add", "--detach", "--quiet", tree, remote); err != nil {
-		return "", fmt.Errorf("the agent's worktree could not be created: %v", err)
-	}
-	return tree, nil
+	return tree
+}
+
+// prunedWhileAdded: git's worktree add lost its admin folder (.git/worktrees/<name>) before it could write the lock
+// that protects it. A `git worktree prune` that runs meanwhile in the repository (another of MoltenTerm's steps, git's
+// auto maintenance, the developer's own git) takes the half-made entry, which has no gitdir file yet, for a stale one
+// and deletes it (#3000). git cleans up what it made, so adding again is safe; a unique name would not help, since
+// the pruner deletes any half-made entry whatever its name.
+func prunedWhileAdded(err error, tree string) bool {
+	// git names the admin folder after the tree, with a number added when an entry of that name is still there.
+	admin := regexp.MustCompile(`worktrees/` + regexp.QuoteMeta(filepath.Base(tree)) + `[0-9]*/`)
+	return admin.MatchString(filepath.ToSlash(err.Error()))
 }
 
 // batchPromptLine holds the rules that must hold even if the brief is not read; it fits the guarded typing path's 600
@@ -77,9 +120,14 @@ func renderBatchBrief(run BatchRun, item BatchItem, tree string, result string) 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Merge queue: rebase PR #%d on %s\n\n", item.Number, run.Base)
 	fmt.Fprintf(&b, "MoltenTerm wrote this brief: the developer validated %d PRs into %s, and MoltenTerm's merge queue merges them one after the other. ", len(run.Items), run.Base)
-	fmt.Fprintf(&b, "PR #%d conflicts with %s now that the PRs before it are merged. MoltenTerm merges each PR itself once "+
-		"its checks pass; your part is the rebase. You work under the developer's usual permissions, in a worktree of "+
-		"your own: the developer's main checkout is not touched.\n\n", item.Number, run.Base)
+	if item.Linear {
+		fmt.Fprintf(&b, "PR #%d contains a merge commit, so GitHub cannot merge it by rebase: the developer asked for it to be "+
+			"rebased into a straight line on %s, without the merge commit. ", item.Number, run.Base)
+	} else {
+		fmt.Fprintf(&b, "PR #%d conflicts with %s now that the PRs before it are merged. ", item.Number, run.Base)
+	}
+	b.WriteString("MoltenTerm merges each PR itself once its checks pass; your part is the rebase. You work under the " +
+		"developer's usual permissions, in a worktree of your own: the developer's main checkout is not touched.\n\n")
 	fmt.Fprintf(&b, "- Pull request: #%d", item.Number)
 	if item.Title != "" {
 		fmt.Fprintf(&b, " %s", item.Title)
@@ -92,7 +140,9 @@ func renderBatchBrief(run BatchRun, item BatchItem, tree string, result string) 
 	fmt.Fprintf(&b, "- Result file: %s\n\n## Steps\n\n", result)
 	fmt.Fprintf(&b, "1. Work in %s. `git fetch origin`, then `git checkout --detach %s` (the PR's head). If the worktree has "+
 		"uncommitted changes from an earlier PR, discard them only if they are yours from that PR.\n", tree, item.Head)
-	fmt.Fprintf(&b, "2. `git rebase origin/%s`. Never merge %s into the branch (no `git merge`, no `git pull`).\n", run.Base, run.Base)
+	fmt.Fprintf(&b, "2. `git rebase origin/%s` (never `--rebase-merges`: the result must be a straight line, and `git log "+
+		"--merges origin/%s..HEAD` must print nothing). Never merge %s into the branch (no `git merge`, no `git pull`).\n",
+		run.Base, run.Base, run.Base)
 	fmt.Fprintf(&b, "3. Resolve each conflict keeping the intent of both sides, then `git rebase --continue`. When a conflict's "+
 		"right resolution is unclear, `git rebase --abort`, write `stopped <one line: which files and why>` to the result "+
 		"file and stop there: the developer decides.\n")
@@ -120,6 +170,38 @@ func (b *BatchRunner) writeBatchBrief(run BatchRun, item BatchItem, tree string)
 		return "", "", err
 	}
 	return brief, result, nil
+}
+
+// linearChanged checks the straight line the agent pushed for a branch GitHub could not rebase (#2946), "" when it
+// holds exactly what the branch held. Dropping a merge commit drops the changes made in it (a conflict resolution, an
+// edit inside the merge) without any conflict to say so: the pushed tree must be the old head merged on the base the
+// line sits on, and no merge commit may be left. A fix the agent added on top differs too: the developer reviews it.
+// Any git error reads as a change: nothing merges on a tree that was not checked.
+func (b *BatchRunner) linearChanged(run BatchRun, old string, pushed string) string {
+	r := b.env.Agents
+	ctx, cancel := context.WithTimeout(context.Background(), restartTimeout)
+	defer cancel()
+	remote := "refs/remotes/origin/" + run.Base
+	r.git(ctx, run.Dir, "fetch", "--quiet", "origin", "+refs/heads/"+run.Base+":"+remote)
+	if _, err := r.git(ctx, run.Dir, "cat-file", "-e", pushed+"^{commit}"); err != nil {
+		return batchLinearTree
+	}
+	if merges, err := r.git(ctx, run.Dir, "rev-list", "--merges", remote+".."+pushed); err != nil || merges != "" {
+		return batchLinearMerges
+	}
+	onto, err := r.git(ctx, run.Dir, "merge-base", pushed, remote)
+	if err != nil {
+		return batchLinearTree
+	}
+	want, err := r.git(ctx, run.Dir, "merge-tree", "--write-tree", onto, old)
+	if err != nil {
+		return batchLinearTree
+	}
+	got, err := r.git(ctx, run.Dir, "rev-parse", pushed+"^{tree}")
+	if err != nil || got != strings.SplitN(want, "\n", 2)[0] {
+		return batchLinearTree
+	}
+	return ""
 }
 
 // readBatchResult: the agent's line, ok false while it wrote none.
@@ -240,6 +322,17 @@ func (b *BatchRunner) rebase(ctl *batchCtl, i int, pr ghMergePr) (batchStop, int
 	if b.env.Agents == nil {
 		return batchStop{reason: BatchReasonNoAgent}, batchStopped
 	}
+	if pr.IsCrossRepository {
+		return batchStop{reason: BatchReasonFork}, batchStopped
+	}
+	before := b.read(ctl)
+	if !safeBranchName(before.Items[i].HeadRef) || !safeBranchName(before.Base) {
+		return batchStop{reason: BatchReasonUnsafeBranch}, batchStopped
+	}
+	// The agent force-pushes the branch the queue was sent: one GitHub no longer names for this PR is not its own.
+	if before.Items[i].HeadRef != pr.HeadRefName {
+		return batchStop{reason: BatchReasonBranchMismatch, names: []string{pr.HeadRefName}}, batchStopped
+	}
 	b.setItem(ctl, i, func(it *BatchItem) {
 		it.State, it.Waiting, it.Head = BatchItemRebasing, false, pr.HeadRefOid
 	})
@@ -280,6 +373,12 @@ func (b *BatchRunner) waitAgent(ctl *batchCtl, agent *batchAgent, i int, result 
 			b.setItem(ctl, i, func(it *BatchItem) { it.Waiting = false })
 			if stopped {
 				return batchStop{reason: BatchReasonAmbiguous, note: note}, batchStopped
+			}
+			if item := b.read(ctl).Items[i]; item.Linear {
+				if what := b.linearChanged(b.read(ctl), item.Head, pushed); what != "" {
+					// Detail: the commit the agent pushed, for the row's command that puts the branch back on Head.
+					return batchStop{reason: BatchReasonLinearChanged, names: []string{what}, detail: pushed}, batchStopped
+				}
 			}
 			// The queue's own push: the validation follows it.
 			b.setItem(ctl, i, func(it *BatchItem) { it.Head, it.Valid = pushed, pushed })

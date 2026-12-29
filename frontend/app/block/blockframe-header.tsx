@@ -31,7 +31,7 @@ import {
     useMoltenHeader,
     withoutHeaderPills,
 } from "../../moltenterm-shell/header/panel-header";
-import { AgentLinksHeaderButton } from "../../moltenterm-shell/agent-links/agent-links-menu"; // MOLTENTERM-PATCH (#1050)
+import { AgentLinksHeaderButton } from "../../moltenterm-shell/agent-links/agent-links-button"; // MOLTENTERM-PATCH (#1050, #3022)
 import { HeaderCloseButton } from "../../moltenterm-shell/header/header-close-button"; // MOLTENTERM-PATCH (#705)
 import { foldHeader, moreMenuEntries, useHeaderFoldLevel } from "../../moltenterm-shell/header/header-fold"; // MOLTENTERM-PATCH (#1586)
 import { useT } from "../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#623)

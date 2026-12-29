@@ -4,8 +4,21 @@
 import { getWebServerEndpoint } from "@/util/endpoints";
 import { fetch } from "@/util/fetchutil";
 
-// Only the app main frame calls this controller; the iframe receives a file-scoped URL and no app credentials.
+// A PDF goes to the native viewer; a page is a material's HTML file, which the backend serves under its own policy
+// (a sandbox, no network) and which is shown in the sandboxed frame of the materials viewer (#3004).
+export type PreviewKind = "pdf" | "page";
+
 export function leasePDFPreview(path: string, onUrl: (url: string) => void, onError: () => void): () => void {
+    return leasePreviewResource(path, "pdf", onUrl, onError);
+}
+
+// Only the app main frame calls this controller; the iframe receives a file-scoped URL and no app credentials.
+export function leasePreviewResource(
+    path: string,
+    kind: PreviewKind,
+    onUrl: (url: string) => void,
+    onError: () => void
+): () => void {
     const endpoint = `${getWebServerEndpoint()}/wave/preview-resource`;
     let disposed = false;
     let pending = false;
@@ -28,7 +41,7 @@ export function leasePDFPreview(path: string, onUrl: (url: string) => void, onEr
                 method: "POST",
                 redirect: "error",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ path }),
+                body: JSON.stringify(kind === "page" ? { path, kind } : { path }),
             });
             if (!response.ok) throw new Error("preview unavailable");
             const result = await response.json();

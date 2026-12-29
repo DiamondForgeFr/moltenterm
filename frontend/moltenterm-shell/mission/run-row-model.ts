@@ -16,6 +16,10 @@ import { PhaseStatus, ReleaseGhJob, ReleaseRun } from "./release-run";
 // leaves the band.
 export type RowTone = "working" | "waiting" | "failed";
 
+// Where a job of the local CI runs, said beside its step (#2984): this computer, this computer because the job needs it, a job
+// that came back to it, or the remote CI. tip is the reason, in words.
+export type PhaseWhere = { kind: "here" | "pinned" | "back" | "remote"; text: string; tip: string };
+
 export type RowPhase = {
     id: string;
     label: string;
@@ -31,6 +35,10 @@ export type RowPhase = {
     // Where the phase runs among its siblings (a local CI job's lane): said after its name in the unfolded steps, never
     // under the bar.
     lane?: string;
+    // Where a local CI job runs (#2984), after its name in the unfolded steps, and what the step says on its right whatever
+    // its state (the step of its remote job, that its run has not started): without it the usual rule stands.
+    where?: PhaseWhere;
+    meta?: string;
 };
 
 export type BandRowKind = "build" | "release" | "work";

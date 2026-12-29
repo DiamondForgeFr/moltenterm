@@ -76,8 +76,9 @@ vi.mock("./lookalike-known", () => ({ startLookalikeKnownSync: () => {} }));
 import { initGlobalAtoms } from "@/app/store/global-atoms";
 import en from "../i18n/locales/en.json";
 import { Toasts } from "../toast-store";
+import { takeAddressFocus } from "./address-focus";
 import { OriginShared } from "./browser-agent";
-import { BrowserTabsMetaKey, MoltentermBrowserView } from "./browser-model";
+import { besideBlockDef, BrowserTabsMetaKey, MoltentermBrowserView } from "./browser-model";
 import { shareTargetKey } from "./browser-reconnect-store";
 import { browserReconnects } from "./browser-reconnect-wire";
 import { BrowserViewModel } from "./browser-view-model";
@@ -85,8 +86,10 @@ import {
     BrowserHandoffMetaKey,
     BrowserJoinMetaKey,
     BrowserModeMetaKey,
-    PrivateStartUrl,
+    BrowserSignInSheetMetaKey,
+    forgetSheetPane,
     privateBlockDef,
+    PrivateStartUrl,
     takePrivateUrl,
 } from "./private-page";
 
@@ -318,6 +321,23 @@ describe("what opens beside a private panel (#2727)", () => {
         expect(takePrivateUrl(meta[BrowserHandoffMetaKey])).toBe("https://example.org/next");
     });
 
+    it("gives a new private page without an address the address field's focus, not one that opens at one (#2936)", async () => {
+        blockOf("o5", { url: "https://example.org/" });
+        const model = modelFor("o5");
+        model.openNewPrivatePage();
+        await settle();
+        expect(m.created).toHaveLength(1);
+        expect(takeAddressFocus("created-1")).toBe(true);
+        model.openNewPrivatePage("https://example.org/next");
+        await settle();
+        expect(m.created).toHaveLength(2);
+        expect(takeAddressFocus("created-2")).toBe(false);
+        model.openNewPrivatePage(undefined, false);
+        await settle();
+        expect(m.created).toHaveLength(3);
+        expect(takeAddressFocus("created-3")).toBe(false);
+    });
+
     it("duplicates a private page as a private one in the same session", async () => {
         blockOf("o3", privateBlockDef("private").meta as any);
         const model = modelFor("o3");
@@ -343,7 +363,7 @@ describe("what opens beside a private panel (#2727)", () => {
 });
 
 describe("handing a private page to an agent (#2727)", () => {
-    const agent = { blockId: "term", agentName: "Victoire", sessionId: "s1" } as any;
+    const agent = { blockId: "term", agentName: "Vesper", sessionId: "s1" } as any;
 
     async function privateModel(id: string) {
         blockOf(id, privateBlockDef("private").meta as any);
@@ -359,7 +379,7 @@ describe("handing a private page to an agent (#2727)", () => {
         model.shareTab(tabId, agent, false, false);
         await settle();
         const ask = globalStore.get(model.privateAskAtom);
-        expect(ask).toMatchObject({ kind: "share", name: "Victoire", host: "bank.invented.example" });
+        expect(ask).toMatchObject({ kind: "share", name: "Vesper", host: "bank.invented.example" });
         expect(m.shares).toEqual([]);
         ask.answer(true);
         await settle();
@@ -396,7 +416,7 @@ describe("handing a private page to an agent (#2727)", () => {
 
     it("answers a second question with a no to the first", async () => {
         const { model, tabId } = await privateModel("a4");
-        const first = model.confirmPrivate("share", "Victoire", tabId);
+        const first = model.confirmPrivate("share", "Vesper", tabId);
         const second = model.confirmPrivate("share", "Jérôme", tabId);
         expect(await first).toBe(false);
         globalStore.get(model.privateAskAtom).answer(true);
@@ -556,7 +576,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         const { model, tabId } = await normalPage("c10");
         const order: string[] = [];
         model.agents.tabs = (() => ({
-            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: OriginShared, state: "idle" },
+            [tabId]: { browsertabid: tabId, agentname: "Vesper", origin: OriginShared, state: "idle" },
         })) as any;
         model.agents.stop = (async (id: string) => (order.push(`stop:${id}`), true)) as any;
         const convert = m.api.moltentermPrivateConvert;
@@ -565,11 +585,11 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
             return convert(blockId, request);
         };
         model.askConvert("private", tabId);
-        expect(globalStore.get(model.convertAskAtom).sharedWith).toBe("Victoire");
+        expect(globalStore.get(model.convertAskAtom).sharedWith).toBe("Vesper");
         globalStore.get(model.convertAskAtom).answer({ confirmed: true, eraseTraces: true });
         await settle();
         expect(order).toEqual([`stop:${tabId}`, "convert"]);
-        expect(globalStore.get(model.noticeAtom)).toContain("Victoire");
+        expect(globalStore.get(model.noticeAtom)).toContain("Vesper");
     });
 
     // #2727, review: an agent keeps control of a page it opened itself unless the conversion ends it too.
@@ -577,7 +597,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         const { model, tabId } = await normalPage("c15");
         const order: string[] = [];
         model.agents.tabs = (() => ({
-            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: "opened", state: "active" },
+            [tabId]: { browsertabid: tabId, agentname: "Vesper", origin: "opened", state: "active" },
         })) as any;
         model.agents.stop = (async (id: string) => (order.push(`stop:${id}`), true)) as any;
         const convert = m.api.moltentermPrivateConvert;
@@ -587,12 +607,12 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         };
         model.askConvert("discreet", tabId);
         const ask = globalStore.get(model.convertAskAtom);
-        expect(ask.openedBy).toBe("Victoire");
+        expect(ask.openedBy).toBe("Vesper");
         expect(ask.sharedWith).toBe("");
         ask.answer({ confirmed: true, eraseTraces: true });
         await settle();
         expect(order).toEqual([`stop:${tabId}`, "convert"]);
-        expect(globalStore.get(model.noticeAtom)).toContain("Victoire");
+        expect(globalStore.get(model.noticeAtom)).toContain("Vesper");
     });
 
     it("stops whichever agent holds the page when it goes back to normal too", async () => {
@@ -603,7 +623,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         model.setState({ tabs: [{ id: tabId, url: Site }], activeId: tabId });
         const stops: string[] = [];
         model.agents.tabs = (() => ({
-            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: OriginShared, state: "active" },
+            [tabId]: { browsertabid: tabId, agentname: "Vesper", origin: OriginShared, state: "active" },
         })) as any;
         model.agents.stop = (async (id: string) => (stops.push(id), true)) as any;
         model.revertToNormal();
@@ -615,7 +635,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
     it("leaves the page as it was, and says so, when the agent's hold could not be ended", async () => {
         const { model, tabId } = await normalPage("c17");
         model.agents.tabs = (() => ({
-            [tabId]: { browsertabid: tabId, agentname: "Victoire", origin: "opened", state: "active" },
+            [tabId]: { browsertabid: tabId, agentname: "Vesper", origin: "opened", state: "active" },
         })) as any;
         model.agents.stop = (async () => false) as any;
         expect(await model.convertMode(tabId, "private", { eraseTraces: true })).toBe(false);
@@ -638,7 +658,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
 
     // #2727, review: a confirmation is the answer of the real dialog, never a flag a path passes on.
     describe("the confirmation to share a private page", () => {
-        const agent = { blockId: "term", agentName: "Victoire", sessionId: "s1" } as any;
+        const agent = { blockId: "term", agentName: "Vesper", sessionId: "s1" } as any;
 
         async function privatePage(id: string) {
             blockOf(id, privateBlockDef("private").meta as any);
@@ -657,7 +677,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
             queued();
             await settle();
             const ask = globalStore.get(model.privateAskAtom);
-            expect(ask).toMatchObject({ kind: "share", name: "Victoire" });
+            expect(ask).toMatchObject({ kind: "share", name: "Vesper" });
             expect(m.shares).toEqual([]);
             ask.answer(false);
             await settle();
@@ -677,7 +697,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
 
         it("uses the grant of a dialog the developer answered, once, while the page has not changed session", async () => {
             const { model, tabId } = await privatePage("g3");
-            const answered = model.askPrivate("share", "Victoire", tabId);
+            const answered = model.askPrivate("share", "Vesper", tabId);
             globalStore.get(model.privateAskAtom).answer(true);
             const grant = await answered;
             expect(grant).not.toBeNull();
@@ -690,13 +710,13 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
 
         it("gives no grant for a no, for a question withdrawn, and for a page that changed session meanwhile", async () => {
             const { model, tabId } = await privatePage("g7");
-            const refused = model.askPrivate("share", "Victoire", tabId);
+            const refused = model.askPrivate("share", "Vesper", tabId);
             globalStore.get(model.privateAskAtom).answer(false);
             expect(await refused).toBeNull();
-            const withdrawn = model.askPrivate("share", "Victoire", tabId);
+            const withdrawn = model.askPrivate("share", "Vesper", tabId);
             model.askPrivate("comment", "", tabId);
             expect(await withdrawn).toBeNull();
-            const changed = model.askPrivate("share", "Victoire", tabId);
+            const changed = model.askPrivate("share", "Vesper", tabId);
             const ask = globalStore.get(model.privateAskAtom);
             model.privateEpoch++;
             ask.answer(true);
@@ -705,7 +725,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
 
         it("drops a grant when the page changes session in between: it asks again", async () => {
             const { model, tabId } = await privatePage("g4");
-            const answered = model.askPrivate("share", "Victoire", tabId);
+            const answered = model.askPrivate("share", "Vesper", tabId);
             globalStore.get(model.privateAskAtom).answer(true);
             const grant = await answered;
             await model.convertMode(tabId, "normal", { eraseTraces: false });
@@ -748,7 +768,7 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
             const drop = vi
                 .spyOn(coordinator, "dropTarget")
                 .mockImplementation((key: string) => void dropped.push(key));
-            model.confirmPrivate("share", "Victoire", tabId);
+            model.confirmPrivate("share", "Vesper", tabId);
             await model.convertMode(tabId, "private", { eraseTraces: false });
             expect(dropped).toEqual([shareTargetKey("g6", tabId)]);
             drop.mockRestore();
@@ -788,5 +808,145 @@ describe("an open page turns private, discreet or back to normal (#2727)", () =>
         const priv = modelFor("c14");
         await settle();
         expect(priv.privacyMenuItems(priv.state().tabs[0]).map((item) => item.label)).toEqual(["Back to normal"]);
+    });
+});
+
+describe("the browser pane of a sign-in sheet (#2904)", () => {
+    const Start = "https://sign-in.example/start";
+    const Next = "https://sign-in.example/oauth?step=2";
+
+    function pane(id: string) {
+        blockOf(id, { url: Start, [BrowserSignInSheetMetaKey]: "term1" });
+        return modelFor(id);
+    }
+
+    it("is a pane of the shared session, not a private one: it asks main for no session of its own", async () => {
+        const model = pane("s1");
+        await settle();
+        expect(model.isSignInSheetPane()).toBe(true);
+        expect(globalStore.get(model.partitionAtom)).toBe("");
+        expect(globalStore.get(model.modeAtom)).toBeNull();
+        expect(m.sessionCalls).toEqual([]);
+        expect(model.state().tabs.map((tab) => tab.url)).toEqual([Start]);
+    });
+
+    it("loads a page it is sent in its own tab, and adds no panel beside it", async () => {
+        const model = pane("s2");
+        await settle();
+        const created = await model.createBeside(besideBlockDef({ url: Next }), "s2", true);
+        expect(created).toBeNull();
+        expect(m.created).toEqual([]);
+        expect(model.state().tabs).toHaveLength(1);
+        expect(model.state().tabs[0].url).toBe(Next);
+    });
+
+    it("loads a web page only: a file or a script address is dropped, and still adds no panel", async () => {
+        const model = pane("s3");
+        await settle();
+        for (const url of ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,x"]) {
+            expect(await model.createBeside(besideBlockDef({ url }), "s3", true)).toBeNull();
+        }
+        expect(m.created).toEqual([]);
+        expect(model.state().tabs[0].url).toBe(Start);
+    });
+
+    it("takes the pages a terminal queues for it as its own page, and clears the queue", async () => {
+        const model = pane("s4");
+        await settle();
+        model.handleOpenRequests({
+            "molten:browser:open:01": { url: Next, keepfocus: true },
+        });
+        await settle();
+        expect(m.created).toEqual([]);
+        expect(model.state().tabs[0].url).toBe(Next);
+        expect(m.metaWrites.some((w) => w.meta["molten:browser:open:01"] === null)).toBe(true);
+    });
+
+    it("saves its pages without the query, the fragment or a title: any terminal of the workspace reads the block", async () => {
+        const Callback = "https://sign-in.example/cb?code=SECRET&state=abc#access=SECRET";
+        const model = pane("s5");
+        await settle();
+        await model.createBeside(besideBlockDef({ url: Callback }), "s5", true);
+        model.setState({
+            ...model.state(),
+            tabs: model.state().tabs.map((tab) => ({ ...tab, title: "Authorize SECRET" })),
+        });
+        model.persistNow();
+        await settle();
+        const saves = m.metaWrites.filter((w) => w.oref === "block:s5" && w.meta[BrowserTabsMetaKey] != null);
+        expect(saves.length).toBeGreaterThan(0);
+        for (const save of saves) {
+            expect(save.meta[BrowserTabsMetaKey]).toEqual([
+                { id: model.state().activeId, url: "https://sign-in.example/cb" },
+            ]);
+        }
+        expect(JSON.stringify(m.metaWrites)).not.toContain("SECRET");
+        expect(JSON.stringify(metaOf("s5"))).not.toContain("SECRET");
+        expect(model.state().tabs[0].url).toBe(Callback);
+    });
+
+    it("goes on from the whole address when it is drawn again, and from the saved one once the window forgot it", async () => {
+        const Callback = "https://sign-in.example/cb?code=SECRET&state=abc";
+        const first = pane("s6");
+        await settle();
+        await first.createBeside(besideBlockDef({ url: Callback }), "s6", true);
+        first.persistNow();
+        first.dispose();
+        await settle();
+        expect(
+            modelFor("s6")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual([Callback]);
+        forgetSheetPane("s6");
+        expect(
+            modelFor("s6")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual(["https://sign-in.example/cb"]);
+    });
+
+    it("remembers what it shows the moment the page changes, before its block is saved", async () => {
+        const Callback = "https://sign-in.example/cb?code=SECRET";
+        const first = pane("s7");
+        await settle();
+        await first.createBeside(besideBlockDef({ url: Callback }), "s7", true);
+        first.dispose();
+        expect(
+            modelFor("s7")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual([Callback]);
+        forgetSheetPane("s7");
+    });
+
+    it("keeps a panel of the workspace saving its pages whole, with their titles", async () => {
+        const Page = "https://docs.example/read?page=2#top";
+        blockOf("n10", { url: Start });
+        const model = modelFor("n10");
+        await settle();
+        model.setState({
+            ...model.state(),
+            tabs: model.state().tabs.map((tab) => ({ ...tab, url: Page, title: "Docs" })),
+        });
+        model.persistNow();
+        await settle();
+        const save = m.metaWrites.filter((w) => w.oref === "block:n10" && w.meta[BrowserTabsMetaKey] != null).pop();
+        expect(save.meta[BrowserTabsMetaKey]).toEqual([{ id: model.state().activeId, url: Page, title: "Docs" }]);
+        expect(
+            modelFor("n10")
+                .state()
+                .tabs.map((tab) => tab.url)
+        ).toEqual([Page]);
+    });
+
+    it("leaves a panel of the workspace as it was: its pages still open beside it", async () => {
+        blockOf("n9", { url: Start });
+        const model = modelFor("n9");
+        await settle();
+        expect(model.isSignInSheetPane()).toBe(false);
+        await model.createBeside(besideBlockDef({ url: Next }), "n9", true);
+        expect(m.created).toHaveLength(1);
+        expect(model.state().tabs[0].url).toBe(Start);
     });
 });

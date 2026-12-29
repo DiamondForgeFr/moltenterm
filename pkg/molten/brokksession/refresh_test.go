@@ -185,6 +185,33 @@ func TestTheBriefKeepsHimAvailable(t *testing.T) {
 	}
 }
 
+// #2986: he explains the queue and proposes priorities with the commands that read it, and is told he cannot write them: the
+// window writes them when the developer confirms.
+func TestTheBriefTeachesHimTheQueueAndKeepsTheWritingForTheDeveloper(t *testing.T) {
+	t.Parallel()
+	text := BriefText(false)
+	for _, want := range []string{
+		"## The queue",
+		"molten queue list --json",
+		"molten queue priorities --json",
+		"molten queue explain <id or #ticket>",
+		"molten queue propose --file <file>",
+		"molten queue draft",
+		"It writes nothing",
+		"only the developer changes it",
+		"You cannot write the priorities",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the brief does not say %q", want)
+		}
+	}
+	for _, never := range []string{"molten queue set", "molten queue pin"} {
+		if strings.Contains(text, never) {
+			t.Errorf("the brief names %q, which only the window does", never)
+		}
+	}
+}
+
 // #2284: he said "in the background" and searched the projects in his own turn: a sub-agent started the ordinary way
 // runs in the foreground. The brief asks for the background explicitly, gives that very example, and lets him say it
 // only when it is true.

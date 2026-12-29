@@ -16,8 +16,8 @@ import (
 
 // `molten bookmarks list` (FR-BRW-020, #2531): the web page bookmarks visible from this terminal, each once, with the
 // places it has there (the terminal's project, workspace and context, and the app), its folder in each and the
-// description the developer wrote. Agents only read them; the developer writes them in a window. The output is for
-// agents: English, plain text, or JSON.
+// description the developer wrote. A file of this computer is listed with its path, marked local (FR-BRW-027). Agents only
+// read them; the developer writes them in a window. The output is for agents: English, plain text, or JSON.
 
 const moltenBookmarksTimeoutMs = 15000
 
@@ -123,6 +123,9 @@ func formatMoltenBookmarks(view molten.BookmarksView) string {
 			title = "(untitled)"
 		}
 		fmt.Fprintf(&sb, "- %s: %s\n", title, address)
+		if b.Local && b.Path != "" {
+			fmt.Fprintf(&sb, "  local file on this computer: %s\n", b.Path)
+		}
 		if len(b.Places) > 0 {
 			places := make([]string, len(b.Places))
 			for i, p := range b.Places {

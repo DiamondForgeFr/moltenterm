@@ -11,6 +11,8 @@ import type { ServerText } from "../i18n/server-text";
 import { DefaultTagPrefix } from "../releases/versions";
 import { GithubRelease, Milestone, PullRequest, WorkflowRun } from "./github";
 import { labelRecord } from "./mission-i18n";
+import type { ReleaseProposals } from "./next-release";
+import type { LineFacts } from "./release-line-facts";
 import type { SlotBusy } from "./slot-ask-model";
 
 export type RawCommit = {
@@ -224,6 +226,11 @@ export type MissionSnapshot = {
     github?: MissionGithub;
     githubat?: number;
     refreshing?: boolean;
+    // The open release line (FR-REL-010), absent when none is open: the Project panel draws it from here.
+    line?: LineFacts;
+    // The version the next release carries, by the one rule of `molten release plan` (FR-REL-011): the menu and the next
+    // station word it and decide nothing.
+    nextrelease?: ReleaseProposals;
     pipeline?: PipelineReport;
     // The branch pull requests target when .saasfoundry.json declares one (FR-REV-001).
     prtarget?: string;
@@ -368,9 +375,72 @@ export type TrustedCommand = {
     run: string;
     cwd?: string;
     env?: Record<string, string>;
+    // #2980: the remote jobs whose verdict stands for a CI job when the local CI overflows.
+    remote?: string[];
+    // #2981: where the job says it runs (the pipeline file's placement: local, remote or loaded), and whether it needs this
+    // computer; both are trusted with the command.
+    placement?: string;
+    pinned?: boolean;
+    // #2981: where the job goes once the commands are trusted, and why: the line the sheet shows (not trusted itself).
+    where?: string;
+    wheretext?: ServerText;
 };
 
 export type UntrustedInfo = { hash: string; commands: TrustedCommand[] };
+
+// Where a CI job runs (#2981, FR-MC-050); must match PipelinePlacement* in pkg/molten/pipeline.go.
+export type CiPlacementWord = "local" | "remote" | "loaded";
+
+// must match CiPlacementCheckout in pkg/molten/mission/ci_placement.go: what the caller's checkout says of a job that the
+// project folder's file says differently. Runs read the project folder's file, so it applies once it has reached it.
+export type CiPlacementCheckout = {
+    placement?: CiPlacementWord;
+    needscomputer?: boolean;
+    note: string;
+    notetext?: ServerText;
+};
+
+// must match CiPlacementJob in pkg/molten/mission/ci_placement.go: a job of the pipeline the runs read (the project
+// folder's), the placement its file gives it (none when the project's default decides), where it goes (effective), where
+// that comes from (source) and why (note).
+export type CiPlacementJob = {
+    name: string;
+    title?: string;
+    placement?: CiPlacementWord;
+    needscomputer?: boolean;
+    remotejobs?: string[];
+    effective: CiPlacementWord;
+    source: "needscomputer" | "noremotejobs" | "placement" | "overflow" | "visibility" | "unavailable";
+    note: string;
+    notetext?: ServerText;
+    incheckout?: CiPlacementCheckout;
+};
+
+// must match CiPlacements in pkg/molten/mission/ci_placement.go; checkout is the caller's worktree when it is not the
+// project folder.
+export type CiPlacements = {
+    dir: string;
+    checkout?: string;
+    default: "saasfoundry" | "visibility";
+    visibility?: string;
+    overflow?: boolean;
+    jobs: CiPlacementJob[];
+};
+
+// must match CiPlacementResult in pkg/molten/mission/ci_placement.go: untrusted is set while the developer has not trusted
+// the commands as the file has them now. inproject is false when file is a worktree's: the change applies to runs once it
+// has reached folder.
+export type CiPlacementResult = {
+    dir: string;
+    job: string;
+    placement?: CiPlacementWord;
+    changed: boolean;
+    file: string;
+    warnings?: string[];
+    folder: string;
+    inproject: boolean;
+    untrusted?: UntrustedInfo;
+};
 
 // must match ManualCheckFailure in pkg/molten/mission/release_manual.go: what a manual release step's check did not
 // find (#1095); nothing was recorded.

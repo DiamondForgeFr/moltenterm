@@ -24,8 +24,10 @@ export type FileCopyDeps = {
     hasUnsaved: () => boolean;
 };
 
-// The absolute path of the file to copy, or null where Copy file is not offered: a platform that cannot carry a file,
-// another connection than this computer, no file shown (loading, error), a folder or a file that does not exist.
+// The path of the file to copy, or null where Copy file is not offered: a platform that cannot carry a file, another
+// connection than this computer, no file shown (loading, error), a folder or a file that does not exist. The listing of
+// this computer names a file below the home folder "~/..." (#2899 review), which is every file of most projects: it is
+// offered too, and the main process reads it against its own home folder when it copies.
 export function copyableFilePath(platform: string, conn: string, finfo: FileInfo): string {
     if (!platformCopiesFiles(platform) || !isLocalConnName(conn) || finfo == null) {
         return null;
@@ -33,7 +35,8 @@ export function copyableFilePath(platform: string, conn: string, finfo: FileInfo
     if (finfo.notfound || finfo.isdir || finfo.mimetype === "directory") {
         return null;
     }
-    return finfo.path?.startsWith("/") ? finfo.path : null;
+    const path = finfo.path;
+    return path?.startsWith("/") || path?.startsWith("~/") ? path : null;
 }
 
 export class FileCopyModel {

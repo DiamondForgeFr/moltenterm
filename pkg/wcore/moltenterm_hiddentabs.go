@@ -93,6 +93,58 @@ func CloseAgentTerminal(ctx context.Context, blockId string) error {
 	return nil
 }
 
+// ReleaseAgentTerminal gives the terminal of an agent MoltenTerm started back to the developer, once a human typed in it
+// (#3108, AC-9): it is his terminal now, not a session of MoltenTerm's. Its tab shows among the views again, and neither
+// the terminal nor its tab carries the keys that made it a session (blockKeys, tabKeys), so it is an ordinary terminal that
+// he can see and close. blockSet is what the terminal carries instead, in the same write as the keys it drops: the key that
+// keeps its agent's requests the developer's alone (molten.ReleasedSessionMetaKey), so that no moment holds a terminal
+// that is neither his session nor marked. It activates no tab and moves no focus: the window keeps showing what it shows.
+// Every step can be repeated, so a failure part-way is made good by calling it again; the tab is shown first, so no
+// terminal is left unseen.
+func ReleaseAgentTerminal(ctx context.Context, blockId string, blockKeys []string, blockSet waveobj.MetaMapType, tabKeys []string) error {
+	tabId, err := wstore.DBFindTabForBlockId(ctx, blockId)
+	if err != nil || tabId == "" {
+		return fmt.Errorf("the terminal %s is in no tab: %v", blockId, err)
+	}
+	workspaceId, err := wstore.DBFindWorkspaceForTabId(ctx, tabId)
+	if err != nil || workspaceId == "" {
+		return fmt.Errorf("the tab %s is in no workspace: %v", tabId, err)
+	}
+	ctx = waveobj.ContextWithUpdates(ctx)
+	ws, err := GetWorkspace(ctx, workspaceId)
+	if err != nil {
+		return err
+	}
+	if molten.RevealTab(ws, tabId) {
+		if err := wstore.DBUpdate(ctx, ws); err != nil {
+			return err
+		}
+	}
+	if err := wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Tab, tabId), droppedKeys(tabKeys), false); err != nil {
+		return err
+	}
+	blockMeta := droppedKeys(blockKeys)
+	for key, value := range blockSet {
+		blockMeta[key] = value
+	}
+	if err := wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Block, blockId), blockMeta, false); err != nil {
+		return err
+	}
+	wps.Broker.SendUpdateEvents(waveobj.ContextGetUpdatesRtn(ctx))
+	SendWaveObjUpdate(waveobj.MakeORef(waveobj.OType_Workspace, workspaceId))
+	SendWaveObjUpdate(waveobj.MakeORef(waveobj.OType_Tab, tabId))
+	SendWaveObjUpdate(waveobj.MakeORef(waveobj.OType_Block, blockId))
+	return nil
+}
+
+func droppedKeys(keys []string) waveobj.MetaMapType {
+	rtn := waveobj.MetaMapType{}
+	for _, key := range keys {
+		rtn[key] = nil
+	}
+	return rtn
+}
+
 func moltenRevealTab(ws *waveobj.Workspace, tabId string) {
 	molten.RevealTab(ws, tabId)
 }

@@ -62,6 +62,21 @@ describe("CountBadge (#2645)", () => {
         ).toBe('<span aria-label="Errors" class="df-count-badge top-1" data-state="blocked" data-dot=""></span>');
     });
 
+    it("has an inline form beside a title: in the flow, with no position and no ring (#2948)", () => {
+        expect(
+            renderToStaticMarkup(
+                <CountBadge state="blocked" inline>
+                    2
+                </CountBadge>
+            )
+        ).toBe('<span class="df-count-badge" data-state="blocked" data-inline="">2</span>');
+        expect(renderToStaticMarkup(<CountBadge state="ready">2</CountBadge>)).not.toContain("data-inline");
+        const inline = rule(".df-count-badge[data-inline]");
+        expect(inline).toContain("position: static;");
+        expect(inline).toContain("box-shadow: none;");
+        expect(inline).toContain("--df-badge-size: 16px;");
+    });
+
     it("rings itself in the host's colour and reads the state's text colour on its fill", () => {
         expect(rule(".df-count-badge")).toContain("box-shadow: 0 0 0 2px var(--df-badge-ring);");
         expect(rule('.df-count-badge[data-state="blocked"]')).toContain("color: var(--df-state-blocked-fg);");
@@ -161,9 +176,53 @@ describe("Callout (#2645)", () => {
         expect(html).not.toContain("df-callout-icon");
     });
 
+    it("is a flat row with its rail where the frame is a dialog's own, when asked for (#2899)", () => {
+        const html = renderToStaticMarkup(<Callout flat>Typed without Enter.</Callout>);
+        expect(html).toMatch(/^<div class="df-callout" data-tone="info" data-flat="">/);
+        expect(renderToStaticMarkup(<Callout>Typed.</Callout>)).not.toContain("data-flat");
+        const flat = rule(".df-callout[data-flat]");
+        expect(flat).toContain("border: 0;");
+        expect(flat).toContain("border-radius: 0;");
+        expect(flat).toContain("background: none;");
+        expect(rule(".df-callout[data-flat]::before")).toContain("background: var(--df-callout-icon);");
+    });
+
     it("takes the tone's colour for a short message, the secondary text for a plain one", () => {
         expect(rule('.df-callout[data-tone="danger"]')).toContain("--df-callout-fg: var(--df-state-blocked-text);");
         expect(rule('.df-callout[data-tone="warning"]')).toContain("--df-callout-fg: var(--df-state-warning);");
         expect(rule(".df-callout[data-plain]")).toContain("color: var(--df-text-secondary);");
+    });
+
+    it("draws the success tone in the ready colour, with the check icon (#3122)", () => {
+        const html = renderToStaticMarkup(<Callout tone="success">Merged.</Callout>);
+        expect(html).toContain('data-tone="success"');
+        expect(html).toContain("lucide-circle-check");
+        const tone = rule('.df-callout[data-tone="success"]');
+        expect(tone).toContain("--df-callout-edge: color-mix(in srgb, var(--df-state-ready) 40%, transparent);");
+        expect(tone).toContain("--df-callout-fill: color-mix(in srgb, var(--df-state-ready) 8%, transparent);");
+        expect(tone).toContain("--df-callout-icon: var(--df-state-ready);");
+    });
+
+    it("draws the drain line from the caller's start and time, dimmed and still when held, and draws no line without one (#3122)", () => {
+        expect(renderToStaticMarkup(<Callout>Merged.</Callout>)).not.toContain("df-callout-drain");
+        expect(renderToStaticMarkup(<Callout>Merged.</Callout>)).not.toContain("data-drain");
+        const running = renderToStaticMarkup(
+            <Callout tone="success" drain={{ id: 1, from: 0.5, ms: 3000 }}>
+                Merged.
+            </Callout>
+        );
+        expect(running).toContain('data-drain=""');
+        expect(running).toContain("--df-drain-from:0.5");
+        expect(running).toContain("--df-drain-ms:3000ms");
+        expect(running).not.toContain("data-held");
+        const held = renderToStaticMarkup(
+            <Callout tone="success" drain={{ id: 2, from: 0.5, ms: 3000, held: true }}>
+                Merged.
+            </Callout>
+        );
+        expect(held).toContain('data-held=""');
+        expect(rule(".df-callout-drain[data-held]")).toContain("animation: none;");
+        expect(rule(".df-callout-drain")).toContain("animation: df-callout-drain var(--df-drain-ms, 0ms) linear forwards;");
+        expect(labelsCss).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.df-callout-drain \{\s*display: none;/);
     });
 });

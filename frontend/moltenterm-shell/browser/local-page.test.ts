@@ -167,12 +167,10 @@ describe("when a tab holds its page and asks", () => {
         expect(next).toEqual({ "/tmp/a.html": "allow", "/tmp/c.html": "allow" });
     });
 
-    it("keeps a tab allowed when its mounted page navigates to a local page", () => {
-        expect(allowedWhenNavigated({ url: "https://a.dev" }, "file:///tmp/a.html", AppBase)).toEqual({
-            allowed: true,
-        });
-        expect(allowedWhenNavigated({ url: "https://a.dev" }, "https://b.dev", AppBase)).toEqual({});
-        expect(allowedWhenNavigated({ url: file, allowed: true }, "file:///tmp/b.html", AppBase)).toEqual({});
+    it("keeps a tab allowed when its mounted page navigates to a local page, and grants nothing for another page", () => {
+        expect(allowedWhenNavigated("file:///tmp/a.html", AppBase)).toEqual({ allowed: true });
+        expect(allowedWhenNavigated("file:///tmp/b.html", AppBase)).toEqual({ allowed: true });
+        expect(allowedWhenNavigated("https://b.dev", AppBase)).toEqual({});
     });
 });
 
@@ -211,6 +209,21 @@ describe("what a panel saves about an allowed tab", () => {
         expect(next).not.toBe(state);
         expect(next.tabs[0].allowed).toBe(true);
         expect(updateTab(next, "a", { allowed: true })).toBe(next);
+    });
+
+    it("updateTab keeps no allowance for another address: the answer was for the page the tab showed", () => {
+        const state = { tabs: [{ id: "a", url: "file:///tmp/a.html", allowed: true }], activeId: "a" };
+        expect(updateTab(state, "a", { url: "https://example.test/" }).tabs[0].allowed).toBeUndefined();
+        expect(updateTab(state, "a", { url: "file:///tmp/b.html" }).tabs[0].allowed).toBeUndefined();
+        expect(updateTab(state, "a", { url: "file:///tmp/b.html", title: undefined }).tabs[0].allowed).toBeUndefined();
+        expect(updateTab(state, "a", { url: "file:///tmp/b.html", allowed: true }).tabs[0].allowed).toBe(true);
+        expect(updateTab(state, "a", { url: "file:///tmp/b.html", allowed: false }).tabs[0].allowed).toBe(false);
+    });
+
+    it("updateTab keeps the allowance while the address stays, a title or a same address included", () => {
+        const state = { tabs: [{ id: "a", url: "file:///tmp/a.html", allowed: true }], activeId: "a" };
+        expect(updateTab(state, "a", { title: "A page" }).tabs[0].allowed).toBe(true);
+        expect(updateTab(state, "a", { url: "file:///tmp/a.html" })).toBe(state);
     });
 });
 

@@ -132,12 +132,16 @@ export async function openFromPanel(
 
 // A panel a link needs and the view lacks (a page when no browser panel is open): to the right of the focused panel,
 // which is the one the link was clicked in, else where Wave inserts. Never a new view (#1844, FR-SHELL-139 AC13).
-export async function createBesideFocused(blockDef: BlockDef): Promise<void> {
+// Returns the new panel's block id.
+export async function createBesideFocused(blockDef: BlockDef): Promise<string> {
     const focused = getFocusedBlockId();
-    if (focused != null && (await openPanelBeside(focused, blockDef)) != null) {
-        return;
+    if (focused != null) {
+        const beside = await openPanelBeside(focused, blockDef);
+        if (beside != null) {
+            return beside;
+        }
     }
-    await createBlock(blockDef);
+    return await createBlock(blockDef);
 }
 
 export async function openAppPanel(blockDef: BlockDef, opts: AppPanelOptions = {}): Promise<void> {

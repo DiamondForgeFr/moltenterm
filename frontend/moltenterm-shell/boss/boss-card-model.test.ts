@@ -106,6 +106,11 @@ describe("a row (AC2)", () => {
         expect(row.state).toBe("idle");
     });
 
+    it("keeps the terminal's block, which is how a queued launch meets the agent it became (#2995)", () => {
+        expect(cardRow(session("a", { agent: "codex", blockid: "blk-1" }), 0, Home, Now).blockId).toBe("blk-1");
+        expect(cardRow(session("b", { agent: "codex" }), 0, Home, Now).blockId).toBe("");
+    });
+
     it("names a shell by its place and says what it runs, with no state", () => {
         const row = cardRow(session("a", { folder: "/Users/me/code/forge", command: "npm run dev" }), 0, Home, Now);
         expect(row).toMatchObject({ name: "forge", kind: "command", state: "", stateText: "npm run dev" });

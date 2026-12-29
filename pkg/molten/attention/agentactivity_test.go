@@ -23,6 +23,7 @@ func (h *agentHarness) stream(block string, step time.Duration, dur time.Duratio
 func (h *agentHarness) settle(after time.Duration) {
 	h.clock = h.clock.Add(after)
 	h.states.settleActivity()
+	h.states.settleCancelled()
 }
 
 func TestActivitySustainedOutputWorksThenSettles(t *testing.T) {

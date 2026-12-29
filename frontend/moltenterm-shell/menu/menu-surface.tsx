@@ -28,6 +28,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { FaviconMark } from "../favicon/favicon-mark";
 import { useFloatingInPlace } from "../floating-in-place";
 import { t } from "../i18n/i18n";
+import { AccountNamed } from "../settings/agent-accounts-lazy";
 import { MoltenButton } from "../suite/button";
 import { StatusDot, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
@@ -370,6 +371,18 @@ function MenuAction({ action }: { action: ContextMenuItem["action"] }) {
     );
 }
 
+function MenuAccount({ account, name }: { account: NonNullable<ContextMenuItem["account"]>; name: string }) {
+    return (
+        <AccountNamed
+            name={name}
+            color={account.color}
+            label={account.label}
+            icon={account.icon}
+            aria-label={account.tag}
+        />
+    );
+}
+
 function MenuItemContent({ item, submenu }: { item: ContextMenuItem; submenu?: boolean }) {
     return (
         <>
@@ -388,8 +401,13 @@ function MenuItemContent({ item, submenu }: { item: ContextMenuItem; submenu?: b
                     <i className={`fa fa-${item.icon}`} />
                 ) : null}
             </span>
-            <span className="molten-menu-label" data-inline={item.hint ? "" : undefined}>
-                <span>{menuDisplayLabel(item)}</span>
+            <span className="molten-menu-label" data-inline={item.hint || item.account?.name ? "" : undefined}>
+                {item.account && item.account.name == null ? (
+                    <MenuAccount account={item.account} name={menuDisplayLabel(item)} />
+                ) : (
+                    <span>{menuDisplayLabel(item)}</span>
+                )}
+                {item.account?.name != null && <MenuAccount account={item.account} name={item.account.name} />}
                 {item.hint && <span className="molten-menu-hint">{item.hint}</span>}
                 {item.sublabel && (
                     <span className="molten-menu-sublabel" data-tone={item.tone}>

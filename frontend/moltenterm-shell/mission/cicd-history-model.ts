@@ -11,10 +11,11 @@
 import { t } from "../i18n/i18n";
 import { dayAge, duration, when } from "../time-format";
 import { BranchCiAnswer, BranchCiJob, BranchCiRun, jobElapsedMs, runElapsedMs } from "./branch-ci";
-import { CiPrepareJob, type CiJobRecord, type CiRunRecord, type CiState, type CiStatus } from "./ci-model";
+import { CiPrepareJob, shortSha, type CiJobRecord, type CiRunRecord, type CiState, type CiStatus } from "./ci-model";
 import type { CicdRun, CicdState, CicdStep } from "./cicd-live-client";
 import { cicdIsGoing, cicdIsRed } from "./cicd-live-model";
 import type { HistoryFilter } from "./cicd-tabs";
+import { runPlaces } from "./cicd-where-model";
 import { githubOnlySchedules, nextRuns, scheduledWorkflows, type WorkflowRun } from "./github";
 import type { MissionGithub, PipelineReport, RunRecord, RunState } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
@@ -48,6 +49,14 @@ function ciJobStep(job: CiJobRecord): CicdStep {
         lane: job.lane,
         startedat: job.startedat,
         finishedat: job.finishedat,
+        // Where the job ran and why, as the record kept it (#2984): the row of a finished run says it as the live one does.
+        place: job.place,
+        why: job.why,
+        whytext: job.whytext,
+        where: job.where,
+        url: job.url,
+        back: job.back,
+        remote: job.remote,
     };
     switch (job.status) {
         case "running":
@@ -55,6 +64,10 @@ function ciJobStep(job: CiJobRecord): CicdStep {
             break;
         case "success":
             rtn.status = "done";
+            if (job.reused) {
+                rtn.conclusion = "reused";
+                rtn.reusedfrom = job.reusedfrom;
+            }
             break;
         case "failure":
             rtn.status = "failed";
@@ -97,6 +110,37 @@ export function ciHistoryRun(rec: CiRunRecord): HistoryRun {
             ? { step: steps.find((s) => s.status === "failed")?.name, detail: rec.error, detailtext: rec.errortext }
             : undefined,
     };
+}
+
+// The jobs of a local CI run that did not run because their tree had passed them already (#2988), grouped by the commit
+// whose verdict they kept ("" when an older verdict did not keep it), in the order the run lists them.
+export function reusedJobs(steps: CicdStep[]): { sha: string; jobs: string[] }[] {
+    const rtn: { sha: string; jobs: string[] }[] = [];
+    for (const step of steps ?? []) {
+        if (step.conclusion !== "reused") {
+            continue;
+        }
+        const sha = step.reusedfrom ?? "";
+        const group = rtn.find((g) => g.sha === sha);
+        if (group) {
+            group.jobs.push(step.name);
+            continue;
+        }
+        rtn.push({ sha, jobs: [step.name] });
+    }
+    return rtn;
+}
+
+// The words of a group of reused jobs: the commit they passed on, this very commit, or the tree alone.
+export function reusedText(group: { sha: string; jobs: string[] }, runSha: string): string {
+    const jobs = group.jobs.join(", ");
+    if (!group.sha) {
+        return t("mc.cicd.history.reusedTree", { jobs });
+    }
+    if (group.sha === runSha) {
+        return t("mc.cicd.history.reusedSame", { jobs });
+    }
+    return t("mc.cicd.history.reused", { sha: shortSha(group.sha), jobs });
 }
 
 const RunStates: Record<RunState, CicdState> = {
@@ -244,12 +288,15 @@ export function historyRunForSha<T extends CicdRun>(runs: readonly T[], sha: str
     return newest;
 }
 
+// A run of the local CI that handed jobs to the remote CI is under GitHub too, and it stays under this computer while it ran
+// a job here, or handed none: a run with jobs on both sides is in both (#2984).
 export function runMatches(run: CicdRun, filter: HistoryFilter): boolean {
+    const { here, remote } = runPlaces(run);
     switch (filter) {
         case "local":
-            return run.place === "local";
+            return run.place === "local" && (here > 0 || remote === 0);
         case "github":
-            return run.place === "github";
+            return run.place === "github" || remote > 0;
         case "failed":
             return cicdIsRed(run);
         default:

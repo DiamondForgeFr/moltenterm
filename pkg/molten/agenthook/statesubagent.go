@@ -23,24 +23,39 @@ import (
 // closed, a pipe left open by another caller must not hold the report. A test lowers it.
 var pipedInputWait = 2 * time.Second
 
+// StateFields is what a report of `molten agent state` takes from its arguments and the hook's input: its message, the
+// sub-agent it is about, and for a wait whose it is (WaitOf).
+type StateFields struct {
+	Message    string
+	Subagent   string
+	WaitFor    string
+	Transcript string
+}
+
 // StateRequestFrom reads what a report of `molten agent state` sends: its message (from the input with --stdin when
 // --message gave none), the sub-agent it is about, and send false for a waiting report from a notification that waits
 // for nothing (the state stays as it is).
-func StateRequestFrom(state string, message string, readStdin bool, stdin io.Reader) (string, string, bool) {
+func StateRequestFrom(state string, message string, readStdin bool, stdin io.Reader) (StateFields, bool) {
 	if readStdin {
 		input := ReadHookInput(stdin)
 		if message == "" {
 			message = input.Message
 		}
 		if state == AgentStateWaiting && !ClaudeNotificationWaits(input) {
-			return message, "", false
+			return StateFields{Message: message}, false
 		}
-		return message, reportedSubagent(state, input), true
+		f := StateFields{Message: message, Subagent: reportedSubagent(state, input)}
+		if state == AgentStateWaiting {
+			var req AgentStateRequest
+			WaitOf(&req, input.AgentId, input.TranscriptPath)
+			f.WaitFor, f.Transcript = req.WaitFor, req.Transcript
+		}
+		return f, true
 	}
 	if state != AgentStateWorking {
-		return message, "", true
+		return StateFields{Message: message}, true
 	}
-	return message, reportedSubagent(state, pipedHookInput(stdin)), true
+	return StateFields{Message: message, Subagent: reportedSubagent(state, pipedHookInput(stdin))}, true
 }
 
 // reportedSubagent is the sub-agent a report is about. A sub-agent's question shows in the session's terminal, which

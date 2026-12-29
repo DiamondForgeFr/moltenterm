@@ -63,6 +63,33 @@ describe("the suite's form fields (#2644)", () => {
         expect(bare).not.toContain("df-search-clear");
     });
 
+    it("holds labels between the magnifier and the input, and counts as filled while they hold the query (#3003)", () => {
+        const labelled = renderToStaticMarkup(
+            <SearchField
+                aria-label="Search"
+                value=""
+                before={<span className="x-label">#2969</span>}
+                filled
+                onChange={() => {}}
+                onClear={() => {}}
+                clearLabel="Clear"
+            />
+        );
+        expect(labelled).toContain('data-labelled=""');
+        expect(labelled.indexOf("<svg")).toBeLessThan(labelled.indexOf("x-label"));
+        expect(labelled.indexOf("x-label")).toBeLessThan(labelled.indexOf('class="df-search-input"'));
+        expect(labelled).toContain('class="df-search-clear" aria-label="Clear"');
+        const plain = renderToStaticMarkup(
+            <SearchField aria-label="Search" value="" onChange={() => {}} onClear={() => {}} clearLabel="Clear" />
+        );
+        expect(plain).not.toContain("data-labelled");
+        expect(plain).not.toContain("df-search-clear");
+        const unfilled = renderToStaticMarkup(
+            <SearchField aria-label="Search" value="ab" filled={false} onChange={() => {}} onClear={() => {}} />
+        );
+        expect(unfilled).not.toContain("df-search-clear");
+    });
+
     it("reads its look from slots, with the field's line and focus drawn once", () => {
         const css = readFileSync(join(KitDir, "fields.css"), "utf8");
         expect(css).toMatch(

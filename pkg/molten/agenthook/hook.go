@@ -22,7 +22,8 @@ import (
 // It prints nothing: the agents may add a hook's standard output to the model's context. The exceptions are
 // PreToolUse on a Bash call, answered with the changed call: a sub-agent's plan call named after it (Claude Code,
 // pretool.go, #2585) and the heavy commands run through a slot (Claude Code and Codex, heavyhook.go, #2772); and
-// SessionStart after a compaction or a resume, answered with the plan reminder (planreminder.go, #2790).
+// SessionStart, answered with who the agent is, and after a compaction or a resume with the plan reminder as well
+// (planreminder.go, #2790, #3044).
 
 // must match pkg/molten (checked by its tests)
 const (
@@ -165,13 +166,16 @@ func makeHookCaller(token string) (HookCaller, func()) {
 // RunHookEvent reports what one hook event means for the pane: its state, its session, its sub-agents. An event it
 // does not know reports nothing.
 func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller) error {
-	state := func(s string, message string) error {
-		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Message: message, TurnId: input.TurnId})
-	}
 	// A hook fired inside a sub-agent carries its agent_id (#1092): its work is the sub-agent's, the main session's
 	// prompt may be idle. An input without agent_id is the main session's, whatever the agent.
 	subagent := func(s string) error {
 		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Subagent: input.AgentId})
+	}
+	waiting := func() error {
+		req := AgentStateRequest{BlockId: blockId, State: AgentStateWaiting, Agent: agent, Message: input.Message, TurnId: input.TurnId,
+			Opened: input.HookEventName == HookEventPermissionRequest}
+		WaitOf(&req, input.AgentId, input.TranscriptPath)
+		return call(AgentStateSetCommand, AgentStatesRoute, req)
 	}
 	switch input.HookEventName {
 	case HookEventSessionStart:
@@ -195,16 +199,19 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 		if !ClaudeNotificationWaits(input) {
 			return nil
 		}
-		return state(AgentStateWaiting, input.Message)
+		return waiting()
 	case HookEventPermissionRequest:
-		return state(AgentStateWaiting, input.Message)
+		return waiting()
 	case HookEventStop, HookEventInterrupt:
 		if input.AgentId != "" {
 			return subagent(AgentStateDone)
 		}
 		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateDone, Agent: agent, Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId})
 	case HookEventStopFailure:
-		return state(AgentStateError, input.Message)
+		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{
+			BlockId: blockId, State: AgentStateError, Agent: agent, Message: input.Message, TurnId: input.TurnId,
+			SignedOut: SignInRefused(agent, input.ErrorKind),
+		})
 	case HookEventSubagentStart, HookEventSubagentStop:
 		return subagentEvent(input, agent, blockId, call)
 	}
@@ -264,6 +271,17 @@ func sessionStart(input HookInput, agent string, blockId string, call HookCaller
 	return nil
 }
 
+// WaitOf says whose a waiting report is (#3101): the main session's carries its transcript, where a request cancelled
+// at the terminal, which runs no hook, is told; a sub-agent's question names that sub-agent instead. Every report of a
+// wait goes through it: this handler's, `molten agent state --stdin` and `molten agent permission`.
+func WaitOf(req *AgentStateRequest, agentId string, transcriptPath string) {
+	if agentId != "" {
+		req.WaitFor, req.Transcript = agentId, ""
+		return
+	}
+	req.Transcript = absPath(transcriptPath)
+}
+
 func absPath(path string) string {
 	if path == "" {
 		return ""
@@ -298,6 +316,8 @@ func (input *HookInput) field(key string) *string {
 		return &input.AgentType
 	case "agent_transcript_path":
 		return &input.AgentTranscriptPath
+	case "error":
+		return &input.ErrorKind
 	case "tool_name":
 		return &input.ToolName
 	}

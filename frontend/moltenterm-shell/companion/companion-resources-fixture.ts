@@ -31,15 +31,24 @@ const automatic: ResourcesSettings = {
     reservemem: { set: false, value: gib(12.8), auto: gib(12.8) },
     slots: { set: false, value: 2, auto: 2 },
     agents: { set: false, value: 6, auto: 6 },
+    freeidle: { set: false, value: true, auto: true },
 };
 
 // The reading with the developer's numbers set: each one in force (set), what it was before kept as what automatic gives.
-export function setBy(view: ResourcesView, changes: Partial<Record<keyof ResourcesSettings, number>>): ResourcesView {
+export function setBy(
+    view: ResourcesView,
+    changes: Partial<Record<Exclude<keyof ResourcesSettings, "freeidle">, number>>
+): ResourcesView {
     const settings: ResourcesSettings = { ...view.settings };
-    for (const id of Object.keys(changes) as (keyof ResourcesSettings)[]) {
+    for (const id of Object.keys(changes) as Exclude<keyof ResourcesSettings, "freeidle">[]) {
         settings[id] = { set: true, value: changes[id], auto: view.settings[id].auto };
     }
     return { ...view, settings };
+}
+
+// The developer turned "free an idle slot by itself" off (#3063).
+export function freeIdleOff(view: ResourcesView): ResourcesView {
+    return { ...view, settings: { ...view.settings, freeidle: { set: true, value: false, auto: true } } };
 }
 
 // Both slots taken (one by an agent of another workspace), one run queued and one outside the queue: room for 2 more agents,
@@ -188,6 +197,93 @@ export function unknownReading(now: number): ResourcesView {
             reservemem: { set: false, value: 0, auto: 0 },
             slots: { set: false, value: 1, auto: 1 },
             agents: { set: false, value: 3, auto: 3 },
+            freeidle: { set: false, value: true, auto: true },
+        },
+    };
+}
+
+// The validated mockup's case (#3063): the one slot of a 10-core, 64 GB computer held for 47 min by Clara's browser test,
+// which did nothing for 22 min of them, while Basile's tests and Sven's wait for it. Hilda, whose companion it is, works in
+// the same workspace as Clara.
+export function idleReading(now: number): ResourcesView {
+    const view = calmReading(now);
+    return {
+        ...view,
+        machine: { ...view.machine, load1: 4, load5: 3.4, percore: 0.4, cpubusy: 0.21, memavailable: gib(34.6) },
+        slots: {
+            ...view.slots,
+            max: 1,
+            ceiling: 1,
+            inuse: 1,
+            holders: [
+                {
+                    id: "s9",
+                    agent: "Clara",
+                    workspaceid: ThisWorkspace,
+                    ticket: 418,
+                    kind: "e2e",
+                    branch: "feature/418-export-csv",
+                    since: now - 47 * Min,
+                    idlesince: now - 22 * Min,
+                    mem: gib(0.3),
+                },
+            ],
+            queued: [
+                { id: "q1", agent: "Basile", ticket: 421, kind: "gotest", position: 1, since: now - 21 * Min },
+                { id: "q2", agent: "Sven", ticket: 425, kind: "vitest", position: 2, since: now - 12 * Min },
+            ],
+            outside: [],
+        },
+        agents: { ...view.agents, working: 3, max: 5, available: 2, measured: 3, mem: gib(5.1) },
+        settings: {
+            ...view.settings,
+            slots: { set: false, value: 1, auto: 1 },
+            agents: { set: false, value: 5, auto: 5 },
+        },
+    };
+}
+
+// The same slot, held by an agent of another workspace: it is named all the same.
+export function idleElsewhereReading(now: number): ResourcesView {
+    const view = idleReading(now);
+    const [holder] = view.slots.holders;
+    return { ...view, slots: { ...view.slots, holders: [{ ...holder, workspaceid: OtherWorkspace }] } };
+}
+
+// Clara's slot was freed, by the developer or by itself: Basile's tests run on it, Sven's wait, and Clara's command goes on
+// without a slot.
+export function freedReading(now: number): ResourcesView {
+    const view = idleReading(now);
+    return {
+        ...view,
+        slots: {
+            ...view.slots,
+            holders: [
+                {
+                    id: "s10",
+                    agent: "Basile",
+                    workspaceid: ThisWorkspace,
+                    ticket: 421,
+                    kind: "gotest",
+                    branch: "feature/421-rename-workspace",
+                    since: now - Min,
+                    cores: 3,
+                    mem: gib(2.4),
+                },
+            ],
+            queued: [{ id: "q2", agent: "Sven", ticket: 425, kind: "vitest", position: 1, since: now - 13 * Min }],
+            outside: [
+                {
+                    agent: "Clara",
+                    workspaceid: ThisWorkspace,
+                    ticket: 418,
+                    kind: "e2e",
+                    branch: "feature/418-export-csv",
+                    since: now - 48 * Min,
+                    mem: gib(0.3),
+                    freed: true,
+                },
+            ],
         },
     };
 }
@@ -197,3 +293,15 @@ export const ResourcesStates = statesOf(
     agentState("hilda", "claude", "Claude Code", "Hilda", ThisWorkspace),
     agentState("remy", "codex", "Codex", "Rémy", OtherWorkspace)
 );
+
+// Hilda and Clara work in the companion's workspace: "Go to Clara" has her terminal (a tab of its own) to open.
+export const IdleStates = statesOf(agentState("hilda", "claude", "Claude Code", "Hilda", ThisWorkspace), {
+    ...agentState("clara", "claude", "Claude Code", "Clara", ThisWorkspace),
+    tabid: "tab-clara",
+});
+
+// Clara works in another workspace, where "Go to Clara" leads.
+export const IdleElsewhereStates = statesOf(agentState("hilda", "claude", "Claude Code", "Hilda", ThisWorkspace), {
+    ...agentState("clara", "claude", "Claude Code", "Clara", OtherWorkspace),
+    tabid: "tab-clara",
+});

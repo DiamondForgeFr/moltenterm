@@ -74,6 +74,10 @@ const NotAsking: { file: string; why: string }[] = [
         why: "the command palette's agent entries type the agent into a pane the palette opens: its overlay has no place for a question yet",
     },
     {
+        file: `${Shell}reviews/carry-gesture.ts`,
+        why: "Hand it to the agent is the action of a notification (FR-REL-008): a notification has no place for a question yet, and the agent works out of sight",
+    },
+    {
         file: `${Shell}sidebar/view-pins-store.ts`,
         why: "the agent slot of a pinned view types the agent into its terminal: a one-line banner with no place for a question yet",
     },

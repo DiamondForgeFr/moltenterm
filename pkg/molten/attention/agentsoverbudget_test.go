@@ -27,6 +27,8 @@ const overTestDeadline = time.Minute
 type overFakes struct {
 	lock      sync.Mutex
 	count     int
+	// critical: the computer's memory pressure is critical, a real risk; loaded: it is loaded, which alone is no risk (#3066).
+	critical  bool
 	loaded    bool
 	views     int
 	published []molten.NotificationInput
@@ -53,6 +55,9 @@ func (f *overFakes) env() overBudgetEnv {
 			machine := resources.Machine{
 				System: "test", Known: true, Cores: 10, PerfCores: 10, MemTotal: 64 * resources.GiB,
 				Pressure: resources.PressureNormal, Loaded: f.loaded,
+			}
+			if f.critical {
+				machine.Pressure = resources.PressureCritical
 			}
 			return resources.Budget(resources.Inputs{Machine: machine, Agents: resources.AgentSample{Working: f.count}})
 		},
@@ -100,9 +105,21 @@ func TestAgentsOverNoticeWordsTheCountAndTheReason(t *testing.T) {
 	}
 
 	machine.Loaded = true
+	loaded := agentsOverNotice(resources.Budget(resources.Inputs{Machine: machine, Agents: resources.AgentSample{Working: 7}}))
+	if loaded.MessageText == nil || loaded.MessageText.Code != "notif.resources.over" {
+		t.Fatalf("a loaded computer alone is no risk and says the plain count: %+v", loaded.MessageText)
+	}
+
+	machine.Loaded, machine.Pressure = false, resources.PressureWarn
+	warn := agentsOverNotice(resources.Budget(resources.Inputs{Machine: machine, Agents: resources.AgentSample{Working: 7}}))
+	if warn.MessageText == nil || warn.MessageText.Code != "notif.resources.over" {
+		t.Fatalf("a warning alone says the plain count: %+v", warn.MessageText)
+	}
+
+	machine.Pressure = resources.PressureCritical
 	busy := agentsOverNotice(resources.Budget(resources.Inputs{Machine: machine, Agents: resources.AgentSample{Working: 7}}))
 	if busy.MessageText == nil || busy.MessageText.Code != "notif.resources.overBusy" {
-		t.Fatalf("a loaded computer says so: %+v", busy.MessageText)
+		t.Fatalf("a computer at a critical pressure says so: %+v", busy.MessageText)
 	}
 }
 
@@ -156,27 +173,27 @@ func TestOverBudgetWatcherLooksAtTheComputerOnlyWhenTheCountMoved(t *testing.T) 
 	}
 }
 
-func TestOverBudgetWatcherNeverTellsOfAnAgentCountThatStaysUnderTheBudgetWhateverTheLoad(t *testing.T) {
+func TestOverBudgetWatcherNeverTellsOfAnAgentCountThatStaysUnderTheBudgetWhateverTheState(t *testing.T) {
 	t.Parallel()
-	f := &overFakes{loaded: true}
+	f := &overFakes{critical: true}
 	w := makeOverBudgetWatcher(f.env())
 	for _, count := range []int{1, 2, 4, 6} {
 		f.setCount(count)
 		w.look()
 	}
 	if published, _, _ := f.told(); published != 0 {
-		t.Fatal("a loaded computer whose agents are within the budget is not over it, yet it was told")
+		t.Fatal("a computer at risk whose agents are within the budget is not over it, yet it was told")
 	}
 }
 
-func TestOverBudgetWatcherSaysTheLoadWhenTheComputerIsLoadedToo(t *testing.T) {
+func TestOverBudgetWatcherSaysTheStrainWhenTheComputerIsAtRiskToo(t *testing.T) {
 	t.Parallel()
-	f := &overFakes{loaded: true}
+	f := &overFakes{critical: true}
 	w := makeOverBudgetWatcher(f.env())
 	f.setCount(9)
 	w.look()
 	if len(f.published) != 1 || f.published[0].MessageText.Code != "notif.resources.overBusy" {
-		t.Fatalf("published = %+v, want one notice that says the computer is loaded", f.published)
+		t.Fatalf("published = %+v, want one notice that says the computer is under strain", f.published)
 	}
 }
 

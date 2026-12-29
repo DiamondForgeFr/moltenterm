@@ -12,7 +12,15 @@ import { phrase, type Phrase } from "../i18n/phrase";
 import { when } from "../time-format";
 import { batchStatePhrase } from "./reviews-batch-agent";
 import type { BatchItem, BatchRun, GroupHold } from "./reviews-batch-model";
-import { blockedReasons, checkNames, checksOf, LeadFacts, ReviewDependency, ReviewPr } from "./reviews-model";
+import {
+    blockedReasons,
+    checkNames,
+    checksOf,
+    LeadFacts,
+    ReviewDependency,
+    ReviewPr,
+    threadsOf,
+} from "./reviews-model";
 import { cardStatus, type CardStatus } from "./reviews-status-model";
 import type { PrTask, PrTaskState } from "./reviews-task-model";
 import type { AgentBarFacts, DraftTurn } from "./reviews-upcoming-model";
@@ -45,7 +53,9 @@ export const CardStateKinds = [
     "ci-trust",
     "ci-stopped",
     "review-required",
+    "threads-open",
     "ci-elsewhere",
+    "threads-unread",
     "draft-ready",
     "ci-running",
     "ready",
@@ -157,6 +167,8 @@ export type CardState = {
     // The stop this card's agent made for a decision was settled by its lead or the developer (#1876): who and why,
     // for the muted "settled by …" line. by is "" for the developer.
     settled?: { by: string; note: string };
+    // The merge queue's failed launch on this PR was taken over by an agent at work on it (#3002): its row is not shown.
+    batchTakenOver?: boolean;
 };
 
 export type CardInput = {
@@ -194,6 +206,9 @@ export type CardInput = {
     now?: number;
     // The merge queue stopped on the PR and says what to do about it (#1871, batchStopHelp): the developer's move.
     batchStopped?: boolean;
+    // The queue's stop was a failed launch of its agent and an agent works on the branch since (#3002, launchTakenOver):
+    // the stop, its "Needs you" and its Try again are not shown.
+    batchTakenOver?: boolean;
     // What a running group merge holds of the PR (#2318, groupHoldOf): its Validate waits for the run.
     groupHold?: GroupHold;
     // What the answer's shared security blocks and fixes say of the PR (FR-REV-036, securityCardFacts).
@@ -222,7 +237,9 @@ export const CardStateTones: Record<CardStateKind, CardTone> = {
     "ci-trust": "you",
     "ci-stopped": "you",
     "review-required": "you",
+    "threads-open": "you",
     "ci-elsewhere": "wait",
+    "threads-unread": "wait",
     "draft-ready": "you",
     "ci-running": "running",
     ready: "ready",
@@ -244,7 +261,9 @@ const Turns: Record<CardStateKind, CardTurn> = {
     "ci-trust": "yours",
     "ci-stopped": "yours",
     "review-required": "yours",
+    "threads-open": "yours",
     "ci-elsewhere": "yours",
+    "threads-unread": "waiting",
     "draft-ready": "yours",
     "ci-running": "waiting",
     ready: "ready",
@@ -261,15 +280,17 @@ const QuietKinds = new Set<CardStateKind>([
     "waiting-on",
     "agent-finish",
     "ci-elsewhere",
+    "threads-unread",
     "security-blocked",
     "security-alert",
     "fix-held",
 ]);
 
 // agentLineMoves: an agent line shows the dominoes (reviews-agent-bar.tsx) while its agent works or runs in the
-// background, unless it tells a stopped task. The card reads the same so it never shows a second animation.
+// background, unless it tells a stopped task or a sub-agent's wait on its own background commands (#3095). The card
+// reads the same so it never shows a second animation.
 export function agentLineMoves(agent: AgentBarFacts, stoppedTask: boolean): boolean {
-    if (agent == null || stoppedTask) {
+    if (agent == null || stoppedTask || (agent.kind === "subagent" && agent.leftover)) {
         return false;
     }
     return agent.state === "working" || agent.state === "background";
@@ -378,13 +399,42 @@ function taskRunner(input: CardInput): AgentBarFacts {
     return owner;
 }
 
+// launchTakenOver (#3002): an agent runs the PR's work now, on evidence: a panel or a sub-agent of the branch at work or
+// waiting for the developer, or the terminal a task was handed to while that task runs. A background agent is a guess
+// from the worktree's activity, and a panel that only passes through, works elsewhere or whose turn ended is no
+// evidence. The merge queue's own agent does not count: its stop is the one being answered. Mirrors workingOnPr in
+// pkg/molten/review/batch_takeover.go, so the row hidden here is the one wavesrv clears in the stored queue.
+export function launchTakenOver(input: CardInput): boolean {
+    if (taskRunner(input) != null) {
+        return true;
+    }
+    return (input.agents ?? []).some(
+        (a) =>
+            !a.batch &&
+            (a.kind === "panel" || a.kind === "subagent") &&
+            (a.state === "working" || a.state === "waiting") &&
+            !a.leftover &&
+            !a.visiting &&
+            a.elsewhere == null &&
+            !a.superseded &&
+            !a.offBranch
+    );
+}
+
 // leftoverWorkOnly: no agent said to work on the branch works on the pull request itself, on evidence. Each is a
 // background agent, which wavesrv guesses from its worktree's recent changes (BackgroundActivityWindow, #2879), or a
 // panel whose own turn ended and whose work is only what that turn left running, none of it tied to the branch (#2902,
-// leftoverWork): a count of background tasks proves no work on this pull request.
+// leftoverWork): a count of background tasks proves no work on this pull request. #3095: so is a sub-agent whose turn
+// ended and that waits only on its own background commands; one in its turn, or waiting on its own sub-agents, works.
 function leftoverWorkOnly(agents: AgentBarFacts[]): boolean {
     const working = agents.filter(isWorking);
-    return working.length > 0 && working.every((a) => a.kind === "background" || (a.kind === "panel" && a.leftover));
+    return working.length > 0 && working.every(isLeftover);
+}
+
+function isLeftover(agent: AgentBarFacts): boolean {
+    return (
+        agent?.kind === "background" || ((agent?.kind === "panel" || agent?.kind === "subagent") && !!agent.leftover)
+    );
 }
 
 // The states where the pull request is the developer's to merge now.
@@ -400,6 +450,22 @@ export function validateRefusal(pr: ReviewPr): Phrase {
     }
     if (pr.merge === "blocked") {
         return phrase("reviews.merge.blockedWhy", { reasons: blockedReasons(pr).join("; ") });
+    }
+    return mergeHeldBy(pr);
+}
+
+// mergeHeldBy (FR-REV-037): what the pull request's review holds back, as the merge action says it: a change a reviewer
+// asked for, a thread still open, threads nobody could read (unknown is never ready).
+export function mergeHeldBy(pr: ReviewPr): Phrase {
+    if (changesRequested(pr)) {
+        return phrase("reviews.validate.changes");
+    }
+    const threads = threadsOf(pr);
+    if (threads === "open") {
+        return phrase("reviews.validate.threadsOpen", { count: pr.threads?.unresolved ?? 0 });
+    }
+    if (threads === "unread") {
+        return phrase("reviews.validate.threadsUnread");
     }
     return null;
 }
@@ -452,10 +518,9 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     // #2879: a guess never outranks the pull request's own state. A ready pull request GitHub can merge, its checks
     // green, is the developer's to merge even while its worktree changed lately: the agent's line still shows under the
     // card, but the card is no longer "In progress". #2902: so is one whose lead's turn ended, whatever its background
-    // tasks claim. A panel in its turn, a sub-agent at work on it or a task's runner, on evidence, keeps it (#2712,
-    // #1796, #2890).
-    const leftover = working?.kind === "background" || (working?.kind === "panel" && working.leftover);
-    if (leftover && !pr.draft && working !== taskRunner(input) && leftoverWorkOnly(input.agents ?? [])) {
+    // tasks claim, and one whose sub-agent's turn ended on its own background commands (#3095). A panel in its turn, a
+    // sub-agent at work on it or a task's runner, on evidence, keeps it (#2712, #1796, #2890).
+    if (isLeftover(working) && !pr.draft && working !== taskRunner(input) && leftoverWorkOnly(input.agents ?? [])) {
         const own = pickKind(input, null, null);
         if (MergeKinds.has(own)) {
             return own;
@@ -520,12 +585,20 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (pr.merge === "blocked" && (reviewRequired(pr) || !ciPending(pr))) {
         return "review-required";
     }
+    // FR-REV-037: a thread still open on a pull request is the developer's to settle, whatever its checks do meanwhile.
+    if (!pr.draft && threadsOf(pr) === "open") {
+        return "threads-open";
+    }
     if (ciPending(pr) || pr.merge === "unknown") {
         return "ci-running";
     }
     // No run of it on this computer: it may run on another one, so neither running nor interrupted (#1713).
     if (checksOf(pr.ci, "notlocal").length > 0) {
         return "ci-elsewhere";
+    }
+    // Threads nobody could read are unknown, and unknown is never ready: the card waits for the next read.
+    if (!pr.draft && threadsOf(pr) === "unread") {
+        return "threads-unread";
     }
     if (pr.draft) {
         return "draft-ready";
@@ -577,11 +650,12 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
         });
     } else if (checks.length > 0 && failed.length === 0 && pending === 0) {
         // Skipped or neutral checks are done but not green (#1085): no check mark, and they are named.
+        // FR-REV-037 AC9: a skipped check is not a missing one, so the count is of the checks that ran: "CI 9/9, 1 skipped".
         facts.push({
             id: "ci",
             text: phrase("reviews.card.fact.ciSkipped", {
                 success,
-                total: checks.length,
+                total: success,
                 skipped: checks.length - success,
             }),
             tone: "muted",
@@ -1156,6 +1230,22 @@ export function cardState(input: CardInput): CardState {
             primary = AssistedReview();
             menu = [mergeAction(input, null), Launch(), Github()];
             break;
+        case "threads-open": {
+            const count = pr.threads?.unresolved ?? 0;
+            sentence = phrase(count === 1 ? "reviews.card.state.threadsOpenOne" : "reviews.card.state.threadsOpen", {
+                count,
+            });
+            why = phrase("reviews.card.why.threads");
+            primary = Github();
+            menu = [AssistedReview(), mergeAction(input, null), Launch()];
+            break;
+        }
+        case "threads-unread":
+            sentence = phrase("reviews.card.state.threadsUnread");
+            why = phrase("reviews.card.why.threadsUnread");
+            primary = null;
+            menu = [mergeAction(input, null), Github()];
+            break;
         case "draft-ready":
             sentence = phrase("reviews.card.state.draftReady");
             why = phrase("reviews.card.why.yours");
@@ -1225,5 +1315,6 @@ export function cardState(input: CardInput): CardState {
         facts: [...extra, ...cardFacts(input, kind, said)],
         history,
         tags: cardTags(input),
+        ...(input.batchTakenOver ? { batchTakenOver: true } : {}),
     };
 }

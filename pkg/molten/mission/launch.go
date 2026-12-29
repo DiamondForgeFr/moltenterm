@@ -1310,6 +1310,13 @@ func (l *Launches) runServer(ctx context.Context, state *LaunchState, i int) boo
 	l.lock.Lock()
 	l.exited[pid] = exited
 	l.lock.Unlock()
+	// Recorded before the wait starts: serverExited matches the step by its pid, and a server that exits at once
+	// (a port already in use) would otherwise find no pid yet and its exit would be lost, the launch left starting.
+	l.stepState(state.Dir, state.Id, i, func(s *LaunchStep) {
+		s.State = LaunchStepRunning
+		s.Pid = pid
+		s.StartedAt = l.now().UnixMilli()
+	})
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("molten:mission:launch:server-exit", recover())
@@ -1325,11 +1332,6 @@ func (l *Launches) runServer(ctx context.Context, state *LaunchState, i int) boo
 		// Recorded before the end is announced: whoever waits for it then reads the state it left.
 		l.serverExited(state.Dir, state.Id, i, pid, exitCode)
 	}()
-	l.stepState(state.Dir, state.Id, i, func(s *LaunchStep) {
-		s.State = LaunchStepRunning
-		s.Pid = pid
-		s.StartedAt = l.now().UnixMilli()
-	})
 	deadline := time.Now().Add(l.readyTimeout)
 	for step.Port > 0 && !portAccepts(step.Port) {
 		select {

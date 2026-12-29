@@ -3,13 +3,14 @@
 
 import * as electron from "electron";
 import { getWebServerEndpoint } from "../frontend/util/endpoints";
-import { isPDFPreviewDestination } from "./moltenterm-app-auth-policy"; // MOLTENTERM-PATCH (#805)
+import { isPDFPreviewDestination, isPreviewFrameName } from "./moltenterm-app-auth-policy"; // MOLTENTERM-PATCH (#805, #3004)
 import { AppBlobPrefix } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2176)
 
 export const WaveAppPathVarName = "WAVETERM_APP_PATH";
 export const WaveAppResourcesPathVarName = "WAVETERM_RESOURCES_PATH";
 export const WaveAppElectronExecPath = "WAVETERM_ELECTRONEXECPATH";
+const PDFViewerExtensionPrefix = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/"; // MOLTENTERM-PATCH (#3004)
 
 const MinZoomLevel = 0.4;
 const MaxZoomLevel = 2.6;
@@ -160,6 +161,42 @@ function frameOrAncestorHasName(frame: Electron.WebFrameMain, name: string): boo
     return false;
 }
 
+// MOLTENTERM-PATCH (#3004): a material's page frame loads its capability resource like the PDF viewer's frame does.
+function frameOrAncestorIsPreview(frame: Electron.WebFrameMain): boolean {
+    let cur: Electron.WebFrameMain = frame;
+    while (cur != null) {
+        if (isPreviewFrameName(cur.name)) {
+            return true;
+        }
+        cur = cur.parent;
+    }
+    return false;
+}
+
+function frameHoldsPreviewDocument(frame: Electron.WebFrameMain): boolean {
+    return typeof frame.url === "string" && isPDFPreviewDestination(frame.url, getWebServerEndpoint());
+}
+
+// MOLTENTERM-PATCH (#3004): a frame inside one that holds a capability document: the PDF viewer's own frames, and whatever
+// a page managed to put in its frame (the policy of a page closes `frame-src`, this does not rely on it). A page's script
+// may change its frame's name (`window.name`), never the document the frame holds, so these decide, not the name.
+function hasPreviewAncestor(frame: Electron.WebFrameMain): boolean {
+    let cur: Electron.WebFrameMain = frame.parent;
+    while (cur != null) {
+        if (frameHoldsPreviewDocument(cur)) {
+            return true;
+        }
+        cur = cur.parent;
+    }
+    return false;
+}
+
+// What the PDF viewer's own frames may go to besides a capability address: its extension, and a blob of the page's own
+// origin.
+function isPDFViewerDestination(url: string): boolean {
+    return url.startsWith(AppBlobPrefix) || url.startsWith(PDFViewerExtensionPrefix);
+}
+
 export function shFrameNavHandler(
     event: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>,
     host?: Electron.WebContents // MOLTENTERM-PATCH (#2176)
@@ -171,8 +208,21 @@ export function shFrameNavHandler(
     const url = event.url;
     const previewResource = isPDFPreviewDestination(url, getWebServerEndpoint());
     console.log(`frame-navigation url=${previewResource ? "[PDF resource]" : url} frame=${event.frame.name}`);
+    const underPreview = hasPreviewAncestor(event.frame);
+    if (!previewResource && (underPreview || frameHoldsPreviewDocument(event.frame))) {
+        // Before the name branches below: a page that renames its frame "webview" or "tsunami:…" must not reach the
+        // browser panel or a local port, and one that calls itself "pdfview" must not reach a local file. The frame that
+        // holds the document goes nowhere but to a capability; the PDF viewer's frames inside it go to their extension
+        // and their blob as well.
+        if (underPreview && isPDFViewerDestination(url)) {
+            return;
+        }
+        event.preventDefault();
+        console.log("frame navigation canceled, under a preview document", event.frame.name);
+        return;
+    }
     if (previewResource) {
-        if (!frameOrAncestorHasName(event.frame, "pdfview")) event.preventDefault();
+        if (!frameOrAncestorIsPreview(event.frame)) event.preventDefault();
         return;
     }
     if (event.frame.name == "webview") {
@@ -186,7 +236,7 @@ export function shFrameNavHandler(
     if (
         frameOrAncestorHasName(event.frame, "pdfview") &&
         (url.startsWith(AppBlobPrefix) || // MOLTENTERM-PATCH (#2847): a blob of the page's own origin, which was blob:file:/// for a file page
-            url.startsWith("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/") ||
+            url.startsWith(PDFViewerExtensionPrefix) ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-file?") ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-file/") ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-local-file?"))

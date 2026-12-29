@@ -398,22 +398,23 @@ func (r *Restarter) retryDue(fix secfix.Fix, force bool) bool {
 	return force || fix.RetryAt <= r.env.Now().UnixMilli()
 }
 
-// securityPlace says whether an agent may start now: not while the computer is loaded or short of memory, nor while the
-// agents at work fill the places this computer has (its budget, pkg/molten/resources). Waiting never makes another agent
-// leave.
+// securityPlace says whether an agent may start now: not while the computer's state is a real risk (a critical memory
+// pressure, the memory under its floor, an extreme load: a `warn` pressure or a loaded computer alone hold nothing, #3066),
+// nor while the agents at work fill the places this computer has (its budget, pkg/molten/resources). Waiting never makes
+// another agent leave.
 func (r *Restarter) securityPlace() (string, bool) {
 	read := r.env.SecurityFix.Resources
 	if read == nil {
 		return "", true
 	}
 	view := read()
-	if !view.Slots.Open {
+	if view.Agents.Available > 0 {
+		return "", true
+	}
+	if view.Agents.Reason == resources.ReasonMachineBusy {
 		return secfix.ReasonMachineBusy, false
 	}
-	if view.Agents.Available <= 0 {
-		return secfix.ReasonAgentLimit, false
-	}
-	return "", true
+	return secfix.ReasonAgentLimit, false
 }
 
 // securityWait keeps the fix waiting, with why, to be tried again after a while.

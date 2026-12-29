@@ -85,7 +85,9 @@ func leadsOnBranch(agents []mission.BranchAgent, branch string) map[string]bool 
 }
 
 // siblingSubagent (#2634): a sub-agent in a worktree on another branch of the PR's ticket (a retry started on its own
-// branch that pushes to the PR's) works on the PR; must match siblingSubagent in reviews-upcoming-model.ts.
+// branch that pushes to the PR's) works on the PR. A launcher takes the cautious side and never starts an agent on a PR
+// while one runs: it does not tell the part of a ticket from its whole delivery, as the panel's card does
+// (siblingSubagent in reviews-upcoming-model.ts, FR-REV-037 AC-5).
 func siblingSubagent(a mission.BranchAgent, headRef string, ticket int, names *ticketref.Resolver) bool {
 	if a.Kind != mission.UpcomingAgentSubagent || ticket <= 0 || a.Branch == "" || a.Branch == headRef || a.Worktree == "" {
 		return false

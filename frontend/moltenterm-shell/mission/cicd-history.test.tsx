@@ -261,9 +261,7 @@ describe("the history, by day (#2699)", () => {
     });
 
     it("puts the place tag of each run in the name's line, right after the name, as the live tab does (#2747)", () => {
-        const rows = historyOf(render())
-            .split('data-testid="cicd-history-run"')
-            .slice(1);
+        const rows = historyOf(render()).split('data-testid="cicd-history-run"').slice(1);
         expect(rows).toHaveLength(5);
         for (const row of rows) {
             const name = row.indexOf('data-testid="run-row-name"');
@@ -609,5 +607,85 @@ describe("when GitHub cannot be read", () => {
         expect(html).toContain("Local CI · develop");
         expect(html).not.toContain('data-testid="ci-branches"');
         expect(html).not.toContain('data-testid="cicd-history-scheduled"');
+    });
+});
+
+describe("where each job of a finished run ran (#2984)", () => {
+    const RunUrl = `${Repo}/actions/runs/9154`;
+    const handed = historyRuns(
+        {
+            runs: [
+                ciRun("c7", {
+                    status: "failure",
+                    jobs: [
+                        { name: "lint", title: "Lint", lane: "checks", status: "success", place: "local" },
+                        {
+                            name: "vitest",
+                            title: "Vitest",
+                            lane: "front",
+                            status: "failure",
+                            place: "remote",
+                            why: "remote: this computer is loaded",
+                            whytext: { code: "mission.ci.overflow.loaded" },
+                            where: "github-actions run 9154",
+                            url: RunUrl,
+                            remote: [
+                                {
+                                    file: "ci.yml",
+                                    name: "Frontend",
+                                    runid: 9154,
+                                    url: `${RunUrl}/job/2`,
+                                    status: "failed",
+                                },
+                            ],
+                        },
+                        {
+                            name: "gotest",
+                            title: "Go tests",
+                            lane: "back",
+                            status: "success",
+                            place: "local",
+                            back: true,
+                            why: "local: no remote run ran ci.yml / Backend on 9f8e7d6",
+                            whytext: {
+                                code: "mission.ci.overflow.notCovered",
+                                vars: { jobs: "ci.yml / Backend", sha: "9f8e7d6" },
+                            },
+                        },
+                    ],
+                }),
+            ],
+            branches: [],
+        },
+        [],
+        null
+    );
+
+    it("tags a run that ran in both places once per place, and says how many jobs went to GitHub", () => {
+        const html = historyOf(render({ runs: handed }));
+        const tags = [...html.matchAll(/data-testid="cicd-live-place"[^>]*>(?:<svg.*?<\/svg>)?([^<]*)</g)].map(
+            (m) => m[1]
+        );
+        expect(tags).toEqual(["This computer · 2", "GitHub · 1"]);
+    });
+
+    it("keeps, per job, where it ran and why, and links the remote log of the job that went there", () => {
+        const html = render({ runs: handed, unfolded: ["ci:c7"] });
+        expect(html).toContain("log of vitest");
+        expect(html).toContain('data-testid="cicd-live-remote-run"');
+        expect(html).toContain("Run 9154 on GitHub");
+        const trails = [...html.matchAll(/data-testid="run-row-step-where" data-where="(\w+)"/g)].map((m) => m[1]);
+        expect(trails).toEqual(["here", "remote", "back"]);
+        const why = html.match(/data-testid="cicd-live-why".*?<\/div>/)?.[0] ?? "";
+        expect(why).toContain("Remote: this computer is loaded.");
+        expect(why).toContain("Here: no remote run ran ci.yml / Backend on 9f8e7d6.");
+    });
+
+    it("files the run under this computer and under GitHub in the filter", () => {
+        for (const filter of ["local", "github"] as const) {
+            const html = historyOf(render({ runs: handed, filter }));
+            expect(html).toContain('data-testid="cicd-history-day"');
+            expect(html).not.toContain('data-testid="cicd-history-empty"');
+        }
     });
 });

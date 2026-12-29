@@ -11,6 +11,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
 import type * as monaco from "monaco-editor"; // MOLTENTERM-PATCH (#453)
 import { useEffect } from "react";
+import { giveKeyboardBack } from "./preview-file-focus"; // MOLTENTERM-PATCH (#2899)
 import type { SpecializedViewProps } from "./preview";
 
 export const shellFileMap: Record<string, string> = {
@@ -42,6 +43,12 @@ function CodeEditPreview({ model }: SpecializedViewProps) {
     const setNewFileContent = useSetAtom(model.newFileContent);
     const fileInfo = useAtomValue(model.statFile);
     const fileName = fileInfo?.path || fileInfo?.name;
+    const refreshVersion = useAtomValue(model.refreshVersion); // MOLTENTERM-PATCH (#2899)
+
+    // MOLTENTERM-PATCH (#2899): this runs once the file read again is shown, when the editor has lost the keyboard
+    useEffect(() => {
+        giveKeyboardBack(model);
+    }, [refreshVersion]);
 
     const baseName = fileName ? fileName.split("/").pop() : null;
     const language = baseName && shellFileMap[baseName] ? shellFileMap[baseName] : undefined;

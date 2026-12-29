@@ -14,7 +14,7 @@ import {
     PendingHandoffBrief,
 } from "../agent-handoff-types";
 import { agentCallName, AgentStateInfo, agentStateLabel, AgentStatesData } from "../agent-state-model";
-import { t } from "../i18n/i18n";
+import { t, tCount } from "../i18n/i18n";
 import { checkNeedsAnswer } from "../notification-attention";
 import { badgeCount } from "../notification-rules";
 import {
@@ -39,6 +39,16 @@ import { workspaceShownName } from "../workspace-default-name";
 import { checkRowHandled, HandledRow, HandledRows } from "./boss-handled";
 import type { Badge, PeekWaitingRow } from "./boss-overview";
 import { attentionAgents } from "./boss-overview";
+import {
+    CardMarks,
+    cardNews,
+    PrFacts,
+    PrGroup,
+    prGroupsOf,
+    siblingKeyOf,
+    sortMembers,
+    ToHandleCard,
+} from "./boss-pr-cards";
 
 export type ToHandleTone = "error" | "waiting" | "success";
 
@@ -51,6 +61,8 @@ export type ToHandleRun =
     | { kind: "goto"; sessionId: string }
     | { kind: "integration"; dir: string; number: number }
     | { kind: "rerun"; dir: string; number: number }
+    // Reruns the failing CI of several pull requests of a card at once (#2948).
+    | { kind: "rerunall"; dir: string; numbers: number[] }
     | { kind: "external"; url: string }
     | { kind: "answer"; entry: MoltentermNotification; action: NotificationAction }
     // A hand-off request's answer: the route the request's notification answers through (FR-BOSS-005).
@@ -119,6 +131,11 @@ export type ToHandleItem = {
     actions: ToHandleAction[];
     // Set on the rows of the "Mise en relation" group: the card draws them apart, with what the receiver would see.
     handoff?: HandoffRow;
+    // Set on the row of a pull request: what the card it joins reads of it (FR-BOSS-016).
+    pr?: PrFacts;
+    // Set on the row that stands for a card of pull requests: its members are the rows each one stands for on its own.
+    // Its seen is the card's: nothing joined it since the developer saw it.
+    card?: ToHandleCard;
 };
 
 // An agent that finished. blockid, tabid and sessionid are where its view and terminal are, for the card's Go to (#2195);
@@ -149,6 +166,11 @@ export type ToHandleList = {
     parked: number;
     // Their keys: a row that comes back from Later is not news.
     parkedKeys?: string[];
+    // The pull requests that wait for the developer, by kind of wait and place, whether they show as a card or each on
+    // its own (FR-BOSS-016): what the marks of the cards are reconciled with.
+    groups?: PrGroup[];
+    // The projects whose pull requests were read: a card of one of them that holds nothing is gone.
+    loadedDirs?: string[];
 };
 
 export type ToHandleInput = {
@@ -164,6 +186,8 @@ export type ToHandleInput = {
     handled?: HandledRows;
     // The hand-off requests wavesrv holds for the developer (#1926), none until a first reading is in.
     handoffs?: PendingHandoff[];
+    // What the developer saw of the cards of pull requests, and which of them were grouped (FR-BOSS-016).
+    cards?: CardMarks;
 };
 
 // The rank of a row: errors first (a stopped agent, a failing CI), then what waits for an answer, then what is ready.
@@ -316,7 +340,37 @@ function noticeItem(entry: MoltentermNotification): ToHandleItem {
     };
 }
 
-// The rows of a project's pull requests the developer waits on: a failing CI, or a PR ready to merge.
+// A pull request that waits for the developer's gesture (FR-BOSS-016): a conflict, changes requested, a branch behind its
+// base, a merge GitHub blocks. A failing CI is the red card's (blocked by a failure), and a merge that waits only for
+// checks that still run asks nothing of the developer yet.
+export function waitsForAction(pr: ReviewPr): boolean {
+    if (pr.draft) {
+        return false;
+    }
+    if (pr.merge === "conflicts" || pr.merge === "behind") {
+        return true;
+    }
+    if ((pr.reviewdecision ?? "").toUpperCase() === "CHANGES_REQUESTED") {
+        return true;
+    }
+    return pr.merge === "blocked" && pr.ci?.state !== "pending";
+}
+
+function unblockReason(pr: ReviewPr): TextRef {
+    if (pr.merge === "conflicts") {
+        return { key: "reviews.merge.why.conflicts", vars: { base: pr.base ?? "" } };
+    }
+    if ((pr.reviewdecision ?? "").toUpperCase() === "CHANGES_REQUESTED") {
+        return { key: "reviews.merge.why.changes" };
+    }
+    if (pr.merge === "behind") {
+        return { key: "boss.todo.prBehind", vars: { base: pr.base ?? "" } };
+    }
+    return { key: "reviews.merge.why.rule" };
+}
+
+// The rows of a project's pull requests the developer waits on: a failing CI, a PR that waits for a gesture to unblock
+// it, or a PR ready to merge. A pull request is in one state at a time, the gravest.
 function prItems(answer: ReviewsAnswer, readied: ReadiedPrs): ToHandleItem[] {
     const rtn: ToHandleItem[] = [];
     const place = lastSegment(answer.dir);
@@ -325,11 +379,37 @@ function prItems(answer: ReviewsAnswer, readied: ReadiedPrs): ToHandleItem[] {
             rtn.push(failedCiItem(answer.dir, pr, place));
             continue;
         }
+        if (waitsForAction(pr)) {
+            rtn.push(unblockItem(answer.dir, pr, place));
+            continue;
+        }
         if (mergeableNow(pr)) {
             rtn.push(readyItem(answer.dir, pr, place));
         }
     }
     return rtn;
+}
+
+// The buttons of a pull request's row: the Integration panel's door to it and the PR's page.
+function prActions(dir: string, pr: ReviewPr): ToHandleAction[] {
+    return [
+        {
+            id: "integration",
+            primary: false,
+            labelKey: "boss.todo.openIntegration",
+            disabled: false,
+            run: { kind: "integration", dir, number: pr.number },
+        },
+        {
+            id: "pr",
+            primary: false,
+            labelKey: "boss.todo.seePr",
+            disabled: !pr.url,
+            run: { kind: "external", url: pr.url ?? "" },
+        },
+        laterAction(),
+        ignoreAction(),
+    ];
 }
 
 // The review answers the rows are built from (#2223): a project whose last reading failed keeps its last good answer, so
@@ -365,18 +445,20 @@ export function ciFailureSince(pr: ReviewPr): number {
 
 function failedCiItem(dir: string, pr: ReviewPr, place: string): ToHandleItem {
     const checks = checkNames(checksOf(pr.ci, "failure"));
+    const line: TextRef = { key: "boss.todo.ciFailed", vars: { checks } };
     return {
         key: `ci:${dir}:${pr.number}`,
         tone: "error",
         notice: null,
         lineFromNotice: false,
         name: `#${pr.number}`,
-        line: { key: "boss.todo.ciFailed", vars: { checks } },
+        line,
         place,
         dir,
         since: ciFailureSince(pr),
         rank: RankError,
         seen: false,
+        pr: { number: pr.number, title: pr.title ?? "", state: "blocked", reason: line },
         actions: markPrimary([
             {
                 id: "failure",
@@ -398,6 +480,25 @@ function failedCiItem(dir: string, pr: ReviewPr, place: string): ToHandleItem {
     };
 }
 
+function unblockItem(dir: string, pr: ReviewPr, place: string): ToHandleItem {
+    const line = unblockReason(pr);
+    return {
+        key: `unblock:${dir}:${pr.number}`,
+        tone: "waiting",
+        notice: null,
+        lineFromNotice: false,
+        name: `#${pr.number}`,
+        line,
+        place,
+        dir,
+        since: prSince(pr),
+        rank: RankWait,
+        seen: false,
+        pr: { number: pr.number, title: pr.title ?? "", state: "waiting", reason: line },
+        actions: markPrimary(prActions(dir, pr)),
+    };
+}
+
 function readyItem(dir: string, pr: ReviewPr, place: string): ToHandleItem {
     return {
         key: `ready:${dir}:${pr.number}`,
@@ -411,24 +512,52 @@ function readyItem(dir: string, pr: ReviewPr, place: string): ToHandleItem {
         since: prSince(pr),
         rank: RankReady,
         seen: false,
-        actions: markPrimary([
-            {
-                id: "integration",
-                primary: false,
-                labelKey: "boss.todo.openIntegration",
-                disabled: false,
-                run: { kind: "integration", dir, number: pr.number },
-            },
-            {
-                id: "pr",
-                primary: false,
-                labelKey: "boss.todo.seePr",
-                disabled: !pr.url,
-                run: { kind: "external", url: pr.url ?? "" },
-            },
-            laterAction(),
-            ignoreAction(),
-        ]),
+        pr: { number: pr.number, title: pr.title ?? "", state: "ready", reason: { key: "boss.todo.prReady" } },
+        actions: markPrimary(prActions(dir, pr)),
+    };
+}
+
+// The row that stands for a card of pull requests (FR-BOSS-016): the card's own buttons, one place to open and, when the
+// card holds failing CI, one button that reruns them. It is as new as its newest item, and as grave as its gravest.
+function cardItem(group: PrGroup, marks: CardMarks): ToHandleItem {
+    const members = sortMembers(group.members);
+    const failing = members.filter((member) => member.pr?.state === "blocked");
+    const news = cardNews(members, marks?.[group.cardKey], marks?.[siblingKeyOf(group.cardKey)]);
+    const lead = members[0];
+    const actions: ToHandleAction[] = [
+        {
+            id: "integration",
+            primary: false,
+            labelKey: "boss.todo.openIntegration",
+            disabled: false,
+            run: { kind: "integration", dir: group.dir, number: lead.pr?.number ?? 0 },
+        },
+    ];
+    if (failing.length > 0) {
+        actions.push({
+            id: "rerunall",
+            primary: false,
+            labelKey: "boss.group.notes.rerunFailed",
+            labelVars: { count: failing.length },
+            disabled: false,
+            run: { kind: "rerunall", dir: group.dir, numbers: failing.map((member) => member.pr.number) },
+        });
+    }
+    actions.push(laterAction());
+    return {
+        key: group.cardKey,
+        tone: group.kind === "prMerge" ? "success" : failing.length > 0 ? "error" : "waiting",
+        notice: null,
+        lineFromNotice: false,
+        name: "",
+        line: { key: `boss.group.notes.${group.kind}` },
+        place: lastSegment(group.dir),
+        dir: group.dir,
+        since: Math.max(...members.map((member) => member.since)),
+        rank: Math.min(...members.map((member) => member.rank)),
+        seen: news.length === 0,
+        actions: markPrimary(actions),
+        card: { kind: group.kind, dir: group.dir, members, news },
     };
 }
 
@@ -515,10 +644,21 @@ export function buildToHandle(input: ToHandleInput): ToHandleList {
     const notices = (input.notifications ?? [])
         .filter((entry) => checkNeedsAnswer(entry) && !consumed.has(entry.id))
         .map(noticeItem);
-    const prs = Object.values(input.answers ?? {})
-        .filter((answer) => answer?.state === "ok")
-        .flatMap((answer) => prItems(answer, input.readied));
-    const all = [...handoffs, ...agents, ...notices, ...prs].filter((item) => !checkRowHandled(input.handled, item));
+    const answered = Object.values(input.answers ?? {}).filter((answer) => answer?.state === "ok");
+    const prs = answered
+        .flatMap((answer) => prItems(answer, input.readied))
+        .filter((item) => !checkRowHandled(input.handled, item));
+    // A pull request set aside with Later is out of its card; the card itself can be set aside as a whole.
+    const setAside = prs.filter((item) => input.parked?.[item.key] === true);
+    const groups = prGroupsOf(prs.filter((item) => input.parked?.[item.key] !== true));
+    // One card per kind of wait and place once it holds two pull requests or more, and for good once it did: a place that
+    // holds one only ever keeps its row on its own (FR-BOSS-016, AC-6).
+    const prRows = groups.flatMap((group) =>
+        group.members.length >= 2 || input.cards?.[group.cardKey]?.grouped === true
+            ? [cardItem(group, input.cards)]
+            : group.members
+    );
+    const all = [...handoffs, ...agents, ...notices, ...prRows].filter((item) => !checkRowHandled(input.handled, item));
     const items = all.filter((item) => input.parked?.[item.key] !== true).sort(byUrgency);
     const info: InfoItem[] = Object.values(input.states?.states ?? {})
         .filter((state) => state?.state === "done")
@@ -537,8 +677,10 @@ export function buildToHandle(input: ToHandleInput): ToHandleList {
     return {
         items,
         info,
-        parked: all.length - items.length,
-        parkedKeys: all.filter((item) => input.parked?.[item.key] === true).map((item) => item.key),
+        parked: all.length - items.length + setAside.length,
+        parkedKeys: [...all, ...setAside].filter((item) => input.parked?.[item.key] === true).map((item) => item.key),
+        groups,
+        loadedDirs: answered.map((answer) => answer.dir),
     };
 }
 
@@ -552,6 +694,10 @@ export function toHandleLineText(item: ToHandleItem): string {
     if (item.lineFromNotice && item.notice != null) {
         return notificationMessage(item.notice);
     }
+    // A card says its kind of wait, in the singular while it holds one item.
+    if (item.card != null) {
+        return tCount(item.line.key, item.card.members.length);
+    }
     return item.line.key != null ? t(item.line.key, item.line.vars) : (item.line.text ?? "");
 }
 
@@ -563,7 +709,10 @@ export function toHandleHeadline(item: ToHandleItem): string {
     if (item.key.startsWith("agent:") && !item.lineFromNotice) {
         return line;
     }
-    if (item.key.startsWith("ci:") || item.key.startsWith("ready:")) {
+    if (item.card != null) {
+        return line;
+    }
+    if (item.key.startsWith("ci:") || item.key.startsWith("ready:") || item.key.startsWith("unblock:")) {
         return name ? `${line} (${name})` : line;
     }
     return name && line ? `${name}: ${line}` : name || line;

@@ -13,6 +13,7 @@ import { BookmarkDialog, BookmarkDialogRequest } from "../browser/bookmark-dialo
 import { BookmarkMark, PlaceMarker, placeTitle } from "../browser/bookmark-parts";
 import { childrenOf, nodeOf, PlaceCatalog, PlaceNode } from "../browser/bookmark-places";
 import { useBookmarkStore, useCatalog, useHere } from "../browser/bookmark-world";
+import { readableAddress } from "../browser/local-page";
 import {
     Bookmark,
     BookmarkFolder,
@@ -113,8 +114,12 @@ function BookmarkRow({
                         </span>
                     ) : null}
                 </div>
-                <div className="truncate font-mono text-11 text-muted" data-tip={bookmark.url}>
-                    {bookmark.url}
+                <div
+                    className="truncate font-mono text-11 text-muted"
+                    data-tip={readableAddress(bookmark.url)}
+                    data-testid="bookmark-row-address"
+                >
+                    {readableAddress(bookmark.url)}
                 </div>
                 {bookmark.description !== "" ? (
                     <div className="mt-0.5 line-clamp-2 text-12 whitespace-pre-line text-secondary">

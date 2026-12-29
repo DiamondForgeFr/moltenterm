@@ -103,7 +103,7 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	if err := e.fetch(ctx, p.Root); err != nil {
 		// What origin holds cannot be read: the checks that read it would answer from stale refs.
 		r.problem("%v", err)
-		e.checkGithub(ctx, r, p, v)
+		e.checkGithub(ctx, r, p, v, nil)
 		return
 	}
 	if where := e.tagTaken(ctx, p.Root, tag); where != "" {
@@ -116,11 +116,12 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	} else {
 		r.ok("%s is the next release of its channel", tag)
 	}
+	line := e.checkLine(ctx, r, p, tag, v, pr)
 	if e.revParse(ctx, p.Root, "origin/"+p.Release) == "" {
 		r.problem("%v", p.releaseBranchMissing())
 	} else {
 		r.ok("origin has %s", p.Release)
-		if pending := e.releasesNotCarriedBack(ctx, p); len(pending) > 0 {
+		if pending := e.releasesNotCarriedBack(ctx, p, line); len(pending) > 0 {
 			r.problem("%s holds release commits %s lacks (%s): merge their sync-back pull request first, or run molten release sync-back", p.Release, p.Trunk, strings.Join(pending, ", "))
 		} else {
 			r.ok("%s holds no release commit %s lacks", p.Release, p.Trunk)
@@ -129,19 +130,66 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	if pr {
 		if branch, err := p.RcBranch(v); err != nil {
 			r.problem("%v", err)
+		} else if line != nil {
+			r.ok("%s goes on from its head on origin (%s)", branch, shortSha(line.Commit))
+			e.checkStableAfterCandidate(ctx, r, p, v, line)
 		} else if e.revParse(ctx, p.Root, "origin/"+p.Trunk) == "" {
 			r.problem("origin has no %s branch", p.Trunk)
 		} else {
 			r.ok("%s will be made from %s", branch, p.Trunk)
 		}
+	} else if line != nil {
+		e.checkStableAfterCandidate(ctx, r, p, v, line)
 	}
-	e.checkGithub(ctx, r, p, v)
+	e.checkGithub(ctx, r, p, v, line)
+}
+
+// checkLine reads the release line the tag is cut on (FR-REL-007) and refuses a release of another version while one is
+// open. nil: the tag has no line, and every step is what it always was. A version with a branch on origin and no freeze
+// behind it is warned of in the direct flow only: the pull-request flow leaves an rc-X.Y.Z of its own on origin after each
+// candidate, so there the branch is expected and the warning would be noise.
+func (e *Env) checkLine(ctx context.Context, r *readiness, p *Project, tag string, v versions.Version, pr bool) *ReleaseLine {
+	if err := e.refuseOtherLine(ctx, p, tag, v); err != nil {
+		r.problem("%v", err)
+		return nil
+	}
+	line, err := e.liveLine(ctx, p, v)
+	if err != nil {
+		r.problem("%v", err)
+		return nil
+	}
+	if line != nil {
+		r.ok("%s is released from its line %s (%s), never from %s", tag, line.Name, shortSha(line.Commit), p.Trunk)
+	} else if !pr {
+		e.warnLinePredatesRecord(ctx, r, p, v)
+	}
+	return line
+}
+
+// checkStableAfterCandidate refuses a public release, by pull request or directly, when the line moved past its last
+// candidate: what ships must be what a candidate carried.
+func (e *Env) checkStableAfterCandidate(ctx context.Context, r *readiness, p *Project, v versions.Version, line *ReleaseLine) {
+	if v.IsRc() {
+		return
+	}
+	tag, after, err := e.movedPastLastCandidate(ctx, p, line)
+	switch {
+	case err != nil:
+		r.problem("%v", err)
+	case len(after) > 0:
+		r.problem("%s", movedPastMessage(line, tag, after))
+	case tag != "":
+		r.ok("%s is where its last candidate %s left it", line.Name, tag)
+	}
 }
 
 // checkGithub checks what a project on GitHub needs from it: gh answers (the milestone is read through it), the
 // version's milestone is there, and the release ticket is, when the commit format names one. A missing milestone is
-// only a warning for a project whose commits name no ticket: a milestone reports, it does not block (FR-REL-002).
-func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versions.Version) {
+// only a warning for a project whose commits name no ticket: a milestone reports, it does not block (FR-REL-002). The
+// release of an open line is the exception: an open ticket of its milestone refuses the public release
+// (checkLineMilestone), and every other thing to look at is listed as a warning, as the list of what the line ships says
+// it (checkShips, FR-REL-011).
+func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versions.Version, line *ReleaseLine) {
 	base := v.Base().String()
 	read := e.milestoneReader(p.Root, base)
 	githubFailed := false
@@ -161,8 +209,12 @@ func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versi
 			}
 		default:
 			r.ok("milestone %s is open", m.Title)
-			if len(m.Issues) > 0 {
+			if line == nil && len(m.Issues) > 0 {
 				r.warn("%d open issue(s) in milestone %s (reported, not blocking)", len(m.Issues), m.Title)
+			}
+			if line != nil {
+				e.checkLineMilestone(r, p, v, base, m)
+				e.checkShips(ctx, r, p, line)
 			}
 		}
 	}
@@ -170,6 +222,25 @@ func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versi
 	if p.Convention.TicketScope && (!githubFailed || e.givenTicket() > 0) {
 		e.checkTicket(ctx, r, p, base, read)
 	}
+}
+
+// checkLineMilestone is the one thing of what a line ships that is more than a warning (FR-REL-011): an open ticket of the
+// line's milestone refuses the public release, and a candidate leaves with it listed. It reads the milestone checkGithub
+// has read, never a second answer of GitHub, which a failing read could leave empty: a public release must not leave with
+// open tickets because GitHub hiccuped once. A stand-in milestone of another title (a "v1" for 1.x.y) is not the line's.
+func (e *Env) checkLineMilestone(r *readiness, p *Project, v versions.Version, base string, m *Milestone) {
+	if MilestoneKey(m.Title) != base {
+		return
+	}
+	blocking := m.BlockingIssues(p, base)
+	if len(blocking) == 0 {
+		return
+	}
+	if v.IsRc() {
+		r.warn("%d open ticket(s) in milestone %s leave with the candidate (reported, not blocking): %s", len(blocking), m.Title, openList(blocking))
+		return
+	}
+	r.problem("%v", m.ReleaseRefusal(p, base))
 }
 
 // checkTicket finds the release ticket, or creates it, and says which. 0: there is none, and the report says why.

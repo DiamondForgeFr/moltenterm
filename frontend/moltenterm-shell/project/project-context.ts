@@ -5,6 +5,7 @@
 // panels) and handed to the cards, so a card never opens its own subscription or poll.
 
 import { useSyncExternalStore } from "react";
+import type { BuildStart } from "../mission/builds-model";
 import { CiState } from "../mission/ci-model";
 import { ProjectGroup } from "../mission/group-model";
 import { ActiveProject } from "../mission/mission-frame";
@@ -26,8 +27,9 @@ export type ProjectCardProps = {
     reloadRelease: () => void;
     // The release in flight, followed once by the Project view for the "In progress" band and the Now card (#2188).
     releaseFollow?: ReleaseFollow;
-    // Starts a declared build (the trust prompt opens when needed); resolves to the error, if any.
-    startBuild: (buildId: string) => Promise<string>;
+    // Starts a declared build (the trust prompt opens when needed); resolves to the error, if any. build says what it is
+    // made from (FR-REL-009); without it the project's kept source decides.
+    startBuild: (buildId: string, build?: BuildStart) => Promise<string>;
     // Starts a declared adapter step as the CD tab's Run button does (the trust prompt opens when needed).
     startStep: (stepId: string) => void;
     // Starts the local CI on a branch (the trust prompt opens when needed).

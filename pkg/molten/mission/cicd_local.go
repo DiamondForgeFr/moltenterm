@@ -36,6 +36,9 @@ func ciJobSteps(jobs []CiJobRecord, usual map[string]int64) []CicdStep {
 			step.Status = CicdStepRunning
 		case CiStateSuccess:
 			step.Status = CicdStepDone
+			if job.Reused {
+				step.Conclusion, step.ReusedFrom = CicdConclusionReused, job.ReusedFrom
+			}
 		case CiStateFailure:
 			step.Status = CicdStepFailed
 		case CiStateInterrupted:
@@ -45,6 +48,7 @@ func ciJobSteps(jobs []CiJobRecord, usual map[string]int64) []CicdStep {
 		default:
 			step.Status = CicdStepTodo
 		}
+		ciStepWhere(&step, job)
 		rtn = append(rtn, step)
 	}
 	return rtn
@@ -73,6 +77,9 @@ func ciJobUsual(runs []CiRunRecord) map[string]int64 {
 func ciUsualRunMs(jobs []CiJobRecord, usual map[string]int64) int64 {
 	lanes := map[string]int64{}
 	for _, job := range jobs {
+		if job.Reused {
+			continue
+		}
 		ms := usual[job.Name]
 		if ms == 0 {
 			return 0
@@ -136,6 +143,7 @@ func ciRunToCicd(rec CiRunRecord, usual map[string]int64) CicdRun {
 	}
 	if state == CicdStateFailure || state == CicdStateInterrupted {
 		rtn.Failure = failureOf(rtn.Steps)
+		ciRemoteFailure(rtn.Failure, rtn.Steps)
 		if rec.Error != "" {
 			if rtn.Failure == nil {
 				rtn.Failure = &CicdFailure{}
@@ -153,7 +161,7 @@ func ciWaitOf(jobs []CiJobRecord) (string, *uimsg.Text) {
 			return job.Wait, job.WaitText
 		}
 	}
-	return "", nil
+	return ciRemoteWaitOf(jobs)
 }
 
 func runRunState(state string) string {

@@ -94,8 +94,9 @@ const SignInstructions = " Sign your work: add the trailer `molten agent whoami 
 // pkg/molten/agentdocs/materials.md); declaring it makes any agent equal to those MoltenTerm reads.
 const MaterialsInstructions = " What you produce for the developer outside the repository (a page, a report, a " +
 	"capture, a recording, a link), declare it with `molten material add <path|url> --title \"...\"` so MoltenTerm " +
-	"keeps it for the project; `molten material list` lists them. Details: materials.md in the folder `molten docs` " +
-	"prints."
+	"keeps it for the project; `molten material list` lists them. Keep the work worth keeping (mockups, screenshots, " +
+	"recordings, reports, briefs) in the project's work folder, not in a temporary folder: `molten work path [<ticket>]` " +
+	"makes it and prints its path. Details: materials.md and work-folder.md in the folder `molten docs` prints."
 
 // FilesInstructions: an agent shows what it searched for in its tab's file panel (FR-FILE-002,
 // pkg/molten/agentdocs/files.md), whatever agent CLI it is.
@@ -114,7 +115,10 @@ const PagesInstructions = " To show a page to the user (\"open the doc\", \"show
 	"and `molten open` both do it; the user is asked first when the page is theirs; newTab: true, or `--new-tab`, " +
 	"opens a second copy on purpose). " +
 	"To bring a page you already have open back in front of the user, call tabs_show on its tab. " +
-	"From a shell that has no MCP server, `molten browser list|open|read|show|close` does the same with the same rules. " +
+	"Every tool of this server is also a command, `molten browser list|open|read|show|close|find|click|type|screenshot|forget` " +
+	"and the rest of `molten help`, with the same rules: they work in every agent and carry on when this server is missing " +
+	"or has dropped (a stdio server that stopped is not restarted), so use them then; a screenshot is a file whose path " +
+	"the command prints. The mt-browser skill teaches them. " +
 	"Details: pages.md in the folder `molten docs` prints."
 
 // BookmarksInstructions: the web pages the developer bookmarked, at the app, context, workspace or project level, with a
@@ -142,11 +146,12 @@ const DecisionsInstructions = " When an agent stopped to ask for a decision and 
 // puts server instructions in its system prompt, so the agent can sign its briefs and knows it is addressed.
 func AgentInstructions(firstName string) string {
 	rtn := PagesInstructions + " To hand work to another agent when the user asks (\"send this to Jérôme\"), call " +
-		"list_agents, then send_to_agent with a brief the receiver can act on alone." + MaterialsInstructions + FilesInstructions +
+		"list_agents, then send_to_agent with a brief the receiver can act on alone (`molten agent list --active` and " +
+		"`molten agent send <first-name>` do the same from a shell)." + MaterialsInstructions + FilesInstructions +
 		BookmarksInstructions + LearningInstructions + DecisionsInstructions
 	if firstName != "" {
 		rtn = fmt.Sprintf(" In MoltenTerm your first name is %s: the user and other agents call you by it, and handoffs you "+
-			"send are signed with it.", firstName) + rtn + SignInstructions
+			"send are signed with it. `molten agent whoami` prints it too, with or without this server.", firstName) + rtn + SignInstructions
 	}
 	return rtn
 }

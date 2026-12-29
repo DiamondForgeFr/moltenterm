@@ -18,6 +18,7 @@
 // During a brainstorm the group takes the brainstorm layout (FR-BOSS-010 AC23, #2285, brainstormLayout): the rail and
 // the block give way to the brainstorm panel beside the square, and the talk window under both is wide and open.
 
+import { ClientModel } from "@/app/store/client-model";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -35,9 +36,12 @@ import {
     useRef,
     useState,
 } from "react";
-import { ContextScope } from "../contexts/context-scope";
+import { allAgentsAtom } from "../agent-state-slices";
+import { AgentStates } from "../agent-state-store";
 import { AiIcon } from "../ai-icon";
 import { BrainstormStateAtom } from "../brainstorm/brainstorm-boot";
+import { readContexts } from "../contexts/context-model";
+import { ContextScope } from "../contexts/context-scope";
 import { isActive, overallDownloadProgress } from "../downloads/downloads-model";
 import { DownloadsModel } from "../downloads/downloads-store";
 import { useLocale, useT } from "../i18n/i18n";
@@ -46,6 +50,7 @@ import { keepAwakeActive } from "../keepawake-model";
 import { KeepAwakeModel } from "../keepawake-store";
 import { modalIsOpen } from "../modal-open";
 import { MoltentermNotifications } from "../notifications-store";
+import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { Tether } from "../tether/tether";
 import { RopePx, tetherLine } from "../tether/tether-model";
@@ -79,6 +84,7 @@ import {
     holdsHover,
     HoverIntent,
     InitialPanels,
+    keepsEscape,
     neighbourPanel,
     panelHeight,
     PanelId,
@@ -106,9 +112,10 @@ import { BrokkKeepAwakePanel } from "./brokk-keepawake-panel";
 import { brokkMenuItems } from "./brokk-menu";
 import type { Slide } from "./brokk-mooring-model";
 import { buildNotes, consultedIds, noteFacts, NoteRow } from "./brokk-notes-model";
+import { notesOwnContextFirst } from "./brokk-notes-order";
 import { NotificationsPanel } from "./brokk-notes-panel";
-import { PanelContentAttr, PanelHeadAttr } from "./brokk-panel-frame";
-import { AgentsPanel, DownloadsPanel, SessionsPanel } from "./brokk-rows-panels";
+import { PanelContentAttr, PanelFrame, PanelHeadAttr } from "./brokk-panel-frame";
+import { DownloadsPanel, SessionsPanel } from "./brokk-rows-panels";
 import { BrokkSession } from "./brokk-session";
 import { BrokkTalk } from "./brokk-talk";
 import { talkWaits } from "./brokk-talk-model";
@@ -129,6 +136,10 @@ const UseTickMs = 60000;
 const BrainstormPanel = lazy(() =>
     import("../brainstorm/brainstorm-panel").then((mod) => ({ default: mod.BrainstormPanel }))
 );
+
+// The Agents panel and the agent queue it lists (FR-MC-056, #2995) load the first time the panel opens, outside the
+// JavaScript every view loads up front (NFR-PERF-003, bundle.initialJsMB).
+const AgentsPanel = lazy(() => import("./brokk-agents-panel").then((mod) => ({ default: mod.AgentsPanel })));
 
 // The usage block under the square (the week grid and the providers not used lately, brokk-usage-block.tsx) loads on
 // demand, outside the JavaScript every view loads up front (NFR-PERF-003, bundle.initialJsMB, #2341). The host asks for it
@@ -343,7 +354,10 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
     const talk = useAtomValue(session.stateAtom, { store: globalStore });
     const exchange = useAtomValue(session.exchangeAtom, { store: globalStore });
     const unseenId = useAtomValue(session.unseenIdAtom, { store: globalStore });
-    const agentStates = useAtomValue(ContextScope.getInstance().scopedAgentsAtom, { store: globalStore });
+    const agentStates = useAtomValue(allAgentsAtom(AgentStates.getInstance().dataAtom), { store: globalStore });
+    const otherContext = useAtomValue(ContextScope.getInstance().otherContextAtom, { store: globalStore });
+    const clientMeta = useAtomValue(ClientModel.getInstance().clientAtom, { store: globalStore })?.meta;
+    const contexts = useMemo(() => readContexts(clientMeta), [clientMeta]);
     const downloadItems = useAtomValue(downloads.itemsAtom, { store: globalStore });
     const running = useAtomValue(downloads.ringAtom, { store: globalStore });
     const transfers = useAtomValue(downloads.transfersAtom, { store: globalStore });
@@ -425,9 +439,9 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
     }, [report.cut]);
 
     const rows = useMemo(
-        () => buildNotes({ toHandle, entries, settings, now }),
+        () => notesOwnContextFirst(buildNotes({ toHandle, entries, settings, now }), otherContext),
         // The words of a row follow the language, and a wait turns grave with time.
-        [toHandle, entries, settings, now, locale]
+        [toHandle, entries, settings, now, locale, otherContext]
     );
     const facts = noteFacts(rows);
     const agentBlocked = attentionAgents(agentStates).length > 0;
@@ -659,6 +673,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
             const action = cardKeyAction(input);
             if (
                 !action.hide ||
+                keepsEscape(document.activeElement) ||
                 !closesCardIn(brainstormingRef.current, "escape", typingTarget(document.activeElement))
             ) {
                 return;
@@ -738,6 +753,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                         parked={toHandle.parked}
                         now={now}
                         workspaces={workspaces}
+                        contexts={contexts}
                         highlightIds={highlight}
                         actions={actions}
                         onLeave={leave}
@@ -746,7 +762,20 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                     />
                 );
             case "agents":
-                return <AgentsPanel now={now} workspaces={workspaces} actions={actions} onClose={closePanel} />;
+                return (
+                    <Suspense
+                        fallback={
+                            <PanelFrame id="agents" title={t("boss.group.panels.agents")} onClose={closePanel}>
+                                <div className="flex items-center gap-2 py-3 text-12 text-secondary">
+                                    <DominoLoader />
+                                    {t("sessions.view.loading")}
+                                </div>
+                            </PanelFrame>
+                        }
+                    >
+                        <AgentsPanel now={now} workspaces={workspaces} actions={actions} onClose={closePanel} />
+                    </Suspense>
+                );
             case "sessions":
                 return (
                     <SessionsPanel

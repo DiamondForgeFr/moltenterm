@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +33,10 @@ type fakePr struct {
 	Checks     []map[string]string
 	MergeOid   string
 	Body       string
+	// NoRefs: GitHub links no closing issue, as for a PR that does not target the default branch (#3079).
+	NoRefs bool
+	// ReviewDecision: GitHub's review decision ("CHANGES_REQUESTED", "APPROVED", ""), FR-REV-037.
+	ReviewDecision string
 }
 
 func (p fakePr) json() []byte {
@@ -50,9 +55,13 @@ func (p fakePr) json() []byte {
 		"closingIssuesReferences": []map[string]int{{"number": 590}},
 		"body":                    p.Body,
 		"author":                  map[string]string{"login": "devlogin"},
+		"reviewDecision":          p.ReviewDecision,
 	}
 	if p.MergeOid != "" {
 		data["mergeCommit"] = map[string]string{"oid": p.MergeOid}
+	}
+	if p.NoRefs {
+		data["closingIssuesReferences"] = []map[string]int{}
 	}
 	out, _ := json.Marshal(data)
 	return out
@@ -86,11 +95,50 @@ type fakeGh struct {
 	queue bool
 	// onCall changes the views when a write is made (GitHub rebasing the branch).
 	onCall func(g *fakeGh, args []string)
+	// rebaseable: what the REST pull request says of rebaseable (#2946); "" fails that read, as an unknown.
+	rebaseable string
+	// threads: the reviewThreads object the GraphQL read of the PR's review threads answers (FR-REV-037); "" answers none,
+	// threadsErr fails that read, threadScript answers each read in turn (the last one repeats) instead of threads.
+	// threadReads counts the reads.
+	threads      string
+	threadsErr   error
+	threadScript []string
+	threadReads  int
+	// threadArgs: the arguments of each read of the threads. repoRef: the repository as gh's --repo takes it, when it is
+	// not testRepo (HOST/OWNER/REPO on a GitHub Enterprise).
+	threadArgs [][]string
+	repoRef    string
+}
+
+// threadsAnswer is gh api graphql's answer to the read of a PR's review threads.
+func threadsAnswer(threads string) []byte {
+	if threads == "" {
+		threads = `{"totalCount":0,"nodes":[]}`
+	}
+	return []byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":` + threads + `}}}}`)
 }
 
 func (g *fakeGh) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	if len(args) > 2 && args[0] == "api" && args[1] == "graphql" {
+		read := g.threadReads
+		g.threadReads++
+		g.threadArgs = append(g.threadArgs, args)
+		if g.threadsErr != nil {
+			return nil, g.threadsErr
+		}
+		if len(g.threadScript) > 0 {
+			return threadsAnswer(g.threadScript[min(read, len(g.threadScript)-1)]), nil
+		}
+		return threadsAnswer(g.threads), nil
+	}
+	if len(args) == 4 && args[0] == "api" && args[1] == "repos/"+testRepo+"/pulls/7" && args[2] == "--jq" && args[3] == ".rebaseable" {
+		if g.rebaseable == "" {
+			return nil, fmt.Errorf("HTTP 404")
+		}
+		return []byte(g.rebaseable + "\n"), nil
+	}
 	if len(args) == 2 && args[0] == "api" {
 		g.apiCalls = append(g.apiCalls, args[1])
 		if strings.Contains(args[1], "/rules/branches/") {
@@ -107,7 +155,11 @@ func (g *fakeGh) run(ctx context.Context, dir string, args ...string) ([]byte, e
 		}
 		return []byte(g.repo), nil
 	}
-	if len(args) < 2 || args[len(args)-2] != "--repo" || args[len(args)-1] != testRepo {
+	repo := testRepo
+	if g.repoRef != "" {
+		repo = g.repoRef
+	}
+	if len(args) < 2 || args[len(args)-2] != "--repo" || args[len(args)-1] != repo {
 		return nil, fmt.Errorf("gh called without --repo: %v", args)
 	}
 	if args[0] == "pr" && args[1] == "view" {
@@ -155,6 +207,7 @@ func (g *fakeGh) writes() [][]string {
 type fakeHook struct {
 	lock    sync.Mutex
 	planned int
+	plans   []MergedPr
 	runs    []MergedPr
 }
 
@@ -162,6 +215,7 @@ func (h *fakeHook) Plan(ctx context.Context, pr MergedPr) []CleanupStepResult {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	h.planned++
+	h.plans = append(h.plans, pr)
 	return []CleanupStepResult{{Id: CleanupStepTicketClose, State: CleanupStatePlanned, Ticket: pr.Ticket}}
 }
 
@@ -228,6 +282,29 @@ func TestMergePlanClean(t *testing.T) {
 	}
 	if len(gh.writes()) != 0 {
 		t.Errorf("a plan writes nothing: %v", gh.writes())
+	}
+}
+
+// #3079: a PR into develop has no closingIssuesReferences; the plan reads its body's closing keywords, as the cleanup
+// does, and its ticket is the one the body closes.
+func TestMergePlanReadsTheBodyClosingKeywords(t *testing.T) {
+	serialTest(t, "installs the process-wide post-merge hook")
+	hook := &fakeHook{}
+	SetPostMerge(hook)
+	defer SetPostMerge(nil)
+	pr := cleanPr()
+	pr.NoRefs, pr.Body = true, "Does the thing.\n\nResolves #590\nPart of #12\n<!-- Closes #13 -->"
+	gh := &fakeGh{views: []fakePr{pr}}
+	m, dir, _ := testMerger(t, gh)
+	plan, err := m.Plan(context.Background(), planReq(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Ticket != 590 || !slices.Equal(plan.closing, []int{590}) {
+		t.Errorf("plan: ticket %d, closing %v", plan.Ticket, plan.closing)
+	}
+	if len(hook.plans) != 1 || !slices.Equal(hook.plans[0].Closing, []int{590}) {
+		t.Errorf("the cleanup's plan reads the same closing issues: %+v", hook.plans)
 	}
 }
 
@@ -550,7 +627,7 @@ func TestMergeRebaseBoundToHead(t *testing.T) {
 	if rec.CleanupRunning {
 		t.Errorf("cleanup ended: %+v", rec)
 	}
-	if len(hook.runs) != 1 || hook.runs[0].Ticket != 590 || hook.runs[0].HeadOid != oidA || hook.runs[0].MergedOid != oidC {
+	if len(hook.runs) != 1 || hook.runs[0].Ticket != 590 || !slices.Equal(hook.runs[0].Closing, []int{590}) || hook.runs[0].HeadOid != oidA || hook.runs[0].MergedOid != oidC {
 		t.Errorf("hook called once with the merged PR: %+v", hook.runs)
 	}
 	if len(*published) < 3 {

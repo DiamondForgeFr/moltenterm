@@ -4,8 +4,9 @@
 
 // MoltenTerm performance harness (FR-PERF-006). See scripts/perf/README.md.
 //
-//   node scripts/perf/perf.mjs run [--profile full|quick|ci] [--scenarios a,b] [--out dir] [--id name] [--gate ci|local]
+//   node scripts/perf/perf.mjs run [--profile full|quick|ci|audit] [--scenarios a,b] [--out dir] [--id name] [--gate ci|local]
 //                                [--tmp dir] [--keep] [--baseline file] [--app checkout | --executable app] [--foreground]
+//                                [--window-states a,b] [--ax-minimise]
 //   node scripts/perf/perf.mjs check <report.json> [--scope ci|local] [--baseline file]
 //   node scripts/perf/perf.mjs compare <a.json> <b.json>
 //   node scripts/perf/perf.mjs baseline <report.json> [--id name]
@@ -25,6 +26,7 @@ import { packagedAppInfo } from "./lib/packaged.mjs";
 import { planRun } from "./lib/plan.mjs";
 import { compareReports, describeFailures, evaluate, renderCompare, renderMarkdown } from "./lib/report.mjs";
 import { finalize, Profiles, Runners } from "./lib/scenarios.mjs";
+import { baselineRefusal, keepDisplayAwake, runScenarios, SessionGuard } from "./lib/session.mjs";
 
 const PerfDir = path.dirname(fileURLToPath(import.meta.url));
 const RepoRoot = path.resolve(PerfDir, "..", "..");
@@ -104,7 +106,13 @@ function writeReport(outDir, report, evaluation) {
 }
 
 async function cmdRun(opts) {
-  const { profileName, profile, scenarios, executable } = planRun(opts, { Profiles, Runners });
+  const { profileName, profile, scenarios, executable, options } = planRun(opts, { Profiles, Runners });
+  const guard = new SessionGuard({ log: (line) => console.error(line) });
+  const refused = guard.beforeRun(scenarios);
+  if (refused) {
+    console.error(`perf: nothing was launched: ${refused}.`);
+    return 1;
+  }
   setBackgroundMode(!opts.foreground);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const outDir = path.resolve(opts.out ?? path.join(RepoRoot, "dist", "perf", `${stamp}-${profileName}`));
@@ -140,6 +148,7 @@ async function cmdRun(opts) {
   const ctx = {
     repoRoot: appRoot,
     executable,
+    options,
     tmpBase: path.resolve(typeof opts.tmp === "string" ? opts.tmp : "/tmp"),
     outDir,
     profile,
@@ -160,17 +169,17 @@ async function cmdRun(opts) {
   if (swept) {
     console.error(`perf: removed ${swept} root(s) left by a harness that was killed`);
   }
-  for (const s of scenarios) {
-    console.error(`perf: scenario ${s}`);
-    try {
-      await Runners[s](ctx);
-    } catch (e) {
-      console.error(`perf: scenario ${s} failed: ${e.stack ?? e.message}`);
-      report.errors.push({ scenario: s, message: e.message });
-    } finally {
-      await disposeAll({ keep: !!opts.keep });
-    }
-  }
+  const stopKeepingAwake = keepDisplayAwake({ scenarios, log: (line) => console.error(line) });
+  await runScenarios({
+    scenarios,
+    runners: Runners,
+    ctx,
+    report,
+    guard,
+    dispose: () => disposeAll({ keep: !!opts.keep }),
+    log: (line) => console.error(line),
+  });
+  stopKeepingAwake();
   finalize(ctx);
   if (!Object.keys(report.details.idle).length) {
     delete report.details.idle;
@@ -197,7 +206,7 @@ async function cmdRun(opts) {
       `perf: ${report.errors.length} scenario(s) failed: ${report.errors.map((e) => e.scenario).join(", ")}`
     );
   }
-  if (opts.gate && (!evaluation.pass || report.errors.length)) {
+  if (report.meta.notBaseline || (opts.gate && (!evaluation.pass || report.errors.length))) {
     return 1;
   }
   return 0;
@@ -234,6 +243,10 @@ function cmdCompare(pos, opts) {
 // Stores a report as the baseline the gate compares with, and points budgets.json at it.
 function cmdBaseline(pos, opts) {
   const report = readJson(pos[0]);
+  const refusal = baselineRefusal(report);
+  if (refusal) {
+    throw new Error(refusal);
+  }
   const id = opts.id ?? report.meta.id;
   if (!/^[\w.-]+$/.test(id)) {
     throw new Error(`invalid baseline id ${id}`);

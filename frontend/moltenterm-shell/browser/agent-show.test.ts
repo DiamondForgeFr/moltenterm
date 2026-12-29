@@ -33,7 +33,7 @@ function makeLayout(opts: { magnified?: string; carpet?: boolean } = {}) {
         }),
         focusNode: vi.fn(),
         treeReducer: vi.fn(),
-        moltenView360: opts.carpet ? { revealBlock: vi.fn() } : null,
+        moltenView360: opts.carpet ? { revealForAgent: vi.fn() } : null,
     };
     Layout.current = layout;
     return layout;
@@ -87,8 +87,8 @@ describe("a page the agent shows on a 360 carpet (#1812, #1994)", () => {
     it("glides the carpet to the panel, without focusing it", () => {
         const layout = makeLayout({ carpet: true });
         bringPanelIntoView("block-page");
-        expect(layout.moltenView360.revealBlock).toHaveBeenCalledTimes(1);
-        expect(layout.moltenView360.revealBlock).toHaveBeenCalledWith("block-page");
+        expect(layout.moltenView360.revealForAgent).toHaveBeenCalledTimes(1);
+        expect(layout.moltenView360.revealForAgent).toHaveBeenCalledWith("block-page");
         expect(layout.focusNode).not.toHaveBeenCalled();
         expect(globalStore.get(layout.focusedNode).id).toBe("node-term");
     });
@@ -96,7 +96,7 @@ describe("a page the agent shows on a 360 carpet (#1812, #1994)", () => {
     it("does not glide to a panel the layout does not hold", () => {
         const layout = makeLayout({ carpet: true });
         bringPanelIntoView("block-elsewhere");
-        expect(layout.moltenView360.revealBlock).not.toHaveBeenCalled();
+        expect(layout.moltenView360.revealForAgent).not.toHaveBeenCalled();
     });
 });
 
@@ -164,7 +164,7 @@ describe("an agent shows a page (#1994)", () => {
             showAgentPage({ blockId: "block-page", activeTabId: () => "other", hasTab: () => true, selectTab }, ids);
         publish(state(400));
         expect(layout.magnifiedNodeId).toBeUndefined();
-        expect(layout.moltenView360.revealBlock).toHaveBeenCalledWith("block-page");
+        expect(layout.moltenView360.revealForAgent).toHaveBeenCalledWith("block-page");
         expect(selectTab).toHaveBeenCalledWith("agent-tab");
         expect(globalStore.get(model.shownAtom)).toEqual({ "agent-tab": true });
         expect(layout.focusNode).not.toHaveBeenCalled();

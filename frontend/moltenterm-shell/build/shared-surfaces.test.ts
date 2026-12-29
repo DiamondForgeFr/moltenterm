@@ -51,6 +51,12 @@ export const OtherSurfaces: Record<string, string> = {
     [`${Shell}/palette/command-palette.tsx`]: "a command surface",
     [`${Shell}/hold-to-confirm.tsx`]: "a hint that follows a held key",
     [`${Shell}/term-copy/selection-toolbar.tsx`]: "the terminal's selection toolbar",
+    [`${Shell}/file-select/selection-bar.tsx`]:
+        "the file panel's selection bar (FR-FILE-006): a bar that floats over the listing's last rows, not a popover",
+    [`${Shell}/file-select/file-remove-views.tsx`]:
+        "the file panel's run line (FR-FILE-006): it takes the selection bar's place while a long run goes on, with the bar's own surface",
+    [`${Shell}/file-select/file-transfer-views.tsx`]:
+        "the file panel's run line and drag hint (FR-FILE-006): they take the selection bar's place with the bar's own surface",
     [`${Shell}/browser/annotate-layer.tsx`]: "the annotation layer's comment card, laid on the page",
     [`${Shell}/browser/annotate-review.tsx`]: "the annotation review panel, a side panel of the page",
     [`${Shell}/browser/annotate-toolbar.tsx`]: "the annotation toolbars, laid on the page",
@@ -68,7 +74,11 @@ export const OtherSurfaceRules: Record<string, string> = {
     [`${Shell}/boss/brokk-hello-bubble.css`]: "Brokk's speech bubble",
     [`${Shell}/boss/brokk-group.css`]: "Brokk's group: its squares and its own cards",
     [`${Shell}/library/library.css`]: "the library's own panels and its drawer",
+    [`${Shell}/library/materials-viewer.css`]:
+        "the quick look of a material (#3004): a card over the section with its own scrim, that holds a file's stage and the section's keys, not a popover or a dialog of buttons",
     [`${Shell}/companion/companion-dashboard.css`]: "the companion's own cards",
+    [`${Shell}/boss/brokk-queue.css`]:
+        "the Queue view (FR-MC-055, #2986): the row being dragged, lifted over the others, and the add field's results, laid under their field like the top field's",
 };
 
 // What each surface that moved onto the kit passes as its layer, so its stacking is what it was: the popover layer is
@@ -94,6 +104,10 @@ export const OtherCovers: Record<string, string> = {
 // Alert dialogs written by hand: the inline confirm draws the card; these are not a card.
 export const AlertDialogs: Record<string, string> = {
     [`${Shell}/file-confine/file-confine-confirm.tsx`]: "a dialog card (DialogFrameClass) over a pane overlay",
+    [`${Shell}/file-select/file-remove-views.tsx`]:
+        "the file panel's question and report of Move to trash and Delete permanently (FR-FILE-006): the suite's card (PopoverSurface, dialog elevation) over a pane overlay, which InlineConfirm cannot be: it has no fill",
+    [`${Shell}/file-select/file-transfer-views.tsx`]:
+        "the file panel's two questions of copy, cut, paste and drop, about a name that clashes and about a destination outside the project (FR-FILE-006): the suite's card (PopoverSurface, dialog elevation) over a pane overlay, as the removal's question is",
     [`${Shell}/browser/lookalike-page.tsx`]: "a whole page over the pane, drawn on a pane overlay",
 };
 
@@ -103,6 +117,8 @@ export const OtherBars: Record<string, string> = {};
 // Empty places that are not a muted line: the library's, a block centred in its page.
 export const OtherEmptyLines: Record<string, string> = {
     [`${Shell}/library/library.css`]: ".mt-lib-empty: a centred block with its own room, not a line",
+    [`${Shell}/boss/brokk-queue.css`]:
+        ".mt-qv-empty: the empty queue, a title and a line centred in the view as the validated mockup draws it, not a line of a block; .mt-qv-menu-none: the line of the add field's results",
 };
 
 // Rooms of rows to come that are not a block's rows: none today.

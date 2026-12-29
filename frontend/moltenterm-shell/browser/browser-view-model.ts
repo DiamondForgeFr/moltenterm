@@ -7,7 +7,14 @@
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { ClientModel } from "@/app/store/client-model";
 import { ContextMenuModel } from "@/app/store/contextmenu";
-import { atoms, getApi, getSettingsKeyAtom, openLink as openInterfaceLink, refocusNode } from "@/app/store/global";
+import {
+    atoms,
+    getApi,
+    getBlockComponentModel,
+    getSettingsKeyAtom,
+    openLink as openInterfaceLink,
+    refocusNode,
+} from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { uxCloseBlock } from "@/app/store/keymodel";
 import * as WOS from "@/app/store/wos";
@@ -44,9 +51,9 @@ import { isShowing } from "../tab-activity-model";
 import { PanelMeta, panelTitle } from "../tab-identity";
 import { dismissToast, showToast } from "../toast-store";
 import { isOffCarpet } from "../view360/offcarpet-model";
-import { AddressHold, takeAddressFocus } from "./address-focus";
+import { AddressHold, AddressTarget, requestAddressFocus, takeAddressFocus } from "./address-focus";
 import { showAgentAsk, showAgentPage, type AgentShowTarget } from "./agent-show";
-import { annotatablePage, AnnotateSession } from "./annotate-session";
+import { annotateState, AnnotateSession } from "./annotate-session";
 import { addFlow, type PopoverRequest } from "./bookmark-popover-model";
 import { bookmarkablePage, hereOf, readStore } from "./bookmarks";
 import { addBookmarkAt } from "./bookmarks-store";
@@ -122,11 +129,11 @@ import {
     BrowserTab,
     BrowserTabsMetaKey,
     browserTabTitle,
+    closeRequestEffect,
     closeTab,
     consumeCloseRequestsMeta,
     consumeOpenRequestsMeta,
     consumeShowRequestsMeta,
-    isAgentTabId,
     isBlankPage,
     makeTabId,
     MoltentermBrowserView,
@@ -164,10 +171,21 @@ import { ClientCertificateModel } from "./client-certificate-store";
 import { HttpAuthModel } from "./http-auth-store";
 import { ConnectionModel, connectionView, ConnectionView, LookalikeModel } from "./connection-store";
 import { BrowserChoiceModel } from "./engine-choice-bar";
+import { afterDownload, type DownloadNavigation } from "./download-navigation";
 import { blockIdOfORef, focusWhenPlaced } from "./focus-placed";
 import { inspectorMenuItems } from "./inspector-menu";
 import { choiceEngineId, EngineChoice } from "./link-choice";
-import { canRememberLocalPage, isLocalPage, localPageOf, LocalPagesKey, withRememberedLocalPage } from "./local-page";
+import {
+    canRememberLocalPage,
+    isLocalPage,
+    isRememberedLocalPage,
+    localFileOf,
+    localPageOf,
+    LocalPagesKey,
+    needsLocalAsk,
+    withRememberedLocalPage,
+    type LocalPages,
+} from "./local-page";
 import { isLookalikeHold } from "./lookalike";
 import { startLookalikeKnownSync } from "./lookalike-known";
 import {
@@ -175,6 +193,8 @@ import {
     BrowserJoinMetaKey,
     BrowserModeMetaKey,
     browserModeOf,
+    isSignInSheetPage,
+    isSignInSheetPane,
     ModeDiscreet,
     ModePrivate,
     privateBlockDef,
@@ -184,6 +204,8 @@ import {
     privateSessionApi,
     PrivateStartUrl,
     PrivateTransientKeys,
+    recallSheetPane,
+    rememberSheetPane,
     takePrivateUrl,
     type PrivateConvertAnswer,
 } from "./private-page";
@@ -633,8 +655,21 @@ export class BrowserViewModel implements ViewModel {
         });
     }
 
+    // The pane of an account's sign-in sheet (#2904) has no place in any layout and no business in a workspace: a page that
+    // would open beside it (a queued page, a link in a new tab, a pop-up) loads in it instead.
+    isSignInSheetPane(): boolean {
+        return isSignInSheetPane(globalStore.get(this.blockAtom)?.meta);
+    }
+
     // A new browser panel to the right of `after` (this panel by default), in this panel's tab. Returns its block id.
     async createBeside(blockdef: BlockDef, after = this.blockId, focused = true): Promise<string> {
+        if (this.isSignInSheetPane()) {
+            const url = (blockdef?.meta as Record<string, any>)?.url;
+            if (isSignInSheetPage(url)) {
+                this.navigate(url);
+            }
+            return null;
+        }
         const tabid = this.tabId ?? globalStore.get(atoms.staticTabId);
         try {
             const oref = await RpcApi.CreateBlockCommand(TabRpcClient, {
@@ -706,8 +741,15 @@ export class BrowserViewModel implements ViewModel {
     }
 
     // "New private page to the right" and a link's "Open in a private page": a session of its own, never this panel's.
+    // Without an address, the new page's address field takes the focus (#2936).
     openNewPrivatePage(url?: string, focus = true): void {
-        fireAndForget(() => this.createBeside(privateBlockDef("private", { url }), this.blockId, focus));
+        fireAndForget(async () => {
+            const created = await this.createBeside(privateBlockDef("private", { url }), this.blockId, focus);
+            if (created == null || url || !focus) {
+                return;
+            }
+            requestAddressFocus(created, getBlockComponentModel(created)?.viewModel as unknown as AddressTarget);
+        });
     }
 
     // The shown page goes to url (the top field's Enter, FR-SHELL-083); a handed-off entry reopens there. An address
@@ -733,6 +775,43 @@ export class BrowserViewModel implements ViewModel {
                 ...(isLocalPage(url) ? { allowed: true } : {}),
             })
         );
+    }
+
+    rememberedLocalPages(): LocalPages {
+        return globalStore.get(getSettingsKeyAtom(LocalPagesKey));
+    }
+
+    // Whether the tab holds back its page and asks (FR-BRW-014): nothing of it is commented or bookmarked until the user
+    // answered.
+    asksLocalPage(tab: BrowserTab): boolean {
+        return needsLocalAsk(tab, this.rememberedLocalPages());
+    }
+
+    // A bookmark opened from the drawer (FR-BRW-027). A bookmark is data any program can write (molten:bookmarks), so a
+    // file it names is not an address the user typed: it asks like a file a terminal queued, unless it is remembered or
+    // the tab already shows that very file with the user's answer. Any other address opens as typed. A handed-off tab
+    // cannot show a file: it comes back into the panel, and asks like any other.
+    openBookmarked(url: string): void {
+        const target = localPageOf(url);
+        const active = this.findTab(this.state().activeId);
+        if (target == null || active == null || !url) {
+            this.navigate(url);
+            return;
+        }
+        const shown = localPageOf(active.url);
+        if (!active.engine && active.allowed === true && shown?.kind === target.kind && shown.path === target.path) {
+            this.navigate(url);
+            return;
+        }
+        if (!active.engine && isRememberedLocalPage(target, this.rememberedLocalPages())) {
+            this.activeWebview()
+                ?.loadURL(url)
+                .catch(() => {
+                    // A failure arrives as did-fail-load and shows the error page.
+                });
+        }
+        const inPanel = active.engine ? setTabEngine(this.state(), active.id, EngineApp) : this.state();
+        this.setState(activateTab(updateTab(inPanel, active.id, { url, title: undefined, allowed: false }), active.id));
     }
 
     // "Open" of the question a local or inline page asks (FR-BRW-014, #1978): the tab shows it and keeps the answer
@@ -1135,7 +1214,12 @@ export class BrowserViewModel implements ViewModel {
                     click: () => this.copyTabLink(tab.id),
                 });
             }
-            if (tab != null && parts.includes("bookmarkPage") && bookmarkablePage(tab.url) !== "") {
+            if (
+                tab != null &&
+                parts.includes("bookmarkPage") &&
+                bookmarkablePage(tab.url) !== "" &&
+                !this.asksLocalPage(tab)
+            ) {
                 menu.push({
                     label: t("browser.bookmarks.add.add"),
                     icon: "bookmark",
@@ -1249,6 +1333,11 @@ export class BrowserViewModel implements ViewModel {
         if (browserModeOf(meta) != null) {
             return readPrivateBrowserState(meta, takePrivateUrl(meta[BrowserHandoffMetaKey]) ?? undefined);
         }
+        // A sheet's pane drawn again goes on from the whole addresses the window remembers: its block saves none of them.
+        const remembered = isSignInSheetPane(meta) ? recallSheetPane(this.blockId) : null;
+        if (remembered != null) {
+            return remembered;
+        }
         const defaultUrl = globalStore.get(getSettingsKeyAtom("web:defaulturl")) || FallbackUrl;
         return readBrowserState(meta, defaultUrl);
     }
@@ -1267,6 +1356,9 @@ export class BrowserViewModel implements ViewModel {
         }
         this.noteShownOrigin(next);
         globalStore.set(this.stateAtom, next);
+        if (this.isSignInSheetPane()) {
+            rememberSheetPane(this.blockId, next);
+        }
         if (this.persistTimer != null) {
             clearTimeout(this.persistTimer);
         }
@@ -1290,7 +1382,7 @@ export class BrowserViewModel implements ViewModel {
         }
         this.persistTimer = null;
         const mode = this.mode();
-        const meta = browserMeta(this.state(), mode);
+        const meta = browserMeta(this.state(), mode, this.isSignInSheetPane());
         // A private panel saves one page, the start page, whatever it shows: the same save is not sent again (#2727).
         if (mode != null && sameSavedTabs(globalStore.get(this.blockAtom)?.meta, meta)) {
             return;
@@ -1449,10 +1541,11 @@ export class BrowserViewModel implements ViewModel {
         for (const request of requests.filter((r) => !this.handledCloseIds.has(r.id))) {
             this.handledCloseIds.add(request.id);
             // Only an agent's tab closes this way: any terminal can write block meta.
-            if (!isAgentTabId(request.tabId) || this.findTab(request.tabId) == null) {
+            const effect = closeRequestEffect(this.state(), request.tabId);
+            if (effect === "none") {
                 continue;
             }
-            if (this.state().tabs.length <= 1) {
+            if (effect === "panel") {
                 uxCloseBlock(this.blockId);
                 return;
             }
@@ -1480,6 +1573,29 @@ export class BrowserViewModel implements ViewModel {
         this.choices.forget(id);
         this.inspector.close(id);
         this.setState(closeTab(this.state(), id));
+    }
+
+    // A page of this tab started a download (#2945): the tab never keeps the download's address, or every webview
+    // created for it again (a workspace coming back, a discarded page shown again) would download the file once more.
+    noteDownloadNavigation(id: string, nav: DownloadNavigation): void {
+        const tab = this.findTab(id);
+        const next = afterDownload(tab, nav);
+        if (next.kind === "keep") {
+            return;
+        }
+        if (next.kind === "page") {
+            this.setState(updateTab(this.state(), id, { url: next.url }));
+            return;
+        }
+        if (this.isAgentDriven(id)) {
+            this.setState(updateTab(this.state(), id, { url: "about:blank", title: undefined }));
+            return;
+        }
+        if (this.state().tabs.length <= 1) {
+            uxCloseBlock(this.blockId);
+            return;
+        }
+        this.closeTab(id);
     }
 
     closeOtherTabs(id: string): void {
@@ -1574,7 +1690,7 @@ export class BrowserViewModel implements ViewModel {
     // A click on the add button, or on its entry in the "⋯" (FR-BRW-019, #2531): the page is bookmarked at once and the
     // popover opens on where, or it asks what to do with a page already bookmarked elsewhere. A second click closes it.
     startBookmark(anchor: Element, tab: BrowserTab): void {
-        if (tab == null || anchor == null) {
+        if (tab == null || anchor == null || this.asksLocalPage(tab)) {
             return;
         }
         if (globalStore.get(this.bookmarkPopoverAtom) != null) {
@@ -1608,8 +1724,12 @@ export class BrowserViewModel implements ViewModel {
     }
 
     // A bookmark added from a page that has an icon keeps that icon with its site's (#1962): Electron main reads the icon
-    // the page declared if it has not yet, through the page's own session.
+    // the page declared if it has not yet, through the page's own session. A file of this computer has no site to ask an
+    // icon of: nothing is requested for it (FR-BRW-027).
     captureTabFavicon(tab: BrowserTab): void {
+        if (tab != null && localFileOf(tab.url) != null) {
+            return;
+        }
         try {
             const webview = tab != null && !tab.engine ? this.webviews.get(tab.id) : null;
             if (webview != null) {
@@ -1895,8 +2015,7 @@ export class BrowserViewModel implements ViewModel {
     }
 
     canAnnotate(tabId = this.state().activeId): boolean {
-        const tab = this.findTab(tabId);
-        return tab != null && !tab.engine && annotatablePage(tab.url);
+        return annotateState(this.findTab(tabId), this.rememberedLocalPages()) === "ready";
     }
 
     // The header's Comment button, the version card's and ⌘⇧A (Ctrl+Shift+A elsewhere): the shown page stays live and the

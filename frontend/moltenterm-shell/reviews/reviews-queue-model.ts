@@ -11,7 +11,7 @@
 import { joinPhrases, phrase, type Phrase } from "../i18n/phrase";
 import { groupMergeRunning, type BatchRun } from "./reviews-batch-model";
 import { Forecast, impactedBy, impactsOf, pathsText } from "./reviews-forecast-model";
-import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
+import { reviewHolds, type ReviewPr } from "./reviews-model";
 import { orderTier, putFirst, suggestedMergeOrder, type FirstInOrder } from "./reviews-order-model";
 
 // Merge in this order is offered from this many chosen steps (#1211: "Merge this 1" when one PR can merge now).
@@ -100,7 +100,7 @@ function conflictsBase(pr: ReviewPr): boolean {
 // already conflicting with the base too, which the order leaves out and the queue names. Failing or blocked PRs are
 // not steps: they sit in Blocked with their own action.
 export function queueCandidates(ready: readonly ReviewPr[]): ReviewPr[] {
-    return (ready ?? []).filter((pr) => !pr.draft && (orderTier(pr) < 2 || conflictsBase(pr)));
+    return (ready ?? []).filter((pr) => !pr.draft && !reviewHolds(pr) && (orderTier(pr) < 2 || conflictsBase(pr)));
 }
 
 // queueMergeable (#1211): the developer can merge the PR now: ready for review, its CI green, no conflict with the
@@ -577,17 +577,8 @@ export type QueueMemory = {
     ids?: ShownNumbers;
 };
 
-export type AfterMergeNeed = { number: number; after: number; paths: string[]; pathcount: number };
-
-// The status line after a merge: the PRs merged, those that now need a rebase, and the read that showed it (the
-// merged steps stay struck through while that read is the list's).
-export type AfterMerge = {
-    merged: number[];
-    needs: AfterMergeNeed[];
-    read: number;
-    failures?: Phrase[];
-    ids?: ShownNumbers;
-};
+// mergedat: when GitHub says the merge `after` happened (Unix ms), when the read told it.
+export type AfterMergeNeed = { number: number; after: number; paths: string[]; pathcount: number; mergedat?: number };
 
 // queueMemory: the queue's steps, those taken out of the group merge included (they still merge by their Validate).
 export function queueMemory(queue: MergeQueue, forecast: Forecast, listed: readonly ReviewPr[]): QueueMemory {
@@ -610,40 +601,6 @@ export function queueMemory(queue: MergeQueue, forecast: Forecast, listed: reado
     return { numbers, impacts, ids: { ...queue.ids, ...shownNumbersOf(all) } };
 }
 
-// afterMergeOf: the steps of the remembered queue the new read lists as merged, and the PRs still waiting for review
-// their merge puts in conflict (drafts left to their own agents, and those the running merge queue already takes
-// left out). null when no step was merged.
-export function afterMergeOf(
-    memory: QueueMemory,
-    answer: ReviewsAnswer,
-    listed: readonly ReviewPr[],
-    takenByQueue?: (number: number) => boolean
-): AfterMerge {
-    if (memory == null || answer == null) {
-        return null;
-    }
-    const open = new Set(listed.filter((pr) => !pr.draft).map((pr) => pr.number));
-    const listedNumbers = new Set(listed.map((pr) => pr.number));
-    const mergedNow = new Set((answer.merged ?? []).map((pr) => pr.number));
-    const merged = memory.numbers.filter((n) => !listedNumbers.has(n) && mergedNow.has(n));
-    if (merged.length === 0) {
-        return null;
-    }
-    const needs: AfterMergeNeed[] = [];
-    for (const m of merged) {
-        for (const impact of memory.impacts[m] ?? []) {
-            if (!open.has(impact.number) || needs.some((n) => n.number === impact.number)) {
-                continue;
-            }
-            if (takenByQueue?.(impact.number)) {
-                continue;
-            }
-            needs.push({ number: impact.number, after: m, paths: impact.paths, pathcount: impact.pathcount });
-        }
-    }
-    return { merged, needs, read: answer.githubat ?? 0, ids: memory.ids };
-}
-
 // forgetMerged: the memory once a merge was reported, so the same merge is not reported again while the forecast
 // computes on the new base.
 export function forgetMerged(memory: QueueMemory, merged: readonly number[]): QueueMemory {
@@ -652,42 +609,4 @@ export function forgetMerged(memory: QueueMemory, merged: readonly number[]): Qu
     }
     const gone = new Set(merged);
     return { numbers: memory.numbers.filter((n) => !gone.has(n)), impacts: memory.impacts, ids: memory.ids };
-}
-
-// joinAfterMerge: a second merge before the line was closed adds to it.
-export function joinAfterMerge(shown: AfterMerge, next: AfterMerge): AfterMerge {
-    if (shown == null) {
-        return next;
-    }
-    if (next == null) {
-        return shown;
-    }
-    const merged = [...new Set([...shown.merged, ...next.merged])];
-    const needs = [...shown.needs, ...next.needs].filter(
-        (n, i, all) => !merged.includes(n.number) && all.findIndex((o) => o.number === n.number) === i
-    );
-    return { merged, needs, read: next.read, ids: { ...shown.ids, ...next.ids } };
-}
-
-// afterMergeText: "✓ #1206 and #1201 merged. #1202 touches the same lines as #1201: it now needs a rebase".
-export function afterMergeText(after: AfterMerge): Phrase {
-    if (after == null) {
-        return null;
-    }
-    const merged = phrase(after.merged.length === 1 ? "reviews.queue.after.mergedOne" : "reviews.queue.after.merged", {
-        prs: prsPhrase(after.merged, after.ids),
-    });
-    if ((after.failures?.length ?? 0) > 0) {
-        return joinPhrases([merged, ...after.failures]);
-    }
-    if (after.needs.length === 0) {
-        return joinPhrases([merged, phrase("reviews.queue.after.nothing")]);
-    }
-    const lines = after.needs.map((n) =>
-        phrase(n.paths.length > 0 ? "reviews.queue.after.needs" : "reviews.queue.after.needsNoPaths", {
-            number: shownNumber(after.ids, n.number),
-            after: shownNumber(after.ids, n.after),
-        })
-    );
-    return joinPhrases([merged, ...lines]);
 }

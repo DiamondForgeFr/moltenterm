@@ -15,6 +15,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
+	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/wps"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
@@ -46,6 +47,8 @@ func (l *routeLink) route() localroute.Route {
 		mcpbrowser.CallCommand:  localroute.AllowLocalTerminal,
 		mcpbrowser.ByeCommand:   localroute.AllowLocalTerminal,
 		mcpbrowser.CliCommand:   localroute.AllowLocalTerminal,
+		// A picture is forgotten by the terminal that took it only, from its own token.
+		mcpbrowser.CliForgetCommand: localroute.AllowLocalTerminal,
 	}
 	refusals := map[string]string{}
 	for command := range session {
@@ -101,6 +104,12 @@ func (l *routeLink) handle(ctx context.Context, command string, caller localrout
 			return nil, err
 		}
 		return l.manager.CliCall(ctx, caller, req), nil
+	case mcpbrowser.CliForgetCommand:
+		var req mcpbrowser.CliForgetRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.manager.CliForget(ctx, caller, req)
 	case mcpbrowser.ByeCommand:
 		var req mcpbrowser.ByeRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -180,6 +189,9 @@ func Start() {
 	startOnce.Do(func() {
 		manager := MakeManager(MakeWaveEnv())
 		setRunningManager(manager)
+		if err := manager.UseCaptureDir(mcpbrowser.CaptureDir(wavebase.GetWaveDataDir())); err != nil {
+			log.Printf("molten: browser pictures not kept, the commands that take one will say so: %v\n", err)
+		}
 		if _, err := localroute.Register(wshutil.DefaultRouter, (&routeLink{manager: manager}).route()); err != nil {
 			log.Printf("molten: browser agent route not started: %v\n", err)
 			return
@@ -197,6 +209,12 @@ func Start() {
 				panichandler.PanicHandler("molten:browseragent:clisweep", recover())
 			}()
 			sweepCliSessionsEvery(manager, cliSweepEvery)
+		}()
+		go func() {
+			defer func() {
+				panichandler.PanicHandler("molten:browseragent:picturesweeper", recover())
+			}()
+			sweepPicturesEvery(manager, captureSweepEvery)
 		}()
 	})
 }

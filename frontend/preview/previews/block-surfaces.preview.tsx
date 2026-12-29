@@ -22,6 +22,7 @@ import type { PopoverRequest } from "../../moltenterm-shell/browser/bookmark-pop
 import "../../moltenterm-shell/browser/bookmarks.css";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { emptyDefaults, WorkflowMorphDesign } from "../../moltenterm-shell/learning/learning-model";
+import { MenuHost } from "../../moltenterm-shell/menu/menu-host";
 import type { PipelineReleaseStep } from "../../moltenterm-shell/mission/mission-model";
 import type { SetupDraft, SetupOptions } from "../../moltenterm-shell/mission/release-setup-model";
 import { PlainFlowScreen } from "../../moltenterm-shell/mission/release-setup-plain";
@@ -41,6 +42,7 @@ import {
 import "../../moltenterm-shell/suite/button.css";
 import { WorkspaceEditSheet } from "../../moltenterm-shell/workspace-edit-sheet";
 import { type AccountsScenario, installAgentAccountsMock } from "../mock/agent-accounts-mock";
+import { seedSignIn, SignInStage, signInStateOf } from "../mock/agent-signin-mock";
 
 const query = new URLSearchParams(globalThis.location?.search);
 if (query.get("lang")) {
@@ -55,6 +57,13 @@ const Section = (query.get("section") ?? "general") as SettingsSectionId;
 // Agents page, and of the workspace sheet once an agent has two accounts. Without it nothing answers, as before.
 if (query.get("accounts")) {
     installAgentAccountsMock(query.get("accounts") as AccountsScenario);
+}
+// &signin=opening|page|code|codepage|prompt|failed|confirm (&form=dialog) draws the sign-in sheet of an AI account over the
+// Agents page (#2904), with a stand-in for its terminal and its browser.
+const SignInState = signInStateOf(query.get("signin") ?? "");
+const SignInForm = query.get("form") === "dialog" ? "dialog" : "docked";
+if (SignInState != null) {
+    seedSignIn(SignInState, SignInForm);
 }
 
 function seedObjects() {
@@ -374,9 +383,10 @@ export function BlockSurfacesPreview() {
             return <ProjectSheet workspaceId={PreviewWorkspaceId} onBack={() => {}} onClose={() => {}} />;
         case "bookmark":
             return <BookmarkSurface />;
-        default:
-            return (
+        default: {
+            const screen = (
                 <div className="h-[880px] w-full">
+                    <MenuHost />
                     <SettingsScreen
                         blockId="preview-blocks"
                         files={[]}
@@ -385,5 +395,7 @@ export function BlockSurfacesPreview() {
                     />
                 </div>
             );
+            return SignInState == null ? screen : <SignInStage form={SignInForm}>{screen}</SignInStage>;
+        }
     }
 }

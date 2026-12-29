@@ -10,6 +10,7 @@ import { isBlank, makeConnRoute } from "@/util/util";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { memo, Suspense, useEffect } from "react"; // MOLTENTERM-PATCH (#1624)
 import { FileConfineConfirm } from "../../../moltenterm-shell/file-confine/file-confine-confirm"; // MOLTENTERM-PATCH (#1624)
+import { GiveHost } from "../../../moltenterm-shell/file-select/give-host"; // MOLTENTERM-PATCH (#2899)
 import { t } from "../../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#1714): waiting = domino (DS-SHELL-154)
 import { LazyViewLoading } from "../../../moltenterm-shell/lazy/lazy-view"; // MOLTENTERM-PATCH (#1714)
 import { CSVView } from "./csvview";
@@ -120,6 +121,12 @@ function PreviewView(props: PreviewViewProps) {
                 </Suspense>
             )}
             <FileConfineConfirm gate={props.model.confine} />
+            {/* MOLTENTERM-PATCH (#2899): the give dialog stands here, not in the listing a folder change mounts again */}
+            <GiveHost
+                model={props.model.give}
+                tabModel={props.model.tabModel}
+                scopeAtom={props.model.confine.scopeAtom}
+            />
         </>
     );
 }

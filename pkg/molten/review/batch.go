@@ -82,10 +82,30 @@ const (
 	BatchReasonBlocked      = "blocked"
 	BatchReasonWarnings     = "warnings"
 	// method: GitHub no longer allows the method shown when the PR joined (#957); Names holds it.
-	BatchReasonMethod      = "method"
-	BatchReasonCiTimeout   = "citimeout"
+	BatchReasonMethod    = "method"
+	BatchReasonCiTimeout = "citimeout"
+	// BatchReasonLocalCi (#2949): the local CI's statuses never came on the head the queue pushed after its rebase.
+	BatchReasonLocalCi     = "localci"
 	BatchReasonUnknown     = "unknown"
 	BatchReasonMergeFailed = "mergefailed"
+	// cannotrebase: GitHub cannot merge the branch by rebase, a merge commit in it (#2946); the row offers the agent's
+	// linear rebase or another method. Detail keeps GitHub's words when it was a refusal; Names the methods allowed
+	// besides rebase, or rebase alone when there is none.
+	BatchReasonCannotRebase = "cannotrebase"
+	// stacked: the branch is built on another PR of the queue that left it without being merged (#2946); Names holds it.
+	// Code BatchStackedClosed: that PR was closed without a merge (#2953), so waiting for it is no way out.
+	BatchReasonStacked = "stacked"
+	BatchStackedClosed = "closed"
+	// linearchanged: the straight line the agent pushed does not hold what the branch held, or still holds a merge
+	// commit (#2946): nothing merges on a tree nobody validated. Names holds "merges" or "tree".
+	BatchReasonLinearChanged = "linearchanged"
+	// fork: the PR's branch lives in a fork, where the queue's agent cannot push (#2946).
+	BatchReasonFork = "fork"
+	// unsafebranch: a branch name outside [A-Za-z0-9._/-], never pasted into the agent's commands (#2946).
+	BatchReasonUnsafeBranch = "unsafebranch"
+	// branchmismatch: the branch the queue was sent is not the one GitHub names for the PR now (#2946); nothing is
+	// force-pushed. Names holds GitHub's.
+	BatchReasonBranchMismatch = "branchmismatch"
 	BatchReasonRead        = "read"
 	// BatchReasonUnavailable: GitHub did not answer (a 5xx, a timeout, the network), even after the tries again
 	// (#1871); Status is its HTTP status, 0 for a timeout or the network. Nothing GitHub decided: try again later.
@@ -148,6 +168,11 @@ type BatchPr struct {
 	// Method: the one chosen in the sheet; Override: the plan's warnings were confirmed there.
 	Method   string `json:"method,omitempty"`
 	Override bool   `json:"override,omitempty"`
+	// Linear: Rebase with the agent (#2946), the queue's agent rebases the branch into a straight line on the base first
+	// (GitHub cannot rebase a branch with a merge commit), pushes with lease, and the PR merges once its checks passed.
+	Linear bool `json:"linear,omitempty"`
+	// On: the PRs its branch is built on (stacked, #2946): it never merges before them.
+	On []int `json:"on,omitempty"`
 }
 
 type BatchItem struct {
@@ -168,15 +193,24 @@ type BatchItem struct {
 	Code   string   `json:"code,omitempty"`
 	// Status: GitHub's HTTP status when it did not answer (BatchReasonUnavailable).
 	Status int `json:"status,omitempty"`
+	// Count: the review threads still open when the plan held the merge for them (Code threadsopen, FR-REV-037).
+	Count int `json:"count,omitempty"`
 	// ByYou: the developer withdrew it.
 	ByYou bool `json:"byyou,omitempty"`
 	// Head: the head read last; Rebases: how many times the agent rebased it; CiRuns: the CI runs it redid.
 	Head    string `json:"head,omitempty"`
 	Rebases int    `json:"rebases,omitempty"`
 	CiRuns  int    `json:"ciruns,omitempty"`
+	// Fork: its branch lives in a fork, where the agent cannot push (#2946).
+	Fork bool `json:"fork,omitempty"`
+	// Missing: while it waits for its checks, those its head does not show yet (#2949), so the wait says what it waits for.
+	Missing []string `json:"missing,omitempty"`
 	// Waiting: the agent waits for the developer's answer on this PR.
-	Waiting   bool  `json:"waiting,omitempty"`
-	StartedAt int64 `json:"startedat,omitempty"`
+	Waiting bool `json:"waiting,omitempty"`
+	// Superseded (#3002, batch_takeover.go): its agent could not be started, and an agent took the PR's rebase over
+	// since; the stop belonged to that attempt and no longer asks the developer anything.
+	Superseded bool  `json:"superseded,omitempty"`
+	StartedAt  int64 `json:"startedat,omitempty"`
 	EndedAt   int64 `json:"endedat,omitempty"`
 }
 
@@ -292,6 +326,10 @@ type BatchEnv struct {
 	ChecksSettle time.Duration
 	// TreeInUse: a live process works in the folder (mission.ProcessesInTree); an earlier queue's worktree then stays.
 	TreeInUse func(path string) bool
+	// LocalCi completes the queue's own rebase (#2949, mission.LocalCiFollow): the local CI's statuses carried over to
+	// the new head, or a run on it; LocalBusy: a local CI run is in progress for the project. Nil: no local CI.
+	LocalCi   func(dir string, sha string) string
+	LocalBusy func(dir string) bool
 }
 
 type batchCtl struct {
@@ -389,6 +427,11 @@ func (req QueueAddRequest) check() error {
 		if seen[pr.Number] {
 			return fmt.Errorf("PR #%d is listed twice", pr.Number)
 		}
+		for _, on := range pr.On {
+			if on <= 0 || on == pr.Number {
+				return fmt.Errorf("PR #%d must name the PRs it is built on", pr.Number)
+			}
+		}
 		seen[pr.Number] = true
 	}
 	return nil
@@ -446,6 +489,7 @@ func copyRun(run BatchRun) BatchRun {
 	for i := range run.Items {
 		run.Items[i].Names = append([]string(nil), run.Items[i].Names...)
 		run.Items[i].Overridden = append([]string(nil), run.Items[i].Overridden...)
+		run.Items[i].On = append([]int(nil), run.Items[i].On...)
 	}
 	return run
 }
@@ -494,12 +538,16 @@ func (b *BatchRunner) Get(req BatchRequest) (*BatchRun, error) {
 	}
 	if ctl := b.ctlOf(req.Dir, req.Base); ctl != nil {
 		run := b.read(ctl)
+		if taken := b.takenOverOf(run); len(taken) > 0 {
+			run = b.change(ctl, func(run *BatchRun) { supersede(run, taken) })
+		}
 		return &run, nil
 	}
 	run, ok := b.load(req.Dir, req.Base)
 	if !ok {
 		return nil, nil
 	}
+	changed := false
 	if run.active() {
 		run.State = BatchInterrupted
 		run.EndedAt = b.env.Now().UnixMilli()
@@ -508,6 +556,12 @@ func (b *BatchRunner) Get(req BatchRequest) (*BatchRun, error) {
 				run.Items[i].State, run.Items[i].Reason = BatchItemSkipped, BatchReasonInterrupted
 			}
 		}
+		changed = true
+	}
+	if supersede(&run, b.takenOverOf(run)) {
+		changed = true
+	}
+	if changed {
 		b.save(run)
 	}
 	return &run, nil

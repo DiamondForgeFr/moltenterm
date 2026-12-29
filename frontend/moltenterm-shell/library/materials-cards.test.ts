@@ -5,14 +5,12 @@ import { describe, expect, it } from "vitest";
 import en from "../i18n/locales/en.json";
 import fr from "../i18n/locales/fr.json";
 import {
-    CardRect,
     filterMaterials,
-    gridNeighbor,
     looksLikeId,
     Material,
     materialDisplayTitle,
+    materialForm,
     materialPlaceText,
-    materialStateChip,
     materialTitleIsHost,
     materialVisual,
     readableLink,
@@ -106,14 +104,14 @@ describe("material cards (#1546)", () => {
         });
     });
 
-    it("shows one state chip, none for a plain link", () => {
-        expect(materialStateChip(mat({ kind: "link", link: "https://a.b/c" }))).toBeNull();
-        expect(materialStateChip(mat({ kind: "page", link: "https://a.b/c" }))).toEqual({
+    it("tells a material's form, a warning when no copy is kept", () => {
+        expect(materialForm(mat({ kind: "link", link: "https://a.b/c" }))).toEqual({ key: "link", warn: false });
+        expect(materialForm(mat({ kind: "page", link: "https://a.b/c" }))).toEqual({
             key: "linkNotCopied",
             warn: true,
         });
         expect(
-            materialStateChip(mat({ link: "https://a.b/c", copy: "kept", versions: [{ n: 1, at: 1, size: 3 }] }))
+            materialForm(mat({ link: "https://a.b/c", copy: "kept", versions: [{ n: 1, at: 1, size: 3 }] }))
         ).toEqual({ key: "linkCopy", warn: false });
     });
 
@@ -139,20 +137,6 @@ describe("material cards (#1546)", () => {
                 })
             )
         ).toEqual({ path: "/d/items/m2/thumb.png", version: 7 });
-    });
-
-    it("moves through the grid with the arrow keys", () => {
-        // Two rows of three, then a day heading, then one card.
-        const card = (col: number, top: number): CardRect => ({ left: col * 230, top, width: 220, height: 200 });
-        const rects = [card(0, 0), card(1, 0), card(2, 0), card(0, 210), card(1, 210), card(2, 210), card(0, 460)];
-        expect(gridNeighbor(rects, 0, "right")).toBe(1);
-        expect(gridNeighbor(rects, 2, "right")).toBe(3);
-        expect(gridNeighbor(rects, 0, "left")).toBe(0);
-        expect(gridNeighbor(rects, 1, "down")).toBe(4);
-        expect(gridNeighbor(rects, 5, "down")).toBe(6);
-        expect(gridNeighbor(rects, 6, "up")).toBe(3);
-        expect(gridNeighbor(rects, 1, "up")).toBe(1);
-        expect(gridNeighbor(rects, 6, "down")).toBe(6);
     });
 
     it("has every place string in both languages with the same placeholders", () => {

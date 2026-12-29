@@ -13,6 +13,8 @@ what is missing, and only after the user agreed.
 
 {{SF_IDENTITY_RULE}}
 
+{{WORK_FOLDER_RULE}}
+
 ## Steps
 
 1. Check that you run inside MoltenTerm: `molten help` must work. If `molten` is not found, tell the user to run
@@ -72,6 +74,34 @@ what is missing, and only after the user agreed.
 
 The first run of a pipeline (or of a changed one) asks the user to trust its commands: `molten ci run` then says so
 and exits; ask the user to start the CI once from Mission Control (CI/CD › CI local), then run it again.
+
+A run may complete remotely. Where a job runs is its `placement` in `.molten/project.json` (`local`, `remote`, `loaded`),
+or the project's default when it has none: in a SaaSFoundryAI project `ci.overflow` in `.saasfoundry.json` on the working
+branch on origin (a job with `remotejobs` goes remote while this computer is loaded; none does without it), in any other
+project the repository's visibility (a job with `remotejobs` goes remote when the repository is public, while this computer
+is loaded when it is not, and stays here when `gh` cannot say). A job with `"needscomputer": true` always runs here.
+`molten ci placement` lists where each job goes and why; `molten ci placement <job> local|remote|loaded|default` sets one in
+the file, which asks the user to trust the commands again. When a job goes remote (a `loaded` one while this computer is
+loaded), it runs nothing here: the project's GitHub Actions run of the same commit gives its verdict. `molten ci run` still returns once
+the verdict is known, wherever each job ran: it prints `running remote: computer loaded` and what the job waits for (the
+push, the remote run), then the result with `ran on github-actions run <id>`, and exits 0 green, 1 red, as for a run
+here. Push the commit first: a remote run only comes for a pushed commit. A job that cannot get a remote run runs here
+and says why, and so does every job of a commit whose `.github` folder differs from the working branch's (the working
+branch is git's: origin's default branch, or a branch under a usual trunk name), and a job whose workflow runs an
+action of the repository outside `.github` (`uses: ./tools/…`). A project may run its remote CI on a machine of its own, named
+by its label (`ci.runner`, or `ci.resources.machines[].label` of `.saasfoundry.json`): a job whose remote jobs run on it
+(`runs-on`) is handed to it only while GitHub says it is online or busy; offline or unknown, it runs here and says why, and
+nothing waits for the machine: a job handed to it that it has not started when it reads offline is taken back and runs
+here. One that ran there says `ran on self-hosted <label> run <id>`. Never register the machine,
+ask for its token or write an address or a key in a project file: the developer does, on the machine (`ci-runner.md`, in
+`molten docs`). `molten ci run --here` runs every job here; a run inside
+`molten slot run` and a build's verification never overflow. Only the newest run of a workflow for each event (`push`,
+`pull_request`) speaks for the commit: a run it superseded (cancelled by the workflow's concurrency) is no verdict.
+When you map `ci.jobs`, name in `remotejobs` only the GitHub jobs that run the job's own commands, in full, on every
+commit you test, each as `<workflow file> / <job>` (`.github/workflows/ci.yml / Backend`), since their result stands for
+the job. MoltenTerm checks that they ran on this commit with trusted workflows, not what they ran: a job that runs only
+the tests a change affects, or whose steps skip themselves, still counts, so it is no job to name. A pull request's run
+tests the merge of the commit into its base: its verdict holds for that commit only.
 
 ## Reporting your tests
 

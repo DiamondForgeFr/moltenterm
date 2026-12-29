@@ -60,6 +60,12 @@
     height: 14px;
 }
 
+/* The icon of a file of this computer (FR-BRW-027): the size is set on the icon itself, as for the row's other icons. */
+.molten-bm-local {
+    flex-shrink: 0;
+    color: var(--mt-text-2);
+}
+
 .molten-bm-alias {
     position: absolute;
     right: -4px;

@@ -87,6 +87,9 @@ declare global {
         name: string;
         folder: string;
         createdat?: number;
+        color?: string;
+        label?: string;
+        icon?: string;
     };
 
     // wshrpc.AiMessageData
@@ -407,6 +410,31 @@ declare global {
         streammeta: StreamMeta;
     };
 
+    // wshrpc.CommandFileTransferCancelData
+    type CommandFileTransferCancelData = {
+        token: string;
+    };
+
+    // wshrpc.CommandFileTransferCheckData
+    type CommandFileTransferCheckData = {
+        srcuris: string[];
+        desturi: string;
+        move?: boolean;
+        bound?: string;
+    };
+
+    // wshrpc.CommandFileTransferData
+    type CommandFileTransferData = {
+        srcuri: string;
+        desturi: string;
+        move?: boolean;
+        onclash?: string;
+        op?: string;
+        bound?: string;
+        outsideapproved?: boolean;
+        token?: string;
+    };
+
     // wshrpc.CommandGetMetaData
     type CommandGetMetaData = {
         oref: ORef;
@@ -553,6 +581,23 @@ declare global {
         path: string;
         byterange?: string;
         streammeta: StreamMeta;
+    };
+
+    // wshrpc.CommandRemoteFileTransferCheckData
+    type CommandRemoteFileTransferCheckData = {
+        srcs: string[];
+        destdir: string;
+        move?: boolean;
+    };
+
+    // wshrpc.CommandRemoteFileTransferData
+    type CommandRemoteFileTransferData = {
+        src: string;
+        destdir: string;
+        move?: boolean;
+        onclash?: string;
+        op?: string;
+        token?: string;
     };
 
     // wshrpc.CommandRemoteListEntriesData
@@ -1001,6 +1046,55 @@ declare global {
         ijsonbudget?: number;
         truncate?: boolean;
         append?: boolean;
+    };
+
+    // wshrpc.FileTransferCheckEntry
+    type FileTransferCheckEntry = {
+        srcuri: string;
+        name: string;
+        kind?: string;
+        code?: string;
+        message?: string;
+        clash?: boolean;
+        clashkind?: string;
+        self?: boolean;
+        samename?: boolean;
+        replacecode?: string;
+        replacemerges?: boolean;
+        keepname?: string;
+    };
+
+    // wshrpc.FileTransferCheckRtnData
+    type FileTransferCheckRtnData = {
+        destpath?: string;
+        destcode?: string;
+        destmessage?: string;
+        outside?: boolean;
+        boundpath?: string;
+        entries: FileTransferCheckEntry[];
+        clashes: number;
+    };
+
+    // wshrpc.FileTransferRtnData
+    type FileTransferRtnData = {
+        status: string;
+        code?: string;
+        message?: string;
+        path?: string;
+        destpath?: string;
+        method?: string;
+        merged?: boolean;
+        clashkind?: string;
+        files?: number;
+        folders?: number;
+        links?: number;
+        bytes?: number;
+        skipped?: string[];
+        skippedcount?: number;
+        leftovers?: string[];
+        leftovercount?: number;
+        warnings?: string[];
+        warningcount?: number;
     };
 
     // wshrpc.FocusedBlockData
@@ -1453,6 +1547,7 @@ declare global {
         "review:reviewername"?: string;
         "review:validategreenonly"?: boolean;
         "review:securityfix"?: boolean;
+        "review:explainpr"?: boolean;
         "app:language"?: string;
         "companion:usagegauges"?: string[];
         "companion:usageclaudeoauth"?: boolean;
@@ -1533,6 +1628,7 @@ declare global {
         "boss:quietto"?: string;
         "boss:nevercome"?: boolean;
         "boss:proximity"?: string;
+        "boss:tips"?: boolean;
         "boss:usageshow"?: string[];
         "boss:usagehide"?: string[];
         "boss:brainstormsdir"?: string;
@@ -1543,6 +1639,7 @@ declare global {
         "molten:resources:reservemem"?: number;
         "molten:resources:slots"?: number;
         "molten:resources:agents"?: number;
+        "molten:resources:freeidle"?: boolean;
         "moltenterm:settingsreveal"?: boolean;
         "moltenterm:theme"?: string;
         "moltenterm:view360"?: string;
@@ -1558,6 +1655,7 @@ declare global {
         "moltenterm:browserinspectorsize"?: number;
         "moltenterm:searchenginenote"?: boolean;
         "moltenterm:annotatehint"?: boolean;
+        "moltenterm:validatetech"?: boolean;
         "widget:*"?: boolean;
         "widget:showhelp"?: boolean;
         "window:*"?: boolean;

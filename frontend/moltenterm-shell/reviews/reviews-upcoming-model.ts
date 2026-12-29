@@ -15,6 +15,7 @@ import type { ServerText } from "../i18n/server-text";
 import { duration, when } from "../time-format";
 import type { LeftoverOwner } from "./reviews-leftover-owner-model";
 import type { ReviewsAnswer } from "./reviews-model";
+import { ticketFamilies } from "./reviews-ticket-families";
 
 // must match the names in pkg/molten/mission/upcoming.go
 export const UpcomingCommand = "moltenmissionupcoming";
@@ -81,6 +82,8 @@ export type BranchAgent = {
     effort?: string;
     description?: string;
     state?: SubagentState;
+    // #3095: a running sub-agent whose turn ended and that waits only on background commands of its own.
+    waiting?: boolean;
     // #1955: a sub-agent's id in its CLI, which its lead continues it by.
     agentid?: string;
     // #1603: a background agent named by its work's signature; agentname is its CLI as signed, blockid the signer's
@@ -108,6 +111,11 @@ export type UpcomingPrBranch = {
 // must match UpcomingStarter in pkg/molten/mission/upcoming_starters.go
 export type UpcomingStarter = { branch: string; worktree: string; blockid: string };
 
+// must match UpcomingCarry in pkg/molten/mission/upcoming_carries.go (FR-REV-037, AC-5): what git says about the branch of
+// a sub-agent at work, for an open pull request of its ticket: whether the branch carries the pull request's work, read for
+// the pull request's head `head`. No entry for a pair git could not answer for.
+export type UpcomingCarry = { pr: number; head: string; branch: string; carries: boolean };
+
 // must match UpcomingAnswer in pkg/molten/mission/upcoming.go
 export type UpcomingAnswer = {
     dir: string;
@@ -117,6 +125,7 @@ export type UpcomingAnswer = {
     drafts?: UpcomingDraft[];
     leftovers?: UpcomingLeftover[];
     prbranches?: UpcomingPrBranch[];
+    carries?: UpcomingCarry[];
     // #2572: the linked worktrees whose work a still running agent terminal started.
     starters?: UpcomingStarter[];
     // Whether the project's workflow has a Human Testing column (#1172); unset when it declares no statuses.
@@ -189,7 +198,8 @@ export type AgentBarFacts = {
     // A panel whose session only passed through the branch's worktree (#1841): idle here, its line says so.
     visiting?: boolean;
     // A panel at work only through what its ended turn left running, none of it tied to this branch (#2902,
-    // leftoverWork): its line still says what it claims, but it is no evidence of work on the branch.
+    // leftoverWork), or a sub-agent whose turn ended and that waits only on its own background commands (#3095): its
+    // line still says what it claims, but it is no evidence of work on the branch.
     leftover?: boolean;
     // The stop this panel made for a decision was settled by its lead or the developer (#1876): it is idle, and this
     // says who settled it and why. by is "" for the developer.
@@ -198,19 +208,78 @@ export type AgentBarFacts = {
 
 // The upcoming rows: a branch whose PR the Reviews list now shows leaves at once, without waiting for wavesrv; so does
 // any branch of a ticket the list shows a PR for (#1172: one card per ticket, the PR's).
-export function upcomingRows(upcoming: UpcomingAnswer, reviews: ReviewsAnswer): UpcomingBranch[] {
+// FR-REV-037: a branch of a sub-ticket of a ticket the list shows as one card with parts leaves too, but only when that
+// card's part row stands for its work, an agent at work on it. Any other branch of the ticket's parts or of the ticket
+// itself, one that stopped without a pull request included, keeps its row and its Resume, as it did before the ticket was
+// shown as parts. states: the agents' states, which tell an agent at work from one that waits or passes through.
+export function upcomingRows(
+    upcoming: UpcomingAnswer,
+    reviews: ReviewsAnswer,
+    states?: AgentStatesData
+): UpcomingBranch[] {
     if (upcoming?.branches == null) {
         return [];
     }
     const withPr = new Set<string>();
     const tickets = new Set<number>();
-    for (const pr of [...(reviews?.ready ?? []), ...(reviews?.drafts ?? [])]) {
+    const listed = [...(reviews?.ready ?? []), ...(reviews?.drafts ?? [])];
+    for (const pr of listed) {
         withPr.add(pr.branch);
         if (pr.ticket > 0) {
             tickets.add(pr.ticket);
         }
     }
-    return upcoming.branches.filter((b) => !withPr.has(b.branch) && !(b.ticket > 0 && tickets.has(b.ticket)));
+    const families = ticketFamilies({
+        listed,
+        merged: reviews?.merged ?? [],
+        parts: reviews?.ticketparts ?? [],
+        read: reviews?.partsread === true,
+    });
+    const standsFor = new Set<string>();
+    for (const family of families) {
+        for (const member of family.members) {
+            if (member.kind !== "task" || member.open != null || member.merged != null || member.closed) {
+                continue;
+            }
+            const at = ticketAgent(upcoming, states, member.number, withPr);
+            if (at != null) {
+                standsFor.add(at.branch);
+            }
+        }
+    }
+    return upcoming.branches.filter(
+        (b) => !withPr.has(b.branch) && !(b.ticket > 0 && tickets.has(b.ticket)) && !standsFor.has(b.branch)
+    );
+}
+
+// atWork (FR-REV-037): the agent works on its branch now. One that waits for the developer, went quiet or finished, only
+// passes through, is busy elsewhere or is at work only through what its ended turn left running is not: its branch keeps
+// its row in Upcoming, where the developer answers it.
+export function atWork(agent: AgentBarFacts): boolean {
+    return agent != null && !agent.leftover && (agent.state === "working" || agent.state === "background");
+}
+
+// ticketAgent: the agent at work on a branch of the ticket that has no pull request, with that branch. The part row of a
+// sub-ticket says it, and its branch is then no upcoming work (upcomingRows); prBranches: the heads of the open pull
+// requests, the branches the part rows of pull requests stand for.
+export function ticketAgent(
+    upcoming: UpcomingAnswer,
+    states: AgentStatesData,
+    ticket: number,
+    prBranches?: ReadonlySet<string>
+): { agent: AgentBarFacts; branch: string } {
+    for (const b of upcoming?.branches ?? []) {
+        if (b.ticket !== ticket) {
+            continue;
+        }
+        const agent = branchAgents(upcoming, states, b.branch, ticket, 0, prBranches).find(
+            (a) => !a.superseded && atWork(a)
+        );
+        if (agent != null) {
+            return { agent, branch: b.branch };
+        }
+    }
+    return null;
 }
 
 // prOtherBranches (#1172): the other branches of a PR's ticket, listed on its card: those wavesrv placed on the PR,
@@ -287,23 +356,34 @@ const SubagentRunningRank = 5;
 // branch's when its task names the ticket or the PR and its lead already works on the branch (#2297: a "#N" in a task
 // alone is no evidence; another lead's tasks number other work). A PR's card also lists the sub-agents placed in a
 // worktree on another branch of its ticket (#2634, FR-SHELL-018): a retry started on its own branch that pushes to the
-// PR's branch is the ticket's work, and a finished sub-agent it replaced is marked superseded.
+// PR's branch is the ticket's work, and a finished sub-agent it replaced is marked superseded. FR-REV-037: a ticket in
+// several parts has several pull requests; a sub-agent in the worktree of another open pull request's branch works on
+// that one, which is another part, so it is no sibling of this card (prBranches: the heads of the open pull requests).
+// Nor is one on a branch with no pull request yet, unless it is known to work for this one: its task names the pull
+// request or its branch, or this pull request is the whole delivery of its ticket, or git says the sub-agent's branch
+// carries the pull request's commits (delivery, FR-REV-037 AC-5, workedForPr).
 export function branchAgents(
     upcoming: UpcomingAnswer,
     states: AgentStatesData,
     branch: string,
     ticket?: number,
-    pr?: number
+    pr?: number,
+    prBranches?: ReadonlySet<string>,
+    delivery?: PrDelivery
 ): AgentBarFacts[] {
     if (upcoming?.agents == null || !branch) {
         return [];
     }
     const own = { ticket: ticket || branchTicketNumber(branch), pr: pr ?? 0 };
     const leads = leadsOnBranch(upcoming, branch);
-    const siblings = ticketSiblings(upcoming, branch, own);
+    const siblings = ticketSiblings(upcoming, branch, own, prBranches);
     const found: AgentBarFacts[] = [];
     for (const a of upcoming.agents) {
-        if (a.kind === "subagent" && siblingSubagent(a, branch, own, siblings)) {
+        if (
+            a.kind === "subagent" &&
+            siblingSubagent(a, branch, own, siblings, delivery) &&
+            !prBranches?.has(a.branch)
+        ) {
             found.push(subagentFacts(a, states));
             continue;
         }
@@ -317,7 +397,7 @@ export function branchAgents(
             found.push(subagentFacts(a, states));
             continue;
         }
-        if (ticketlessSubagentNames(a, branch, own)) {
+        if (ticketlessSubagentNames(a, branch, own, delivery)) {
             found.push(subagentFacts(a, states));
             continue;
         }
@@ -352,12 +432,12 @@ export function branchAgents(
         if (facts == null) {
             continue;
         }
-        const elsewhere = busyElsewhere(upcoming, info, branch, own.ticket, own.pr);
+        const elsewhere = busyElsewhere(upcoming, info, branch, own.ticket, own.pr, prBranches, delivery);
         if (elsewhere != null) {
             found.push({ ...facts, state: "idle", held: undefined, elsewhere });
         } else if (a.visiting) {
             found.push({ ...facts, state: "idle", held: undefined, visiting: true });
-        } else if (leftoverWork(upcoming, info, branch, own)) {
+        } else if (leftoverWork(upcoming, info, branch, own, prBranches, delivery)) {
             found.push({ ...facts, leftover: true });
         } else {
             found.push(facts);
@@ -386,25 +466,89 @@ export function branchAgents(
 
 // ticketSiblings (#2634): the other branches of a PR's ticket, as wavesrv placed them on the PR (the project's own
 // branch naming) or as their name reads. Empty without a PR: an Upcoming row is one branch, never its ticket.
-function ticketSiblings(upcoming: UpcomingAnswer, branch: string, own: { ticket: number; pr: number }): Set<string> {
+function ticketSiblings(
+    upcoming: UpcomingAnswer,
+    branch: string,
+    own: { ticket: number; pr: number },
+    prBranches?: ReadonlySet<string>
+): Set<string> {
     if (!(own.pr > 0)) {
         return new Set();
     }
-    return new Set(prOtherBranches(upcoming, { number: own.pr, branch, ticket: own.ticket }).map((b) => b.branch));
+    return new Set(
+        prOtherBranches(upcoming, { number: own.pr, branch, ticket: own.ticket })
+            .map((b) => b.branch)
+            .filter((b) => !prBranches?.has(b))
+    );
+}
+
+// PrDelivery (FR-REV-037): whether the work of a sub-agent on another branch of a pull request's ticket is not this pull
+// request's. false only when both are known: the pull request is one part of its ticket, not its whole delivery (it is not
+// the only pull request the ticket has, or it does not close it), and git says the sub-agent's branch (sibling) carries
+// none of the pull request's commits. true or undefined (not known) keeps the sub-agent's hold. Without a sibling branch,
+// the delivery alone answers.
+export type PrDelivery = (pr: number, sibling?: string) => boolean | undefined;
+
+// workedForPr (FR-REV-037, AC-5): a sub-agent on another branch of the pull request's ticket, with no pull request of its
+// own, works for this pull request when something says so: its task names the pull request or its branch. Without such
+// a sign it is the ticket's work, which is this pull request's when the pull request is the whole of the ticket's
+// delivery, or when its branch carries the pull request's commits (a retry, or work built on it): a pull request with
+// corrections coming is not ready to merge. In a ticket of several parts, or on a pull request that does not close its
+// ticket ("Part of #N"), a branch that carries none of them is another part started from the trunk, and holds nothing.
+// Nothing known about it keeps the hold.
+function workedForPr(
+    a: BranchAgent,
+    branch: string,
+    own: { ticket: number; pr: number },
+    delivery?: PrDelivery
+): boolean {
+    return namesPr(a.description, branch, own.pr) || delivery?.(own.pr, a.branch) !== false;
 }
 
 // siblingSubagent (#2634): a sub-agent placed in a worktree on another branch of the PR's ticket, in any state. Its
-// branch names the ticket, so it is the ticket's work whatever branch it pushes to.
+// branch names the ticket, so it is the ticket's work whatever branch it pushes to, when this pull request is the
+// ticket's delivery or the task says it works for it (workedForPr).
 function siblingSubagent(
     a: BranchAgent,
     branch: string,
     own: { ticket: number; pr: number },
-    siblings: Set<string>
+    siblings: Set<string>,
+    delivery?: PrDelivery
 ): boolean {
     if (!(own.pr > 0) || !a.branch || a.branch === branch || !a.worktree) {
         return false;
     }
-    return siblings.has(a.branch) || (own.ticket > 0 && branchTicketNumber(a.branch) === own.ticket);
+    return (
+        (siblings.has(a.branch) || (own.ticket > 0 && branchTicketNumber(a.branch) === own.ticket)) &&
+        workedForPr(a, branch, own, delivery)
+    );
+}
+
+// onOtherPr (FR-REV-037): the sub-agent works in the worktree of another open pull request's branch: another part of the
+// ticket, whatever its task names.
+function onOtherPr(a: BranchAgent, prBranches?: ReadonlySet<string>): boolean {
+    return !!a.branch && prBranches?.has(a.branch) === true;
+}
+
+// worksOnBranchOrTicket (#1796, #2902): a running sub-agent of a lead is on this branch, or on this branch's ticket or
+// PR: placed on the branch, or (not on another open pull request's branch) placed on the ticket or naming the ticket or
+// the PR, as far as the pull request is the ticket's delivery or the task names the pull request (workedForPr).
+function worksOnBranchOrTicket(
+    a: BranchAgent,
+    branch: string,
+    own: { ticket: number; pr: number },
+    prBranches?: ReadonlySet<string>,
+    delivery?: PrDelivery
+): boolean {
+    if (a.branch === branch) {
+        return true;
+    }
+    if (onOtherPr(a, prBranches)) {
+        return false;
+    }
+    const ofTicket =
+        (own.ticket > 0 && !!a.branch && branchTicketNumber(a.branch) === own.ticket) || namesWork(a.description, own);
+    return ofTicket && workedForPr(a, branch, own, delivery);
 }
 
 // busyElsewhere (#1796, FR-REV-022): a panel on the branch whose main session is idle and whose working state is only
@@ -417,7 +561,9 @@ export function busyElsewhere(
     info: AgentStateInfo,
     branch: string,
     ticket: number,
-    pr?: number
+    pr?: number,
+    prBranches?: ReadonlySet<string>,
+    delivery?: PrDelivery
 ): { ticket: number } {
     if (!info?.background || info.state !== "working" || !((info.subagents ?? 0) > 0)) {
         return null;
@@ -429,8 +575,7 @@ export function busyElsewhere(
         return null;
     }
     const own = { ticket, pr: pr ?? 0 };
-    const sameTicket = (a: BranchAgent) => own.ticket > 0 && !!a.branch && branchTicketNumber(a.branch) === own.ticket;
-    if (subs.some((a) => a.branch === branch || sameTicket(a) || namesWork(a.description, own))) {
+    if (subs.some((a) => worksOnBranchOrTicket(a, branch, own, prBranches, delivery))) {
         return null;
     }
     if (subs.some((a) => !a.branch && workNamed(a.description) === 0)) {
@@ -442,23 +587,26 @@ export function busyElsewhere(
 // leftoverWork (#2902): a panel on the branch whose main session's turn ended, at work only through what that turn left
 // running (its sub-agents, its background commands), with nothing that ties that work to this branch: none of its
 // running sub-agents is placed on the branch or the ticket, nor names the ticket or the PR in its task. Its count alone
-// is no evidence of work here; a lead kept "2 background tasks running" for a day on a pull request ready to merge.
+// is no evidence of work here; a lead kept "2 background tasks running" for a day on a pull request ready to merge. A
+// sub-agent that waits only on its own background commands (#3095) is such leftover work too, wherever it is placed.
 function leftoverWork(
     upcoming: UpcomingAnswer,
     info: AgentStateInfo,
     branch: string,
-    own: { ticket: number; pr: number }
+    own: { ticket: number; pr: number },
+    prBranches?: ReadonlySet<string>,
+    delivery?: PrDelivery
 ): boolean {
     if (!info?.background || info.state !== "working") {
         return false;
     }
-    const sameTicket = (a: BranchAgent) => own.ticket > 0 && !!a.branch && branchTicketNumber(a.branch) === own.ticket;
     return !(upcoming?.agents ?? []).some(
         (a) =>
             a.kind === "subagent" &&
             a.parentblockid === info.blockid &&
             a.state !== "done" &&
-            (a.branch === branch || sameTicket(a) || namesWork(a.description, own))
+            !a.waiting &&
+            worksOnBranchOrTicket(a, branch, own, prBranches, delivery)
     );
 }
 
@@ -483,7 +631,12 @@ function leadsOnBranch(upcoming: UpcomingAnswer, branch: string): Set<string> {
 // ticketlessSubagentNames (#2397): a sub-agent at work in one of the project's worktrees whose branch names no ticket
 // yet (Claude Code starts it on worktree-agent-<id>, before it checks out its ticket's branch) is the ticket's that its
 // task names: the worktree places it in this project, so its "#N" is this project's work.
-function ticketlessSubagentNames(a: BranchAgent, branch: string, own: { ticket: number; pr: number }): boolean {
+function ticketlessSubagentNames(
+    a: BranchAgent,
+    branch: string,
+    own: { ticket: number; pr: number },
+    delivery?: PrDelivery
+): boolean {
     return (
         a.kind === "subagent" &&
         !!a.branch &&
@@ -491,13 +644,28 @@ function ticketlessSubagentNames(a: BranchAgent, branch: string, own: { ticket: 
         !!a.worktree &&
         a.state !== "done" &&
         branchTicketNumber(a.branch) === 0 &&
-        namesWork(a.description, own)
+        namesWork(a.description, own) &&
+        workedForPr(a, branch, own, delivery)
     );
 }
 
 // namesWork: a sub-agent's task names the ticket ("#1821") or the PR ("PR #1824", "#1824", "PR 1824").
 function namesWork(text: string, own: { ticket: number; pr: number }): boolean {
     return [own.ticket, own.pr].some((n) => n > 0 && new RegExp(`(?:#|\\bPR\\s*#?)${n}(?!\\d)`, "i").test(text ?? ""));
+}
+
+// namesPr (FR-REV-037): a sub-agent's task names this pull request ("PR #1824", "#1824", "PR 1824") or its branch, as a
+// whole word of the task: "feature/1821-part" is not named by a task that says "feature/1821-part-two".
+function namesPr(text: string, branch: string, pr: number): boolean {
+    const task = text ?? "";
+    if (pr > 0 && new RegExp(`(?:#|\\bPR\\s*#?)${pr}(?!\\d)`, "i").test(task)) {
+        return true;
+    }
+    if (!branch) {
+        return false;
+    }
+    const escaped = branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?<![\\w/.-])${escaped}(?![\\w/-]|\\.[\\w/-])`).test(task);
 }
 
 // The first ticket or PR number a sub-agent's task names, 0 when none.
@@ -560,6 +728,7 @@ function subagentFacts(a: BranchAgent, states: AgentStatesData): AgentBarFacts {
         effort: a.effort,
         description: a.description,
         subState,
+        ...(subState === "running" && a.waiting === true ? { leftover: true } : {}),
     };
 }
 
@@ -766,6 +935,8 @@ export function upcomingResumeOutcome(result: UpcomingResumeResult, error?: Phra
             );
         case "nothingtoresume":
             return phrase("reviewsAgents.upcoming.resume.nothing");
+        case "branchmerged":
+            return serverPhrase(result.messagetext, result.message ?? "");
     }
     return phrase("reviewsAgents.upcoming.resume.failed", {
         message: serverPhrase(result.messagetext, result.message ?? ""),

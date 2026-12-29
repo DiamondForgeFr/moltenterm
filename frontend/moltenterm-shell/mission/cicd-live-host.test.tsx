@@ -29,6 +29,21 @@ vi.mock("./cicd-live-folds", async (original) => ({
     useCicdLiveFolds: () => ({ isOpen: () => true, onToggle: () => {} }),
 }));
 
+// What the Release action gives the Release menu: the real menu is drawn, and its props are kept.
+const released = vi.hoisted(() => ({ props: [] as any[] }));
+
+vi.mock("./release-menu", async (original) => {
+    const real = await original<typeof import("./release-menu")>();
+    const { createElement } = await import("react");
+    return {
+        ...real,
+        ReleaseMenu: (props: any) => {
+            released.props.push(props);
+            return createElement(real.ReleaseMenu, props);
+        },
+    };
+});
+
 const actions: CicdAction[] = [
     { id: "ci", kind: "ci", place: "local" },
     { id: "build:gold", kind: "build", place: "local", targetid: "gold", title: "Gold" },
@@ -150,5 +165,40 @@ describe("the En direct tab with the pipeline's Actions (#2697, #2747)", () => {
         const html = host();
         expect(html).toContain('data-testid="cicd-live-block-running"');
         expect(html).not.toContain("cicd-actions-block");
+    });
+});
+
+describe("the Release action under an open RC (FR-REL-011, #2915)", () => {
+    beforeEach(() => {
+        answers.live = live({});
+        answers.plan = {
+            dir: "/p",
+            at: Now,
+            valid: true,
+            present: true,
+            actions: [{ id: "release", kind: "release", place: "local", channels: ["rc"] }],
+            jobs: [],
+        };
+        released.props = [];
+    });
+
+    function hostWith(extra: object): string {
+        return renderToStaticMarkup(
+            <CicdLiveHost project={project} snapshot={{ ...(snapshot as object), ...extra } as never} />
+        );
+    }
+
+    it("gives the Release menu the RC of the snapshot and the way to what it ships: it has a way out for the open tickets", () => {
+        hostWith({ line: { version: "1.2.0", name: "rc-1.2.0" } });
+        expect(released.props).toHaveLength(1);
+        expect(released.props[0].line).toEqual({ version: "1.2.0", name: "rc-1.2.0" });
+        expect(typeof released.props[0].onShowShips).toBe("function");
+    });
+
+    it("gives it neither when no RC is open", () => {
+        hostWith({});
+        expect(released.props).toHaveLength(1);
+        expect(released.props[0].line).toBeUndefined();
+        expect(released.props[0].onShowShips).toBeUndefined();
     });
 });

@@ -29,15 +29,24 @@ export function CicdLiveHost({
     project,
     snapshot,
     onShowHistory,
+    refresh,
 }: {
     project: ActiveProject;
     snapshot: MissionSnapshot;
     onShowHistory?: () => void;
+    // The panel's own facts read again, once an open ticket of the RC was moved, cancelled or finished.
+    refresh?: () => void;
 }) {
     const dir = project.dir;
     const projectName = project.facts?.name ?? pathBaseName(dir);
     const github = snapshot?.github?.url || githubBase(snapshot?.git?.remoteurl);
     const pipeline = snapshot?.pipeline?.valid ? snapshot.pipeline.pipeline : null;
+    const lineVersion = snapshot?.line?.version;
+    const lineName = snapshot?.line?.name;
+    const line = useMemo(
+        () => (lineVersion && lineName ? { version: lineVersion, name: lineName } : undefined),
+        [lineVersion, lineName]
+    );
     const root = useRef<HTMLDivElement>(null);
     const { live, reload } = useCicdLive(dir);
     const now = useLiveClock(live);
@@ -49,6 +58,10 @@ export function CicdLiveHost({
         pipeline,
         milestones: snapshot?.github?.milestones,
         github,
+        line,
+        prefix: snapshot?.git?.tagprefix,
+        proposal: snapshot?.nextrelease?.public,
+        refresh,
         revision: deployRevision(snapshot?.git),
         live,
         views,

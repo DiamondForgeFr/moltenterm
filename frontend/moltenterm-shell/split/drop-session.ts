@@ -4,16 +4,7 @@
 // One drag to split at a time (FR-SHELL-060): what is dragged, the panel and zone under the pointer, the drop and the
 // Escape that cancels it. The page is reached through deps (drop-zones.ts), so the session is tested without the app.
 
-import {
-    centerOffered,
-    DragItem,
-    DropAction,
-    dropAction,
-    DropTarget,
-    DropZone,
-    dropZoneAt,
-    targetAllowed,
-} from "./drop-model";
+import { DragItem, DropAction, dropAction, DropTarget, DropZone, targetAllowed, zoneFor } from "./drop-model";
 
 export type DropState = {
     item: DragItem;
@@ -53,6 +44,7 @@ export class DropSession {
                 prev.item === next.item &&
                 prev.zone === next.zone &&
                 prev.target?.blockId === next.target?.blockId &&
+                prev.target?.folderRow === next.target?.folderRow &&
                 rectEq(prev.target?.rect, next.target?.rect) &&
                 prev.x === next.x &&
                 prev.y === next.y)
@@ -87,7 +79,7 @@ export class DropSession {
         }
         const allowed = targetAllowed(state.item, this.deps.activeTabId());
         const target = allowed ? this.deps.hitTest(x, y) : null;
-        const zone = target == null ? null : dropZoneAt(x, y, target.rect, centerOffered(state.item, target));
+        const zone = zoneFor(state.item, target, x, y);
         this.setState({ ...state, x, y, target, zone });
         return zone;
     }

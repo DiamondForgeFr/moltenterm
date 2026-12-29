@@ -52,6 +52,15 @@ type hubPr struct {
 	syncReview bool
 	lateGate   bool
 	slowStart  bool
+	// tellsRebaseable: gh api answers the PR's rebaseable (#2946), false while its branch holds a merge commit; else that
+	// read fails, as an unknown.
+	tellsRebaseable bool
+	// fork: its branch lives in a fork (isCrossRepository).
+	fork bool
+	// localGate: its project's local CI posts local-check (#2949), on its first head and on the heads in localPosted.
+	localGate bool
+	// openThread: one of its review threads is still open (FR-REV-037).
+	openThread bool
 }
 
 type fakeHub struct {
@@ -74,6 +83,9 @@ type fakeHub struct {
 	methods map[int]string
 	// down: the PRs whose gh pr merge GitHub does not answer (#1871).
 	down map[int]error
+	// localPosted: the heads the local CI posted local-check on; localAtMerge: whether the merged head had it (#2949).
+	localPosted  map[string]bool
+	localAtMerge map[int]bool
 }
 
 func (h *fakeHub) repoAnswer() string {
@@ -154,6 +166,9 @@ func (h *fakeHub) rollup(pr *hubPr, head string) []any {
 	if pr.syncReview && h.initial[head] {
 		rtn = append(rtn, hubCheck("sync-review", "PR review sync", hubCheckSuccess))
 	}
+	if pr.localGate && (h.initial[head] || h.localPosted[head]) {
+		rtn = append(rtn, map[string]string{"context": "local-check", "state": hubCheckSuccess})
+	}
 	return rtn
 }
 
@@ -169,7 +184,7 @@ func (h *fakeHub) view(number int) ([]byte, error) {
 	}
 	base := h.mustGit("rev-parse", "refs/heads/develop")
 	data := map[string]any{"number": number, "title": "PR " + strconv.Itoa(number), "url": "https://github.com/owner/name/pull/" + strconv.Itoa(number),
-		"isDraft": false, "headRefName": pr.branch, "baseRefName": "develop", "closingIssuesReferences": []any{}}
+		"isDraft": false, "headRefName": pr.branch, "baseRefName": "develop", "closingIssuesReferences": []any{}, "isCrossRepository": pr.fork}
 	if pr.state != "OPEN" {
 		data["state"], data["headRefOid"], data["mergeable"], data["mergeStateStatus"] = pr.state, strings.Repeat("0", 40), "UNKNOWN", "UNKNOWN"
 		data["statusCheckRollup"] = []any{}
@@ -210,6 +225,9 @@ func (h *fakeHub) merge(number int, args []string) error {
 	if i < 0 || i+1 >= len(args) || args[i+1] != head {
 		return errors.New("Head branch was modified. Review and try the merge again.")
 	}
+	if method == MergeMethodRebase && h.holdsMergeCommit(pr) {
+		return errors.New("GraphQL: This branch can't be rebased (mergePullRequest)")
+	}
 	base := h.mustGit("rev-parse", "refs/heads/develop")
 	tree, err := h.git("merge-tree", "--write-tree", base, head)
 	if err != nil {
@@ -221,6 +239,12 @@ func (h *fakeHub) merge(number int, args []string) error {
 	h.mustGit("update-ref", "-d", "refs/heads/"+pr.branch)
 	h.checksAtMerge[number] = h.checkState(pr, head)
 	h.gateAtMerge[number] = h.gateState(pr, head)
+	if pr.localGate {
+		if h.localAtMerge == nil {
+			h.localAtMerge = map[int]bool{}
+		}
+		h.localAtMerge[number] = h.initial[head] || h.localPosted[head]
+	}
 	pr.state, pr.merged = "MERGED", merged
 	h.merges = append(h.merges, number)
 	if h.methods == nil {
@@ -230,9 +254,32 @@ func (h *fakeHub) merge(number int, args []string) error {
 	return nil
 }
 
+// holdsMergeCommit: the PR's branch has a merge commit develop lacks, which GitHub cannot rebase (#2946).
+func (h *fakeHub) holdsMergeCommit(pr *hubPr) bool {
+	return h.mustGit("rev-list", "--merges", "refs/heads/develop..refs/heads/"+pr.branch) != ""
+}
+
 func (h *fakeHub) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
+	if len(args) > 2 && args[0] == "api" && args[1] == "graphql" {
+		for _, arg := range args {
+			if number, ok := strings.CutPrefix(arg, "number="); ok {
+				if n, _ := strconv.Atoi(number); h.prs[n] != nil && h.prs[n].openThread {
+					return threadsAnswer(threadsOneOpen), nil
+				}
+			}
+		}
+		return threadsAnswer(""), nil
+	}
+	if len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+testRepo+"/pulls/") && args[3] == ".rebaseable" {
+		number, _ := strconv.Atoi(strings.TrimPrefix(args[1], "repos/"+testRepo+"/pulls/"))
+		pr := h.prs[number]
+		if pr == nil || !pr.tellsRebaseable {
+			return nil, errors.New("HTTP 404")
+		}
+		return []byte(strconv.FormatBool(!h.holdsMergeCommit(pr)) + "\n"), nil
+	}
 	if len(args) == 2 && args[0] == "api" {
 		if strings.Contains(args[1], "/rules/branches/") {
 			return []byte("[]"), nil
@@ -846,6 +893,30 @@ func TestQueueFailingCheckStopsOnlyThatPr(t *testing.T) {
 	}
 }
 
+// FR-REV-037: the queue merges through the plan and the click Validate uses, so a review thread still open holds that PR
+// alone, with its reason, and what the queue was to merge after it goes on. Nothing is merged on the open thread.
+func TestQueueReviewThreadHoldsOnlyThatPr(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, func(prs map[int]*hubPr) { prs[2].openThread = true })
+	f.start(2, 1)
+	run := f.waitFor("#2 held and #1 merged", func(run BatchRun) bool {
+		return itemOf(run, 1).State == BatchItemMerged && itemOf(run, 2).State == BatchItemStopped
+	})
+	if two := itemOf(run, 2); two.Reason != BatchReasonMergeFailed || two.Code != CheckCodeThreadsOpen || two.Count != 1 {
+		t.Fatalf("#2 says which condition holds it, and how many threads: %+v", two)
+	}
+	if stop := f.notices.find(":stop:"); stop == nil || !strings.Contains(stop.Message, "review threads are still open") {
+		t.Fatalf("the notification says which condition holds #2: %+v", stop)
+	}
+	if got := f.hub.merged(); !slices.Equal(got, []int{1}) {
+		t.Fatalf("merged %v, want #1 alone", got)
+	}
+	if _, err := f.runner.Withdraw(QueueWithdrawRequest{Dir: f.dir, Base: "develop", Number: 2}); err != nil {
+		t.Fatal(err)
+	}
+	f.waitEnd()
+}
+
 // A failed PR whose checks are rerun green on the same head (a flaky job rerun by the agent, #896) merges without a new
 // validation.
 func TestQueueFailedPrComesBackWhenItsChecksPassAgain(t *testing.T) {
@@ -1170,11 +1241,42 @@ func TestQueueableWaitsOnlyForTheCi(t *testing.T) {
 	}
 }
 
+// FR-REV-037: a merge the plan holds for the review stops the queue's PR with the plan's own check, never as a bare
+// "merge failed", and the notification says which condition holds it.
+func TestHeldStopNamesTheReviewCheck(t *testing.T) {
+	t.Parallel()
+	threads := &MergeCheck{Id: CheckIdThreads, State: CheckFail, Code: CheckCodeThreadsOpen, Count: 3}
+	if got := heldStop(threads, threads.Code); got.reason != BatchReasonMergeFailed || got.code != CheckCodeThreadsOpen || got.count != 3 {
+		t.Fatalf("open threads: %+v", got)
+	}
+	changes := &MergeCheck{Id: CheckIdReview, State: CheckFail, Code: CheckCodeChanges}
+	if got := heldStop(changes, changes.Code); got.code != CheckCodeChanges || got.count != 0 {
+		t.Fatalf("changes requested: %+v", got)
+	}
+	other := &MergeCheck{Id: CheckIdConflict, State: CheckFail, Code: "conflicting", Count: 5}
+	if got := heldStop(other, "conflicting"); got.code != "conflicting" || got.count != 0 {
+		t.Fatalf("a hold that is not the review's keeps its code and no count: %+v", got)
+	}
+	if got := heldStop(nil, MergeCodeReread); got.code != MergeCodeReread || got.count != 0 {
+		t.Fatalf("a refusal with no check keeps the record's code: %+v", got)
+	}
+	for code, want := range map[string]string{
+		CheckCodeChanges:       "notif.review.batch.why.heldchanges",
+		CheckCodeThreadsOpen:   "notif.review.batch.why.heldthreads",
+		CheckCodeThreadsUnread: "notif.review.batch.why.heldunread",
+		"conflicting":          "notif.review.batch.why.mergefailed",
+	} {
+		if _, text := batchReasonText(BatchItem{Reason: BatchReasonMergeFailed, Code: code}, "develop"); text.Code != want {
+			t.Errorf("code %q: the notification says %s, want %s", code, text.Code, want)
+		}
+	}
+}
+
 func TestBatchReasonsAreWorded(t *testing.T) {
 	t.Parallel()
 	for _, reason := range []string{BatchReasonFailing, BatchReasonAmbiguous, BatchReasonConflict, BatchReasonAgentExited,
 		BatchReasonAgentTimeout, BatchReasonNoAgent, BatchReasonAgentStart, BatchReasonBlocked, BatchReasonWarnings,
-		BatchReasonCiTimeout, BatchReasonUnknown, BatchReasonMergeFailed, BatchReasonRead, BatchReasonHeadMoved,
+		BatchReasonCiTimeout, BatchReasonLocalCi, BatchReasonUnknown, BatchReasonMergeFailed, BatchReasonRead, BatchReasonHeadMoved,
 		BatchReasonDraft, BatchReasonMergedAway, BatchReasonClosed, BatchReasonCancelled, BatchReasonInterrupted,
 		BatchReasonPushed, BatchReasonWithdrawn, BatchReasonMethod} {
 		_, text := batchReasonText(BatchItem{Reason: reason, Names: []string{"ci"}}, "develop")

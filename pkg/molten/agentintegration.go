@@ -78,6 +78,9 @@ const (
 	IntegrationStatusLine = "statusline"
 	// The molten-browser MCP server (FR-SHELL-037): added, or skipped as the user's own.
 	IntegrationBrowser = "browser"
+	// Claude Code's permission to read the pictures of `molten browser` (#3044): the folder MoltenTerm keeps them in, read
+	// only, added to the run's settings so that the agent's own file reader does not stop at every screenshot.
+	IntegrationBrowserPictures = "browserpictures"
 	// Codex's notify, run through `molten agent notify` around the user's own (FR-SHELL-038).
 	IntegrationNotify = "notify"
 	// The PermissionRequest hook that answers the agent's prompts while a coffee holds (FR-SHELL-063).

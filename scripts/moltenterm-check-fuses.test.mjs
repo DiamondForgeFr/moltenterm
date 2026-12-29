@@ -26,7 +26,7 @@ import {
 } from "./moltenterm-check-fuses.mjs";
 import { asarOf, executableOf, tamperPackageJson, tamperWanted } from "./moltenterm-qualify-packaged.mjs";
 import { connectMain } from "./perf/lib/cdp.mjs";
-import { freePort, Instance } from "./perf/lib/instance.mjs";
+import { Instance } from "./perf/lib/instance.mjs";
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -296,8 +296,20 @@ describe("the qualification of a packaged app", () => {
 });
 
 describe("the perf harness and a packaged app", () => {
+  // The refusal a packaged app gives, without a real port: one believed closed can be taken meanwhile by a process
+  // that never answers, and the test then waited past its timeout on a loaded machine (#3054).
   it("says why a packaged app has no main-process inspector", async () => {
-    await expect(connectMain(await freePort())).rejects.toThrow(/EnableNodeCliInspectArguments fuse/);
+    const asked = [];
+    const refused = async (url) => {
+      asked.push(url);
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+      });
+    };
+    await expect(connectMain(9229, { fetch: refused })).rejects.toThrow(
+      /inspector on port 9229 does not answer .*EnableNodeCliInspectArguments fuse/s
+    );
+    expect(asked).toEqual(["http://127.0.0.1:9229/json/list"]);
   });
 
   // A program that records how it was started, standing in for the packaged app.

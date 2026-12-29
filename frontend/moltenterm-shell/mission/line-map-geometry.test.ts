@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
+import { buildLineMap } from "./line-map-build";
 import {
     assignLanes,
     chooseLabels,
@@ -17,7 +18,7 @@ import {
     StationGap,
     tickStep,
 } from "./line-map-geometry";
-import { buildLineMap, LineMapBranch, LineMapModel, LineMapStation } from "./line-map-model";
+import { LineMapBranch, LineMapModel, LineMapStation } from "./line-map-model";
 import { MissionGit, RawCommit } from "./mission-model";
 
 const Day = 86_400_000;

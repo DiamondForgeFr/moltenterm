@@ -136,8 +136,14 @@ jobs:
                       echo "::error::package.json reads $package_version at $TAG, not $version: cut releases with molten release"
                       exit 1
                   fi
-                  if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-                      echo "::error::$TAG is not on main: releases are cut from main"
+                  # A release candidate of a version frozen on its release line is cut on the line (rc-X.Y.Z), which main
+                  # only takes at the public release (FR-REL-007). A public tag is always on main.
+                  on_line=false
+                  if [ "$channel" = rc ] && git merge-base --is-ancestor "$GITHUB_SHA" "origin/rc-${version%%-*}" 2> /dev/null; then
+                      on_line=true
+                  fi
+                  if [ "$on_line" != true ] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+                      echo "::error::$TAG is not on main or on its release line: releases are cut from main"
                       exit 1
                   fi
                   if [ ! -s "releases/$TAG.md" ]; then

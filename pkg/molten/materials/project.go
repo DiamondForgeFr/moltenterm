@@ -6,10 +6,10 @@ package materials
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"path/filepath"
 	"regexp"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/workfolder"
 )
 
 // A drawer's key (DS-MAT-001) is a fingerprint of the main repository's root folder: a worktree and its main checkout
@@ -22,20 +22,10 @@ func validProjectKey(key string) bool {
 }
 
 // MainRoot is the folder a project folder's materials belong to: the main checkout of its repository (a linked
-// worktree is mapped back through the git common folder), its git root, or the folder itself.
+// worktree is mapped back through the git common folder), its git root, or the folder itself. The work folder of the
+// project (.molten/work, #2969) lives in the same folder: `molten work path` reads it through the same function.
 func MainRoot(folder string) string {
-	if folder == "" {
-		return ""
-	}
-	folder = filepath.Clean(folder)
-	root := molten.FindGitRoot(folder)
-	if root == "" {
-		return folder
-	}
-	if main := molten.MainCheckoutOfTree(root); main != "" {
-		return filepath.Clean(main)
-	}
-	return root
+	return workfolder.MainRoot(folder)
 }
 
 // ProjectKey is the drawer of a project folder ("" gives No project) and the folder it names.

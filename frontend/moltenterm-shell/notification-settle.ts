@@ -12,6 +12,7 @@ import { Atom } from "jotai";
 import { AgentSeenDwellMs, AgentSeenView, AgentStateInfo, AgentStatesData } from "./agent-state-model";
 import { checkNeedsAnswer } from "./notification-attention";
 import { checkGoToTerminal, MoltentermNotification } from "./notifications-model";
+import { prCardSeenInView } from "./source-in-view";
 
 // A notification older than this, whose agent does not ask at the first reading, is settled: it outlived the question.
 // A fresh one is left alone, since the state may reach the window a moment after the notification.
@@ -142,6 +143,8 @@ export function checkSettledByLooking(entry: MoltentermNotification): boolean {
 
 // The notifications whose source is on screen in the focused window: `focused` for the focused pane, `shown` for another
 // pane of the tab. A view that is not active (a background tab, another workspace, an unfocused window) sees nothing.
+// A pull request's notification, whatever its kind, is seen as soon as the Integration panel of its project is in view
+// (FR-BOSS-014, AC120): it names no pane, so it is always `focused`.
 export function lookedAt(
     entries: MoltentermNotification[],
     view: AgentSeenView,
@@ -152,6 +155,10 @@ export function lookedAt(
         return rtn;
     }
     for (const entry of entries) {
+        if (prCardSeenInView(entry, view)) {
+            rtn.focused.push(entry.id);
+            continue;
+        }
         if (!checkSettledByLooking(entry)) {
             continue;
         }

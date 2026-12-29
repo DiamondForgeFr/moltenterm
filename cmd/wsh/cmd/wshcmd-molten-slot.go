@@ -608,7 +608,11 @@ func moltenSlotFreeDisk() (int64, bool) {
 }
 
 func moltenSlotIdentify(opts resources.IdentifyOptions) resources.Holder {
-	return resources.Identify(resources.SystemIdentity(moltenSlotCallingAgent, moltenSlotBranch, moltenSlotTicketOf), opts)
+	holder := resources.Identify(resources.SystemIdentity(moltenSlotCallingAgent, moltenSlotBranch, moltenSlotTicketOf), opts)
+	if cwd, err := os.Getwd(); err == nil {
+		holder.Dir = molten.ClaudeProjectKey(cwd)
+	}
+	return holder
 }
 
 func moltenSlotCallingAgent(table *proctree.Table, pid int32) (int32, bool) {

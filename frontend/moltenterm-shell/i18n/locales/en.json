@@ -5,6 +5,7 @@
     },
     "language": {
         "name": "English",
+        "nameInSentence": "English",
         "system": "Same as the system ({name})",
         "add": "Add a language",
         "addCopied": "Request copied",
@@ -666,6 +667,10 @@
                     "discreet": "He only comes for what matters. No hello, no break reminder, and nothing goes to his model.",
                     "colleague": "He says hello, suggests breaks and lets you know in the evening. His model, if you have one, only gets the time of day, how long you have worked and how many agents run."
                 }
+            },
+            "boss:tips": {
+                "label": "His tips",
+                "description": "Now and then a tip about MoltenTerm in his bubble, at most one a day."
             },
             "boss:visitsecurity": {
                 "label": "A security alert on a dependency",
@@ -1342,6 +1347,10 @@
                 "label": "Agents at once",
                 "description": "Agents working together. Empty: worked out."
             },
+            "molten:resources:freeidle": {
+                "label": "Free an idle slot by itself",
+                "description": "After 30 min without activity, when another run waits. The command is not stopped."
+            },
             "moltenterm:codingagent": {
                 "label": "Default coding agent",
                 "description": "The agent MoltenTerm starts for reviews, release notes and the companion when a project chose none.",
@@ -1366,6 +1375,10 @@
                 "confirm": "Turned on, when your project's dependency scan fails on advisories that no pull request caused, MoltenTerm opens one ticket for them and starts one coding agent in the background, in its own copy of the trunk, without asking you. The agent bumps the dependency or records why the advisory does not apply, and opens a pull request. MoltenTerm marks it ready when its checks are green and never merges it: the merge stays yours. You can stop it at any time, and a fix you stopped is never started again on its own. Only a scan your project declared, or that you confirmed, can start it. To know what to install, MoltenTerm looks the advisory ids up on GitHub and in OSV: only the ids leave this computer.",
                 "confirmOn": "Turn it on",
                 "confirmCancel": "Keep asking me"
+            },
+            "review:explainpr": {
+                "label": "Explain pull requests automatically",
+                "description": "As soon as a pull request is ready to merge, or when its Validate window opens, your project's coding agent writes its explanation in the interface language, with a small model and no tool. What is sent to it: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, the titles of the other parts of those tickets, and the changed lines, cut to a fixed size, with what looks like a secret left out, and the files that usually hold secrets left out, their names too. Never your other files. It writes again when a new commit or an edited ticket changes the text, at most 10 times an hour and 40 times a day, counted in the agent's use. A pull request from a fork is written only when its window opens. Off: nothing is written by itself, and the Explain button in the window still writes one explanation, for that pull request only."
             },
             "app:newviewopen": {
                 "label": "When a new view opens",
@@ -1414,7 +1427,7 @@
         },
         "bookmarks": {
             "title": "Bookmarks",
-            "hint": "The web pages kept at the places of this workspace: the app, its context, the workspace and each project. A bookmark can sit at several places and is still one bookmark. The agents of a project read the bookmarks visible from it.",
+            "hint": "The web pages and local files kept at the places of this workspace: the app, its context, the workspace and each project. A bookmark can sit at several places and is still one bookmark. The agents of a project read the bookmarks visible from it.",
             "noProject": "This workspace has no project yet: link one to keep bookmarks for it alone.",
             "currentProject": "shown now",
             "empty": "No bookmark at this place yet.",
@@ -2516,6 +2529,17 @@
         "resources": {
             "title": "Resources",
             "processes": "Processes",
+            "tune": {
+                "tool": "Tune",
+                "toolTip": "What could be tuned on this computer: the heavy-work budget, its system settings and where the jobs run. Nothing changes until you apply it.",
+                "tag": "{count} to tune",
+                "band": "To tune",
+                "placements": {
+                    "one": "{count} placement to tune in this project",
+                    "other": "{count} placements to tune in this project"
+                },
+                "open": "Open in CI/CD"
+            },
             "unavailable": "This computer's resources could not be read yet.",
             "cores": {
                 "one": "{value} core",
@@ -2524,7 +2548,29 @@
             "gb": "{value} GB",
             "tag": {
                 "loaded": "loaded",
-                "unqueued": "+{count} unqueued"
+                "unqueued": "+{count} unqueued",
+                "idle": {
+                    "one": "{count} idle slot",
+                    "other": "{count} idle slots"
+                }
+            },
+            "idle": {
+                "mark": "Idle slot",
+                "say": "No activity for {age}. It may be stuck.",
+                "sayWaiting": {
+                    "one": "No activity for {age}. It may be stuck, and {count} run waits for its slot.",
+                    "other": "No activity for {age}. It may be stuck, and {count} runs wait for its slot."
+                },
+                "free": "Free the slot…",
+                "goTo": "Go to {name}",
+                "ask": "Free this slot?",
+                "askNext": "Free this slot? Next to start: {run}.",
+                "stays": "The command is not stopped: it goes on without a slot.",
+                "cancel": "Cancel",
+                "confirm": "Free the slot",
+                "gone": "This slot is free already.",
+                "active": "Its command works again: the slot stays.",
+                "error": "The slot could not be freed."
             },
             "summary": {
                 "computer": "This computer",
@@ -2536,10 +2582,10 @@
                 "memoryUnknown": "memory: unknown"
             },
             "callout": {
-                "loaded": "This computer is loaded ({load} per core): no new heavy work starts until it calms down. Nothing is stopped.",
-                "loadedUnknown": "This computer is loaded: no new heavy work starts until it calms down. Nothing is stopped.",
-                "memory": "This computer is short of memory: no new heavy work starts until it eases. Nothing is stopped.",
-                "busy": "This computer is busy: no new heavy work starts until it calms down. Nothing is stopped.",
+                "loaded": "This computer is loaded ({load} per core): no heavy run starts beside another until it calms down. Nothing is stopped.",
+                "loadedUnknown": "This computer is loaded: no heavy run starts beside another until it calms down. Nothing is stopped.",
+                "memory": "This computer is short of memory: no heavy run starts beside another until it eases. Nothing is stopped.",
+                "busy": "This computer is busy: no heavy run starts beside another until it calms down. Nothing is stopped.",
                 "disk": "Only {value} GB are free where MoltenTerm keeps its data: builds and test runs may fail for want of disk space."
             },
             "say": {
@@ -2570,7 +2616,7 @@
                         "one": "{count} agent of {max}",
                         "other": "{count} agents of {max}"
                     },
-                    "loaded": "this computer is loaded",
+                    "loaded": "this computer is heavily loaded",
                     "memory": "this computer is short of memory",
                     "busy": "this computer is busy",
                     "and": ", and "
@@ -2631,6 +2677,8 @@
                 "queued": "queued",
                 "waiting": "for {age}",
                 "startedOutside": "started without a slot",
+                "stillRunning": "still running without a slot",
+                "freed": "slot freed",
                 "unqueued": "unqueued",
                 "elsewhere": {
                     "one": "{count} slot taken in another space",
@@ -3227,6 +3275,9 @@
         }
     },
     "browser": {
+        "signInSheet": {
+            "address": "Address of the page"
+        },
         "private": {
             "newPage": "New private page",
             "newPageBeside": "New private page to the right",
@@ -3328,8 +3379,10 @@
             "add": {
                 "add": "Bookmark this page",
                 "edit": "Edit this bookmark",
-                "none": "This page cannot be bookmarked"
+                "none": "This page cannot be bookmarked",
+                "ask": "Open the file first: you can bookmark it once it shows"
             },
+            "localFile": "Local file",
             "level": {
                 "app": "App",
                 "context": "Context",
@@ -3449,7 +3502,7 @@
             },
             "problem": {
                 "noAddress": "Enter the address of the page.",
-                "notWeb": "Only web addresses (http or https) can be bookmarked.",
+                "notWeb": "Only web addresses (http or https) and files of this computer can be bookmarked.",
                 "notAddress": "This is not a web address.",
                 "credentials": "Remove the user name and password from the address: the agents that see a bookmark read it.",
                 "addressTooLong": "This address is too long ({max} characters at most).",
@@ -3818,7 +3871,8 @@
         "annotate": {
             "button": "Comment",
             "buttonTitle": "Comment on this page ({shortcut})",
-            "buttonOff": "Comments work on web pages only",
+            "buttonOff": "Comments work on web pages and local files",
+            "buttonAsk": "Open the file first: you can comment on it once it shows",
             "layerLabel": "Commenting on the page",
             "close": "Close",
             "hint": {
@@ -4437,7 +4491,7 @@
             "edgeShow": "See",
             "crashed": "An agent stopped on an error",
             "crashedNamed": "{name} stopped on an error",
-            "resumedLead": "Brainstorm resumed: “{title}”.",
+            "resumedLead": "Brainstorm resumed: “{title}”. Its brief is the file {file} in your folder.",
             "forked": "“{title}” has its own folder now. Let's start it.",
             "forgotTrash": "Forgotten: “{title}” is in the trash.",
             "forgotRemoved": "Forgotten: “{title}” is removed for good.",
@@ -4671,6 +4725,62 @@
                 "other": "{count} downloads running"
             }
         },
+        "agents": {
+            "treeLabel": "Agents by workspace",
+            "searchPlaceholder": "Search an agent or a workspace",
+            "searchLabel": "Search the agents",
+            "filtersLabel": "Filter by state",
+            "filter": {
+                "working": "Working",
+                "waiting": "Waiting",
+                "failed": "Failed",
+                "idle": "Idle",
+                "idleTip": "Idle agents and finished ones"
+            },
+            "filterWord": {
+                "working": "working",
+                "waiting": "waiting",
+                "failed": "failed",
+                "idle": "idle"
+            },
+            "clear": "Clear",
+            "clearAll": "Clear the search and filters",
+            "thisWorkspace": "this workspace",
+            "idleCount": "{count} idle",
+            "inLine": "{count} in line",
+            "count": "{shown} of {total}",
+            "state": {
+                "working": "Working",
+                "waiting": "Waiting for you",
+                "failed": "Failed",
+                "idle": "Idle",
+                "done": "Done"
+            },
+            "subs": {
+                "one": "{count} sub-agent",
+                "other": "{count} sub-agents"
+            },
+            "subsFailed": {
+                "one": "{count} sub-agent failed",
+                "other": "{count} sub-agents failed"
+            },
+            "subsWaiting": {
+                "one": "{count} sub-agent waiting for you",
+                "other": "{count} sub-agents waiting for you"
+            },
+            "showSubs": "Show the sub-agents of {name}",
+            "hideSubs": "Hide the sub-agents of {name}",
+            "subUnnamed": "A sub-agent at work",
+            "failedGeneric": "Its last turn failed.",
+            "noMatch": {
+                "search": "No agent matches “{query}”.",
+                "filter": "No agent is {states}.",
+                "both": "No agent matches “{query}” while {states}."
+            },
+            "noMatchHint": "Search covers first names, workspaces, agents and tickets.",
+            "goToFirst": "Go to ↵",
+            "subTipOf": "{task}, a sub-agent of {name}"
+        },
         "group": {
             "ariaLabel": "{name}: notifications, downloads, keep-awake, agents and sessions",
             "close": "Close {name}",
@@ -4698,7 +4808,39 @@
                 "info": "Info",
                 "done": "Done"
             },
+            "notes": {
+                "prUnblock": {
+                    "one": "A pull request waits for you to unblock it",
+                    "other": "Pull requests waiting for you to unblock them"
+                },
+                "prMerge": {
+                    "one": "A pull request waits for your merge",
+                    "other": "Pull requests waiting for your merge"
+                },
+                "count": {
+                    "blocked": {
+                        "one": "{count} blocked by a failure",
+                        "other": "{count} blocked by a failure"
+                    },
+                    "waiting": {
+                        "one": "{count} waits for your action",
+                        "other": "{count} wait for your action"
+                    },
+                    "ready": {
+                        "one": "{count} ready to merge",
+                        "other": "{count} ready to merge"
+                    }
+                },
+                "rerunFailed": "Rerun failed CI ({count})",
+                "itemTip": "#{number} · {title}",
+                "itemOpen": "Open #{number} in Integration",
+                "itemsLabel": "Pull requests: {list}",
+                "placeLabel": "In {context}, {workspace}, {project}",
+                "placeLabelNoContext": "In {workspace}, {project}"
+            },
             "agentsEmpty": "No agent is running.",
+            "agentsCount": "{count} · {waiting} waiting",
+            "waitingCount": "{waiting} waiting",
             "sessionsEmpty": "No terminal or SSH session is running.",
             "keepAwake": {
                 "unsupported": "Keeping this computer awake is not available here.",
@@ -4839,17 +4981,21 @@
             "menu": "{name}'s menu",
             "menuComing": "When {name} comes to fetch me…",
             "menuSettings": "{name}'s preferences",
+            "menuSignIn": "Sign {name}'s agent in again",
             "menuOff": "Turn {name} off",
             "usage": {
                 "empty": "No plan usage to show yet: it appears when an agent shares its reading."
             },
             "talk": {
+                "signedOut": "{agent}, {name}'s agent, must be signed in again before he can answer.",
+                "signInAgain": "Sign in again",
                 "placeholder": "Tell {name} what you need…",
                 "label": "Message to {name}",
                 "send": "Send",
                 "sending": "On its way…",
                 "starting": "{name} is settling in…",
                 "thinking": "{name} is thinking…",
+                "thinkingRestarted": "{name}'s agent had stopped, so he started a new session without your earlier exchange. {name} is thinking…",
                 "needsAnswer": "{name} needs your answer: his agent waits for you in his terminal.",
                 "replyLabel": "{name}'s answer",
                 "unread": "{name} answered in his terminal: open it to read him.",
@@ -4867,6 +5013,7 @@
                 "humanDraft": "Text typed in {name}'s terminal waits in his prompt, so nothing was sent: MoltenTerm never sends nor erases it. Send or clear it there, then try again.",
                 "queued": "{name} is busy: your message goes by itself as soon as he is free.",
                 "unknownPrompt": "{name}'s prompt may still hold text from before MoltenTerm restarted, so nothing was sent. Clearing it erases that text for good.",
+                "shellMode": "{name}'s prompt may be in its shell mode (!), where your message would run as a command, so nothing was sent. Clearing his prompt leaves that mode.",
                 "clearAndSend": "Clear his prompt and send",
                 "permission": {
                     "kind": {
@@ -4898,7 +5045,11 @@
                 },
                 "unsettled": "{name}'s agent never came back to its prompt (a step that never ended), so nothing was sent. Try again in a moment.",
                 "slashKept": "A message starting with / stays here: {name}'s agent would run it as one of its own commands. Write it without the slash.",
-                "agentStopped": "{name}'s agent is no longer running in his terminal. Close that terminal, then send your message again.",
+                "agentStopped": "{name}'s agent is no longer running in his terminal: send your message again to start it again.",
+                "agentEnded": "{name}'s agent stopped right after it started, so your message did not go. Open his terminal to see why, or try again.",
+                "terminalWaits": "{name}'s agent could not start: his terminal seems to be waiting for something, such as a question from your shell start-up. Open his terminal to see what. Nothing was typed in it.",
+                "answerCut": "{name}'s agent stopped before it finished, so this answer is cut. Send your message again if you still need it.",
+                "sessionLeft": "This conversation was closed before your message went, so nothing was sent. Your text is still here.",
                 "keys": "Enter to send, Shift+Enter for a new line",
                 "keysBrainstorm": "Enter to send, Shift+Enter for a new line, /brainstorm [idea] to brainstorm",
                 "commandHint": "/brainstorm [idea]: brainstorm with {name}, on your idea if you give one",
@@ -4926,6 +5077,8 @@
             "agentError": "{name} stopped on an error",
             "goTo": "Go to {name}",
             "ciFailed": "CI failing: {checks}",
+            "prBehind": "behind {base}, needs a rebase",
+            "prReady": "ready to merge",
             "seeFailure": "See the failure",
             "rerunCi": "Rerun the CI",
             "openIntegration": "Open in Integration",
@@ -4964,6 +5117,61 @@
                 "briefLines": "lines {lines}",
                 "replyYes": "{to} is asked to reply to {from}.",
                 "replyNo": "No reply is expected."
+            }
+        },
+        "queue": {
+            "label": "Question from {name}",
+            "close": "Later",
+            "ask": {
+                "priorities": "Work waits in {projects} projects and I don't know what comes first. Tell me your priorities?",
+                "prioritiesSub": "{tasks} tasks wait for room · click to answer",
+                "project": "{what} just joined the queue, and {project} is in none of your priorities. With the rest?",
+                "projectTalk": "{what} just joined the queue, and {project} is in none of your priorities. Where does it go?",
+                "withRest": "With the rest",
+                "before": "Before {name}",
+                "edit": "Edit the priorities",
+                "kept": "Noted: {project} comes with the rest.",
+                "placed": "Noted: {project} comes before {name}.",
+                "failed": "I could not write your priorities: {reason}",
+                "changed": "Your priorities changed meanwhile, so I wrote nothing. Ask me again."
+            },
+            "card": {
+                "change": "{by} proposes to change your priorities to: {list}.",
+                "listEnd": "then the rest",
+                "none": "none, everything in turns between projects",
+                "up": {
+                    "one": "{count} task moves up",
+                    "other": "{count} tasks move up"
+                },
+                "down": {
+                    "one": "{count} task moves down",
+                    "other": "{count} tasks move down"
+                },
+                "noMove": "No task changes place",
+                "nothingStops": "nothing running stops",
+                "summary": "{moves}; {stops}.",
+                "confirm": "Confirm",
+                "cancel": "Cancel",
+                "label": "Priorities proposed by {name}",
+                "anAgent": "An agent",
+                "applied": "Done: your priorities are changed.",
+                "kept": "Nothing changed: the queue keeps the order it had.",
+                "conflict": "Your priorities changed meanwhile, so I wrote nothing. Ask me again.",
+                "failed": "The priorities were not written: {reason}"
+            }
+        },
+        "tips": {
+            "lead": "Did you know:",
+            "label": "Tip from {name}",
+            "close": "Close",
+            "turnOff": "Don't show tips again",
+            "turnedOff": "Tips are off. Turn them back on in Settings › {name}.",
+            "items": {
+                "topfield": "press {mark} to search, go to a view or open an address, wherever you are",
+                "newview": "press {mark} for a new view, and choose what goes in it",
+                "menu": "right-click {name} for his menu: when he comes to fetch you, his preferences, or turn him off",
+                "quiet": "set quiet hours in Settings › {name}: while they last he does not come, and only the badge changes",
+                "pwp": "type {mark} followed by a search or an address to open a private page"
             }
         },
         "peek": {
@@ -5306,6 +5514,8 @@
                 "branch": "{name}, {state}",
                 "commit": "Commit {sha}: {subject}",
                 "head": "{trunk} now",
+                "rc": "{name}",
+                "fix": "Fix {label}, {state}",
                 "build": "{label} build, commit {commit}",
                 "earlier": "{count} earlier versions",
                 "terminus": "Next public release",
@@ -5314,6 +5524,25 @@
                 "hidden": "{count} more open branches"
             },
             "rc": "release candidate",
+            "closed": "closed",
+            "lineOpen": "open",
+            "rcLane": "RC {version}",
+            "lineClosed": "RC {version} · closed",
+            "frozenAt": "frozen · {sha}",
+            "frozenOn": "Cut from the commit of {when} ({sha}) of {trunk}.",
+            "closedOn": "Closed {when}, back on {trunk}.",
+            "fromLine": "from RC {version}",
+            "lineFixes": {
+                "one": "1 fix since the freeze",
+                "other": "{count} fixes since the freeze"
+            },
+            "fixMerged": "Merged on the RC, {when}.",
+            "fixMergedPr": "Merged on the RC, {when}, pull request #{pr}.",
+            "onLine": {
+                "one": "1 fix on the RC since.",
+                "other": "{count} fixes on the RC since."
+            },
+            "onLineCurrent": "Up to date with the RC.",
             "inProgress": "in progress",
             "merged": "merged",
             "commitOn": "1 commit on {trunk}",
@@ -5336,7 +5565,8 @@
                 "pr": "its pull request",
                 "ticket": "its ticket",
                 "it": "it",
-                "commit": "this commit"
+                "commit": "this commit",
+                "line": "its branch"
             },
             "aheadOfDevelop": "{count} ahead of develop",
             "agentTree": "agent worktree",
@@ -5600,6 +5830,9 @@
                 },
                 "pickJob": "Jobs of the run",
                 "logOf": "Log of {job}",
+                "reused": "Not run again, same tree as {sha}: {jobs}",
+                "reusedSame": "Not run again, already green on this commit: {jobs}",
+                "reusedTree": "Not run again, green on the same tree: {jobs}",
                 "durationUnknown": "unknown",
                 "state": {
                     "running": "running",
@@ -5648,6 +5881,18 @@
                 "approval": "approval",
                 "since": "for {age}",
                 "noLog": "GitHub gives the log of a job once it has ended.",
+                "remoteRun": "Run {run} on {place}",
+                "place": {
+                    "count": "{place} · {count}"
+                },
+                "step": {
+                    "remote": "{place} · {job}",
+                    "pinned": "here · needs this computer",
+                    "here": "here",
+                    "notStarted": "run not started",
+                    "queuedRemote": "queued on {place}",
+                    "waitingRemote": "waiting for {place}"
+                },
                 "jobsGreen": {
                     "one": "{count} job green",
                     "other": "{count} jobs green"
@@ -5664,6 +5909,10 @@
                     "github": {
                         "one": "{count} on GitHub",
                         "other": "{count} on GitHub"
+                    },
+                    "handed": {
+                        "one": "{count} job handed to {place}",
+                        "other": "{count} jobs handed to {place}"
                     },
                     "lastEnded": "last ended {age}",
                     "waitingOldest": "the oldest for {age}",
@@ -5690,9 +5939,16 @@
                 "ctx": {
                     "branchSha": "{branch} @ {sha}",
                     "branch": "branch {branch}",
-                    "tag": "tag {tag}"
+                    "tag": "tag {tag}",
+                    "onPlace": "{count} on {place}",
+                    "gives": {
+                        "one": "gives {count} verdict to the local CI",
+                        "other": "gives {count} verdicts to the local CI"
+                    }
                 },
                 "action": {
+                    "remoteLog": "Remote log",
+                    "remoteLogTip": "Open the failed job's log on {place}",
                     "rerunFailed": "Rerun the failure",
                     "rerunFailedTip": "Rerun the failed jobs on GitHub",
                     "dismiss": "Dismiss",
@@ -5921,7 +6177,87 @@
             "noNotes": "No notes found for this tag.",
             "noRc": "No release candidate yet.",
             "lastPublic": "Last public release",
-            "noneYet": "None yet."
+            "noneYet": "None yet.",
+            "ships": {
+                "title": "What {tag} ships",
+                "titleReading": "What the RC ships",
+                "reading": "Reading what the RC ships…",
+                "failed": "What the RC ships could not be read: {error}",
+                "noLine": "No RC is open: there is nothing to list.",
+                "gitOnly": "GitHub could not be read: the list comes from git alone (commit subjects grouped by #N). Milestones and closed tickets are not shown.",
+                "gitOnlyWhy": "GitHub said: {error}",
+                "blockTitle": "Blocks the release",
+                "blockSummary": "While one is left, the public release waits; a candidate can still leave.",
+                "blocked": {
+                    "one": "Milestone {milestone} has an open ticket: the release waits until it is moved, cancelled or finished.",
+                    "other": "Milestone {milestone} has {count} open tickets: the release waits until each is moved, cancelled or finished."
+                },
+                "openedNobody": "Opened {when} · nobody on it",
+                "openedAssigned": "Opened {when} · {names} on it",
+                "exits": {
+                    "moveAll": "Move all to {milestone}",
+                    "moveAllTip": "Moves every open ticket of this milestone, with its open pull requests, to {milestone}.",
+                    "move": "Move",
+                    "moveTip": "Moves #{number} and its open pull requests to {milestone}.",
+                    "moveNowhere": "No other milestone is open to move it to.",
+                    "cancel": "Cancel",
+                    "cancelTip": "Closes #{number} as not planned, after you confirm.",
+                    "cancelAsk": "Cancel #{number}? It is closed as “not planned”.",
+                    "cancelNo": "No",
+                    "cancelGo": "Cancel the ticket",
+                    "finish": "Finish",
+                    "finishTip": "Opens #{number} on GitHub, where it can be finished. The release waits.",
+                    "openTip": "Open #{number} on GitHub",
+                    "noteMove": "Move sends a ticket to {milestone}, the next open milestone, with its open pull requests. Cancel closes it as not planned.",
+                    "noteFinish": "Finish opens the ticket on GitHub, where it advances. The release waits for it."
+                },
+                "checkTitle": "To check",
+                "checkSummary": "Warnings: the release can leave all the same.",
+                "leavesTitle": "What leaves",
+                "leavesSummary": "Since {tag}, candidates included.",
+                "leavesSummaryStart": "From the start of the history, candidates included.",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "commits": {
+                    "one": "1 commit",
+                    "other": "{count} commits"
+                },
+                "empty": "No commit of the RC ships anything yet since the last release.",
+                "groupMilestone": "Milestone {milestone}",
+                "groupOther": "Another milestone",
+                "groupFixes": "Fixes since the freeze",
+                "groupAll": "Tickets",
+                "groupUnread": "Milestone not read",
+                "more": {
+                    "one": "and 1 more ticket",
+                    "other": "and {count} more tickets"
+                },
+                "commitsIn": "{commits} · in {candidate}",
+                "kind": {
+                    "breaking": "breaking",
+                    "feat": "feature",
+                    "fix": "fix",
+                    "other": "change"
+                },
+                "milestoneTag": "milestone {milestone}",
+                "noMilestoneTag": "no milestone",
+                "fixTag": "RC fix",
+                "warn": {
+                    "othermilestone": "Merged before the freeze: it ships in {version}.",
+                    "notonline": "Merged on {trunk} after the freeze: it is not in the RC.",
+                    "closed": "Closed with no commit on the RC: nothing of it ships.",
+                    "noticket": "A commit of the RC that names no ticket.",
+                    "noticketFix": "A commit of the RC that names no ticket, and {trunk} lacks it too.",
+                    "notontrunk": "Not on {trunk} yet."
+                },
+                "untrackedMore": {
+                    "one": "and 1 more commit with no ticket",
+                    "other": "and {count} more commits with no ticket"
+                },
+                "footer": "Milestones are read from GitHub; without it the list comes from git alone and says so."
+            }
         },
         "releaseMenu": {
             "noMilestone": "No open milestone for {version}.",
@@ -5952,25 +6288,44 @@
             "driftBase": "The pipeline (.molten/project.json) differs from {base}, which the release branch is made from.",
             "driftHint": "Commit and push it, or bring this checkout up to date, then start again. Nothing started yet.",
             "startAnyway": "Start anyway",
-            "plannedHeading": "Planned: next station {tag}",
-            "computedHeading": "Or the number computed from the commits",
-            "computedReason": "{tag} follows the commits: {reason}, a {level} version.",
-            "computedReasonPlain": "{tag} follows the commits: a {level} version.",
-            "plannedTagged": "{tag}, the next station, is already tagged: only the computed number is offered.",
-            "plannedConfirm": "The commits call for a {level} version ({derived}): {reason}. Start {tag} as planned all the same?",
-            "plannedConfirmPlain": "The commits call for a {level} version ({derived}). Start {tag} as planned all the same?",
-            "plannedBack": "Back"
+            "commitsNote": "The commits alone would suggest {tag} (a {level} version).",
+            "commitsNotePlain": "The commits alone would suggest {tag}.",
+            "commitsNoteUnder": "The commits alone would suggest {tag} (a {level} version): this number understates the changes.",
+            "commitsNoteUnderPlain": "The commits alone would suggest {tag}: this number understates the changes.",
+            "sourceLine": "The number frozen on {line}.",
+            "sourceMilestone": "The number of milestone {milestone}.",
+            "noProposal": "No number has been worked out for this project yet: try again in a moment.",
+            "publicBlocked": {
+                "one": "1 open ticket of milestone {milestone}: the public release waits.",
+                "other": "{count} open tickets of milestone {milestone}: the public release waits."
+            },
+            "ships": "What {tag} ships",
+            "shipsOpen": {
+                "one": "What ships · 1 open ticket",
+                "other": "What ships · {count} open tickets"
+            },
+            "lineTagged": "{tag} is already published: the RC has nothing left to release.",
+            "releaseLine": "Release {version}",
+            "rcSection": "RC",
+            "freeze": "Freeze {version}",
+            "freezeNext": "Freeze the next milestone",
+            "freezeHint": "Sets the milestone aside as an RC at the commit you confirm: the release leaves from the RC, and the trunk goes on with the next version.",
+            "lineHeading": "From the RC {version}"
         },
         "builds": {
             "neverBuilt": "Never built",
             "last": "Last: {commit}",
             "lastAge": "Last: {age} · {commit}",
+            "lastOn": "Last: {branch} · {commit}",
+            "lastAgeOn": "Last: {age} · {branch} · {commit}",
             "theTrunk": "the trunk",
             "ciGreen": "CI green on {trunk}.",
             "ciRed": "CI red on {trunk} ({jobs}): it runs again first, and the build stops if it fails.",
             "ciRunning": "The local CI is running on {trunk}.",
             "ciFirst": "The local CI will run first on {trunk}.",
             "ciFirstGithub": "The CI will run first on {trunk}: GitHub's if it already checked this commit in full, else the local one.",
+            "ciFirstLine": "The CI of {line} verifies its head first: GitHub's if it already checked this commit in full, else the local one.",
+            "ciFirstLineLocal": "The local CI will run first on {line}.",
             "theBuild": "the build",
             "delivered": "Delivered: {product} {version}, commit {commit}, {count} commit(s) since the previous one.",
             "built": "Built.",
@@ -5987,9 +6342,106 @@
             "showInFolder": "Show in folder",
             "showBuildInFolder": "Show {build} in its folder",
             "builtFrom": "Built from {trunk} as it is on GitHub, in a separate worktree, then delivered to the local builds folder.",
+            "builtFromLine": "Built from {line} as it is on GitHub, in a separate worktree, then delivered to the local builds folder.",
             "buildOne": "Build {title}",
+            "buildFromLine": "Build {title} from {line}",
             "choose": "Choose a build",
             "fetchFailed": "Fetching failed: building the last fetched trunk.",
+            "sourcesUnread": "The release line could not be read: builds start from {trunk}.",
+            "source": {
+                "from": "Build from",
+                "line": "RC {version}",
+                "default": "default",
+                "chosen": "chosen",
+                "kept": "This choice is kept for {project}.",
+                "ahead": {
+                    "one": "1 more change",
+                    "other": "{count} more changes"
+                }
+            },
+            "goldForRelease": "Gold for release {version}",
+            "goldForReleaseHint": "Freezes {version} at the verified head of {trunk}, then builds that commit in MoltenTerm's own worktree.",
+            "goldForReleaseGo": "Gold for release {version}…",
+            "freeze": {
+                "title": "Gold for release {version}",
+                "titleReading": "Gold for the next release",
+                "subtitle": "Freezes the milestone, then builds the commit it was frozen at.",
+                "reading": "Reading the milestone and the commits…",
+                "none": "No open milestone names a version to come, so there is nothing to freeze.",
+                "note": "The release line {line} keeps the milestone as it is at the commit below. Then only fixes enter it, by pull request, each carried onto {trunk}. {trunk} goes on with the next version.",
+                "commit": "Commit",
+                "commitMeta": "The head of {trunk} on GitHub. It is verified first, with GitHub's CI or the local one, then {line} is cut at it and built.",
+                "holds": "What {line} holds",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "since": "Since {tag}, up to {sha}.",
+                "sinceStart": "From the start of the history, up to {sha}.",
+                "noTicket": "No commit names a ticket since the last release.",
+                "more": {
+                    "one": "and 1 more ticket",
+                    "other": "and {count} more tickets"
+                },
+                "type": {
+                    "feat": "feature",
+                    "fix": "fix"
+                },
+                "open": "Open tickets of {milestone}",
+                "openSummary": "What keeps it from being frozen, ticket by ticket.",
+                "blocked": {
+                    "one": "{version} cannot be frozen while this ticket is open. Move it to another milestone, cancel it or finish it, then ask again.",
+                    "other": "{version} cannot be frozen while these {count} tickets are open. Move each to another milestone, cancel it or finish it, then ask again."
+                },
+                "blockedTip": {
+                    "one": "1 open ticket first",
+                    "other": "{count} open tickets first"
+                },
+                "exits": {
+                    "moveAll": "Move all to {milestone}",
+                    "moveAllTip": "Moves every open ticket of this milestone, with its open pull requests, to {milestone}.",
+                    "move": "Move",
+                    "moveTip": "Moves #{number} and its open pull requests to {milestone}.",
+                    "moveNowhere": "No other milestone is open to move it to.",
+                    "cancel": "Cancel",
+                    "cancelTip": "Closes #{number} as not planned, after you confirm.",
+                    "cancelAsk": "Cancel #{number}? It is closed as “not planned”.",
+                    "cancelNo": "No",
+                    "cancelGo": "Cancel the ticket",
+                    "finish": "Finish",
+                    "finishTip": "Opens #{number} on GitHub, where it can be finished. The freeze waits.",
+                    "openTip": "Open #{number} on GitHub",
+                    "noteMove": "Move sends a ticket to {milestone}, the next open milestone, with its open pull requests. Cancel closes it as not planned.",
+                    "noteFinish": "Finish opens the ticket on GitHub, where it advances. The freeze waits for it."
+                },
+                "nothingBefore": "Nothing is created before your click.",
+                "go": "Freeze {version} and build",
+                "goReading": "Freeze and build",
+                "freezeTitle": "Freeze {version}",
+                "freezeTitleReading": "Freeze the next milestone",
+                "freezeSubtitle": "Sets the milestone aside as an RC. Nothing is built.",
+                "freezeNote": "The RC {version} keeps the milestone as it is at the commit chosen below. Then only fixes enter it, by pull request, each carried onto {trunk}. {trunk} goes on with the next version.",
+                "freezeGo": "Freeze {version}",
+                "freezeGoReading": "Freeze",
+                "freezeHolds": "What the RC {version} holds",
+                "byDefault": "default",
+                "kind": {
+                    "gold": "{sha} · the commit of your gold",
+                    "release": "{sha} · the last public release",
+                    "head": "{sha} · the head of {trunk}",
+                    "named": "{sha} · the commit you named"
+                },
+                "kindMeta": {
+                    "gold": "The gold installed on this computer was built from it: the one you have been testing.",
+                    "release": "A patch version starts from the last public release of its line: it holds fixes only.",
+                    "head": "No gold is installed to follow: the freeze takes the head of {trunk}.",
+                    "named": "The commit asked for."
+                },
+                "headAhead": {
+                    "one": "{count} more commit",
+                    "other": "{count} more commits"
+                }
+            },
             "phasesLabel": "Phases of the local build",
             "noLocalBuild": "No local build yet: start one from Project › Build local.",
             "verify": {
@@ -6331,6 +6783,203 @@
             "running": "Running…",
             "noRun": "No run yet: start one above, or run molten ci run in a terminal of the project."
         },
+        "tune": {
+            "title": "Tune",
+            "button": "Tune",
+            "buttonTip": "Check where the jobs run and this computer's heavy-work budget against the last runs. Nothing changes until you apply a proposal.",
+            "close": "Close the tune",
+            "readAgain": "Read again",
+            "readAgainTip": "Read the last runs, the repository and this computer again",
+            "reading": "Reading the last runs, the repository and this computer…",
+            "loadFailed": "The tune could not be read: {error}",
+            "unreadable": "The runs could not be read (the CI's records are unreadable): nothing is proposed.",
+            "nothing": "Nothing to tune: the placements and the budget fit the last {runs} runs.",
+            "tooFew": "Too few runs to tell: a proposal needs at least {min} runs, and {runs} are kept.",
+            "read": {
+                "runs": "Read over the last {runs} runs ({span})",
+                "visibility": {
+                    "public": "repository public",
+                    "private": "repository private",
+                    "internal": "repository internal",
+                    "unknown": "repository visibility unknown"
+                },
+                "noRunners": "no runner of its own",
+                "runnersUnknown": "runners not read",
+                "runners": {
+                    "one": "{count} runner of its own ({list})",
+                    "other": "{count} runners of its own ({list})"
+                },
+                "runner": "{label}, {state}",
+                "runnerJoin": "{head}; {tail}",
+                "runnerState": {
+                    "online": "online",
+                    "busy": "busy",
+                    "offline": "offline",
+                    "unknown": "state unknown"
+                },
+                "computer": "this computer: {slots}, {agents}",
+                "slots": {
+                    "one": "{count} heavy-work slot",
+                    "other": "{count} heavy-work slots"
+                },
+                "agents": {
+                    "one": "{count} agent at most",
+                    "other": "{count} agents at most"
+                }
+            },
+            "bands": {
+                "placement": "Where the jobs run",
+                "budget": "This computer's budget",
+                "system": "This computer's settings",
+                "systemNote": "MoltenTerm opens them; you change them"
+            },
+            "place": {
+                "local": "This computer",
+                "loaded": "GitHub when loaded",
+                "remote": "GitHub"
+            },
+            "label": {
+                "why": "Why:",
+                "gain": "Gain:",
+                "cost": "Cost:"
+            },
+            "change": {
+                "slots": {
+                    "one": "{before} → {after} slot",
+                    "other": "{before} → {after} slots"
+                },
+                "cores": {
+                    "one": "{before} → {after} core",
+                    "other": "{before} → {after} cores"
+                },
+                "agents": "{before} → {after}",
+                "auto": "auto"
+            },
+            "apply": "Apply…",
+            "applyNow": "Apply",
+            "applying": "Applying…",
+            "cancel": "Cancel",
+            "notNow": "Not now",
+            "dismiss": "Dismiss",
+            "undo": "Undo",
+            "openSettings": "Open the settings",
+            "openAgain": "Open again",
+            "done": "It is done",
+            "openFile": "Open the file",
+            "systemNote": "MoltenTerm cannot tell when this is done: say so once it is, and it is not proposed again.",
+            "confirm": {
+                "place": "Set \"placement\": \"{placement}\" for {job} in {file}?",
+                "placeTail": "The next run asks you to trust its commands again; it applies once the file is in the project folder.",
+                "slots": "Set the heavy-work slots to {value} in the resources settings?",
+                "cores": "Keep {value} cores for you in the resources settings?",
+                "agents": "Take away the number of agents you set, so that it is worked out again?",
+                "tail": "Undo puts it back."
+            },
+            "settled": {
+                "applied": "applied {age}",
+                "dismissed": "not now",
+                "done": "done",
+                "doneNote": "You said it is done: it is not proposed again.",
+                "dismissedNote": "Not proposed again until its figures change.",
+                "dismissedSystem": "Not proposed again."
+            }
+        },
+        "runners": {
+            "title": "Remote CI",
+            "hint": "Where the jobs that leave this computer run.",
+            "hosted": "GitHub's hosted runners",
+            "hostedNote": {
+                "default": "Jobs that name no runner of the project.",
+                "only": "Every remote job runs there.",
+                "overflow": "ci.overflow goes here today."
+            },
+            "alwaysThere": "always there",
+            "selfHosted": "self-hosted",
+            "runs": "Runs {jobs} (runs-on: {label})",
+            "runsFiles": "Runs the jobs of {files} (runs-on: {label})",
+            "state": {
+                "online": "online · idle",
+                "busy": "busy",
+                "busyJob": "busy · {job}",
+                "offline": "offline",
+                "offlineSeen": "offline · first seen {age}",
+                "unknown": "state unknown"
+            },
+            "stateTip": {
+                "online": "GitHub lists {label} as online, with no job to run.",
+                "busy": "GitHub lists {label} as busy: it is running a job.",
+                "offline": "GitHub lists {label} as offline, or lists no runner with this label.",
+                "offlineSince": "GitHub lists {label} as offline, or lists no runner with this label. This computer first read it this way {age}: GitHub gives no date of its own.",
+                "unknown": "The state of {label} is not known: it counts as offline, so nothing is handed to it."
+            },
+            "offlineTag": "{count} offline",
+            "fixTag": "{count} to fix",
+            "offlineNote": "While {label} is offline, {jobs} run on this computer, and each run says why. Nothing waits for it.",
+            "offlineNoteAll": "While {label} is offline, its jobs run on this computer, and each run says why. Nothing waits for it.",
+            "unknownNote": "{reason}: its jobs run on this computer until the state can be read.",
+            "unused": "No workflow of the repository runs on {label}: its remote jobs still run on GitHub's runners.",
+            "unusedOpen": "Open {file}",
+            "exposed": "{jobs} can be started by a pull request, which would run its code on {label}: anyone who can open one here reaches the machine. An if on the job only keeps your own workflows from sending a fork there by mistake (see the guide).",
+            "exposedPublic": "{jobs} can be started by a pull request, and this repository is public: a fork's pull request runs its own copy of the workflow, so it can drop any if and run its code on {label}. Use no self-hosted runner on a public repository, or require approval for all outside collaborators (see the guide).",
+            "exposedUnknown": "{jobs} can be started by a pull request, and this repository's visibility could not be read, so it is treated as public: a fork's pull request runs its own copy of the workflow, so it can drop any if and run its code on {label}. Use no self-hosted runner on a public repository, or require approval for all outside collaborators (see the guide).",
+            "sfNote": "MoltenTerm sends the overflow of a SaaSFoundryAI project to GitHub's runners only, not yet to the machines of its manifest. A job runs on a machine through the runs-on of its workflow.",
+            "noneNote": "No machine of the project's own. A server or a spare computer can run the remote jobs instead of GitHub's runners, on minutes you do not pay for.",
+            "addOne": "How to add one",
+            "guide": "Guide",
+            "guideTip": "How to add a machine of the project's own",
+            "refresh": "Read the runners again",
+            "readAt": "Read {age}",
+            "openFile": "Open {file}",
+            "sourceTip": "Where the label is named: {file}, line {line}",
+            "openRun": "Open the run on GitHub",
+            "loading": "Reading the project's runners…",
+            "loadFailed": "The runners could not be read: {error}",
+            "placeTip": "Runs on {label}, the project's own machine, through GitHub Actions."
+        },
+        "runnerGuide": {
+            "viewName": "Remote CI runner",
+            "title": "A machine of your own for the remote jobs",
+            "copy": "Copy",
+            "intro": "A server or a spare computer, registered as a self-hosted runner of the repository, runs the jobs that MoltenTerm sends away when this computer is loaded. You install and secure it; MoltenTerm only reads its state. It never asks for a token, a key or an address: the runner is registered on the machine itself, and the project names it by a label.",
+            "before": {
+                "title": "Before you start",
+                "userLead": "A dedicated user",
+                "user": " on the machine, without administrator rights: the runner runs everything the workflows say.",
+                "forksLead": "No self-hosted runner on a public repository",
+                "forks": ": GitHub advises against it, and it is the only complete protection. A fork's pull request runs the workflow file it carries, so it can delete any if: you wrote, or add runs-on to any workflow, and its code runs on your machine. A condition in a workflow is not a security boundary.",
+                "approvalLead": "If it is public all the same, require approval for all outside collaborators",
+                "approval": ": in the repository's settings, under Actions, General, \"Fork pull request workflows from outside collaborators\", so that a stranger's pull request never starts a job until someone has read it. Read its changes to .github/workflows before you approve it.",
+                "ephemeralLead": "Prefer an ephemeral runner",
+                "ephemeral": " when the machine can be registered again for each job (config.sh --ephemeral): it takes one job and removes itself, so what a job leaves behind never reaches the next one.",
+                "keep": "Keep the machine up to date, and give it only what the jobs need: no personal keys, nothing of another project."
+            },
+            "register": {
+                "title": "Register the runner, on the machine",
+                "files": "The runner's files come from the repository's page of new self-hosted runners.",
+                "page": "Open the page on GitHub",
+                "token": "Ask for a registration token with your own gh, in a terminal that is not one of MoltenTerm's: what a MoltenTerm terminal prints stays in its scrollback, where MoltenTerm and the agents of your workspace can read it. The token goes to the clipboard and never to the screen; put your computer's clipboard tool where the command says so:",
+                "tokenComment": "# in a terminal outside MoltenTerm: the token goes to the clipboard, and lasts one hour",
+                "machine": "Then, on the machine, from an administrator account and in the runner's folder, register the runner as the dedicated user. config.sh asks for the token: paste it there, so it is never in a command line or in the shell's history.",
+                "machineComment": "# on the remote machine, in the runner's folder",
+                "service": "Then install the runner as a service, still from the administrator account:",
+                "serviceComment": "# once config.sh is done",
+                "serviceUser": "The user that svc.sh takes is read on Linux only. On another system the service runs as the account that installs it: sign in as the dedicated user to install it."
+            },
+            "run": {
+                "title": "Run the jobs there",
+                "intro": "In the workflows whose jobs give the local CI its verdicts, name the label. If a workflow also starts on pull requests, add a condition as a second line: it keeps your own workflows from sending a fork's run to the machine by mistake, and it does not stop a fork, whose pull request carries its own copy of the workflow:"
+            },
+            "name": {
+                "title": "Name it in the project",
+                "intro": "Only the label: never an address, a user or a key.",
+                "orComment": "# or, in a SaaSFoundryAI project, .saasfoundry.json"
+            },
+            "check": {
+                "title": "Check",
+                "intro": "Run this in the project:",
+                "outro": "It checks that the workflows use the label. The Remote CI block of the CI/CD panel then shows the machine's state."
+            }
+        },
         "jobs": {
             "ui": {
                 "noDescription": "No description yet",
@@ -6372,6 +7021,59 @@
                 "place": {
                     "local": "This computer",
                     "github": "GitHub"
+                },
+                "where": {
+                    "default": "Project default: {note}",
+                    "set": "Set for this job: {note}",
+                    "pinned": "Needs this computer: it always runs here",
+                    "here": "Here: {note}",
+                    "tag": {
+                        "loaded": "{place} when loaded"
+                    },
+                    "tip": {
+                        "here": "This job runs on this computer.",
+                        "pinned": "This job needs this computer: it always runs here.",
+                        "remote": "This job runs on {place} at every run.",
+                        "loaded": "This job runs here while a heavy-work slot is open, else on {place}."
+                    },
+                    "verdict": "verdict: {job}",
+                    "verdictTip": "This remote job gives the job's verdict when it goes to {place}.",
+                    "button": "Where it runs",
+                    "pinnedButton": "Pinned here",
+                    "pinnedTip": "This job needs this computer: it always runs here.",
+                    "noRemoteTip": "No remote job runs its commands (remotejobs).",
+                    "menu": {
+                        "title": "Where {job} runs",
+                        "selected": "Selected",
+                        "default": "Project default",
+                        "defaultNote": {
+                            "public": "On {place} at every run: the repository is public.",
+                            "private": "On {place} while this computer is loaded: the repository is not public.",
+                            "overflow": "On {place} while this computer is loaded: ci.overflow of the working branch lets it.",
+                            "noOverflow": "Here: ci.overflow of the working branch declares nothing.",
+                            "unknown": "Here: the repository's visibility could not be read."
+                        },
+                        "localNote": "Always here; {verdicts} is not used.",
+                        "remote": "{place}, every run",
+                        "remoteNote": "{verdicts} gives its verdict on every run.",
+                        "loaded": "{place} when this computer is loaded",
+                        "loadedNote": "Here while a heavy-work slot is open, else on {place}.",
+                        "noVerdict": "no remote job",
+                        "trust": "Changes {file}: the next run asks you to trust its commands again."
+                    },
+                    "band": {
+                        "public": "Where they run: the repository is public, so a job with remote jobs goes to {place} at every run, unless it says otherwise.",
+                        "private": "Where they run: the repository is not public, so a job with remote jobs goes to {place} while this computer is loaded, unless it says otherwise.",
+                        "overflow": "Where they run: ci.overflow of the working branch lets a job with remote jobs go to {place} while this computer is loaded, unless it says otherwise.",
+                        "noOverflow": "Where they run: ci.overflow of the working branch declares nothing, so no job goes to {place}.",
+                        "unknown": "Where they run: the repository's visibility could not be read, so every job runs on this computer."
+                    },
+                    "result": {
+                        "same": "{file} already says it: nothing changed.",
+                        "warnings": "The pipeline checker reports, as it wrote it:",
+                        "written": "Written to {file}. The next run asks you to trust its commands again.",
+                        "writtenCheckout": "Written to {file} of this checkout. Runs read {folder}, so it applies once it is there; the next run then asks you to trust its commands again."
+                    }
                 },
                 "summary": {
                     "jobs": {
@@ -6458,6 +7160,8 @@
                     "cancelled": "cancelled {when}",
                     "interrupted": "interrupted {when}",
                     "neutral": "ended without a verdict {when}",
+                    "onRun": "{place} run {run}",
+                    "runningOn": "running on {place}",
                     "localGreen": "green on {on}",
                     "localRed": "red on {on}",
                     "localCancelled": "cancelled on {on}",
@@ -8108,7 +8812,9 @@
             "trust": "approval",
             "pr": "pull request",
             "handoff": "hand-off",
-            "logwatch": "log watch"
+            "logwatch": "log watch",
+            "materials": "Materials",
+            "agentqueue": "agent queue"
         },
         "goToTerminal": "Go to the terminal",
         "action": {
@@ -8252,6 +8958,7 @@
             "reviews": "Integration",
             "review": "Review",
             "pipeline": "Pipeline setup",
+            "runnerGuide": "Remote CI runner",
             "morphDesign": "Mod design",
             "companion": "Companion",
             "system": "System",
@@ -8403,6 +9110,7 @@
         },
         "agents": {
             "heading": "Agents",
+            "count": "{working} at work · {waiting} waiting",
             "goToPane": "Click to go to its pane",
             "none": "No coding agent in this workspace. Start one from the palette ({keys}).",
             "more": "and {count} more",
@@ -8428,6 +9136,8 @@
                 "finish": "finishing #{number}",
                 "review": "review of #{number}",
                 "release": "release {tag}",
+                "carry": "carry of #{number} to {base}",
+                "queue": "#{ticket} {title}",
                 "brainstormSetup": "SaaSFoundryAI setup",
                 "brainstormUpdate": "SaaSFoundryAI full profile",
                 "brainstormHandoff": "first step of a brainstormed project"
@@ -8438,6 +9148,106 @@
             "noPipeline": "The project's own steps show here once the pipeline is connected.",
             "add": "Add steps",
             "comesBack": "The card comes back by itself once there are some."
+        },
+        "gold": {
+            "eyebrow": "Gold",
+            "title": "The installed gold against {line}",
+            "current": "Up to date with {line}",
+            "unknown": "Where it stands against {line} could not be read",
+            "other": "Not built from {line}",
+            "behind": {
+                "one": "1 fix since this gold",
+                "other": "{count} fixes since this gold"
+            },
+            "behindTickets": {
+                "one": "1 fix since this gold: {tickets}",
+                "other": "{count} fixes since this gold: {tickets}"
+            },
+            "build": "Build a new gold",
+            "buildTip": "Builds the head of {line} in MoltenTerm's own worktree. Nothing builds before your click.",
+            "building": "building {line} · {sha}",
+            "followed": "followed in “Running”"
+        },
+        "line": {
+            "developEyebrow": "{trunk} · next station",
+            "developNote": {
+                "one": "The milestone {milestone}; {count} open ticket.",
+                "other": "The milestone {milestone}; {count} open tickets."
+            },
+            "noNext": "No milestone is planned after {tag} yet.",
+            "sinceFork": {
+                "one": "change since the RC forked",
+                "other": "changes since the RC forked"
+            }
+        },
+        "rc": {
+            "eyebrow": "RC {version}",
+            "title": "RC {version}",
+            "frozenOn": "Cut from the commit of {date} ({sha})",
+            "frozenAt": "Frozen at {sha}",
+            "ships": {
+                "eyebrow": "What {tag} ships",
+                "scope": "tickets",
+                "openTitle": "List what {tag} ships"
+            },
+            "sinceFreeze": {
+                "one": "of which 1 fix since the freeze",
+                "other": "of which {count} fixes since the freeze"
+            },
+            "notOnTrunk": {
+                "one": "1 not on {trunk} yet",
+                "other": "{count} not on {trunk} yet"
+            },
+            "moreLabel": "More actions for the RC",
+            "moreTip": "Run the CI on the RC · Abandon the RC",
+            "runCi": "Run CI on the RC",
+            "ciRunning": "CI running on {branch}",
+            "abandon": {
+                "entry": "Abandon the RC",
+                "title": "Abandon the RC {version}",
+                "subtitle": "Deletes the RC's branch; its fixes stay on the trunk.",
+                "note": "Abandoning the RC {version} deletes its branch {line} and the record of its freeze. Its fixes stay on {trunk}, where each was carried. Freeze the milestone again whenever it is ready.",
+                "unsafe": {
+                    "one": "1 fix of the RC is not on {trunk} yet: abandoning is refused until its carry has merged.",
+                    "other": "{count} fixes of the RC are not on {trunk} yet: abandoning is refused until their carries have merged."
+                },
+                "nothingBefore": "Nothing is deleted before your click.",
+                "go": "Abandon the RC {version}"
+            },
+            "state": {
+                "carriedPr": "on {trunk} · #{pr}",
+                "carried": "on {trunk}",
+                "carrying": "carry in progress · PR #{pr}",
+                "conflict": "carry conflicts with {trunk}",
+                "pending": "not carried to {trunk} yet"
+            },
+            "needYou": {
+                "one": "1 needs you",
+                "other": "{count} need you"
+            },
+            "fixes": {
+                "one": "1 fix",
+                "other": "{count} fixes"
+            },
+            "noFix": "no fix yet",
+            "summary": "The fixes of the RC pass to {trunk} by themselves; what stays here waits for a gesture.",
+            "fixesHeading": "RC fixes",
+            "noFixYet": "No fix has entered the RC since the freeze.",
+            "merged": "Merged on the RC",
+            "mergedOn": "Merged on the RC on {when}",
+            "offersHeading": "From milestone {version}, merged on {trunk} after the freeze",
+            "notInRc": "not in the RC",
+            "commits": {
+                "one": "1 commit",
+                "other": "{count} commits"
+            },
+            "offerCarrying": "carry to the RC open · PR #{pr}",
+            "offerPending": "to carry",
+            "hand": "Hand it to an agent",
+            "handed": "Handed to an agent",
+            "handTip": "Hands the carry to {trunk} to your coding agent: it resolves the conflict in its own copy of the repository.",
+            "carry": "Carry to the RC",
+            "carryTip": "Opens a pull request that carries this ticket's commits onto the RC."
         },
         "station": {
             "heading": "Next station",
@@ -8453,10 +9263,8 @@
             "onItsWay": "The public release {tag} is on its way.",
             "nothing": "Nothing to release yet.",
             "noScheme": "No version yet: the project has no version tag and no version settings. The first tag sets the numbering.",
-            "planned": "Planned — milestone {milestone}, {open}, nothing on {trunk} yet",
-            "milestoneFirst": "Milestone {milestone} is due first; the changes on {trunk} fit in it.",
-            "biggerBump": "{reason} on {trunk}: the changes call for a {level} version ({derived}). The release planned as {tag} can still go out under that number.",
-            "biggerBumpPlain": "The changes on {trunk} call for a {level} version ({derived}). The release planned as {tag} can still go out under that number.",
+            "planned": "{tag} is the number of the next open milestone, with {open}.",
+            "datesOutOfOrder": "The milestone dates contradict the versions: {later} is due before {tag}.",
             "open": {
                 "one": "{count} open",
                 "other": "{count} open"
@@ -8978,7 +9786,8 @@
             "state": {
                 "running": "working",
                 "quiet": "quiet",
-                "done": "finished"
+                "done": "finished",
+                "waiting": "waiting for its background work"
             },
             "finishedAgo": "finished {duration} ago",
             "supersededAgo": "finished {duration} ago, replaced by a later sub-agent"
@@ -9361,6 +10170,7 @@
                 "methodError": "The merge methods of the repository could not be read: {detail}",
                 "release": "Release pull requests ({numbers}) merge with a merge commit, whatever the method above, so the release branch's history reaches the trunk.",
                 "releaseNoMerge": "Release pull requests ({numbers}) need a merge commit, which this repository does not allow: the group merge stops at them. Merge them with molten release sync-back.",
+                "stackedOutside": "PR #{number} is built on {bases}, which is not in this group merge: merged first, it would carry their commits along. Add {bases} to the batch, or leave PR #{number} out.",
                 "costUpToDate": "This base requires branches to be up to date: each merge reruns the CI of the pull requests left.",
                 "what": "For each pull request in turn: one that still merges cleanly with green checks is merged at once, with no rebase and no new CI run. One that conflicts goes to your agent, out of sight in its own copy of the repository: it rebases it on the updated {base}, resolves the conflicts and pushes, and MoltenTerm merges it once its checks pass.",
                 "stops": "A pull request whose checks fail is never merged: it is set aside with a notification and the others go on. A push on a pull request after this takes it out of the queue. Cancel validation, on the banner, takes one out until its merge starts.",
@@ -9407,6 +10217,8 @@
                 "waiting": "{name} waits for your answer in its terminal",
                 "waitingChecks": "Waiting for its checks",
                 "waitingRebased": "Waiting for its checks on the rebased head",
+                "waitingLocal": "Local CI missing on {sha}: {missing}",
+                "waitingMissing": "Waiting for {missing} on {sha}",
                 "merging": "Merging",
                 "merged": "Merged",
                 "failed": "CI failed on {names}: merged once its checks pass again on the same commit"
@@ -9425,8 +10237,18 @@
                 "method": "GitHub no longer allows the method shown ({method}): nothing was merged. Add it again with an allowed method.",
                 "releaseMethod": "A release pull request without a merge commit: its history would not reach {base}. Validate it to confirm, or merge it with molten release sync-back.",
                 "citimeout": "Its checks did not finish in time",
+                "localci": "The local CI did not post {names} on the rebased head",
                 "unknown": "GitHub did not say whether it merges cleanly",
                 "mergefailed": "The merge failed: {detail}",
+                "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged. Have the agent rebase it into a straight line, or merge it with another method.",
+                "stacked": "It is built on #{names}, which was not merged: it cannot be merged before it.",
+                "cannotrebaseFork": "This branch contains a merge commit, so GitHub cannot merge it by rebase, and it lives in a fork, where the agent cannot push: nothing was merged. Merge it with another method, or ask its author to rebase it into a straight line.",
+                "cannotrebaseOnly": "This branch contains a merge commit, so GitHub cannot merge it by rebase, the only method this repository allows: nothing was merged. Have the agent rebase it into a straight line.",
+                "linearchanged": "The agent's straight line does not hold exactly what the branch held (a change made in the merge commit, or a fix the agent added): nothing was merged. Review the pushed branch, then validate it again.",
+                "linearmerges": "The agent's push still holds a merge commit: nothing was merged. Review the pushed branch, then validate it again.",
+                "fork": "Its branch lives in a fork, where the agent cannot push: nothing was merged. Ask its author to rebase it, or merge it on GitHub.",
+                "unsafebranch": "Its branch name holds characters the agent's commands do not take: nothing was merged, and the agent was not asked. Rebase it yourself, or merge it on GitHub.",
+                "branchmismatch": "GitHub now names another branch for it ({names}) than the one validated: nothing was pushed or merged. Validate it again.",
                 "read": "GitHub could not be read: {detail}",
                 "unavailable": "GitHub did not answer (error {status}): nothing was merged. Try again once GitHub is back.",
                 "unavailableNoStatus": "GitHub did not answer in time: nothing was merged. Try again once GitHub is back.",
@@ -9500,6 +10322,16 @@
             },
             "stop": {
                 "mergefailed": "GitHub refused the merge: nothing was merged.",
+                "refused": {
+                    "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged.",
+                    "conflict": "GitHub says the branch no longer merges cleanly into {base}: nothing was merged.",
+                    "checks": "GitHub requires checks that have not passed on this commit: nothing was merged.",
+                    "review": "GitHub requires an approving review from someone else: nothing was merged.",
+                    "basemoved": "{base} moved while the merge was sent: nothing was merged, try again.",
+                    "headmoved": "The branch moved after your validation: nothing was merged.",
+                    "method": "GitHub does not allow this merge method on the repository: nothing was merged.",
+                    "permission": "Your GitHub account may not merge into {base}: nothing was merged."
+                },
                 "read": "GitHub could not be read: nothing was merged.",
                 "agentstart": "The agent could not be started for the rebase.",
                 "checksPassed": "Its checks have now passed on the commit you validated: nothing was merged yet.",
@@ -9508,6 +10340,16 @@
                 "retryTitle": "Put #{number} back in the merge queue, bound to the commit you validated",
                 "rebase": "Rebase",
                 "rebaseTitle": "Ask the agent to rebase #{number} on {base}",
+                "linear": "Rebase with the agent",
+                "linearTitle": "The queue's agent rebases #{number} into a straight line on {base}, without the merge commit, pushes it with lease, and #{number} goes back to its place in the queue once its checks pass",
+                "method": "Merge with another method",
+                "methodTitle": "Open the Validate sheet on #{number} to merge it with a merge commit or a squash, as the repository allows",
+                "stackedClosed": "It is built on #{names}, which was closed without a merge: merged as it is, it would bring #{names}'s commits into {base}.",
+                "unstack": "Rebase onto {base} with the agent",
+                "unstackTitle": "Ask the agent to rebase only #{number}'s own commits onto {base}, leaving {pr}'s out, then push with lease",
+                "openbase": "Open {pr}",
+                "openbaseTitle": "Open {pr}, the pull request #{number} is built on, on GitHub",
+                "linearRestore": "The branch's head before the agent's push: {head}. To put it back: {command}",
                 "revalidate": "Validate again",
                 "revalidateTitle": "Open the Validate sheet on the current commit of #{number}",
                 "ci": "See the CI",
@@ -9523,6 +10365,11 @@
             "withdrawTitle": "Take #{number} out of the merge queue: it is not merged and goes back to review",
             "resumed": "Resumed after MoltenTerm restarted.",
             "investigateGone": "This pull request is no longer listed in the Integration panel."
+        },
+        "carry": {
+            "tab": "Carry #{pr}",
+            "gone": "This carry can no longer be handed over: its details are missing from the notification.",
+            "failed": "The agent was not started: {message}"
         },
         "viewName": "Integration",
         "into": "into",
@@ -9655,6 +10502,7 @@
             "rankTitle": "Position {rank} in the suggested merge order",
             "reason": {
                 "noImpact": "No impact",
+                "stacked": "After {prs}, which its branch is built on",
                 "puts": "Puts {prs} in conflict",
                 "rebaseAfter": "Rebase after {prs}",
                 "after": "After {prs}, which it would put in conflict",
@@ -9753,18 +10601,6 @@
                 "hidden": "↓ {pr}, in a folded section · {paths}",
                 "hiddenNoPaths": "↓ {pr}, in a folded section"
             },
-            "after": {
-                "aria": "What changed after the merge",
-                "mergedOne": "✓ {prs} merged.",
-                "merged": "✓ {prs} merged.",
-                "needs": "#{number} touches the same lines as #{after}: it now needs a rebase.",
-                "needsNoPaths": "#{number} conflicts with #{after}: it now needs a rebase.",
-                "nothing": "No other pull request needs a rebase.",
-                "handOver": "Hand the rebase over",
-                "handOverTitle": "Asks the agent of each pull request named to rebase it; nothing starts before this click.",
-                "later": "Later",
-                "close": "Close"
-            },
             "ask": {
                 "rebase": "Hand the rebase to {name} after its task",
                 "other": "Hand it to {name} after its task",
@@ -9780,6 +10616,61 @@
                 "noAgent": "{name} no longer works on the branch: the queued ask was not sent.",
                 "failed": "The queued ask could not reach {name}."
             }
+        },
+        "mergeReport": {
+            "aria": "What the merge did",
+            "merged": {
+                "one": "{prs} merged into {base}.",
+                "other": "{prs} merged into {base}."
+            },
+            "none": "no PR merged.",
+            "run": {
+                "group": {
+                    "done": "Group merge finished: {what}",
+                    "stopped": "Group merge stopped: {what}",
+                    "cancelled": "Group merge cancelled: {what}",
+                    "interrupted": "Group merge interrupted when MoltenTerm restarted: {what}"
+                },
+                "queue": {
+                    "done": "Merge queue finished: {what}",
+                    "stopped": "Merge queue stopped: {what}",
+                    "cancelled": "Merge queue cancelled: {what}",
+                    "interrupted": "Merge queue interrupted when MoltenTerm restarted: {what}"
+                }
+            },
+            "left": {
+                "stopped": "{pr} is not merged: {why}.",
+                "stoppedText": "{pr} is not merged. {why}",
+                "failed": "{pr} was not merged: {why}.",
+                "failedText": "{pr} was not merged. {why}",
+                "notMerged": {
+                    "one": "{prs} was not merged.",
+                    "other": "{prs} were not merged."
+                }
+            },
+            "why": {
+                "failing": "checks failing ({names})",
+                "failingNoNames": "checks failing",
+                "blocked": "GitHub blocks the merge (a review or a rule)",
+                "conflict": "it still conflicts with {base} after the rebase",
+                "citimeout": "its checks did not finish in time",
+                "draft": "it is a draft",
+                "closed": "it was closed",
+                "headmoved": "its branch kept moving",
+                "pushed": "it was pushed after your validation and is back in review"
+            },
+            "needs": "{pr} touches the same lines as {after}: it now needs a rebase.",
+            "needsNoPaths": "{pr} conflicts with {after}: it now needs a rebase.",
+            "drafts": {
+                "one": "Draft now in conflict with {base}: {prs}.",
+                "other": "Drafts now in conflict with {base}: {prs}."
+            },
+            "handOver": "Hand the rebase over",
+            "handOverTitle": "Asks the agent of each pull request named to rebase it; nothing starts before this click.",
+            "later": "Later",
+            "close": "Close",
+            "closeMessage": "Close this message",
+            "goTo": "Go to {pr}"
         },
         "forecast": {
             "computing": "Forecasting conflicts…",
@@ -9852,7 +10743,10 @@
             "fixFirstNoRef": "A mandatory fix runs on {base}: it merges first.",
             "agentWorking": "{name} is still working on it: follow it, or stop it first.",
             "ciRunning": "Its checks still run: wait for them.",
-            "mergeChecking": "GitHub is still checking the merge: wait for it."
+            "mergeChecking": "GitHub is still checking the merge: wait for it.",
+            "changes": "A reviewer asked for changes: they hold the merge.",
+            "threadsOpen": "Review threads are still open ({count}): settle them first.",
+            "threadsUnread": "The review threads could not be read yet: the merge waits for the next read."
         },
         "rebase": {
             "button": "Ask for a rebase",
@@ -10096,6 +10990,9 @@
                 "failing": "CI failing: {names}",
                 "changes": "Changes requested",
                 "reviewRequired": "Review required",
+                "threadsOpenOne": "1 review thread to settle",
+                "threadsOpen": "{count} review threads to settle",
+                "threadsUnread": "Review threads not read yet",
                 "blockedRule": "Blocked by a rule",
                 "draftReady": "Draft to test",
                 "ciTrust": "Local CI waiting for your approval",
@@ -10113,6 +11010,8 @@
                     "waitingChecks": "Waits for its checks before its merge",
                     "waitingRebased": "Rebased by {name}, waits for its checks",
                     "waitingRebasedAnon": "Rebased by your agent, waits for its checks",
+                    "waitingLocal": "Local CI missing on {sha} ({missing}), waits for it before its merge",
+                    "waitingMissing": "Waits for {missing} on {sha} before its merge",
                     "merging": "Merging"
                 }
             },
@@ -10136,6 +11035,8 @@
                 "nobody": "nobody on it",
                 "onHead": "on the latest commit",
                 "approval": "GitHub awaits an approval",
+                "threads": "a reviewer's thread is still open",
+                "threadsUnread": "unknown is never ready: it waits for the next read",
                 "reasons": "{reasons}",
                 "yours": "yours",
                 "ciTrust": "its commands must be approved before the CI runs ({names})",
@@ -10260,6 +11161,8 @@
                     "interrupted": "{name}'s task stopped before it was done",
                     "conflicts": "conflicts with {base}",
                     "changes": "changes requested",
+                    "threadsOpen": "a review thread is still open",
+                    "threadsUnread": "the review threads could not be read",
                     "queueStopped": "the merge queue stopped on it",
                     "ciTrust": "the local CI waits for your approval",
                     "ciStopped": "the local CI was interrupted",
@@ -10516,7 +11419,59 @@
             "none": "No pull request open into",
             "working": "Work in progress in this section"
         },
+        "words": {
+            "ticket": "Ticket #{number}",
+            "task": "Task #{number}",
+            "pr": "PR #{number}"
+        },
+        "explain": {
+            "review": "See the changes",
+            "reviewTip": "Open the review of this pull request, file by file",
+            "merged": "This pull request was merged",
+            "mergedMore": "It is no longer in the list. What follows is its last explanation.",
+            "closed": "This pull request is not open any more",
+            "closedMore": "It was closed or merged elsewhere. What follows is its last explanation."
+        },
+        "ticket": {
+            "merged": {
+                "one": "{count} part merged of {total}",
+                "other": "{count} parts merged of {total}"
+            },
+            "readyCount": {
+                "one": "{count} ready",
+                "other": "{count} ready"
+            },
+            "readyOf": {
+                "one": "{count} part ready of {total}",
+                "other": "{count} parts ready of {total}"
+            },
+            "needsOf": {
+                "one": "{count} part needs you of {total}",
+                "other": "{count} parts need you of {total}"
+            },
+            "moreParts": {
+                "one": "{count} more part not shown",
+                "other": "{count} more parts not shown"
+            },
+            "parts": "Parts of ticket {number}"
+        },
+        "part": {
+            "merged": "Merged",
+            "closed": "Closed",
+            "todo": "To do",
+            "started": "Started, no pull request yet",
+            "missing": "Missing: {what}",
+            "prDraft": "PR #{number}, draft"
+        },
         "summary": {
+            "inProgress": {
+                "one": "{count} in progress",
+                "other": "{count} in progress"
+            },
+            "partsReady": {
+                "one": "{count} pull request ready",
+                "other": "{count} pull requests ready"
+            },
             "yours": {
                 "one": "{count} pull request waits for you",
                 "other": "{count} pull requests wait for you"
@@ -11077,23 +12032,82 @@
             },
             "footer": {
                 "cleaning": "Merged. The cleanup is finishing; this review view is no longer needed.",
-                "needs": "Merged. A kept worktree waits for you above; this review view is then no longer needed.",
-                "failed": "Merged, but a cleanup step failed above. This review view is no longer needed.",
+                "needs": "Merged. Something is left for you: see above. This review view is then no longer needed.",
+                "failed": "Merged, but the cleanup did not finish: see above. This review view is no longer needed.",
                 "done": "Merged and cleaned up. This review view is no longer needed."
             },
             "done": "Done",
             "footerSheet": {
                 "cleaning": "Merged. The cleanup keeps going after you leave.",
-                "needs": "Merged. A kept worktree waits for you above.",
-                "failed": "Merged, but a cleanup step failed above.",
+                "needs": "Merged. Something is left for you: see above.",
+                "failed": "Merged, but the cleanup did not finish: see above.",
                 "done": "Merged and cleaned up."
+            }
+        },
+        "place": {
+            "label": "Place of the pull request in its ticket",
+            "epic": "Epic #{number}",
+            "subtask": "Sub-ticket #{number}",
+            "partOf": "Part {n} of {m}",
+            "also": "Also:",
+            "count": {
+                "epic": {
+                    "one": "{count} ticket done of {total}",
+                    "other": "{count} tickets done of {total}"
+                },
+                "subtask": {
+                    "one": "{count} sub-ticket done of {total}",
+                    "other": "{count} sub-tickets done of {total}"
+                }
+            },
+            "seeParts": {
+                "one": "See the part",
+                "other": "See the {count} parts"
+            },
+            "hideParts": "Hide the parts",
+            "bar": {
+                "one": "{count} part merged of {total}. This pull request is part {n}.",
+                "other": "{count} parts merged of {total}. This pull request is part {n}."
+            },
+            "state": {
+                "me": "This PR",
+                "merged": "Merged",
+                "draft": "Draft",
+                "ready": "Ready",
+                "running": "In progress",
+                "missing": "Open",
+                "todo": "To do"
+            },
+            "end": {
+                "finishesTicket": "The merge finishes ticket #{number}.",
+                "finishesSubtask": "The merge finishes sub-ticket #{number}.",
+                "parentStays": {
+                    "one": "Ticket #{number} stays open: it misses {count} sub-ticket.",
+                    "other": "Ticket #{number} stays open: it misses {count} sub-tickets."
+                },
+                "epicGoesOn": "Epic #{number} goes on.",
+                "staysParts": {
+                    "one": "After the merge, ticket #{number} stays open: it misses {count} part.",
+                    "other": "After the merge, ticket #{number} stays open: it misses {count} parts."
+                },
+                "manyFinish": {
+                    "one": "The merge finishes ticket {list}.",
+                    "other": "The merge finishes tickets {list}."
+                },
+                "manyStay": {
+                    "one": "Ticket {list} stays open.",
+                    "other": "Tickets {list} stay open."
+                },
+                "manyNone": "The merge finishes none of these tickets."
+            },
+            "list": {
+                "and": "{rest} and {last}"
             }
         },
         "validate": {
             "button": "Validate",
             "buttonTitle": "Merge this pull request: shows the plan first",
-            "title": "Validate #{number}",
-            "subtitle": "Merge {head} into {base}",
+            "title": "Validate PR #{number}",
             "readingGithub": "Reading the pull request on GitHub…",
             "reviewNewCommits": "Review the new commits",
             "stopWaiting": "Stop waiting",
@@ -11141,7 +12155,42 @@
                 "blocked": "Not blocked by the repository's rules",
                 "behind": "Up to date with the base",
                 "comments": "No unpublished comment",
-                "restart": "No restart of the work in flight"
+                "restart": "No restart of the work in flight",
+                "rebase": "GitHub can merge it by rebase",
+                "stacked": "Not built on another open pull request",
+                "review": "No change requested",
+                "threads": "No review thread left open",
+                "head": "Still the commit the row showed"
+            },
+            "checkNot": {
+                "open": "The pull request is not open and ready for review",
+                "ci": "CI is not green",
+                "conflict": "This branch and {base} changed the same lines: it must be rebased first",
+                "blocked": "The repository's rules block the merge",
+                "behind": "This branch is behind {base}",
+                "comments": "Some comments are not published",
+                "restart": "A restart of the work is in flight",
+                "rebase": "GitHub cannot merge it by rebase",
+                "stacked": "Built on another open pull request",
+                "review": "A reviewer asked for changes",
+                "threads": "Review threads are not settled",
+                "head": "The pull request moved since the row showed it"
+            },
+            "checkWait": {
+                "ci": "CI is still running",
+                "conflict": "Checking for a conflict with {base}",
+                "blocked": "Waiting for the required checks"
+            },
+            "baseBranch": "the base branch",
+            "prRef": "PR #{number}",
+            "rebaseWithAgent": "Rebase with the agent",
+            "rebaseAskedAnon": "Rebase asked to an agent",
+            "rebaseQueued": "Rebase handed to {name}, after its current task",
+            "rebaseQueuedAnon": "Rebase handed to an agent, after its current task",
+            "methodSays": {
+                "merge": "A merge commit keeps the trace of the branch.",
+                "squash": "All the commits become a single commit on {base}.",
+                "rebase": "The changes are added after {base}, without a merge commit."
             },
             "checkCode": {
                 "notopen": "The pull request is {state}.",
@@ -11152,7 +12201,6 @@
                 "nocheck": "No check reported on this pull request.",
                 "passed": "{count} passed",
                 "passedLocal": "{count} passed, {local} of them local",
-                "conflicting": "The branch conflicts with {base}: it needs a rebase (Restart work can hand it to an agent).",
                 "computing": "GitHub is still computing whether it merges cleanly: re-check in a moment.",
                 "blocked": "GitHub blocks the merge: a required check or review is missing.",
                 "waitsci": "GitHub holds the merge until the required checks pass: the CI line above says where they stand.",
@@ -11161,7 +12209,16 @@
                     "one": "1 comment written here is not published: it stays here, unpublished.",
                     "other": "{count} comments written here are not published: they stay here, unpublished."
                 },
-                "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it."
+                "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it.",
+                "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase with the agent, in the Integration panel).",
+                "stacked": "Built on {prs}, still open: merged alone, it would bring {prs}'s commits into {base}.",
+                "changes": "A reviewer asked for changes: they hold the merge until the review is settled.",
+                "threadsopen": {
+                    "one": "1 review thread is still open: settle it first.",
+                    "other": "{count} review threads are still open: settle them first."
+                },
+                "threadsunread": "GitHub did not answer about the review threads: with that unknown, the merge waits.",
+                "headsince": "The pull request moved since the row showed it: read the new commit, then validate again."
             },
             "checks": {
                 "allPass": {
@@ -11224,6 +12281,7 @@
                 "conflict": "The updated branch conflicts with its base: nothing was merged.",
                 "basemoved": "The base moved again while CI ran: nothing was merged. Validate again.",
                 "rebasedblocked": "GitHub blocks the merge of the updated head: a required check or review is missing. Nothing was merged.",
+                "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged. Validate again to pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
                 "state": {
                     "refused": "The merge was refused.",
                     "failed": "The merge failed.",
@@ -11240,7 +12298,8 @@
                 "blocked": "The plan does not allow the merge: re-check.",
                 "confirm": "Confirm the warnings to merge anyway.",
                 "nomerge": "No merge of this pull request is running.",
-                "method": "This merge method is not allowed for this repository any more: Validate again."
+                "method": "This merge method is not allowed for this repository any more: Validate again.",
+                "cannotrebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash."
             },
             "loss": {
                 "files": {
@@ -11271,6 +12330,10 @@
                 "prUnreadable": "The merged pull request could not be read: the cleanup did not run.",
                 "leftoverWhy": "They could not be deleted: {error}",
                 "notConfirmed": "Not run: the merge could not be confirmed.",
+                "mergeNotShown": "GitHub does not show the merge yet",
+                "mergeUnreadable": "GitHub's answer about the merge could not be read",
+                "mergeUnconfirmed": "The merge is not confirmed yet",
+                "notDone": "Not done: the reason ({code}) is not one this window knows.",
                 "ignoredGone": {
                     "one": "1 git-ignored item went with it ({names}): nothing to lose, a build or an install makes it again.",
                     "other": "{count} git-ignored items went with it ({names}): nothing to lose, a build or an install makes them again."
@@ -11278,31 +12341,35 @@
                 "ticket-close": {
                     "label": "Close the ticket",
                     "plan": {
-                        "none": "#{ticket} will be closed.",
-                        "noticket": "Nothing to do: no ticket found for this pull request."
+                        "none": "Ticket #{ticket} will be closed.",
+                        "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "Ticket #{ticket} stays open: the pull request does not close it."
                     },
                     "did": {
-                        "closed": "#{ticket} closed.",
-                        "alreadyclosed": "Nothing to do: #{ticket} was already closed.",
+                        "closed": "Ticket #{ticket} closed.",
+                        "alreadyclosed": "Nothing to do: Ticket #{ticket} was already closed.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "Nothing to do: the pull request does not close Ticket #{ticket}, which stays open.",
                         "prunconfirmed": "Not run: the merge could not be confirmed.",
-                        "none": "#{ticket} could not be closed."
+                        "none": "Ticket #{ticket} could not be closed."
                     }
                 },
                 "ticket-done": {
                     "label": "Move the ticket to Done",
                     "plan": {
-                        "none": "#{ticket} will move to Done.",
+                        "none": "Ticket #{ticket} will move to Done.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "Ticket #{ticket} keeps its column: the pull request does not close it.",
                         "nosfworkflow": "Nothing to do: the project has no workflow board (sf-workflow)."
                     },
                     "did": {
-                        "moveddone": "#{ticket} moved to Done.",
-                        "alreadydone": "Nothing to do: #{ticket} was already Done.",
+                        "moveddone": "Ticket #{ticket} moved to Done.",
+                        "alreadydone": "Nothing to do: Ticket #{ticket} was already Done.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "Nothing to do: the pull request does not close Ticket #{ticket}, which keeps its column.",
                         "nosfworkflow": "Nothing to do: the project has no workflow board (sf-workflow).",
                         "prunconfirmed": "Not run: the merge could not be confirmed.",
-                        "none": "#{ticket} could not be moved to Done."
+                        "none": "Ticket #{ticket} could not be moved to Done."
                     }
                 },
                 "review-worktree": {
@@ -11467,6 +12534,7 @@
             },
             "methodLabel": "Merge method",
             "methodDefault": "Default for this repository",
+            "methodUsual": "Usual for this repository",
             "methodNewDefault": "Becomes the default for this repository",
             "methodQueue": "Set by the merge queue of this repository",
             "methodRefused": "{refused} is no longer allowed here: {method} instead.",
@@ -11477,9 +12545,213 @@
                 "repair": "This sync-back was merged with {method}, not a merge commit: the release commit is not part of {base}'s history, and the branches have diverged. To repair it, open a new sync-back pull request (molten release sync-back) and merge it with a merge commit."
             },
             "greenOnly": "Checks are still running, and \"Validate only once CI is green\" is on (Settings › Agents › Code review).",
+            "cannotRebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
+            "stacked": {
+                "sentence": "PR #{number} is built on {prs}, which is still open: merged alone, it would bring {prs}'s commits into {base} with it. Merge them in order, {prs} first, or open {prs}.",
+                "open": "Open {pr}",
+                "openTitle": "Open the review of {pr}, the pull request this one is built on",
+                "mergeBoth": "Merge both in order",
+                "mergeAll": "Merge all {count} in order",
+                "mergeTitle": "Open the group merge on these pull requests, the base first: it shows the order before anything merges into {base}"
+            },
             "queued": "Validated, in the merge queue of {base}: {place}.",
-            "whenGreenNote": "Checks are still running. Validate puts #{number} in the merge queue of {base}, which merges it once they pass; a push before that cancels the validation.",
-            "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass"
+            "whenGreenNote": "Checks are still running. Validate puts PR #{number} in the merge queue of {base}, which merges it once they pass; a push before that cancels the validation.",
+            "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass",
+            "ticketRef": "Ticket #{number}",
+            "noTicket": "No ticket",
+            "byAgent": "by {agent}",
+            "byline": "Written by your coding agent, from the ticket and the pull request",
+            "bylineTip": "Sent to your coding agent, with no tool: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, the titles of the other parts of those tickets, and the changed lines, cut to a fixed size, with what looks like a secret and the files that usually hold secrets left out.",
+            "bylineTipOff": "To turn this off: Settings › Agents › Code review.",
+            "kind": {
+                "fix": "Fix",
+                "feature": "Feature",
+                "task": "Task",
+                "subtask": "Sub-task",
+                "ticket": "Ticket",
+                "change": "Change"
+            },
+            "fate": {
+                "open": "This pull request does not finish Ticket #{number}: it stays open after the merge.",
+                "none": "This pull request is linked to no ticket: the merge closes none."
+            },
+            "note": {
+                "none": "The explanation is not written yet: here is the ticket's text.",
+                "prtext": "The explanation is not written yet: here is the text of the pull request, which has no ticket.",
+                "writing": "The explanation is being written. Meanwhile, the ticket's text.",
+                "failed": "The explanation could not be written. Here is the ticket's text.",
+                "noagent": "No agent can write the explanation here. Here is the ticket's text.",
+                "stale": "The code or the ticket changed since this explanation.",
+                "writtenFor": "Written for commit {head}.",
+                "capped": "The explanation is not written yet: the limit of explanations that write themselves is reached for now.",
+                "explain": "Explain in {language}",
+                "askAgain": "Explain again in {language}",
+                "retry": "Try again",
+                "sends": "Sends the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' titles, labels and texts, the titles of their other parts, and its changed lines (cut, with what looks like a secret and the files that usually hold secrets left out) to your project's coding agent.",
+                "sendsOff": "Settings › Agents › Code review turns off the explanations that write themselves.",
+                "failedWhy": "The explanation could not be written: {why} Here is the ticket's text.",
+                "why": {
+                    "agent": "no agent can write it here.",
+                    "noforge": "GitHub could not be read.",
+                    "network": "GitHub did not answer.",
+                    "timeout": "it took too long.",
+                    "run": "the agent stopped before it finished.",
+                    "invalid": "the agent's answer could not be used.",
+                    "toolarge": "the pull request is too large to be explained.",
+                    "busy": "the agent is busy with other explanations.",
+                    "unavailable": "the part of MoltenTerm that writes it did not answer."
+                }
+            },
+            "tech": {
+                "cause": "Cause",
+                "fix": "Fix",
+                "approach": "Approach",
+                "changes": "Changes",
+                "tests": "Tests",
+                "left": "Left to do"
+            },
+            "size": {
+                "one": "{count} file",
+                "other": "{count} files"
+            },
+            "moreFiles": {
+                "one": "and {count} other, in the review",
+                "other": "and {count} others, in the review"
+            },
+            "node": {
+                "explain": "{n}. Explanation",
+                "merge": "{n}. Merge",
+                "cleanup": "{n}. Cleanup",
+                "current": "Current step, {state}",
+                "here": "Current step",
+                "state": {
+                    "todo": "to come",
+                    "running": "in progress",
+                    "done": "done",
+                    "warn": "needs your attention",
+                    "bad": "problem"
+                }
+            },
+            "row": {
+                "ticket": {
+                    "waiting": "Closing the ticket",
+                    "waitingNamed": "Closing Ticket #{ticket}",
+                    "waitingText": "It is closed, then moved to Done.",
+                    "waitingTextNoBoard": "It is closed. This project has no workflow board, so nothing moves to Done.",
+                    "waitingTextMaybe": "It is closed, then moved to Done if this project has a workflow board.",
+                    "waitingTextUnknown": "The ticket this pull request closes, if any, is closed.",
+                    "doneFailedTitle": "Ticket #{ticket} was closed, but could not be moved to Done",
+                    "doneFailedTitleUnknown": "The ticket was closed, but could not be moved to Done",
+                    "finished": {
+                        "one": "Ticket #{ticket} finished",
+                        "other": "{tickets} finished"
+                    },
+                    "closedMoved": "Closed and moved to Done.",
+                    "closed": "Closed.",
+                    "alreadyClosed": "Already closed.",
+                    "moved": "Moved to Done.",
+                    "alreadyDone": "Already in Done.",
+                    "partialTitle": "Ticket #{ticket} stays open",
+                    "partialText": "This PR delivers only a part of it. It keeps its column.",
+                    "noneTitle": "No ticket to close",
+                    "noneText": "This PR is not linked to any ticket.",
+                    "failedTitle": "Ticket #{ticket} could not be closed",
+                    "failedTitleUnknown": "The ticket could not be closed",
+                    "notRunTitle": "The ticket was not closed",
+                    "parentMissing": {
+                        "one": "Ticket #{parent} stays open: it misses a part, Ticket #{part}.",
+                        "other": "Ticket #{parent} stays open: it misses {count} parts, {parts}."
+                    },
+                    "parentReady": "Ticket #{parent} stays open: all its parts are done."
+                },
+                "folders": {
+                    "waiting": "Removing the folder and branches",
+                    "waitingText": "Nothing is removed if work could be lost.",
+                    "done": "Folder and branches removed",
+                    "doneFolder": "The working folder and its branch, here and on GitHub.",
+                    "doneBranch": "The branch, here and on GitHub.",
+                    "none": "Nothing to remove",
+                    "noneText": "No working folder or branch of this PR is left.",
+                    "kept": "The working folder is kept",
+                    "partial": "Part of it was put away, part was kept",
+                    "notRemoved": "Nothing was removed",
+                    "notRun": "Not touched: the cleanup did not run",
+                    "failed": "The folder or a branch could not be removed"
+                },
+                "trunk": {
+                    "waiting": "Updating {base} on this computer",
+                    "waitingText": "Only when nothing local is in the way.",
+                    "done": "{base} is up to date here",
+                    "doneText": "The copy on this computer contains the merge.",
+                    "kept": "{base} was left as it was here",
+                    "skipped": "Nothing to update here",
+                    "notRun": "{base} was not updated here",
+                    "failed": "{base} could not be updated here"
+                },
+                "others": {
+                    "waiting": "Checking the other open PRs",
+                    "waitingText": "Those this merge puts in conflict go to their agent for a rebase.",
+                    "title": "Other open PRs",
+                    "clear": {
+                        "one": "1 PR checked, it is not troubled by this merge.",
+                        "other": "{count} PRs checked, none is troubled by this merge."
+                    },
+                    "rebase": {
+                        "one": "1 other PR must be rebased",
+                        "other": "{count} other PRs must be rebased"
+                    },
+                    "failed": "The other open PRs could not be checked",
+                    "notRun": "The other open PRs were not checked"
+                }
+            },
+            "continue": "Continue",
+            "back": "Back",
+            "assist": "Assisted review",
+            "assistTitle": "Read the diff, alone or with an agent",
+            "explain": {
+                "goal": "The goal",
+                "done": "What was done",
+                "tech": "Technical summary",
+                "files": "Files",
+                "openFile": "Open the review on {file}",
+                "reading": "Reading the pull request on GitHub",
+                "unreadable": "GitHub did not answer: the size and the files are not shown."
+            },
+            "details": {
+                "show": "Show details",
+                "hide": "Hide details"
+            },
+            "say": {
+                "will": "The changes of {head} will go into {base}."
+            },
+            "route": "Branch {head} joins {base}",
+            "after": {
+                "line": "Then: {what}.",
+                "ticket": {
+                    "none": "no ticket is closed (none is linked)",
+                    "keeps": "Ticket #{ticket} stays open (this pull request does not close it)",
+                    "one": "Ticket #{ticket} is closed",
+                    "oneDone": "Ticket #{ticket} is closed and moved to Done",
+                    "many": "{tickets} are closed",
+                    "manyDone": "{tickets} are closed and moved to Done",
+                    "unknown": "the tickets this pull request closes, if any, are closed",
+                    "unknownDone": "the tickets this pull request closes, if any, are closed and moved to Done"
+                },
+                "folders": {
+                    "both": "the working folder and its branches are removed unless one holds work",
+                    "branches": "its branches are removed unless one holds work",
+                    "folder": "the working folder is removed unless it holds work",
+                    "none": "nothing is removed (no working folder or branch is left)"
+                }
+            },
+            "cleanupHeading": {
+                "running": "Merged, tidying up",
+                "done": "Merged, and everything is put away",
+                "needs": "Merged, over to you",
+                "failed": "Merged, but something could not be put away",
+                "notrun": "Merged, but the cleanup did not run"
+            },
+            "keepGoing": "You can close this window: the merge goes on."
         },
         "view": {
             "viewName": "Review",
@@ -11743,6 +13015,9 @@
         "accounts": {
             "unknownAgent": "{agent} has no accounts.",
             "badName": "An account name has 1 to 24 characters and no slash.",
+            "badLabel": "A label has 1 to 3 characters.",
+            "badColor": "Choose a colour of the palette.",
+            "badIcon": "Choose an icon of the list.",
             "nameTaken": "{agent} already has an account named {name}.",
             "badFolder": "{folder} cannot be the folder of an account: give an absolute path.",
             "defaultFolder": "The default folder of {agent} is an account of its own: name it instead of adding it again.",
@@ -11766,6 +13041,83 @@
             "notTerminal": "This panel is not a terminal.",
             "remoteTerminal": "A remote terminal has no agent account.",
             "restartFailed": "The terminal's shell could not be restarted."
+        },
+        "resources": {
+            "tune": {
+                "unavailable": "The tune of the budget is not available here.",
+                "stale": "This proposal changed since you read it: read the tune again.",
+                "notApplied": "This proposal is applied from the system's own settings, not from here.",
+                "cannotUndo": "This change cannot be put back from here.",
+                "undoMoved": "This was changed since it was applied: nothing was put back, so your own choice stands.",
+                "title": {
+                    "placeLocal": "Place {job} on this computer",
+                    "placeRunner": "Move {job} to {runner}",
+                    "placeRemote": "Move {job} to GitHub",
+                    "placeLoadedRunner": "Send {job} to {runner} when this computer is loaded",
+                    "placeLoaded": "Send {job} to GitHub when this computer is loaded",
+                    "slots": "Lower the heavy-work slots to {slots}",
+                    "slotsRaise": "Raise the heavy-work slots to {slots}",
+                    "cores": "Keep {cores} cores for you instead of {before}",
+                    "agents": "Let the number of agents be worked out again",
+                    "devTools": "List MoltenTerm and your terminal as developer tools",
+                    "indexing": "Keep {folders} out of search indexing"
+                },
+                "why": {
+                    "runnerGone": "the runner {runner} is gone: {job} is placed on it and runs here each time.",
+                    "placeWaits": "{job} took {duration} min a run; it waited for a heavy-work slot in {waited} of its last {runs} runs ({wait} min on average).",
+                    "placeRunnerWaits": "{runner} is a machine of the project, online, and no fork's pull request can start a job on it; {job} took {duration} min a run and waited {wait} min for a heavy-work slot on average ({waited} of its last {runs} runs).",
+                    "placeRunner": "{runner} is a machine of the project, online, and no fork's pull request can start a job on it; {job} took {duration} min a run (last {runs} runs).",
+                    "placePublicWaits": "the repository is public, so GitHub runs it at no cost; {job} took {duration} min a run and waited {wait} min for a heavy-work slot on average ({waited} of its last {runs} runs).",
+                    "placePublic": "the repository is public, so GitHub runs it at no cost; {job} took {duration} min a run (last {runs} runs).",
+                    "slotsSide": "memory was under pressure in {pressured} of the last {runs} runs ({percent} %), in {side} of them while two or more heavy runs went side by side.",
+                    "slotsRaise": "a job waited for a heavy-work place in {waited} of the last {runs} runs ({wait} min on average) while this computer was calm in every run.",
+                    "cores": "this computer was loaded in {loaded} of the last {runs} runs, up to {load} per core.",
+                    "agents": "you set {value} agents, worked out it is {auto} (an agent takes {mem} GB here), and memory was under pressure in {pressured} of the last {runs} runs.",
+                    "devTools": "the system's malware check was among the 10 heaviest processes in {found} of the last {runs} heavy runs.",
+                    "indexing": "the system's search indexing was among the 10 heaviest processes in {found} of the last {runs} heavy runs, and {folders} holds {copies} copies of the project."
+                },
+                "gain": {
+                    "runnerGone": "the job's place says what it does, and no run looks for a machine that is not there.",
+                    "freed": "about {minutes} min less per run on this computer.",
+                    "freedLoaded": "no wait when this computer is loaded ({wait} min on average, {waited} of {runs} runs); it still runs here when a slot is open.",
+                    "slots": "{side} of those {pressured} runs had two or more heavy runs side by side: with at most {slots} at a time, fewer can.",
+                    "slotsRaise": "up to {wait} min less for each run that waited.",
+                    "cores": "{cores} cores stay free for your own apps during heavy work (now {before}).",
+                    "agents": "the agents fit this computer's memory again: {auto} at most.",
+                    "devTools": "the check stops scanning each program a test run starts; the gain is not measured, only how often the check ran.",
+                    "indexing": "the indexer stops reading each file an agent writes in its worktrees; the gain is not measured, only how often the indexer ran."
+                },
+                "cost": {
+                    "billedMaybe": "the repository's visibility could not be read: GitHub may bill the minutes of its remote runs.",
+                    "billed": "GitHub bills the minutes of a private repository's remote runs.",
+                    "slots": "a second run waits for the first: {overlap} of the last {runs} runs had two side by side.",
+                    "slotsRaise": "each heavy run gets {after} cores instead of {before}.",
+                    "cores": "heavy work gets {after} cores instead of {before}.",
+                    "agents": "fewer agents at once: {value} become {auto}.",
+                    "devTools": "programs started by MoltenTerm and by your terminal are no longer checked by the system for malware: a harmful program they start would not be caught.",
+                    "indexing": "the files of those folders are no longer found by the system's search."
+                },
+                "key": {
+                    "freed": "-{minutes} min a run",
+                    "freedLoaded": "-{minutes} min when loaded",
+                    "pressure": "{percent} % of runs under pressure",
+                    "waits": "waited in {waited} of {runs} runs",
+                    "loaded": "{percent} % of runs loaded"
+                },
+                "nudge": {
+                    "public": "The repository became public: GitHub runs its jobs at no cost. MoltenTerm can propose where each job runs and a new heavy-work budget.",
+                    "private": "The repository is no longer public: GitHub bills the minutes of its remote runs. MoltenTerm can propose where each job runs and a new heavy-work budget.",
+                    "runnerAdded": "A runner of the project was added: {runner}. Some jobs could run there.",
+                    "runnerGone": "The runner {runner} is gone: the jobs placed on it run on this computer until you choose.",
+                    "waits": "{job} waited for a heavy-work slot in {waited} of its last {runs} runs ({minutes} min on average)."
+                },
+                "note": {
+                    "placed": "{job} placed {placement} in {file}: the next run asks to trust its commands again.",
+                    "slots": "Heavy-work slots set to {value}.",
+                    "cores": "Cores kept for you set to {value}.",
+                    "agents": "The number of agents is worked out again."
+                }
+            }
         },
         "remoteask": {
             "readVariablesTitle": "A server wants to read variables",
@@ -11880,6 +13232,7 @@
             "readpr": "The pull request could not be read on GitHub: {detail}",
             "headnotcommit": "The head {head} is not a commit id.",
             "headmissing": "The pull request's head commit {head} is not in the project, even after fetching {branch}.",
+            "resumemerged": "Pull request #{pr} of this branch is merged and the branch holds nothing after it: nothing was sent. Clean branches removes what is left of it.",
             "queue": {
                 "merging": "#{number} is being merged already.",
                 "notqueued": "#{number} is not in the merge queue."
@@ -12032,6 +13385,13 @@
                 "humandraft": "Text typed in {agent}'s terminal waits in its prompt: nothing was typed.",
                 "unsettled": "{agent}'s state is not known yet: nothing was typed.",
                 "unknownprompt": "{agent}'s prompt may hold text MoltenTerm did not see: nothing was typed.",
+                "shellmode": "{agent}'s prompt is in its shell mode (!), where the text would run as a command: nothing was typed. Press Ctrl+C in {agent}'s terminal to leave it, or empty the prompt from MoltenTerm.",
+                "typedshell": "Typed in {agent}'s prompt without Enter: MoltenTerm cannot tell whether it is in its shell mode (!). Check it, then press Enter.",
+                "typedwaiting": "Typed in {agent}'s prompt without Enter: it asked for an answer while the message was on its way. Check it, then press Enter.",
+                "typedworking": "Typed in {agent}'s prompt without Enter: it started a turn while the message was on its way. Check it, then press Enter.",
+                "typedgone": "{agent} left the terminal while the message was on its way: it was typed there without Enter. Check the terminal.",
+                "typedenter": "Typed in {agent}'s prompt, but the terminal did not take Enter: {detail}",
+                "shelltext": "The text starts with \"!\", which {agent} would run as a shell command: nothing was typed.",
                 "typed": "Typed in {agent}'s prompt: add what to do and press Enter."
             },
             "update": {
@@ -12069,6 +13429,16 @@
                 "doneguessed": "Restarted. MoltenTerm could not tell which {agent} session ran here, so {agent} reopens its most recent one in this folder ({command})."
             }
         },
+        "filegive": {
+            "noinstruction": "Write what the agent should do with these files: nothing was typed.",
+            "nofiles": "None of these files can be named to an agent: nothing was typed.",
+            "toolong": "The message would be {count} characters, over the {limit} an agent can be given at once: shorten the instruction or give fewer files. Nothing was typed.",
+            "unsafe": "The message holds what cannot be typed: nothing was typed.",
+            "error": "{agent} stopped on an error: nothing was typed.",
+            "othertab": "This agent is not in this view: nothing was typed.",
+            "noadapter": "MoltenTerm cannot type into {agent} yet: nothing was typed.",
+            "changed": "The agent in this panel is not the one this window showed: nothing was typed. Close this window and give the files again."
+        },
         "mission": {
             "launch": {
                 "interrupted": "MoltenTerm stopped while the version was starting.",
@@ -12097,6 +13467,9 @@
                 "prepareTimeout": "Stopped: the build's prepare command took longer than {minutes} minutes.",
                 "cancelled": "Cancelled by you.",
                 "notWaiting": "{title} is not waiting for GitHub's CI.",
+                "lineUnread": "Stopped: the release line could not be read ({detail}). Build the trunk, or try again.",
+                "noLine": "Stopped: no release line is on GitHub. Freeze the milestone first, or build {trunk}.",
+                "freezeFailed": "Stopped: {version} could not be frozen ({detail}). Nothing was built.",
                 "github": {
                     "badSha": "the commit is not a full commit id",
                     "noRepo": "origin is not a GitHub repository",
@@ -12115,6 +13488,7 @@
                     "requiredSkipped": "the required check {check} was skipped in GitHub's run {run}",
                     "requiredNotGreen": "the required check {check} ended in {conclusion} in GitHub's run {run}",
                     "platformNotCovered": "GitHub's run did not test this computer's kind of system",
+                    "noAdmin": "GitHub does not show this repository's runners to your account (listing them needs the admin role)",
                     "localChosen": "the pipeline asks for the local CI",
                     "hereChosen": "you chose to verify here instead",
                     "stalled": "its run made no progress for {minutes} minutes"
@@ -12123,6 +13497,8 @@
             "ci": {
                 "noJobs": "The pipeline declares no CI job (ci.jobs).",
                 "notACommit": "{rev} is not a commit of this project.",
+                "branchDiverged": "The local branch {branch} ({local}) and {remote} ({head}) have diverged: run the CI on {remote} for the pushed head, or update the local branch.",
+                "remoteBranchNotFetched": "{branch} could not be fetched from {remote} (deleted there, or {remote} cannot be reached): the last head this computer knew, {head}, is not tested.",
                 "foreignCheckout": "{folder} is not a checkout of this project: run the command from the project or one of its worktrees.",
                 "noHead": "{folder} has no commit checked out yet.",
                 "noneOfJobs": "The pipeline declares none of the jobs {jobs}.",
@@ -12132,7 +13508,78 @@
                 "worktreeCreate": "The CI worktree could not be created: {detail}",
                 "worktreeMove": "The CI worktree could not move to {commit}: {detail}",
                 "worktreeClean": "The CI worktree could not be cleaned: {detail}",
-                "prepareFailed": "ci.prepare failed (exit {exit}): the end of prepare.log says why."
+                "prepareFailed": "ci.prepare failed (exit {exit}): the end of prepare.log says why.",
+                "overflow": {
+                    "loaded": "Remote: this computer is loaded.",
+                    "slotOpen": "Here: a heavy-work slot is open.",
+                    "chosenHere": "Here: you chose to run it here.",
+                    "remoteRed": "The remote job {job} ended in {conclusion} in GitHub Actions run {run}.",
+                    "waitRun": "Waiting for {where}.",
+                    "waitRuns": "Waiting for the remote runs of {sha}.",
+                    "waitStart": "Waiting for the remote run of {sha} to start.",
+                    "waitPush": "Waiting for the push of {sha}.",
+                    "notCovered": "Here: no remote run ran {jobs} on {sha}.",
+                    "unreadable": "Here: the remote CI cannot be read ({detail}).",
+                    "noRun": "Here: no remote run started on {sha} within {minutes} min of its push.",
+                    "notPushed": "Here: {sha} was not pushed within {minutes} min, so no remote run can come.",
+                    "noBranch": "Here: {sha} is on no branch, so no remote run can come.",
+                    "timeout": "{where} did not finish within {minutes} min.",
+                    "inPlace": "Here: this run already holds a heavy-work place.",
+                    "workflowsChanged": "Here: the GitHub files of {sha} differ from origin/{trunk}, so its remote runs do not count.",
+                    "workflowsUnknown": "Here: the GitHub files of {sha} could not be compared with origin/{trunk}.",
+                    "actionOutside": "Here: {workflow} uses the action {action}, outside .github, whose code nobody compared with the working branch.",
+                    "workflowUnreadable": "Here: {workflow} could not be read on {sha}.",
+                    "switchUnknown": "Here: whether origin/{trunk} lets the local CI overflow could not be read ({detail}).",
+                    "build": "Here: a build's verification runs on this computer.",
+                    "waitLane": "Waiting for {job}, which runs in its lane.",
+                    "ambiguous": "Here: {job} matches jobs of more than one workflow on {sha}.",
+                    "notCoveredInTime": "Here: no remote run ran {jobs} on {sha} within {minutes} min.",
+                    "followFailed": "The remote CI could not be followed: {detail}.",
+                    "runnerOffline": "Here: the project's runner {runner} is offline, so nothing is handed to it.",
+                    "runnerUnknown": "Here: the state of the project's runner {runner} is not known ({detail}), so nothing is handed to it.",
+                    "runnerLost": "Here: the project's runner {runner} went offline before it started this job, so it runs here."
+                },
+                "placement": {
+                    "remote": "Remote: this job is placed on the remote CI.",
+                    "public": "Remote: the repository is public, so its remote CI runs this job.",
+                    "local": "Here: this job is placed on this computer.",
+                    "needsComputer": "Here: this job needs this computer.",
+                    "noOverflow": "Here: origin/{trunk} declares no ci.overflow, so no job goes to the remote CI.",
+                    "noOverflowNote": "The working branch on origin declares no ci.overflow.",
+                    "noTrunk": "Here: the working branch on origin is not known, so no remote run can be compared.",
+                    "noTrunkNote": "The working branch on origin is not known.",
+                    "noRemoteJobs": "No remote job runs this job's commands.",
+                    "placedRemote": "Placed on the remote CI.",
+                    "placedLoaded": "Placed on the remote CI while this computer is loaded.",
+                    "byOverflow": "ci.overflow of origin/{trunk}: on the remote CI while this computer is loaded.",
+                    "byPublic": "The repository is public: on the remote CI.",
+                    "byPrivate": "The repository is not public: on the remote CI while this computer is loaded.",
+                    "visibilityUnknown": "The repository's visibility could not be read ({detail}), so the default is this computer.",
+                    "unknown": "A placement is one of {placements} (got {placement}).",
+                    "noFile": "The project has no {file}.",
+                    "unreadable": "{file} cannot be read: {detail}",
+                    "noJob": "The pipeline declares no CI job {job}.",
+                    "refused": "The placement of {job} is refused: {detail}",
+                    "notApplied": "Nothing was written: {file} would not say {placement} of {job} once edited.",
+                    "inCheckout": "In this checkout, {what}: runs apply it once it is in {folder}.",
+                    "inCheckoutPlaced": "the job is placed {placement}",
+                    "inCheckoutDefault": "the job takes the project's default",
+                    "inCheckoutPinned": "the job needs this computer",
+                    "sheet": {
+                        "pinned": "Needs this computer: it always runs here.",
+                        "local": "Placed on this computer: it runs here, and no remote job gives its verdict.",
+                        "switchUnknown": "Runs here: whether origin/{trunk} lets jobs go to the remote CI could not be read, so these remote jobs are not used: {jobs}",
+                        "noOverflow": "Runs here: origin/{trunk} declares no ci.overflow, so these remote jobs are not used: {jobs}",
+                        "noTrunk": "Runs here: the working branch on origin is not known, so these remote jobs are not used: {jobs}",
+                        "loadedPlaced": "Placed on the remote CI while this computer is loaded: these remote jobs then give its verdict: {jobs}",
+                        "remotePlaced": "Placed on the remote CI: on every run, these remote jobs give its verdict: {jobs}",
+                        "loadedByOverflow": "By ci.overflow of origin/{trunk}: while this computer is loaded, these remote jobs give its verdict: {jobs}",
+                        "byVisibility": "By the repository's visibility: on every run when the repository is public, while this computer is loaded when it is not, these remote jobs give its verdict: {jobs}"
+                    }
+                },
+                "cancelledByDeveloper": "Cancelled by the developer.",
+                "cancelledBranchMoved": "Cancelled: the branch moved to {commit}.",
+                "waitSameTree": "Waiting for run {run} on {commit}, same code: its green jobs will be reused."
             },
             "cicd": {
                 "notInQueue": "This run is not in the project's queue.",
@@ -12141,7 +13588,7 @@
             },
             "slot": {
                 "wait": "Waiting for a heavy-work slot: {inuse} of {ceiling} taken ({holders}).",
-                "waitBusy": "Waiting for a heavy-work slot: this computer is busy, so nothing new starts until it calms down."
+                "waitBusy": "Waiting for a heavy-work slot: this computer is busy, so no heavy run starts beside another until it calms down."
             },
             "run": {
                 "noBuild": "The pipeline declares no build “{id}”.",
@@ -12198,7 +13645,19 @@
                 "notesLanguage": "{language} is not a language of this project's release notes.",
                 "notesTooLarge": "{path} is too large to edit here.",
                 "notesLink": "{path} is not a regular file: release notes are not written through a link.",
-                "notesOutside": "{path} is outside the project: release notes are not written there."
+                "notesOutside": "{path} is outside the project: release notes are not written there.",
+                "lineFetch": "{detail}: the report is computed from the last fetch.",
+                "lineNotCompared": "{line} or {trunk} is not in this repository: nothing is compared.",
+                "lineOffGithub": "This project's origin is not on GitHub: the milestone's tickets are not read, so no ticket is offered to the line.",
+                "lineOffersUnread": "The tickets offered to {line} were not read: {detail}",
+                "lineNoMilestone": "Milestone {version} is closed or has no title of that version: no ticket is offered to {line}.",
+                "lineChangeUnread": "Pull request #{pr} could not be read: {detail}",
+                "linePrsUnread": "{detail}: the line's changes are read as commits.",
+                "lineCarryUnseen": "{detail}: an open carry pull request is not seen.",
+                "linePrsWindow": "Only the latest {count} pull requests merged into {line} were read: an older change is read as a commit.",
+                "shipsNoMilestone": "Milestone {version} is closed or has no title of that version: no ticket is read from it.",
+                "shipsIssuesUnread": "The tickets of milestone {milestone} were not read: {detail}",
+                "shipsLookups": "Only {count} tickets of other milestones were looked up: the milestone of the others is not read."
             },
             "branches": {
                 "noneToDelete": "No branch to delete.",
@@ -12312,7 +13771,17 @@
             "resources": {
                 "overTitle": "More agents work than this computer takes",
                 "over": "{count} agents work and this computer takes {max}. Nothing is stopped; let some of them finish before you start more.",
-                "overBusy": "{count} agents work and this computer takes {max}, and it is loaded now. Nothing is stopped; let some of them finish before you start more."
+                "overBusy": "{count} agents work and this computer takes {max}, and it is under heavy strain now. Nothing is stopped; let some of them finish before you start more.",
+                "idle": {
+                    "freedTitle": "An idle slot was freed",
+                    "freed": "{run} did nothing for {minutes} min, so its slot went to {next}. The command is still running.",
+                    "freedNone": "{run} did nothing for {minutes} min, so its slot was freed. The command is still running.",
+                    "holdsTitle": "An idle slot holds up a run",
+                    "holds": "{run} did nothing for {minutes} min and {next} waits for its slot. Free it from the Resources block when you want to, or leave it.",
+                    "holdsNone": "{run} did nothing for {minutes} min and a run waits for its slot. Free it from the Resources block when you want to, or leave it.",
+                    "goTo": "Go to {name}",
+                    "goToTerminal": "Go to its terminal"
+                }
             },
             "deps": {
                 "behindTitle": "{dependent} is behind {source}",
@@ -12329,6 +13798,28 @@
                 "leftTitle": "Getting started is still here",
                 "left": "Open it again whenever you want, from the Help menu or the command palette.",
                 "open": "Open Getting started"
+            },
+            "agentqueue": {
+                "startedTitle": "{name} started on ticket #{ticket} from the agent queue",
+                "started": "This computer had room, so MoltenTerm started the queued launch in the background, on {branch}. It never merges.",
+                "asideTitle": "The agent queue's file could not be read",
+                "aside": {
+                    "one": "1 launch was set aside in `{path}`: it will not start. Queue it again if you still need it.",
+                    "other": "{count} launches were set aside in `{path}`: they will not start. Queue them again if you still need them.",
+                    "atLeast": "{count} or more launches were set aside in `{path}`: they will not start, and the file was cut short, so the rest could not be counted. Queue them again if you still need them.",
+                    "unknown": "The launches it held could not be counted: they were set aside in `{path}` and will not start. Queue them again if you still need them."
+                },
+                "showInFolder": "Show in folder"
+            },
+            "queue": {
+                "prioritiesAsideTitle": "The queue's priorities could not be read",
+                "prioritiesAside": "The file of the priorities was set aside in `{path}` and there are no priorities now: the queue runs in the order it had before them. Set them again if you still need them.",
+                "proposedTitle": "A proposal for your priorities waits",
+                "proposed": "{name} proposes a new order for the queue. Open the Queue view of the Agents panel to confirm or cancel it: nothing changes until you confirm.",
+                "proposedAnon": "An agent proposes a new order for the queue. Open the Queue view of the Agents panel to confirm or cancel it: nothing changes until you confirm.",
+                "expiredTitle": "A proposal for your priorities expired",
+                "expired": "{name}'s proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it.",
+                "expiredAnon": "An agent's proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it."
             },
             "secfix": {
                 "stop": "Stop",
@@ -12375,6 +13866,21 @@
                 "doneTitle": "Release {tag}: {step} looked into",
                 "outcome": "{name}: {outcome}",
                 "silent": "{name} stopped on {tag} without saying what it did: its terminal says."
+            },
+            "carry": {
+                "conflictTitle": "Carrying #{pr} to {to} needs you",
+                "conflict": "The fix conflicts with {to} in {files}. Nothing was pushed and no pull request was opened.",
+                "handToAgent": "Hand it to the agent",
+                "carriedTitle": "#{pr} carried to {to}",
+                "carried": "The fix of #{pr} is carried by pull request #{carry}: merge it to keep {to} in step.",
+                "movedTitle": "{line} moved: the installed gold is out of date",
+                "moved": "{line} is now at {sha} and the installed gold was built from {gold}. Nothing is built unless you ask.",
+                "movedNoGold": "{line} is now at {sha}. Nothing is built unless you ask.",
+                "openProject": "Open the Project panel",
+                "agentNeedsTitle": "{name} needs you on the carry of #{pr} to {to}",
+                "agentDoneTitle": "Carry of #{pr} to {to} looked into",
+                "agentOutcome": "{name}: {outcome}",
+                "agentSilent": "{name} stopped on the carry of #{pr} without saying what it did: its terminal says."
             },
             "review": {
                 "rebasedTitle": "#{number}{pr} rebased on {base} by {name}, ready for review",
@@ -12442,8 +13948,19 @@
                         "warnings": "unpublished comments or work in progress on it",
                         "method": "GitHub no longer allows the merge method shown ({names})",
                         "citimeout": "its checks did not finish in time",
+                        "localci": "the local CI did not post {names} on the rebased head",
                         "unknown": "GitHub did not say whether it merges cleanly",
                         "mergefailed": "the merge failed: {detail}",
+                        "heldchanges": "a reviewer asked for changes",
+                        "heldthreads": "review threads are still open",
+                        "heldunread": "GitHub did not answer about its review threads",
+                        "cannotrebase": "its branch contains a merge commit, so GitHub cannot merge it by rebase",
+                        "stacked": "it is built on #{names}, which was not merged",
+                        "linearmerges": "the agent's straight line still holds a merge commit",
+                        "lineartree": "the agent's straight line does not hold exactly what the branch held",
+                        "fork": "its branch lives in a fork, where the agent cannot push",
+                        "unsafebranch": "its branch name has characters the agent's commands do not take",
+                        "branchmismatch": "its branch on GitHub is no longer the one validated",
                         "read": "GitHub could not be read: {detail}",
                         "unavailable": "GitHub did not answer (error {status}), try again later",
                         "unavailableNoStatus": "GitHub did not answer in time, try again later",
@@ -12524,6 +14041,7 @@
                 "statuslinenone": "Status line relay (you have no status line: nothing is shown)",
                 "statuslinearound": "Status line relay around your status line",
                 "browser": "MoltenTerm browser",
+                "browserpictures": "Read access to the pictures of the molten browser commands (their folder only)",
                 "codexnotify": "Done state at each turn's end (notify)",
                 "codexnotifyaround": "Done state at each turn's end (notify, around your own notify)",
                 "codexsessionlink": "Session link (at the end of the first turn)",
@@ -12557,6 +14075,8 @@
                 "browserconfignotwritten": "the server's configuration could not be written",
                 "managedmcp": "your organization's managed MCP configuration decides which servers run",
                 "managedprovided": "already provided by your organization's managed settings",
+                "managedpermissions": "your organization's managed settings allow only their own permission rules",
+                "picturesfolderpattern": "the data folder's path holds a character that a permission rule reads as a pattern",
                 "codexmcpservers": "you passed {flag}: only your own servers run",
                 "ownnotifyflag": "you passed your own -c notify: it runs as you set it",
                 "managednotify": "your organization's {where} sets notify",
@@ -12749,6 +14269,13 @@
                 "reveal": "Show in folder"
             }
         },
+        "materials": {
+            "notice": {
+                "title": "{title} is in Materials",
+                "work": "A new file in the work folder {folder}.",
+                "workBy": "{agent} put a new file in the work folder {folder}."
+            }
+        },
         "onboarding": {
             "notDeclined": "{agent} was not declined: MoltenTerm installs its guides at start.",
             "installFailed": "The guides of {agent} could not be installed: {detail}",
@@ -12775,7 +14302,9 @@
             "other": "{count} agents already work: that is the most this computer takes. Start it anyway?"
         },
         "over": "{count} agents already work, more than the {max} this computer takes. Start it anyway?",
-        "busy": "This computer is loaded right now. Start it anyway?",
+        "busy": "This computer is under heavy strain right now. Start it anyway?",
+        "busyMemory": "This computer is short of memory right now. Start it anyway?",
+        "busyLoad": "This computer is heavily loaded right now. Start it anyway?",
         "anyway": "Start anyway",
         "notNow": "Not now"
     },
@@ -12833,10 +14362,13 @@
         "investigate": "Started by you at {time} to analyze and resolve what blocks #{number}",
         "finish": "Started by you at {time} to check #{number} and finish what is left",
         "lead": "Started by you at {time}: the lead agent's session resumed to take #{number} back",
+        "carry": "Started by you at {time} to carry the fix of #{number} from {from} to {base}, where it conflicts",
         "release": "Started by you at {time} to analyze and resolve the failed step {step} of the release {tag}",
         "releaseTogether": "Started by you at {time} to investigate the failed step {step} of the release {tag} with you, its logs beside",
         "security": "Started by you at {time} to fix the dependency advisories {advisories} (ticket #{ticket})",
         "securityAuto": "Started by MoltenTerm at {time}, with your consent, to fix the dependency advisories {advisories} (ticket #{ticket})",
+        "queue": "Started by MoltenTerm at {time} from the agent queue, once this computer had room, to work on ticket #{ticket}",
+        "queueNow": "Started by you at {time} from the agent queue, to work on ticket #{ticket}",
         "brainstormSetup": "Opened by you at {time} from a brainstorm, to set up SaaSFoundryAI in this project: its questions are asked here",
         "brainstormUpdate": "Opened by you at {time} from a brainstorm, to add SaaSFoundryAI's full profile to this project: its questions are asked here",
         "brainstormHandoff": "Started by you at {time} from a brainstorm, to take the first step of this project with its brief"
@@ -13153,6 +14685,256 @@
             "message": "They grew past {limit} on this computer. Clearing them frees the space and changes nothing else.",
             "clear": "Clear logs",
             "show": "Show in folder"
+        }
+    },
+    "agentQueue": {
+        "place": "{position} of {count} in line",
+        "placeShort": "{position} of {count}",
+        "placeTitle": "In this project: {project}. On this computer: {computer} of {count}.",
+        "inLine": "In line · {position} of {count}",
+        "why": {
+            "queue": "Other launches start first",
+            "loaded": "Starts when this computer has room",
+            "memory": "Starts when memory frees up",
+            "agentlimit": "Starts when an agent's place frees up",
+            "after": "Starts after #{ticket} is merged",
+            "ticket": "Starts once its ticket is read on GitHub",
+            "retry": "Its last start failed: it tries again in {duration}."
+        },
+        "starting": "Starting",
+        "startingDetail": "Opening its worktree and its terminal",
+        "started": "Started",
+        "startedLate": "Started · its terminal has not shown yet",
+        "startNow": "Start now",
+        "startNowName": "Start #{ticket} now",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove from the line",
+        "removeShort": "Remove",
+        "keep": "Keep",
+        "removeAsk": "Remove it from the line? Its brief goes with it.",
+        "tryAgain": "Try again",
+        "copyDetail": "Copy the detail",
+        "copied": "Copied",
+        "unreachable": "The queue did not answer. Try again in a moment.",
+        "confirm": {
+            "title": "Start #{ticket} now?",
+            "loaded": "This computer is loaded: one more agent goes above what it can take, and every agent, your own work included, may slow down. Nothing is stopped.",
+            "memory": "This computer is short of memory: one more agent goes above what it can take, and every agent, your own work included, may slow down. Nothing is stopped.",
+            "agentlimit": "Its agents fill their places: one more agent goes above what this computer allows, and every agent, your own work included, may slow down. Nothing is stopped.",
+            "keep": "Keep it in line",
+            "go": "Start anyway"
+        },
+        "failed": {
+            "title": "Could not start",
+            "branchleft": "Its branch {branch} is left from an earlier try. Delete it in Clean branches, then try again.",
+            "noworkspace": "No workspace is linked to this project. Link one: it starts by itself then.",
+            "noagent": "{agent} is not installed on this computer. Install it, or remove this launch.",
+            "worktree": "Its worktree could not be made. MoltenTerm's log has the detail.",
+            "ticket": "Its ticket is not an open issue of this project's repository. Remove this launch, or open the ticket again.",
+            "other": "Its start failed. MoltenTerm's log has the detail."
+        },
+        "moreWaiting": "and {count} more waiting",
+        "showAll": "Show all",
+        "showFewer": "Show fewer",
+        "priority": {
+            "high": "High",
+            "low": "Low"
+        },
+        "noWorkspaceGroup": "Not in a workspace",
+        "noWorkspaceHint": "Link a workspace to this project: it starts by itself then."
+    },
+    "queue": {
+        "view": {
+            "label": "Agents or queue",
+            "agents": "Agents",
+            "queue": "Queue"
+        },
+        "waiting": "{count} waiting",
+        "priorities": "Priorities",
+        "proposed": "Proposed",
+        "prioritiesNone": "none yet: arrival order",
+        "edit": "Edit",
+        "set": "Set priorities",
+        "undo": "Undo",
+        "seeQueue": "See the queue",
+        "rest": "The rest",
+        "restLong": "The rest, in turns between projects",
+        "tryAgain": "Try again",
+        "remove": "Remove",
+        "removeAsk": "Remove it from the line? Its brief goes with it.",
+        "keep": "Keep",
+        "failed": "Could not start",
+        "unreachable": "The queue did not answer. This is its last known order.",
+        "loading": "Reading the queue",
+        "draft": "Here is a draft from your milestones' due dates and what waits. Change it, or apply it as it is.",
+        "empty": {
+            "title": "Nothing waits.",
+            "body": "Every task got its room as it asked."
+        },
+        "band": {
+            "running": "Running now",
+            "inLine": "In line",
+            "yours": "Waits for you"
+        },
+        "note": {
+            "running": "never stopped to make room",
+            "inLine": "in run order",
+            "arrival": "arrival order, in turns between projects",
+            "proposed": "if you confirm",
+            "folded": "folded",
+            "show": "show",
+            "hide": "hide"
+        },
+        "more": "and {count} more",
+        "showAll": "Show all",
+        "showFewer": "Show fewer",
+        "eta": {
+            "after": "after #{ticket}",
+            "next": "Next",
+            "in": "≈ {time}"
+        },
+        "tag": {
+            "arrival": "Arrival",
+            "none": "No priority yet"
+        },
+        "why": {
+            "developer": "Your own run: it goes before everything else.",
+            "after": "Starts after #{ticket} is merged; it keeps its place.",
+            "gate": "Work that finishes goes before a new agent: it waits for that.",
+            "retry": "Its last start failed: it tries again soon.",
+            "ticket": "Starts once its ticket is read on GitHub.",
+            "finishing": "Its pull request waits for review: work that finishes goes before a new agent.",
+            "pin": "You put it here.",
+            "share": "Its turn: {name} takes {share} % of the starts, the others share the rest."
+        },
+        "who": {
+            "agent": "Agent · {provider}",
+            "agentBare": "Agent",
+            "yours": "Your run",
+            "run": "{agent}'s run"
+        },
+        "room": {
+            "slots": "{count} of {max} heavy-work slots taken",
+            "agents": {
+                "one": "room for {count} agent",
+                "other": "room for {count} agents"
+            },
+            "no": {
+                "loaded": "no room for an agent: this computer is loaded",
+                "memory": "no room for an agent: this computer is short of memory",
+                "agentlimit": "no room for an agent: its agents fill their places"
+            }
+        },
+        "run": {
+            "slot": "slot {n} of {max}",
+            "starting": "Starting"
+        },
+        "moved": {
+            "up": {
+                "one": "{count} task moves up",
+                "other": "{count} tasks move up"
+            },
+            "down": {
+                "one": "{count} task goes down",
+                "other": "{count} tasks go down"
+            },
+            "first": "first",
+            "after": "right after {name}",
+            "priority": "{name} moved from {from} to {to}: I put it in your priorities {where}. {others}; nothing running stopped.",
+            "priorityAlone": "{name} moved from {from} to {to}: I put it in your priorities {where}; nothing running stopped.",
+            "order": "{name} now goes {place}, within {priority}.",
+            "edit": "Your priorities changed: {summary}; nothing running stopped.",
+            "editNone": "Your priorities changed; the order stays as it was."
+        },
+        "drop": {
+            "order": "Drop here: {name} goes {place}, within {priority}.",
+            "priority": "Drop here: {name} goes {place}. I'll add it to your priorities, {where}.",
+            "refused": {
+                "locked": "{name} is running or starting: it cannot be moved.",
+                "before": "{name} cannot go before {other}: it starts after it is merged.",
+                "after": "{name} cannot go after {other}: {other} waits for it.",
+                "noticket": "{name} names no ticket: it can only move within its own priority.",
+                "full": "Your priorities hold twenty entries: remove one to add this one."
+            }
+        },
+        "row": {
+            "grip": "Move {name}",
+            "gripHelp": "Drag, or press Alt with the up and down arrows",
+            "place": "Place {n}",
+            "held": "Waiting for you",
+            "agentSeat": "Waits for an agent's place",
+            "slotSeat": "Waits for a heavy-work slot",
+            "ticket": "Open #{ticket}",
+            "movedTo": "{name} is now {place}"
+        },
+        "editor": {
+            "title": "Your priorities",
+            "hint": "What runs is never stopped.",
+            "note": "Agents read these; only you change them.",
+            "kind": {
+                "project": "Project",
+                "milestone": "Milestone",
+                "ticket": "Ticket",
+                "rest": "Then"
+            },
+            "share": "Share %",
+            "shareFor": "Share of the starts for {name}",
+            "shareRange": "A share is a whole percent, {max} at most.",
+            "shareTotal": "Shares add up to 90 % at most, so the rest always moves.",
+            "full": "Twenty priorities at most: remove one to add another.",
+            "add": "Add a project, a milestone or a ticket",
+            "addLabel": "Search the projects, milestones and tickets",
+            "none": "Nothing found.",
+            "waiting": "{count} waiting",
+            "due": "due {date}",
+            "removeEntry": "Remove {name}",
+            "move": "Move {name}",
+            "apply": "Apply",
+            "cancel": "Cancel",
+            "saving": "Saving",
+            "rank": "Rank {n}"
+        },
+        "answer": {
+            "conflict": "Your priorities changed elsewhere in the meantime. The list is up to date: apply again.",
+            "invalid": "These priorities cannot be applied: {reason}",
+            "unreadable": "The priorities file could not be read. Nothing was changed.",
+            "failed": "The priorities could not be saved. Nothing was changed.",
+            "refused": {
+                "entries": "{count} priorities are listed, and {max} is the most.",
+                "folder": "Priority {number} does not name a project folder.",
+                "unknown": "Priority {number}: {project} is not a project MoltenTerm knows.",
+                "share": "Priority {number}: a share is between 0 and {max} %.",
+                "projectEntry": "Priority {number}: a project priority names no milestone and no ticket.",
+                "milestoneEntry": "Priority {number}: a milestone priority names a milestone of at most {max} characters, and no ticket.",
+                "ticketEntry": "Priority {number}: a ticket priority names a ticket's number.",
+                "kind": "Priority {number} is neither a project, a milestone nor a ticket.",
+                "duplicate": "Priority {number} repeats an earlier one.",
+                "shares": "The shares add up to {total} %, and {max} % is the most: the rest keeps the difference.",
+                "asked": "An answer is kept for something that is not a project's folder.",
+                "nofile": "The priorities have no file on this computer.",
+                "unreadable": "The priorities file could not be read or written.",
+                "other": "The priorities were refused."
+            }
+        },
+        "entry": {
+            "slots": {
+                "one": "{count} task waits for a slot",
+                "other": "{count} tasks wait for a slot"
+            },
+            "agents": {
+                "one": "{count} for an agent's place",
+                "other": "{count} for an agent's place"
+            },
+            "agentsAlone": {
+                "one": "{count} launch waits for an agent's place",
+                "other": "{count} launches wait for an agent's place"
+            },
+            "mine": {
+                "one": "This project's launch is {places} on this computer",
+                "other": "This project's {count} launches are {places} on this computer"
+            },
+            "and": "{list} and {last}"
         }
     },
     "agentWorks": {
@@ -13525,6 +15307,11 @@
             "goTo": "Go to {name}'s view",
             "expand": "Show what {name} is linked to",
             "collapse": "Hide what {name} is linked to",
+            "card": {
+                "workingOn": "Working on",
+                "runs": "Runs",
+                "terminal": "Go to {name}'s terminal"
+            },
             "projectTitle": "Runs in {project}",
             "outsideTitle": "Runs in {folder}, outside this workspace's projects",
             "noProject": "No project",
@@ -13826,6 +15613,13 @@
         "searchQuery": "“{query}”",
         "start": "Start",
         "add": "Add",
+        "brainstorm": {
+            "with": "Brainstorm with {name}",
+            "noIdea": "talk an idea through",
+            "idea": "“{idea}”",
+            "where": "brainstorm",
+            "whereIdea": "new brainstorm"
+        },
         "groups": {
             "views": "Views of {name}",
             "agents": "Agents",
@@ -14040,9 +15834,81 @@
             "scopeEmptyTitle": "Nothing in this selection",
             "scopeEmpty": "No material of this selection matches. Choose All projects to see every one.",
             "projectChip": "Produced in {name}",
-            "detail": {
-                "label": "Selected material",
-                "close": "Close the preview"
+            "viewer": {
+                "label": "Material viewer",
+                "infoLabel": "Information about the material",
+                "back": "Back to the list",
+                "info": "Show the information",
+                "infoHide": "Hide the information",
+                "copyPath": "Copy the path",
+                "closed": "Choose a material, or press an arrow key, to see it here.",
+                "noNetwork": "No network",
+                "noNetworkTip": "The page is shown in an isolated frame, with no access to the network or to the app",
+                "openInPanel": "Open in a panel",
+                "showInPanel": "Show it in a panel",
+                "openFile": "Open the file",
+                "loading": "Loading…",
+                "pageFailed": "The page could not be shown.",
+                "pdfFailed": "The PDF could not be shown.",
+                "imageFailed": "The picture could not be shown.",
+                "readFailed": "The file could not be read.",
+                "empty": "The file is empty.",
+                "moreLines": "The first {lines} lines are shown.",
+                "moreFile": "The start of the file is shown.",
+                "link": "A link: the viewer does not go on the network. Show it in a panel to read it.",
+                "card": {
+                    "held": "This file may hold a secret: the viewer does not read it.",
+                    "gone": "The file is gone, and no copy is kept.",
+                    "type": "The viewer cannot show this type of file."
+                },
+                "zoom": "Zoom",
+                "fit": "Fit",
+                "actual": "100%",
+                "zoomOut": "Zoom out",
+                "zoomIn": "Zoom in",
+                "size": "{width} × {height}",
+                "pagePrevious": "Previous page",
+                "pageNext": "Next page",
+                "pageOf": "Page {page} of {pages}",
+                "view": "View",
+                "rendered": "Rendered",
+                "source": "Source",
+                "words": {
+                    "one": "{count} word",
+                    "other": "{count} words"
+                },
+                "readIn": "read in {where}",
+                "keys": {
+                    "browse": "browse",
+                    "space": "Space",
+                    "quickLook": "quick look"
+                },
+                "quick": {
+                    "label": "Quick look",
+                    "next": "next",
+                    "close": "close",
+                    "closeLabel": "Close the quick look"
+                },
+                "find": {
+                    "title": "To find it again",
+                    "summary": "What the search reads, besides the title.",
+                    "ticket": "Ticket",
+                    "ticketFrom": "title read from the work folder's name",
+                    "original": "Original name",
+                    "subject": "Subject",
+                    "nothing": "Nothing but the title to find it by, for now."
+                },
+                "from": {
+                    "title": "Where it comes from",
+                    "summary": "Who made it, and where it is now.",
+                    "agent": "Agent",
+                    "origin": "Origin",
+                    "date": "Date",
+                    "address": "Address",
+                    "file": "File",
+                    "place": "Where it lives",
+                    "state": "State"
+                }
             },
             "emptyTitle": "No materials yet",
             "empty": "What an agent produces outside the repository and shows you (a published page, a document, an image, a link it names) is kept here, per project.",
@@ -14070,6 +15936,34 @@
                 "failed": "The search of past sessions failed.",
                 "dismiss": "Hide"
             },
+            "search": {
+                "label": "Search the materials",
+                "placeholder": "Search · text, #ticket, agent:, type:",
+                "removeLabel": "Remove the filter",
+                "removeLabelNamed": "Remove {label}",
+                "suggestions": "Suggestions",
+                "summary": {
+                    "one": "{count} material",
+                    "other": "{count} materials"
+                },
+                "countOf": "{shown} of {total}",
+                "noMatch": "No match for «{query}»",
+                "quoteOpen": "«",
+                "quoteClose": "»",
+                "place": {
+                    "title": "title",
+                    "formerTitle": "former title",
+                    "ticketTitle": "ticket title",
+                    "ticket": "ticket",
+                    "keyword": "keyword",
+                    "about": "about",
+                    "subject": "subject",
+                    "agent": "agent",
+                    "fileName": "file name",
+                    "address": "address",
+                    "text": "in the text"
+                }
+            },
             "day": {
                 "pinned": "Pinned",
                 "today": "Today",
@@ -14082,7 +15976,73 @@
                 "image": "Image",
                 "video": "Video",
                 "text": "Text",
-                "document": "Document"
+                "document": "Document",
+                "other": "File"
+            },
+            "info": {
+                "toggle": "Information",
+                "show": "Show the information",
+                "hide": "Hide the information",
+                "find": {
+                    "title": "To find it again",
+                    "summary": "What the search reads, besides the title."
+                },
+                "from": {
+                    "title": "Where it comes from",
+                    "summary": "Who kept it, when, and where it lives now."
+                },
+                "row": {
+                    "ticket": "Ticket",
+                    "about": "About",
+                    "keywords": "Keywords",
+                    "text": "Text",
+                    "agent": "Agent",
+                    "origin": "Origin",
+                    "date": "Date",
+                    "file": "File",
+                    "place": "Where it lives",
+                    "state": "State",
+                    "linked": "Linked files"
+                },
+                "ticketSub": "title read from the folder's name, then by gh",
+                "aboutBy": "given by {agent}",
+                "aboutNone": "No line",
+                "published": "published online",
+                "publishedBy": "published online by {agent}",
+                "text": {
+                    "leadOnly": "“{lead}”",
+                    "withHeadings": {
+                        "one": "“{lead}” and {count} heading",
+                        "other": "“{lead}” and {count} headings"
+                    },
+                    "withPages": {
+                        "one": "“{lead}”, {count} page",
+                        "other": "“{lead}”, {count} pages"
+                    },
+                    "words": {
+                        "one": "{words} word, read on this computer",
+                        "other": "{words} words, read on this computer"
+                    },
+                    "andAction": "{words} ·",
+                    "see": "See the text",
+                    "hide": "Hide the text",
+                    "loading": "Reading…",
+                    "failed": "The text could not be read."
+                },
+                "stateWithSize": "{state} · {size}",
+                "private": "Indexed on this computer only",
+                "keywords": {
+                    "add": "Add",
+                    "placeholder": "Keyword",
+                    "input": "New keyword",
+                    "hint": "Enter adds · Esc cancels",
+                    "known": "Already in this project",
+                    "remove": "Remove",
+                    "removeNamed": "Remove {keyword}",
+                    "full": "A material has at most {max} keywords",
+                    "addFailed": "Could not add the keyword",
+                    "removeFailed": "Could not remove the keyword"
+                }
             },
             "version": "v{n}",
             "linkedFiles": {
@@ -14094,14 +16054,19 @@
                 "namedBy": "named in {agent}'s answer",
                 "declared": "declared",
                 "declaredBy": "declared by {agent}",
-                "brought": "brought by you"
+                "brought": "brought by you",
+                "opened": "opened in the browser",
+                "openedBy": "opened by {agent}",
+                "work": "in the work folder",
+                "workBy": "put in the work folder by {agent}"
             },
             "form": {
                 "linkCopy": "Link + copy",
                 "copy": "Copy",
                 "link": "Link",
                 "linkNotCopied": "Link · not copied",
-                "notCopied": "Not copied"
+                "notCopied": "Not copied",
+                "notCopiedType": "Not copied: type"
             },
             "pinned": "Pinned",
             "openIn": "Open in “{view}”",
@@ -14111,7 +16076,6 @@
                 "lastOpen": "Last open in {place}",
                 "never": "Never opened"
             },
-            "openInView": "Open in a view",
             "showIt": "Show it",
             "actions": "Actions",
             "where": "Where should it open?",
@@ -14713,6 +16677,377 @@
         "truncated": "Only the first {count} matches are listed",
         "clear": "Clear the filter"
     },
+    "fileRemove": {
+        "files": {
+            "one": "{count} file",
+            "other": "{count} files"
+        },
+        "folders": {
+            "one": "{count} folder",
+            "other": "{count} folders"
+        },
+        "items": {
+            "one": "{count} item",
+            "other": "{count} items"
+        },
+        "trash": "Move to trash",
+        "trashTip": "Move to the trash of this computer ({k})",
+        "deletePermanently": "Delete permanently",
+        "menu": {
+            "trash": "Move {count} items to the trash",
+            "delete": "Delete {count} items permanently"
+        },
+        "question": {
+            "titleTrash": "Move {items} to the trash?",
+            "titleDelete": "Delete {items} permanently?",
+            "filesAndFolders": "{files} and {folders}",
+            "body": "{what}: {names}.",
+            "andMore": {
+                "one": "{names} and {count} more",
+                "other": "{names} and {count} more"
+            },
+            "restore": {
+                "one": "You can restore it from the trash of this computer.",
+                "other": "You can restore them from the trash of this computer."
+            },
+            "noTrash": "{conn} has no trash: this cannot be undone."
+        },
+        "progress": {
+            "trash": "Moving {index} of {total} to the trash",
+            "delete": "Deleting {index} of {total}",
+            "stopping": "Stopping after the item in progress",
+            "nameTrash": "Moving to the trash",
+            "nameDelete": "Deleting"
+        },
+        "stop": "Stop",
+        "stopTipTrash": "Stops after the item in progress. What was moved stays moved.",
+        "stopTipDelete": "Stops after the item in progress. What was deleted stays deleted.",
+        "report": {
+            "trashed": {
+                "one": "{count} moved",
+                "other": "{count} moved"
+            },
+            "notTrashed": {
+                "one": "{count} not moved",
+                "other": "{count} not moved"
+            },
+            "deleted": {
+                "one": "{count} deleted",
+                "other": "{count} deleted"
+            },
+            "notDeleted": {
+                "one": "{count} not deleted",
+                "other": "{count} not deleted"
+            },
+            "unknown": {
+                "one": "{count} without an answer",
+                "other": "{count} without an answer"
+            },
+            "stopped": "Stopped after {done} of {total}",
+            "othersWent": "The others went through.",
+            "left": {
+                "one": "{count} item was left alone.",
+                "other": "{count} items were left alone."
+            },
+            "copyList": "Copy the list",
+            "copied": "Copied"
+        },
+        "closed": {
+            "titleTrash": "Move to the trash cut short",
+            "titleDelete": "Delete cut short",
+            "trash": "The file panel was closed. Moved to the trash: {done} of {total}. Not moved: {rest}.",
+            "delete": "The file panel was closed. Deleted: {done} of {total}. Not deleted: {rest}.",
+            "noAnswer": {
+                "one": "{count} did not answer in time and may still go through.",
+                "other": "{count} did not answer in time and may still go through."
+            }
+        },
+        "why": {
+            "denied": "Permission denied",
+            "missing": "Missing: removed meanwhile",
+            "busy": "In use by another app",
+            "invalid": "This path cannot be moved to the trash",
+            "refused": "The trash did not take it",
+            "noAnswer": "No answer in time, it may still be running",
+            "other": "It could not be removed"
+        }
+    },
+    "fileTransfer": {
+        "copy": "Copy",
+        "copyTip": "Copy these as files, to paste in a folder here or in another app ({k})",
+        "copiedHere": "Copied in the app",
+        "menu": {
+            "copy": "Copy {count} items",
+            "cut": "Cut {count} items",
+            "copyOne": "Copy",
+            "cutOne": "Cut",
+            "paste": "Paste"
+        },
+        "pill": {
+            "toMove": {
+                "one": "{count} to move",
+                "other": "{count} to move"
+            },
+            "toMoveTip": "Paste in a folder of a file panel to move them. Esc cancels."
+        },
+        "notice": {
+            "copied": {
+                "one": "{count} copied",
+                "other": "{count} copied"
+            },
+            "copiedPlatform": "Copied for this app only: the system clipboard cannot carry files here",
+            "copiedConnection": "Copied for this app only: files on a connection cannot go on the system clipboard",
+            "copyFailed": "Could not copy",
+            "nothingToPaste": "Nothing to paste",
+            "moving": "Already being moved",
+            "here": "They are in this folder already, nothing to do",
+            "itself": "A folder cannot go into itself"
+        },
+        "hint": {
+            "move": "Move {items} to {folder}",
+            "copy": "Copy {items} to {folder}",
+            "holdCopy": "hold {key} to copy",
+            "here": "These are in this folder already",
+            "itself": "A folder cannot be dropped into itself",
+            "dragged": "Nothing moves when dropped on an item being dragged",
+            "flat": "Drop on a folder, or below the rows for {folder}"
+        },
+        "outside": {
+            "note": "Nothing is written before you answer.",
+            "moveBody": "{items} would be moved to {folder}, {bound}.",
+            "copyBody": "{items} would be copied to {folder}, {bound}.",
+            "project": {
+                "bound": "outside the project {name}",
+                "moveTitle": "Move outside the project?",
+                "copyTitle": "Copy outside the project?",
+                "move": "Move outside the project",
+                "copy": "Copy outside the project"
+            },
+            "workspace": {
+                "bound": "outside {name}, the folder of this workspace",
+                "moveTitle": "Move outside the workspace folder?",
+                "copyTitle": "Copy outside the workspace folder?",
+                "move": "Move outside the workspace folder",
+                "copy": "Copy outside the workspace folder"
+            },
+            "context": {
+                "bound": "outside {name}, the folder of this context",
+                "moveTitle": "Move outside the context folder?",
+                "copyTitle": "Copy outside the context folder?",
+                "move": "Move outside the context folder",
+                "copy": "Copy outside the context folder"
+            }
+        },
+        "clash": {
+            "title": {
+                "one": "{items} already exists in {folder}",
+                "other": "{items} already exist in {folder}"
+            },
+            "bodyMove": "{names}. Your choice applies to the whole move.",
+            "bodyCopy": "{names}. Your choice applies to the whole copy.",
+            "keepHint": "Keep both adds a number: {example}",
+            "merges": {
+                "one": "Replace merges {count} folder into the one already there: what is only there stays.",
+                "other": "Replace merges {count} folders into the ones already there: what is only there stays."
+            },
+            "noReplace": {
+                "one": "Replace cannot be used for {count} of them: it is left alone and listed in the report.",
+                "other": "Replace cannot be used for {count} of them: they are left alone and listed in the report."
+            },
+            "sameName": "Two of them share a name: only Keep both can settle that.",
+            "skip": "Skip them",
+            "keepBoth": "Keep both",
+            "replace": "Replace"
+        },
+        "progress": {
+            "move": "Moving {index} of {total} to {folder}",
+            "copy": "Copying {index} of {total} to {folder}",
+            "nameMove": "Moving",
+            "nameCopy": "Copying"
+        },
+        "stopTip": {
+            "move": "Stops after the item in progress. What was moved stays moved.",
+            "copy": "Stops after the item in progress. What was copied stays copied."
+        },
+        "report": {
+            "moved": {
+                "one": "{count} moved",
+                "other": "{count} moved"
+            },
+            "notMoved": {
+                "one": "{count} not moved",
+                "other": "{count} not moved"
+            },
+            "copied": {
+                "one": "{count} copied",
+                "other": "{count} copied"
+            },
+            "notCopied": {
+                "one": "{count} not copied",
+                "other": "{count} not copied"
+            },
+            "unknown": {
+                "one": "{count} without an answer",
+                "other": "{count} without an answer"
+            },
+            "stopped": "Stopped after {done} of {total}",
+            "nothingMoved": "Nothing was moved",
+            "nothingCopied": "Nothing was copied",
+            "othersWent": "The others went through.",
+            "skipped": {
+                "one": "{count} was skipped, as you chose.",
+                "other": "{count} were skipped, as you chose."
+            },
+            "left": {
+                "one": "{count} item was left alone.",
+                "other": "{count} items were left alone."
+            }
+        },
+        "note": {
+            "leftovers": {
+                "one": "{count} item stayed where it was",
+                "other": "{count} items stayed where they were"
+            },
+            "skipped": {
+                "one": "{count} item was left out",
+                "other": "{count} items were left out"
+            },
+            "warnings": {
+                "one": "{count} thing could not be carried over",
+                "other": "{count} things could not be carried over"
+            }
+        },
+        "closed": {
+            "titleMove": "Move cut short",
+            "titleCopy": "Copy cut short",
+            "move": "The file panel was closed. Moved: {done} of {total}. Not moved: {rest}.",
+            "copy": "The file panel was closed. Copied: {done} of {total}. Not copied: {rest}.",
+            "noAnswer": {
+                "one": "{count} did not answer in time and may still go through.",
+                "other": "{count} did not answer in time and may still go through."
+            }
+        },
+        "why": {
+            "invalid": "This path cannot be used",
+            "missing": "Missing: removed meanwhile",
+            "special": "Not a file or a folder (a device, a socket or a pipe)",
+            "destmissing": "The destination folder does not exist any more",
+            "destnotdir": "The destination is not a folder",
+            "intoitself": "A folder cannot go into itself",
+            "onitself": "It cannot be moved onto itself",
+            "typemismatch": "A file and a folder share this name: Replace cannot turn one into the other",
+            "crosshost": "Files cannot go between two computers yet",
+            "outside": "The destination is outside the project and was not approved",
+            "permission": "Permission denied",
+            "diskfull": "Not enough room on the disk",
+            "readonly": "The destination is read-only",
+            "nametoolong": "The name is too long for the destination",
+            "changed": "It changed while it was being carried over",
+            "notwhole": "Only part of it could be carried over",
+            "io": "A read or write error stopped it",
+            "canceled": "Stopped",
+            "holdssource": "The item it would replace holds the source",
+            "sameoperation": "Two items share this name: only Keep both can settle that",
+            "mounted": "It is a mount point and cannot be replaced or moved",
+            "unsupported": "This kind of entry cannot be carried over here",
+            "other": "It could not be copied or moved",
+            "noAnswer": "No answer in time, it may still be running",
+            "clash": "The name is already taken",
+            "checkFailed": "MoltenTerm could not check the destination, so nothing was written."
+        }
+    },
+    "fileSelect": {
+        "list": "Files and folders",
+        "bar": "Selection",
+        "selected": {
+            "one": "selected",
+            "other": "selected"
+        },
+        "announce": {
+            "one": "{count} entry selected",
+            "other": "{count} entries selected"
+        },
+        "hiddenLeft": {
+            "one": "{count} hidden by the filter left the selection",
+            "other": "{count} hidden by the filter left the selection"
+        },
+        "copyPaths": "Copy paths",
+        "copyPathsTip": "One full path per line",
+        "copied": "Copied",
+        "failed": "Could not copy",
+        "clear": "Clear the selection",
+        "clearTip": "Clear the selection (Esc)",
+        "giveLabel": "Give to an agent",
+        "giveTip": "Type these paths into an agent's prompt, with your own instruction",
+        "given": "Given to {name}",
+        "giveTyped": "Typed for {name}",
+        "giveGone": {
+            "typed": "Typed for {name}, not sent",
+            "refused": "Nothing was sent to {name}"
+        },
+        "menu": {
+            "copyPaths": "Copy {count} paths",
+            "give": "Give {count} items to an agent",
+            "only": "Only “{name}”"
+        },
+        "giveDialog": {
+            "title": {
+                "one": "Give {count} item to an agent",
+                "other": "Give {count} items to an agent"
+            },
+            "close": "Close",
+            "cancel": "Cancel",
+            "files": "Files",
+            "instruction": "What should the agent do with these files?",
+            "agent": "Agent",
+            "noAgent": "No agent runs in this view",
+            "noAgentHint": "Start an agent in a panel of this view, then give it the files.",
+            "idle": "waiting for input",
+            "working": "{name} is working",
+            "waiting": "{name} is waiting for your answer",
+            "error": "{name} stopped on an error",
+            "why": {
+                "working": "It can receive once it waits for input.",
+                "waiting": "It can receive once it waits for input.",
+                "error": "It can receive once it is back at its prompt.",
+                "notlocal": "Its terminal is on another computer: MoltenTerm cannot type into it.",
+                "noadapter": "MoltenTerm cannot type into {tool} yet.",
+                "noagent": "No agent runs in this panel any more.",
+                "gone": "This panel is no longer in this view."
+            },
+            "left": {
+                "control": "Not sent: its name holds control characters",
+                "space": "Not sent: its name ends with a space",
+                "invalid": "Not sent: its name is not valid text",
+                "relative": "Not sent: it has no full path",
+                "hidden": "Not sent: its name holds characters that cannot be seen",
+                "mention": "Not sent: its name has a space followed by @, which an agent may read as another file",
+                "backslash": "Not sent: its name ends with a backslash, which an agent may read as a line that goes on"
+            },
+            "outside": {
+                "project": {
+                    "one": "{count} file is outside the project {name}. The agent gets its path only: MoltenTerm opens no new access.",
+                    "other": "{count} files are outside the project {name}. The agent gets their paths only: MoltenTerm opens no new access."
+                },
+                "workspace": {
+                    "one": "{count} file is outside {name}, the folder of this workspace. The agent gets its path only: MoltenTerm opens no new access.",
+                    "other": "{count} files are outside {name}, the folder of this workspace. The agent gets their paths only: MoltenTerm opens no new access."
+                },
+                "context": {
+                    "one": "{count} file is outside {name}, the folder of this context. The agent gets its path only: MoltenTerm opens no new access.",
+                    "other": "{count} files are outside {name}, the folder of this context. The agent gets their paths only: MoltenTerm opens no new access."
+                }
+            },
+            "receives": "What the agent receives",
+            "send": "Send",
+            "sendHint": "Typed into the prompt of {name}, and sent once if it is free. If not, it stays typed there and you are told.",
+            "need": "Write what the agent should do, and pick an agent",
+            "checking": "Checking the files and the agents",
+            "noFiles": "None of these files can be named to an agent.",
+            "tooLong": "The message would be {count} characters, over the {limit} an agent can be given at once. Shorten the instruction or give fewer files.",
+            "checkFailed": "MoltenTerm could not check the files and the agents. Close this window and try again."
+        }
+    },
     "agc": {
         "gate": {
             "thisAgent": "This agent",
@@ -15024,7 +17359,8 @@
             "notsignedin": "Not connected",
             "missingfolder": "Folder missing",
             "unknown": "Not checked",
-            "checking": "Signing in…"
+            "checking": "Signing in…",
+            "checkingDocked": "Signing in, on the right"
         },
         "problem": {
             "insideproject": "In a project",
@@ -15080,17 +17416,107 @@
         "signIn": {
             "action": "Sign in",
             "again": "Sign in again",
-            "title": "Sign-in · {agent} · {name}",
+            "show": "Show",
+            "useIn": "Use in a workspace…",
+            "title": "Sign in · {agent} · {name}",
             "note": "Signing in the {agent} account {name}, in the folder {folder}.",
             "failed": "The sign-in terminal did not open: {error}"
+        },
+        "signInSheet": {
+            "aria": "Sign in to {name}, {agent}",
+            "close": "Close",
+            "cancel": "Cancel",
+            "cancelAria": "Cancel the sign-in of {name}",
+            "retry": "Try again",
+            "terminal": "Terminal of the sign-in",
+            "opening": "{agent} is opening its sign-in page…",
+            "shared": "This browser shares the sessions of MoltenTerm's browser.",
+            "sub": {
+                "page": "The agent signs in to its folder {folder}. Its page opens here.",
+                "code": "The agent signs in to its folder {folder}. Its code and its page show here.",
+                "prompt": "The agent signs in to its folder {folder}. Follow it in the terminal.",
+                "failed": "The sign-in to the folder {folder} did not finish."
+            },
+            "step": {
+                "started": "Agent started",
+                "page": "Sign in on the page",
+                "back": "Back to your accounts"
+            },
+            "key": {
+                "enter": "Enter"
+            },
+            "hint": {
+                "slash": "Type {slash} and press {enter}, then follow the agent.",
+                "firstRun": "The agent asks you to sign in as it starts: follow it in the terminal.",
+                "choose": "Choose in the terminal how to sign in: with your browser or with a key.",
+                "follow": "Follow the agent in the terminal."
+            },
+            "code": {
+                "lead": "Open the page and enter this code to let {agent} use your {name} account.",
+                "leadNoPage": "Enter this code where {agent} asks for it, to let it use your {name} account.",
+                "open": "Open the page",
+                "copy": "Copy the code",
+                "copied": "Copied",
+                "waiting": "Waiting for the agent to see the sign-in"
+            },
+            "failed": {
+                "notfinished": "The sign-in did not finish: the agent stopped with an error (code {code}).",
+                "ended": "The sign-in did not finish: the agent stopped before it was confirmed."
+            },
+            "confirm": {
+                "title": "Stop signing in to {name}?",
+                "keep": "Keep signing in",
+                "stop": "Stop signing in"
+            }
         },
         "row": {
             "more": "More actions for {name}",
             "rename": "Rename…",
+            "identity": "Colour and label…",
             "remove": "Remove…"
         },
         "rename": {
             "label": "New name of the account {name}"
+        },
+        "tag": {
+            "label": "Account: {name}",
+            "off": "Not the account of this workspace"
+        },
+        "identity": {
+            "title": "Colour and label of {name}",
+            "menu": "Colour and label…",
+            "colour": "Colour",
+            "swatch": "Colour {number}",
+            "usedBy": "Used by {names}",
+            "usedNote": "dimmed: used by {names}",
+            "shared": "All eight colours are in use by the accounts of {agent}: {name} shares one with {other}. Its label tells them apart.",
+            "label": "Label",
+            "labelAria": "Label, 1 to 3 characters",
+            "labelError": "A label has 1 to 3 characters.",
+            "orIcon": "or an icon",
+            "icon": "Icon",
+            "preview": "Preview",
+            "previewAgent": "{agent} ·",
+            "kept": "Kept on this computer, like the name."
+        },
+        "icon": {
+            "briefcase": "Briefcase",
+            "house": "House",
+            "user": "Person",
+            "building": "Building",
+            "flask": "Flask",
+            "graduation": "Graduation cap",
+            "heart": "Heart",
+            "star": "Star"
+        },
+        "card": {
+            "on": "On {name} · this workspace uses {space}",
+            "tip": "{name} runs on {agent} · {account}",
+            "account": "Account"
+        },
+        "mismatch": {
+            "text": "This agent runs on {name}. This workspace uses {space}.",
+            "reopen": "Reopen on {name}"
         },
         "remove": {
             "title": "Remove the account {name}?",
@@ -15127,6 +17553,7 @@
         },
         "header": {
             "info": "Default {agent} account of this workspace: {name}",
+            "infoLead": "Default {agent} account of this workspace:",
             "reopen": "Reopen this terminal with the account…",
             "changeSpace": "Change the {agent} account of this workspace…",
             "other": "This terminal uses {name}; the {agent} account of this workspace is {space}",

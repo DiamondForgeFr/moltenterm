@@ -134,6 +134,8 @@ func InitJobController() {
 		Event:     wps.Event_BlockClose,
 		AllScopes: true,
 	}, nil)
+	// MOLTENTERM-PATCH (#3108): the closing of a block is heard from here on (moltenterm_started.go)
+	started.give()
 }
 
 func isJobManagerRunning(job *waveobj.Job) bool {

@@ -8,10 +8,10 @@
 import { fireAndForget } from "@/util/util";
 import { useState } from "react";
 import { DialogFrame } from "../dialog-frame";
-import { AddressIcon } from "../favicon/favicon-mark";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextArea, TextField } from "../suite/fields";
+import { BookmarkAddressIcon } from "./bookmark-parts";
 import { useBookmarkStore } from "./bookmark-world";
 import { bookmarkAddress, BookmarkLimits, BookmarkProblem, foldersAt, PlaceRef, problemMessage } from "./bookmarks";
 import { addBookmarkAt, editBookmark } from "./bookmarks-store";
@@ -109,7 +109,7 @@ export function BookmarkDialog({ request, onClose }: { request: BookmarkDialogRe
                 <span className={LabelClass}>{t("browser.bookmarks.dialog.address")}</span>
                 <span className="flex items-center gap-2">
                     <span className="flex w-4 shrink-0 justify-center text-icon-16" data-testid="bookmark-address-icon">
-                        <AddressIcon address={typed} />
+                        <BookmarkAddressIcon address={typed} />
                     </span>
                     <TextField
                         size="lg"

@@ -98,6 +98,11 @@ export type SearchFieldProps = Omit<React.ComponentPropsWithRef<"input">, "size"
         // The clear button shows while the field has text, when the caller says what clearing does.
         onClear?: () => void;
         clearLabel?: string;
+        // What stands in the frame between the magnifier and the input: the removable labels a field of typed filters
+        // reads (Materials' search). The frame lets them wrap onto a second line when they do not fit one.
+        before?: React.ReactNode;
+        // The field counts as filled, and shows its clear button, although the input is empty: its labels hold the query.
+        filled?: boolean;
     };
 
 // A text field with a magnifier before it, and a clear button after it while it holds text. The whole frame takes the
@@ -110,14 +115,17 @@ export function SearchField({
     icon: Icon = Search,
     onClear,
     clearLabel,
+    before,
+    filled: filledOverride,
     ...rest
 }: SearchFieldProps) {
     const inputRef = useRef<HTMLInputElement>(null);
-    const filled = typeof rest.value === "string" && rest.value !== "";
+    const filled = filledOverride ?? (typeof rest.value === "string" && rest.value !== "");
     return (
         <div
             className={joinClasses("df-search", className)}
             {...lookAttrs({ size, fill, mono })}
+            data-labelled={before == null ? undefined : ""}
             onMouseDown={(e) => {
                 if (e.target === e.currentTarget || (e.target as Element).closest("svg") != null) {
                     e.preventDefault();
@@ -126,6 +134,7 @@ export function SearchField({
             }}
         >
             <Icon aria-hidden />
+            {before}
             <input
                 {...rest}
                 ref={(node) => {

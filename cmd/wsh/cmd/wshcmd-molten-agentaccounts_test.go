@@ -108,7 +108,7 @@ func TestMoltenAgentAccountsListsAndChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, write := range []string{"AddCommand", "RemoveCommand", "BindCommand", "RenameCommand", "SignInCommand", "ReopenCommand"} {
+	for _, write := range []string{"AddCommand", "RemoveCommand", "BindCommand", "RenameCommand", "IdentityCommand", "SignInCommand", "ReopenCommand"} {
 		if strings.Contains(string(data), "agentaccounts."+write) {
 			t.Errorf("the command sends %s", write)
 		}

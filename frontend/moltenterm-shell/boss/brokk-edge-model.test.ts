@@ -75,6 +75,25 @@ describe("how far the collapsed sidebar comes out (AC44 to AC46, #2093)", () => 
     it("is not a shape of a sidebar that is on screen or absent", () => {
         expect(edgeShapeOf("screen", { visit: true, cue: true, telling: true })).toBeNull();
         expect(edgeShapeOf("none", { visit: true, cue: true, telling: true })).toBeNull();
+        expect(edgeShapeOf("screen", { visit: false, cue: false, tip: true })).toBeNull();
+        expect(edgeShapeOf("none", { visit: false, cue: false, tip: true })).toBeNull();
+    });
+
+    it("peeks out for a tip, which brings the strip out with his face and keeps it out while the bubble is up (#2941)", () => {
+        expect(edgeShapeOf("edge", { visit: false, cue: false, tip: true })).toBe("peek");
+        expect(edgeShapeOf("edge", { visit: false, cue: false, tip: false })).toBe("rest");
+        expect(edgeShapeOf("edge", { visit: false, cue: false, telling: false, tip: true })).toBe("peek");
+    });
+
+    it("lets a visit, or what holds him back, win over a tip", () => {
+        expect(edgeShapeOf("edge", { visit: true, cue: false, tip: true })).toBe("ajar");
+        expect(edgeShapeOf("edge", { visit: false, cue: true, tip: true })).toBe("ajar");
+    });
+
+    it("does not bounce for a tip: a tip is not news", () => {
+        const peeking = edgeShapeOf("edge", { visit: false, cue: false, tip: true });
+        const resting = edgeShapeOf("edge", { visit: false, cue: false });
+        expect(walk([{ shape: resting }, { shape: peeking }, { shape: resting }])).toEqual([null, null, null]);
     });
 
     it("says the event's line on the scene wherever Brokk shows, a docked sidebar included (#2155)", () => {

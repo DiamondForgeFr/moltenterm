@@ -98,7 +98,9 @@ export function goldNotes(previousCommit, commit, cwd) {
   return parseNotes(tryGit(["log", format, "-n", String(FallbackNotes), commit], cwd));
 }
 
-export function makeManifest({ version, buildId, builtAt, commit, notes }) {
+// branch: the branch the commit was taken from, the trunk or a release line (FR-REL-009); left out when it is not known,
+// as in a gold built before the manifest recorded it.
+export function makeManifest({ version, buildId, builtAt, commit, branch, notes }) {
   return {
     schema: GoldManifestSchema,
     identifier: GoldIdentifier,
@@ -107,9 +109,20 @@ export function makeManifest({ version, buildId, builtAt, commit, notes }) {
     buildId,
     builtAt,
     commit,
+    ...(branch ? { branch } : {}),
     app: GoldAppName,
     notes,
   };
+}
+
+// The branch the build was made from: the one the build run names (MOLTEN_BUILD_BRANCH, since its worktree is detached
+// at the commit), else the one checked out for a gold built by hand.
+export function builtFrom(env, cwd) {
+  const named = (env.MOLTEN_BUILD_BRANCH ?? "").trim();
+  if (named) {
+    return named;
+  }
+  return tryGit(["symbolic-ref", "--short", "-q", "HEAD"], cwd) ?? "";
 }
 
 function readManifest(file) {
@@ -187,6 +200,7 @@ function main() {
     buildId,
     builtAt: new Date(buildId * 1000).toISOString(),
     commit,
+    branch: builtFrom(process.env, repo),
     notes: goldNotes(previous?.commit, commit, repo),
   });
   deliverGold({ app, dir, manifest });

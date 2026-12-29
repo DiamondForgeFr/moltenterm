@@ -34,6 +34,9 @@ export type GoldManifest = {
     buildId: number;
     builtAt: string;
     commit: string;
+    // The branch the commit was taken from: the trunk or a release line (FR-REL-009). Absent in a gold built before the
+    // manifest recorded it.
+    branch?: string;
     app: string;
     notes: GoldNote[];
 };

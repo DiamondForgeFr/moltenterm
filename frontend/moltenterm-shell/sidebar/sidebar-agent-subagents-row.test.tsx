@@ -1,8 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// #2502 (FR-SHELL-084): the row of a lead whose sub-agents work says so, in the action colour, with a count pill and the
-// dominoes, instead of "inactif"; another agent of the same folder shows no sub-agent that is not its own.
+// #2502 (FR-SHELL-084): the card of a lead whose sub-agents work says so, in the action colour, with the people glyph's
+// count and the dominoes, instead of "inactif"; another agent of the same folder shows no sub-agent that is not its own.
+// The count is a CountBadge on the people glyph since the agent card (#2908, FR-SHELL-163).
 
 import { initGlobalAtoms } from "@/app/store/global-atoms";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -64,14 +65,14 @@ const Neighbour: AgentStateInfo = {
 };
 
 describe("the row of a lead whose sub-agents work (#2502)", () => {
-    it("has a count pill with the dominoes and the second line in the action colour, not 'inactif'", () => {
+    it("has the count on the people glyph, the dominoes beside it and the second line in the action colour, not 'inactif'", () => {
         const row = rowOf(render([Lead, Neighbour]), "lead");
         expect(row).toContain('data-state="working"');
         expect(row).toContain("is-subs");
         expect(row).toContain('data-testid="sidebar-agent-subs-pill"');
-        expect(row).toContain('<span aria-hidden="true">3</span><span class="df-domino-loader"');
+        expect(row).toMatch(/lucide-users[\s\S]*<span[^>]*class="df-count-badge"[^>]*>3<\/span>/);
+        expect(row).toMatch(/sidebar-agent-subs-pill[\s\S]*<\/span>[\s\S]*df-domino-loader/);
         expect(row).toContain("sub-agents at work");
-        expect(row).not.toContain("mt-sb-agent-dom");
     });
 
     it("names what the pill counts for assistive technology, in the plural and the singular", () => {
@@ -89,7 +90,7 @@ describe("the row of a lead whose sub-agents work (#2502)", () => {
         expect(other).not.toContain("mt-sb-agent-dom");
     });
 
-    it("keeps the second line of a lead that works itself, and adds the pill beside the dominoes' place", () => {
+    it("keeps the second line of a lead that works itself, and adds the count beside the dominoes", () => {
         const working = { ...Lead, background: false, message: "fixing #12", messagetext: undefined };
         const row = rowOf(render([working]), "lead");
         expect(row).not.toContain("is-subs");
@@ -104,10 +105,10 @@ describe("the row of a lead whose sub-agents work (#2502)", () => {
         expect(row).not.toContain("sidebar-agent-subs-pill");
     });
 
-    it("draws the pill in tokens, and the line in the action colour", () => {
-        const pill = Css.slice(Css.indexOf(".mt-sb-agent-subs {"));
+    it("draws the count in tokens, and the line in the action colour", () => {
+        const pill = Css.slice(Css.indexOf(".mt-sb-acard-subs {"));
         expect(pill.slice(0, pill.indexOf("}"))).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
-        const line = Css.slice(Css.indexOf(".mt-sb-arow.is-subs .mt-sb-agent-ss {"));
+        const line = Css.slice(Css.indexOf(".mt-sb-acard.is-subs .mt-sb-agent-ss {"));
         expect(line.slice(0, line.indexOf("}"))).toContain("color: var(--mt-accent)");
     });
 

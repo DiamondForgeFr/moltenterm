@@ -14,11 +14,24 @@ import { when } from "../time-format";
 export const OriginMetaKey = "molten:origin";
 
 export type AgentOrigin = {
-    kind: "rebase" | "restart" | "batch" | "investigate" | "release" | "finish" | "lead" | "brainstorm" | "security";
+    kind:
+        | "rebase"
+        | "restart"
+        | "batch"
+        | "investigate"
+        | "release"
+        | "carry"
+        | "finish"
+        | "lead"
+        | "brainstorm"
+        | "security"
+        | "queue";
     repo: string;
     number: number;
     branch: string;
     base?: string;
+    // from: the release line the fix of a carry agent comes from; its target is base (#2912).
+    from?: string;
     mergedpr?: number;
     round?: number;
     // count: the PRs of a batch merge (FR-REV-025).
@@ -29,10 +42,13 @@ export type AgentOrigin = {
     phase?: string;
     step?: string;
     // The ticket and the advisories a security fix's agent works on (#2589); auto: started under the developer's consent,
-    // without a click.
+    // without a click. A queued launch's agent (#2985) has its ticket and launch; auto: MoltenTerm started it.
     ticket?: number;
     advisories?: string;
     auto?: boolean;
+    launch?: string;
+    // The ticket's title, kept for a queued launch's agent (#2995): its line reads "#418 Export the usage as CSV".
+    title?: string;
     mode: string;
     at: number;
 };
@@ -43,10 +59,12 @@ const OriginKinds: AgentOrigin["kind"][] = [
     "batch",
     "investigate",
     "release",
+    "carry",
     "finish",
     "lead",
     "brainstorm",
     "security",
+    "queue",
 ];
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -75,6 +93,7 @@ export function originText(origin: AgentOrigin, translate: Translate, locale?: s
         time: originTime(origin.at, locale),
         number: origin.number,
         base: origin.base ?? "",
+        from: origin.from ?? "",
         merged: origin.mergedpr ?? 0,
         round: origin.round ?? 0,
         count: origin.count ?? 0,
@@ -86,8 +105,15 @@ export function originText(origin: AgentOrigin, translate: Translate, locale?: s
     if (origin.kind === "security") {
         return translate(origin.auto ? "agentOrigin.securityAuto" : "agentOrigin.security", vars);
     }
+    if (origin.kind === "queue") {
+        // #2985: auto is MoltenTerm's own start of a queued launch, without it the developer's start-now.
+        return translate(origin.auto ? "agentOrigin.queue" : "agentOrigin.queueNow", vars);
+    }
     if (origin.kind === "release") {
         return translate(origin.mode === "together" ? "agentOrigin.releaseTogether" : "agentOrigin.release", vars);
+    }
+    if (origin.kind === "carry") {
+        return translate("agentOrigin.carry", vars);
     }
     if (origin.kind === "batch") {
         return translate("agentOrigin.batch", vars);

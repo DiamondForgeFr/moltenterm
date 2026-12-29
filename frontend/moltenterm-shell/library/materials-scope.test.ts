@@ -7,7 +7,6 @@ import fr from "../i18n/locales/fr.json";
 import {
     ActiveScope,
     Material,
-    materialLargeVisual,
     materialProjectName,
     materialsInScope,
     MaterialsNoProject,
@@ -108,8 +107,8 @@ describe("which project's materials (#1816)", () => {
             "scopeEmptyTitle",
             "scopeEmpty",
             "projectChip",
-            "detail.label",
-            "detail.close",
+            "viewer.label",
+            "viewer.back",
         ];
         for (const key of keys) {
             const e = lookup(en, `library.materials.${key}`) as string;
@@ -136,19 +135,7 @@ describe("real previews (#1816)", () => {
         );
     });
 
-    it("opens the selected image at full size, and a page at the capture its card shows", () => {
-        const kept = { copy: "kept", copypath: "/d/v1/a.png", versions: [{ n: 1, at: 1, size: 3 }] };
-        expect(materialLargeVisual(mat("i", "p", { kind: "image", thumbpath: "/d/t.png", ...kept }))).toEqual({
-            path: "/d/v1/a.png",
-        });
-        expect(
-            materialLargeVisual(mat("i", "p", { kind: "image", thumbpath: "/d/t.png", original: "/tmp/s.png" }))
-        ).toEqual({
-            path: "/tmp/s.png",
-        });
-        expect(materialLargeVisual(mat("i", "p", { kind: "image", thumbpath: "/d/t.png" }))).toEqual({
-            path: "/d/t.png",
-        });
+    it("shows a page at the capture of the panel that showed it", () => {
         const page = mat("g", "p", {
             link: "https://claude.ai/x",
             thumb: true,
@@ -156,14 +143,13 @@ describe("real previews (#1816)", () => {
             thumbpath: "/d/g.png",
             thumbat: 9,
         });
-        expect(materialLargeVisual(page)).toEqual({ path: "/d/g.png", version: 9 });
         expect(materialVisual(page)).toEqual({ path: "/d/g.png", version: 9 });
     });
 
     it("keeps the icon for a page or a link with no capture, and ignores a preview that is not a capture", () => {
         expect(materialVisual(mat("g", "p", { link: "https://claude.ai/x" }))).toEqual({});
         expect(
-            materialLargeVisual(mat("g", "p", { link: "https://claude.ai/x", thumb: true, thumbpath: "/d/g.png" }))
+            materialVisual(mat("g", "p", { link: "https://claude.ai/x", thumb: true, thumbpath: "/d/g.png" }))
         ).toEqual({});
     });
 });

@@ -41,31 +41,62 @@ export const HeavyPackages = [
     // The CSS parser that checks the URLs of a background and a vdom style (#2846): about 0.3 MB, loaded with the first
     // background that names a URL, and with the vdom view (lazy/css-tree-lazy.ts).
     "css-tree",
+    // The image of a dragged panel (#3022): about 26 KB, made when the first drag starts (layout/lib/TileLayout.tsx).
+    "html-to-image",
 ];
 
 // The repository's own modules that load on demand (#2846): the components of the views, which a block mounts when its
 // view first shows, and the Markdown renderers. Paths are relative to frontend/. The view's model stays in the entry
 // (it is light, and the sidebar, the cards and the palette read what it names); the component reaches the page through
 // a dynamic import in the model (lazy/view-lazy.ts), and one static import of it from the entry graph pulls the
-// component, with everything it imports, into the JS every tab view loads.
+// component, with everything it imports, into the JS every tab view loads. The same holds for what only such a view
+// computes, or the lazy parts of the Project panel's RC (#2914): the line map's builder (line-map-model.ts keeps the
+// types and what the startup reads) and the header and block drawn when a release line is open.
 export const HeavySources = [
     "app/element/markdown.tsx",
     "moltenterm-shell/boss/brokk-markdown.tsx",
+    "moltenterm-shell/boss/brokk-agents-panel.tsx",
     "app/view/preview/preview.tsx",
     "app/view/vdom/vdom.tsx",
     "moltenterm-onboarding/onboarding-view.tsx",
     "moltenterm-shell/browser/browser-view.tsx",
+    // The account surfaces (FR-ACCT-015, #2906): the tag, the card's account parts, the pane header's account and the view
+    // that reads it, drawn only while an agent has two accounts. The entry reaches them through the one dynamic import of
+    // settings/agent-accounts-lazy.tsx.
+    "moltenterm-shell/header/header-account.tsx",
+    "moltenterm-shell/settings/agent-accounts-surfaces.tsx",
+    "moltenterm-shell/settings/agent-accounts-view.tsx",
+    "moltenterm-shell/sidebar/sidebar-agent-account.tsx",
+    "moltenterm-shell/suite/account-tag.tsx",
     "moltenterm-shell/companion/companion-view.tsx",
     "moltenterm-shell/mission/cicd-view.tsx",
+    "moltenterm-shell/mission/line-map-build.ts",
     "moltenterm-shell/mission/line-map-view.tsx",
     "moltenterm-shell/mission/pipeline-tab-view.tsx",
     "moltenterm-shell/morph-design/morph-design-view.tsx",
+    "moltenterm-shell/project/line-station-header.tsx",
     "moltenterm-shell/project/project-view.tsx",
+    "moltenterm-shell/project/rc-block-view.tsx",
+    // The list of what the RC ships (FR-REL-011, #2915): opened by a click on the RC's row or the Release menu, which
+    // reach it through the line's header only.
+    "moltenterm-shell/project/ships-dialog.tsx",
+    "moltenterm-shell/project/ships-model.ts",
     "moltenterm-shell/review/review-ai-view.tsx",
     "moltenterm-shell/review/review-view.tsx",
     "moltenterm-shell/reviews/reviews-view.tsx",
     "moltenterm-shell/sessions/sessions-view.tsx",
     "moltenterm-shell/tips/tips-view.tsx",
+    // What the first paint does not draw (#3022). The settings screen and the secrets list load with the first settings
+    // block; Wave's onboarding and the app builder are drawn by a modal and by the builder's own window; the connections
+    // menu opens with a click on the header's icon; the mod host starts once the workspace is on screen.
+    "app/onboarding/onboarding.tsx",
+    "app/view/waveconfig/secretscontent.tsx",
+    "builder/builder-app.tsx",
+    "builder/builder-apppanel.tsx",
+    "builder/tabs/builder-secrettab.tsx",
+    "molten/molten-start.ts",
+    "moltenterm-shell/agent-links/agent-links-menu.tsx",
+    "moltenterm-shell/settings/settings-view.tsx",
 ];
 
 const HeavyChunkNameRegex = /^(monaco|shiki|mermaid|katex|cytoscape|streamdown|markdown|css-tree)[-._]/;

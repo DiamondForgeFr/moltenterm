@@ -13,12 +13,14 @@ import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom } from "jotai";
 import { AgentStates } from "../agent-state-store";
 import type { PanelOrigin } from "../app-panel-model";
-import { CodingAgentChoice, codingAgentName, fetchCodingAgent } from "../coding-agent/coding-agent";
 import { t } from "../i18n/i18n";
 import { errorPhrase, phrase, type Phrase } from "../i18n/phrase";
 import { openMoltentermView } from "../open-view";
 import { showTabFromHere } from "../opener-tab";
 import { requestAssist } from "../review/review-assist";
+import { panelOf } from "../review/review-explanation-panel";
+import { wireExplanationSource } from "../review/review-explanation-wire";
+import { requestFile } from "../review/review-file-request";
 import type { ReviewCleanupPr, ReviewCleanupResult } from "../review/review-cleanup";
 import {
     askReviewFinish,
@@ -28,17 +30,23 @@ import {
     openReviewTab,
     ReviewPrInfo,
     ReviewPrMetaKey,
+    ReviewStackedPr,
 } from "../review/review-client";
 import { MoltentermReviewView } from "../review/review-model";
 import { showPanel } from "../review/review-panels";
-import { openSheetValidate, ReviewValidateModel } from "../review/review-validate-model";
+import type { PlaceFamily } from "../review/review-place-model";
+import {
+    openSheetExplanation,
+    openSheetValidate,
+    ReviewValidateHost,
+    ReviewValidateModel,
+} from "../review/review-validate-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { AgentChoiceAnswer, agentChoiceOf, agentStartOf, askAgentChoice, showStartedAgent } from "./agent-choice";
-import { AssistedReviewModel } from "./assisted-review-dialog";
+import { askAssistedReview } from "./assisted-review-ask";
 import { askLeadResume } from "./lead-resume";
 import { BusyAgent, QueuedAsk, ReviewsAskQueue } from "./reviews-ask-queue";
 import { reviewsGet, reviewsRerunFailed } from "./reviews-client";
-import type { Forecast } from "./reviews-forecast-model";
 import { leadRef, showLead } from "./reviews-lead";
 import { ReviewsMerges } from "./reviews-merges";
 import {
@@ -50,24 +58,15 @@ import {
     MoltentermReviewsView,
     RebaseAsk,
     rebaseAskKey,
+    rebaseAskShown,
     rebaseOutcome,
     RebaseOutcome,
     repoOfPrUrl,
     ReviewPr,
     reviewPrOfCleanup,
-    ReviewsAnswer,
 } from "./reviews-model";
-import {
-    AfterMerge,
-    afterMergeOf,
-    forgetMerged,
-    joinAfterMerge,
-    keptOut,
-    MergeQueue,
-    QueueMemory,
-    queueMemory,
-} from "./reviews-queue-model";
-import { SharedReadiedAtom } from "./reviews-state-atoms";
+import { keptOut } from "./reviews-queue-model";
+import { SharedReadiedAtom, SharedReviewsAnswersAtom } from "./reviews-state-atoms";
 import { checkAgentsPlan, CheckReport, prLeft, PrTaskKind } from "./reviews-task-model";
 
 // The PR a Reviews view brings into sight and marks, asked by another surface; or, by its branch, a future PR's
@@ -75,6 +74,50 @@ import { checkAgentsPlan, CheckReport, prLeft, PrTaskKind } from "./reviews-task
 export type ReviewsFocus = { dir: string; number: number; branch?: string; at: number };
 
 export type ReviewsValidateSheet = { model: ReviewValidateModel; blockId?: string };
+
+// The window a row's click opens (FR-REV-040): the explanation's model, the pull request it is for, and how it follows the
+// row's newer state.
+export type ReviewsExplainSheet = {
+    model: ReviewValidateModel;
+    blockId?: string;
+    dir: string;
+    repo: string;
+    number: number;
+    follow: (next: ReviewPrInfo) => void;
+};
+
+export type ReviewsGroupAsk = { dir: string; numbers: number[]; at: number };
+
+// What a pull request's row and the window its click opens run and last said, one state for both (FR-REV-040 AC-6): the
+// action that runs (a second button of the same action is busy too), what an ask answered and the task it answered, and the
+// error a plain action left. head, errorHead: the pull request's head when the outcome, or the error, landed; each is forgotten
+// once the head moves.
+export type RowRun = {
+    busy: string;
+    head: string;
+    outcome: RebaseOutcome;
+    task: PrTaskKind;
+    error: Phrase;
+    errorHead: string;
+};
+
+export const NoRowRun: RowRun = { busy: null, head: "", outcome: null, task: null, error: null, errorHead: "" };
+
+// The error a plain action left, while the pull request has the head it had then.
+export function shownError(run: RowRun, head: string | undefined): Phrase {
+    return run.error != null && run.errorHead === (head ?? "") ? run.error : null;
+}
+
+function phraseOf(done: Phrase | boolean | void): Phrase {
+    return typeof done === "object" ? done : null;
+}
+
+// What a run still says for the pull request as the list reads it now: an outcome goes once the head moved, except the line
+// that says the state changed (#2145), which is the card's answer to a click and the moved head is why it was said.
+export function shownOutcome(run: RowRun, head: string | undefined): RebaseOutcome {
+    const outcome = run.outcome;
+    return outcome != null && (outcome.stale || run.head === (head ?? "")) ? outcome : null;
+}
 
 export class ReviewsModel {
     private static instance: ReviewsModel = null;
@@ -87,18 +130,24 @@ export class ReviewsModel {
     // A row's Validate sheet, open with no Review tab (#707), in the Reviews panel blockId.
     validateSheetAtom = atom(null) as PrimitiveAtom<ReviewsValidateSheet>;
     stopSheet: () => void = null;
-    // The status line after a merge of a queued PR (#1062, FR-REV-024), by project folder; and the queue each project's
-    // last read showed, which the next read is compared with.
-    afterMergeAtom = atom({}) as PrimitiveAtom<Record<string, AfterMerge>>;
-    queueMemories: Record<string, QueueMemory> = {};
+    // The window a row's click opens (FR-REV-040), in the Reviews panel blockId.
+    explainSheetAtom = atom(null) as PrimitiveAtom<ReviewsExplainSheet>;
+    stopExplain: () => void = null;
     // The check-and-finish asks still open, by rebaseAskKey (#1779).
     finishAsks = new Map<string, Promise<RebaseOutcome>>();
     // What a hand-off found out of date (#2145, FR-REV-022 AC22), by rebaseAskKey: the line the card keeps until its
     // next ask, as the refreshed PR may move it to another section.
     staleAtom = atom({}) as PrimitiveAtom<Record<string, Phrase>>;
+    // What each row's actions run and said, by rebaseAskKey: read by the row and by the window its click opens.
+    rowRunsAtom = atom({}) as PrimitiveAtom<Record<string, RowRun>>;
+    // The actions that only open something and have not ended, by rebaseAskKey and action: the same one runs once at a time.
+    openings = new Set<string>();
     // The PRs the developer took out of the group merge (#1108, FR-REV-024), by project folder: kept while the app
     // runs, forgotten once a PR leaves the list. Every queueable PR is in by default.
     groupOutAtom = atom({}) as PrimitiveAtom<Record<string, number[]>>;
+    // A Validate sheet's Merge both in order (#2953): the Reviews list of dir opens the group merge's confirmation on
+    // these PRs, once.
+    groupAskAtom = atom(null) as PrimitiveAtom<ReviewsGroupAsk>;
 
     private constructor() {}
 
@@ -121,52 +170,101 @@ export class ReviewsModel {
         await openMoltentermView(MoltentermReviewsView, origin);
     }
 
-    // A row's action: the PR's Review tab in this workspace, created the first time, shown after.
-    async openPullRequestReview(dir: string, pr: ReviewPr, repo?: string): Promise<void> {
+    // Merge both in order from a Validate sheet (#2953): the PR and the open PRs it is built on go to the group merge,
+    // whose confirmation shows the order and starts nothing until the developer does.
+    async askGroupMerge(dir: string, numbers: number[], origin?: PanelOrigin): Promise<void> {
+        if (!dir || (numbers?.length ?? 0) === 0) {
+            return;
+        }
+        globalStore.set(this.groupAskAtom, { dir, numbers, at: Date.now() });
+        await this.openReviews(dir, numbers[numbers.length - 1], undefined, origin);
+    }
+
+    // takeGroupAsk: the list of dir takes the ask once; null when there is none for it.
+    takeGroupAsk(dir: string): ReviewsGroupAsk {
+        const ask = globalStore.get(this.groupAskAtom);
+        if (ask == null || ask.dir !== dir) {
+            return null;
+        }
+        globalStore.set(this.groupAskAtom, null);
+        return ask;
+    }
+
+    // The Review tab of an open PR another one is built on (#2953), from what the Validate plan read of it on GitHub.
+    async openStackedBase(dir: string, repo: string, base: ReviewStackedPr): Promise<void> {
+        const workspaceId = globalStore.get(atoms.workspace)?.oid;
+        if (!dir || !repo || base == null || !workspaceId) {
+            return;
+        }
+        const { tabid } = await openReviewTab(workspaceId, {
+            dir,
+            repo,
+            number: base.number,
+            title: base.title,
+            url: base.url,
+            headref: base.headref,
+            baseref: base.baseref,
+            headoid: base.headoid,
+        });
+        showTabFromHere(tabid);
+    }
+
+    // A row's action: the PR's Review tab in this workspace, created the first time, shown after. file: the Review tab
+    // shows that file's diff (the Validate window's Explanation, FR-REV-038 AC3).
+    async openPullRequestReview(dir: string, pr: ReviewPr, repo?: string, file?: string): Promise<void> {
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         const repoName = repo || repoOfPrUrl(pr?.url);
         if (!dir || pr == null || !workspaceId || !repoName) {
             return;
         }
-        showTabFromHere(await openPullRequestTab(workspaceId, dir, pr, repoName));
+        const tabId = await openPullRequestTab(workspaceId, dir, pr, repoName);
+        if (file) {
+            await requestFile(tabId, file);
+        }
+        showTabFromHere(tabId);
     }
 
     // A card's Assisted review (FR-REV-033): the confirmation first; on Start the agent the Review tab opens with the
-    // agent on the left of the diff, on Diff only it opens as a row's click does, on Cancel nothing opens.
-    async openAssistedReview(dir: string, pr: ReviewPr, repo?: string): Promise<void> {
+    // agent on the left of the diff, on Diff only it opens as a row's click does, on Cancel nothing opens. It tells
+    // whether the review opened, so the Validate window that asked closes only then.
+    async openAssistedReview(dir: string, pr: ReviewPr, repo?: string): Promise<boolean> {
         const repoName = repo || repoOfPrUrl(pr?.url);
         if (!dir || pr == null || !repoName) {
-            return;
+            return false;
         }
-        const dialog = AssistedReviewModel.getInstance();
-        const answer = dialog.ask({ number: pr.number, branch: pr.branch, base: pr.base });
-        fireAndForget(async () => {
-            const choice = await fetchCodingAgent(dir).catch((): CodingAgentChoice => null);
-            dialog.nameAgent(pr.number, choice?.agentname || codingAgentName(choice?.agent ?? ""));
-        });
-        const choice = await answer;
+        const choice = await askAssistedReview(dir, { number: pr.number, branch: pr.branch, base: pr.base });
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         if (choice == null || !workspaceId) {
-            return;
+            return false;
         }
         const tabId = await openPullRequestTab(workspaceId, dir, pr, repoName);
         if (choice === "agent") {
             await requestAssist(tabId);
         }
         showTabFromHere(tabId);
+        return true;
     }
 
     // A row's Validate (#683, #707): the Validate sheet opens in place, over this tab, with no Review tab; it shows the
     // plan, and merging stays the developer's click there. blockId is the Reviews panel that shows it.
-    openValidate(dir: string, pr: ReviewPr, repo?: string, blockId?: string) {
+    openValidate(dir: string, pr: ReviewPr, repo?: string, blockId?: string, family?: PlaceFamily) {
         const repoName = repo || repoOfPrUrl(pr?.url);
         // A PR MoltenTerm merged (#898) offers no validation, even from a row drawn before the merge.
         if (!dir || pr == null || !repoName || ReviewsMerges.getInstance().isMerged(dir, pr.number)) {
             return;
         }
         this.closeValidateSheet();
-        const opened = openSheetValidate(reviewPrInfo(dir, pr, repoName), () =>
-            this.openPullRequestReview(dir, pr, repoName)
+        this.closeExplanation();
+        wireExplanationSource();
+        const opened = openSheetValidate(
+            reviewPrInfo(dir, pr, repoName),
+            () => this.openPullRequestReview(dir, pr, repoName),
+            {
+                panel: { ...panelOf(pr), family },
+                assistedReview: () => this.openAssistedReview(dir, pr, repoName),
+                showFile: (path) => this.openPullRequestReview(dir, pr, repoName, path),
+                rebase: this.rebaseGestureOf(dir, pr, repoName),
+            }
         );
         const unsub = globalStore.sub(opened.model.validateAtom, () => {
             if (!globalStore.get(opened.model.validateAtom).open) {
@@ -180,6 +278,22 @@ export class ReviewsModel {
         globalStore.set(this.validateSheetAtom, { model: opened.model, blockId });
     }
 
+    // The Validate window's Rebase with the agent (FR-REV-038): the row's own gesture, and what the row already knows of
+    // it, the ask it shows until the PR's head changes or one waiting for a busy agent.
+    rebaseGestureOf(dir: string, pr: ReviewPr, repo: string): NonNullable<ReviewValidateHost["rebase"]> {
+        return {
+            ask: () => this.askRebase(dir, pr, repo),
+            asked: () => {
+                const ask = globalStore.get(this.rebaseAsksAtom)[rebaseAskKey(dir, pr.number)];
+                if (rebaseAskShown(ask, pr)) {
+                    return { name: ask.name };
+                }
+                const queued = ReviewsAskQueue.getInstance().get(dir, pr.number);
+                return queued?.kind === "rebase" ? { name: queued.agent?.name, queued: true } : null;
+            },
+        };
+    }
+
     closeValidateSheet() {
         const stop = this.stopSheet;
         this.stopSheet = null;
@@ -187,11 +301,54 @@ export class ReviewsModel {
         globalStore.set(this.validateSheetAtom, null);
     }
 
+    // A click on a pull request's row (FR-REV-040): the window with its explanation opens in place, over this tab, in the
+    // Reviews panel blockId. It asks nothing of the pull request and merges nothing; its own buttons are the review's.
+    openExplanation(dir: string, pr: ReviewPr, repo?: string, blockId?: string) {
+        const repoName = repo || repoOfPrUrl(pr?.url);
+        if (!dir || pr == null || !repoName) {
+            return;
+        }
+        this.closeExplanation();
+        wireExplanationSource();
+        const opened = openSheetExplanation(reviewPrInfo(dir, pr, repoName), {
+            panel: panelOf(pr),
+            assistedReview: () => this.openAssistedReview(dir, pr, repoName),
+            showFile: (path) => this.openPullRequestReview(dir, pr, repoName, path),
+            openReview: () => this.openPullRequestReview(dir, pr, repoName),
+        });
+        // A file opened or the review chosen closes the window through the model: the sheet follows it.
+        const unsub = globalStore.sub(opened.model.validateAtom, () => {
+            if (!globalStore.get(opened.model.validateAtom).open) {
+                this.closeExplanation();
+            }
+        });
+        this.stopExplain = () => {
+            unsub();
+            opened.stop();
+        };
+        globalStore.set(this.explainSheetAtom, {
+            model: opened.model,
+            blockId,
+            dir,
+            repo: repoName,
+            number: pr.number,
+            follow: opened.follow,
+        });
+    }
+
+    closeExplanation() {
+        const stop = this.stopExplain;
+        this.stopExplain = null;
+        stop?.();
+        globalStore.set(this.explainSheetAtom, null);
+    }
+
     // A row's Ask for a rebase (#683): the agent on the PR's branch gets it. With none there, the developer chooses how
     // one starts (#758): out of sight, or in its own tab shown by this window; never the PR's Review tab. An agent
     // reached marks the row until the PR's head changes. mergedPr: the merge that put the PR in conflict (#691).
-    async askRebase(dir: string, pr: ReviewPr, repo: string, mergedPr?: number): Promise<RebaseOutcome> {
-        const outcome = await this.askRebaseOnce(dir, pr, repo, null, mergedPr);
+    // unstack: the closed PR the branch was built on (#2953), whose commits the agent leaves out.
+    async askRebase(dir: string, pr: ReviewPr, repo: string, mergedPr?: number, unstack?: number): Promise<RebaseOutcome> {
+        const outcome = await this.askRebaseOnce(dir, pr, repo, null, mergedPr, unstack);
         if (outcome?.kind !== "offer") {
             return outcome;
         }
@@ -206,7 +363,7 @@ export class ReviewsModel {
         if (choice == null) {
             return null;
         }
-        return this.askRebaseOnce(dir, pr, repo, choice, mergedPr);
+        return this.askRebaseOnce(dir, pr, repo, choice, mergedPr, unstack);
     }
 
     private async askRebaseOnce(
@@ -214,7 +371,8 @@ export class ReviewsModel {
         pr: ReviewPr,
         repo: string,
         choice: AgentChoiceAnswer,
-        mergedPr?: number
+        mergedPr?: number,
+        unstack?: number
     ): Promise<RebaseOutcome> {
         const mode = choice?.mode;
         const repoName = repo || repoOfPrUrl(pr?.url);
@@ -234,15 +392,24 @@ export class ReviewsModel {
                 url: pr.url,
                 ticket: pr.ticket,
                 mergedpr: mergedPr || undefined,
+                unstack: unstack || undefined,
                 ...(mode != null ? agentStartOf("rebase", pr.number, mode, choice.agent) : {}),
             });
-            showStartedAgent(mode, result);
+            this.showStarted(showStartedAgent(mode, result));
             outcome = rebaseOutcome(result);
         } catch (e) {
             outcome = rebaseOutcome(null, errorPhrase(e));
         }
         this.noteTask(dir, pr, "rebase", outcome);
         return outcome;
+    }
+
+    // An ask that took the developer to the agent's tab closes the window of the row, which would stay over that tab (it is
+    // drawn over the whole window); what the ask answered stays on the row (rowRunsAtom).
+    private showStarted(shown: boolean) {
+        if (shown) {
+            this.closeExplanation();
+        }
     }
 
     // noteTask records the work an agent took on a PR (#954): its row's agent line then follows it to done or stuck.
@@ -286,24 +453,189 @@ export class ReviewsModel {
         globalStore.set(this.staleAtom, next);
     }
 
-    // noteQueueRead (#1062): a new read of a project's list against the queue the last one showed: the queued PRs merged
-    // since then make the status line say what changed. takenByQueue: the PRs the running merge queue rebases itself.
-    noteQueueRead(
-        dir: string,
-        answer: ReviewsAnswer,
-        listed: readonly ReviewPr[],
-        queue: MergeQueue,
-        forecast: Forecast,
-        takenByQueue: (number: number) => boolean
-    ) {
-        let memory = this.queueMemories[dir];
-        const after = afterMergeOf(memory, answer, listed, takenByQueue);
-        if (after != null) {
-            const shown = globalStore.get(this.afterMergeAtom);
-            globalStore.set(this.afterMergeAtom, { ...shown, [dir]: joinAfterMerge(shown[dir], after) });
-            memory = forgetMerged(memory, after.merged);
+    rowRun(key: string): RowRun {
+        return globalStore.get(this.rowRunsAtom)[key] ?? NoRowRun;
+    }
+
+    // A run with nothing left to show leaves no entry.
+    private setRowRun(key: string, patch: Partial<RowRun>) {
+        const shown = globalStore.get(this.rowRunsAtom);
+        const next = { ...(shown[key] ?? NoRowRun), ...patch };
+        const all = { ...shown };
+        if (next.busy == null && next.outcome == null && next.error == null) {
+            delete all[key];
+        } else {
+            all[key] = next;
         }
-        this.queueMemories[dir] = queueMemory(queue, forecast, listed) ?? memory;
+        globalStore.set(this.rowRunsAtom, all);
+    }
+
+    // A row's ask of an agent, or the window's: one runs at a time for a pull request, and the one that runs is busy on both.
+    // false when another runs already.
+    runRowAsk(dir: string, pr: ReviewPr, id: string, kind: PrTaskKind, fn: () => Promise<RebaseOutcome>): boolean {
+        const key = rebaseAskKey(dir, pr.number);
+        if (this.rowRun(key).busy != null) {
+            return false;
+        }
+        this.setRowRun(key, { busy: id, outcome: null, task: kind });
+        this.noteStale(key, null);
+        fireAndForget(async () => {
+            try {
+                this.setRowRun(key, { outcome: await fn(), head: this.headNow(dir, pr) });
+            } finally {
+                this.setRowRun(key, { busy: null });
+            }
+        });
+        return true;
+    }
+
+    // The head the list shows for the pull request now: an answer lands on it, not on the head the click was made on, which a push
+    // may have moved while the action ran.
+    private headNow(dir: string, pr: ReviewPr): string {
+        const answer = globalStore.get(SharedReviewsAnswersAtom)[dir];
+        const listed = [...(answer?.ready ?? []), ...(answer?.drafts ?? [])].find((p) => p.number === pr.number);
+        return (listed ?? pr).headoid ?? "";
+    }
+
+    // What an action could not do, kept on the row; an action that went well takes a former error off.
+    private setRowError(dir: string, pr: ReviewPr, error: Phrase) {
+        const key = rebaseAskKey(dir, pr.number);
+        if (error != null || this.rowRun(key).error != null) {
+            this.setRowRun(key, { error, errorHead: this.headNow(dir, pr) });
+        }
+    }
+
+    // A plain action of a row or of its window: what it could not do stays on the row, even when the window that ran it closed.
+    runRowPhrase(dir: string, pr: ReviewPr, id: string, fn: () => Promise<Phrase>): boolean {
+        const key = rebaseAskKey(dir, pr.number);
+        if (this.rowRun(key).busy != null) {
+            return false;
+        }
+        this.setRowRun(key, { busy: id, error: null });
+        fireAndForget(async () => {
+            try {
+                this.setRowError(dir, pr, await fn());
+            } catch (e) {
+                this.setRowError(dir, pr, errorPhrase(e));
+            } finally {
+                this.setRowRun(key, { busy: null });
+            }
+        });
+        return true;
+    }
+
+    // An action that takes the developer elsewhere (leavesWindow), run from a window: the window closes first, so that nothing
+    // acts behind its scrim, and what the action could not do is told on the row, which is still there. false, with the
+    // window left open, when another action of the pull request runs.
+    leaveRow(
+        dir: string,
+        pr: ReviewPr,
+        id: string,
+        close: () => void,
+        fn: () => Promise<Phrase | boolean | void>
+    ): boolean {
+        if (this.rowBusy(dir, pr.number) != null) {
+            return false;
+        }
+        close();
+        return this.runRowPhrase(dir, pr, id, async () => phraseOf(await fn()));
+    }
+
+    // An action that only opens something (a panel, a page, another card, a dialog) asks nothing of the pull request: it runs
+    // whatever the pull request runs, waits for no busy state and holds none, and what it could not do is told on the row. The
+    // window that runs it closes first, as for leaveRow. false when the same action is opening still.
+    openRow(
+        dir: string,
+        pr: ReviewPr,
+        id: string,
+        close: () => void,
+        fn: () => Promise<Phrase | boolean | void>
+    ): boolean {
+        const opening = `${rebaseAskKey(dir, pr.number)}:${id}`;
+        if (this.openings.has(opening)) {
+            return false;
+        }
+        this.openings.add(opening);
+        close();
+        fireAndForget(async () => {
+            let said: Phrase = null;
+            try {
+                said = phraseOf(await fn());
+            } catch (e) {
+                said = errorPhrase(e);
+            } finally {
+                this.openings.delete(opening);
+            }
+            this.setRowError(dir, pr, said);
+        });
+        return true;
+    }
+
+    rowBusy(dir: string, number: number): string {
+        return this.rowRun(rebaseAskKey(dir, number)).busy;
+    }
+
+    // Marking ready and re-running the checks keep their own confirmation, but they hold the row's busy while they send, so the
+    // other button of the pull request is busy too, and the same action is not sent twice. false when something runs already:
+    // the action goes on all the same (it asks, it never blocks, #943), and releases nothing.
+    holdRowRun(dir: string, number: number, id: string): boolean {
+        const key = rebaseAskKey(dir, number);
+        if (this.rowRun(key).busy != null) {
+            return false;
+        }
+        this.setRowRun(key, { busy: id });
+        return true;
+    }
+
+    releaseRowRun(dir: string, number: number, id: string) {
+        const key = rebaseAskKey(dir, number);
+        if (this.rowRun(key).busy === id) {
+            this.setRowRun(key, { busy: null });
+        }
+    }
+
+    clearRowOutcome(dir: string, number: number) {
+        const key = rebaseAskKey(dir, number);
+        if (this.rowRun(key).outcome != null) {
+            this.setRowRun(key, { outcome: null, task: null });
+        }
+    }
+
+    // What a pull request said at a head it no longer has is forgotten: the head moved (shownOutcome, shownError).
+    forgetMovedRowRun(dir: string, number: number, head: string | undefined) {
+        const key = rebaseAskKey(dir, number);
+        const run = this.rowRun(key);
+        const outcomeGone = run.outcome != null && shownOutcome(run, head) == null;
+        const errorGone = run.error != null && shownError(run, head) == null;
+        if (outcomeGone || errorGone) {
+            this.setRowRun(key, {
+                ...(outcomeGone ? { outcome: null, task: null } : {}),
+                ...(errorGone ? { error: null } : {}),
+            });
+        }
+    }
+
+    // A project's errors are forgotten when its panel opens again: they said what an action could not do then.
+    clearRowErrors(dir: string) {
+        const prefix = `${dir}#`;
+        for (const [key, run] of Object.entries(globalStore.get(this.rowRunsAtom))) {
+            if (key.startsWith(prefix) && run.error != null) {
+                this.setRowRun(key, { error: null });
+            }
+        }
+    }
+
+    // forgetLeftRowRuns: what a pull request that left the list said is forgotten, unless it still runs.
+    forgetLeftRowRuns(dir: string, listed: readonly ReviewPr[]) {
+        const shown = globalStore.get(this.rowRunsAtom);
+        const here = new Set(listed.map((pr) => rebaseAskKey(dir, pr.number)));
+        const prefix = `${dir}#`;
+        const kept = Object.fromEntries(
+            Object.entries(shown).filter(([key, run]) => !key.startsWith(prefix) || here.has(key) || run.busy != null)
+        );
+        if (Object.keys(kept).length !== Object.keys(shown).length) {
+            globalStore.set(this.rowRunsAtom, kept);
+        }
     }
 
     // setInGroupMerge (#1108): a queue step's checkbox, or its card's menu, puts a PR into the group merge or takes it
@@ -329,44 +661,6 @@ export class ReviewsModel {
             return;
         }
         globalStore.set(this.groupOutAtom, { ...shown, [dir]: kept });
-    }
-
-    closeAfterMerge(dir: string) {
-        const shown = globalStore.get(this.afterMergeAtom);
-        if (shown[dir] == null) {
-            return;
-        }
-        const next = { ...shown };
-        delete next[dir];
-        globalStore.set(this.afterMergeAtom, next);
-    }
-
-    // handOverAfterMerge: "Hand the rebase over" on the status line: each PR named goes to its agent, as Ask for a
-    // rebase does (a busy agent gets it after its task, the card says so); what could not be asked stays on the line.
-    async handOverAfterMerge(dir: string, repo: string, listed: readonly ReviewPr[]): Promise<void> {
-        const after = globalStore.get(this.afterMergeAtom)[dir];
-        if (after == null) {
-            return;
-        }
-        const failures: Phrase[] = [];
-        for (const need of after.needs) {
-            const pr = listed.find((p) => p.number === need.number);
-            if (pr == null) {
-                continue;
-            }
-            const outcome = await this.askRebase(dir, pr, repo, need.after);
-            if (outcome?.busy != null) {
-                this.queueAsk(dir, pr, repo, "rebase", outcome.busy, need.after);
-            } else if (outcome?.kind === "failed") {
-                failures.push(outcome.text);
-            }
-        }
-        if (failures.length === 0) {
-            this.closeAfterMerge(dir);
-            return;
-        }
-        const shown = globalStore.get(this.afterMergeAtom);
-        globalStore.set(this.afterMergeAtom, { ...shown, [dir]: { ...after, needs: [], failures } });
     }
 
     // queueAsk (#1062, FR-REV-022 AC12): "Hand the rebase to {name} after its task": the task waits for the busy agent
@@ -532,11 +826,11 @@ export class ReviewsModel {
                     : {}),
                 ...(mode != null ? agentStartOf("finish", pr.number, mode, choice.agent) : {}),
             });
-            showStartedAgent(mode, result);
+            this.showStarted(showStartedAgent(mode, result));
             // Only the developer's own Resume shows the lead: Check the agents may reach a lead per PR (#1955), and
             // nothing opens unasked.
             if (lead != null) {
-                showLead(result);
+                this.showStarted(showLead(result));
             }
             outcome = rebaseOutcome(result, null, "finish");
         } catch (e) {
@@ -712,7 +1006,7 @@ export class ReviewsModel {
                 ...investigateBlockers(pr),
                 ...(mode != null ? agentStartOf("investigate", pr.number, mode, choice.agent) : {}),
             });
-            showStartedAgent(mode, result);
+            this.showStarted(showStartedAgent(mode, result));
             const outcome = rebaseOutcome(result, null, "investigate");
             this.noteTask(dir, pr, "investigate", outcome);
             return outcome;

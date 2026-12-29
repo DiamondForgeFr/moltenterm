@@ -219,6 +219,7 @@ func Start() {
 				wps.Broker.Publish(wps.WaveEvent{Event: ForecastEvent, Scopes: []string{f.Dir}, Data: f})
 			},
 		})
+		service.merger.stackedOn = service.forecaster.StackedOn
 		service.batch = MakeBatchRunner(BatchEnv{
 			Gh:      ExecGh,
 			Merger:  service.merger,
@@ -228,6 +229,8 @@ func Start() {
 				wps.Broker.Publish(wps.WaveEvent{Event: BatchEvent, Scopes: []string{run.Dir}, Data: run})
 			},
 			TreeInUse: func(path string) bool { return len(mission.ProcessesInTree(path)) > 0 },
+			LocalCi:   mission.LocalCiFollow,
+			LocalBusy: mission.LocalCiBusy,
 		})
 		service.merger.localGreen = mission.LocalCiGreenOn
 		service.merger.localBusy = mission.LocalCiBusy
@@ -257,6 +260,8 @@ func Start() {
 		mission.SetSecurityObserver(service.restarter.securityAssessed)
 		mission.SetAdvisoryNotes(service.restarter.cachedAdvisory)
 		service.restarter.resumeSecurityFixes()
+		// The agent queue (#2985): its launches start through the same launcher, when this computer has room.
+		startAgentQueue(service.restarter)
 		service.handoff = defaultHandoffEnv()
 		service.discuss = reviewsession.Discuss
 		service.translate = reviewsession.Translate
@@ -398,13 +403,13 @@ func (l *routeLink) route() localroute.Route {
 func commandTimeout(command string) time.Duration {
 	switch command {
 	case FilesCommand, FileCommand, CompareCommand, WorktreeCommand, MergePlanCommand, MergeMethodsCommand, RelocateCommand, DiscussCommand,
-		PublishInfoCommand, TranslateCommand, NoteFileCommand, MarkReadyCommand:
+		PublishInfoCommand, TranslateCommand, NoteFileCommand, MarkReadyCommand, ExplainFactsCommand:
 		return gitTimeout
 	case PublishCommand:
 		return publishTimeout
 	case CleanupCommand:
 		return cleanupTimeout
-	case RestartCommand, RebaseCommand, InvestigateCommand, ReleaseResolveCommand, FinishCommand, UpcomingResumeCommand, SecurityFixCommand:
+	case RestartCommand, RebaseCommand, InvestigateCommand, ReleaseResolveCommand, CarryResolveCommand, FinishCommand, UpcomingResumeCommand, SecurityFixCommand:
 		return restartTimeout
 	}
 	return controlTimeout
@@ -514,6 +519,12 @@ func (l *routeLink) handle(ctx context.Context, command string, data any) (any, 
 			return nil, err
 		}
 		return s.merger.PrState(ctx, req)
+	case ExplainFactsCommand:
+		req, err := decode[ExplainFactsRequest](data)
+		if err != nil {
+			return nil, err
+		}
+		return s.merger.ExplainFacts(ctx, req)
 	case MergePlanCommand:
 		// A plan is what a merge is bound to: a terminal making one would replace the plan the window shows.
 		req, err := decode[MergePlanRequest](data)
@@ -663,6 +674,14 @@ func (l *routeLink) handle(ctx context.Context, command string, data any) (any, 
 			return nil, err
 		}
 		return s.AskReleaseResolve(ctx, req)
+	case CarryResolveCommand:
+		// The developer's click on Hand it to the agent on a carry that conflicts (FR-REL-008): a window's only, never an
+		// agent's from a terminal.
+		req, err := decode[CarryResolveRequest](data)
+		if err != nil {
+			return nil, err
+		}
+		return s.AskCarryResolve(ctx, req)
 	case SecurityFixCommand:
 		// The developer's click on Launch the fix of a shared security block (#2589): a window's only, never an agent's from
 		// a terminal. The consent that starts one without a click is wavesrv's own read of the setting and its confirmation.

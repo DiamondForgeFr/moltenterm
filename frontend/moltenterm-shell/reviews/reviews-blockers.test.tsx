@@ -74,7 +74,7 @@ describe("the blockers in French", () => {
 });
 
 describe("headStillFails", () => {
-    const done: AgentBarFacts = { kind: "panel", name: "Victoire", state: "done", since: 0 };
+    const done: AgentBarFacts = { kind: "panel", name: "Vesper", state: "done", since: 0 };
     it("names the checks failing on the head while the agent reads as done", () => {
         expect(headStillFails(pr({}, [Gate, LocalE2e]), done, "running")).toEqual([
             "AI testing / local CI",

@@ -8,12 +8,13 @@ support a patched version, and repeat renderer, trust and resource-limit tests o
 Its Commander 15 CLI dependency requires Node >=22.12.0; the renderer does not use that CLI. CI uses Node 22.
 Existing Streamdown sanitization strips KaTeX formatting and MathML, including before this change (#1610).
 
-Electron is pinned to 45.6.1 (#2797; 45.3.4 from #2357, 45.2.3 from #1983, 45.2.0 from #1590), with the
-developer-approved macOS 13+ minimum. Electron 42 is out of support; the earlier #810 choice of 42.11.15 and macOS 12
-support is historical. Historic performance baselines keep their recorded versions. Electron 45 is tentatively
-supported until April 27, 2027; the pinned lifecycle review expires at the start of March 3, 2027 UTC. It was renewed
-on December 3, 2026 (#2797, the release notes reviewed; the packaged build is requalified on the next rehearsal build):
-45.6.1 (December 3) is the newest 45.x, with no Electron advisory holding it, 45 is among the three supported stable
+Electron is pinned to 45.8.2 (#2975; 45.6.1 from #2797, 45.3.4 from #2357, 45.2.3 from #1983, 45.2.0 from #1590),
+with the developer-approved macOS 13+ minimum. Electron 42 is out of support; the earlier #810 choice of 42.11.15 and
+macOS 12 support is historical. Historic performance baselines keep their recorded versions. Electron 45 is tentatively
+supported until April 27, 2027; the pinned lifecycle review expires at the start of March 18, 2027 UTC. It was renewed
+on December 18, 2026 (#2975, the release notes reviewed; the packaged build is requalified by the developer before it
+ships):
+45.8.2 (December 18) is the newest 45.x, with no Electron advisory holding it, 45 is among the three supported stable
 majors (43 to 45) and the schedule still gives April 27, 2027 for 45 and January 5, 2027 for 46 stable. The 45.2.1 to
 45.2.3 notes carry Chromium 156.0.8078.75 to .80 and upstream Chromium, ANGLE, Dawn, FFmpeg, PDFium, Skia and V8
 backports, Node.js 24.22.2, and two fixes (a Wayland crash with a hidden parent window, `removeInsertedCSS()` and
@@ -32,7 +33,15 @@ API is removed or changed, and no note touches the fuses, the sandbox or a permi
 meet: `<webview>`, DevTools and dialogs following a moved `WebContentsView` to its new window, Node.js timers of a
 renderer that stopped after a page reload (45.6.0), renderer crashes in `webFrame.setSpellCheckProvider` and
 `AudioParam.cancelAndHoldAtTime()`, and the `prefers-contrast` media query now following the system's contrast
-setting (45.5.0). The patch deadlines,
+setting (45.5.0). The 45.6.2 to 45.8.2 notes carry Chromium 156.0.8078.149 (45.8.0), .157 (45.8.1) then .159
+(45.8.2), backports from upstream ANGLE, Chromium, Dawn, icu, PDFium, Skia, V8 and WebRTC, and Node.js 24.24.0 (45.8.0),
+a security release: four advisories rated high (http2, TLS and crypto), eleven medium (http, http2, TLS and net) and
+one low (the permission model). No API is added, removed or changed, and no note touches the fuses, the sandbox or a
+permission API. The one fix MoltenTerm meets everywhere is the slow loading of scripts from the V8 code cache
+(45.6.2). The other two are platform-specific and do not reach `emain/`: console child processes of a detached launch
+that ignored Ctrl+C on Windows (45.6.2; the one detached spawn is the update swap script of `moltenterm-update.ts`, a
+shell script with no console to signal) and missing crash reports from `child_process.fork()` on Linux (45.8.0;
+`emain/` forks nothing and starts no crash reporter). The patch deadlines,
 the daily and release-time staleness check and the bump procedure are in [ELECTRON.md](ELECTRON.md); a bump is
 requalified on a packaged build before it ships.
 See [Electron releases](https://releases.electronjs.org/), its
@@ -47,6 +56,24 @@ Vitest 4.1.12 fixes the UI-server and mocker advisories. The existing test API s
 [migration guide](https://v4.vitest.dev/guide/migration.html) explains the two narrow test adaptations: callable
 mock signatures are explicit, and reusing an existing console spy requires clearing setup calls before observing
 the action under test. Production window/agent behavior is unchanged.
+
+Papa Parse moves to 5.7.1 (#3058: GHSA-2m3w-6mh6-8j3w, quadratic scan of a quoted CSV without a delimiter). Its one
+caller is the CSV preview (`frontend/app/view/preview/csvview.tsx`), which parses files of up to 10 MB in the renderer.
+parse5 moves to 8.1.1 where the application ships it (#3058: GHSA-wp8c-jm64-5g84, a `RangeError` on two low
+surrogates) by a lock update of its two parents within their ranges, without an override: hast-util-raw 9.2.2 (raw HTML
+in Markdown, through rehype-raw) and hast-util-from-html 2.1.0 (through Streamdown's rehype-katex). parse5 8 is
+ESM-only, as its two parents are. `scripts/security/parser-runtime.test.ts` checks both advisories' inputs. The docs
+workspace keeps parse5 7.3.0, reviewed in `TRIAGE.md` with plist 3.1.0.
+
+es-toolkit moves from 1.45.1 to 1.54.0 (#3065: GHSA-mc5p-3gj7-h877, code injection through the options of
+`compat/template`, fixed in 1.53.1) by a lock update within the ranges of Mermaid (`^1.45.1`) and the Tsunami
+frontend's recharts (`^1.39.3`), without an override; `npm update` takes the newest release in those ranges. Mermaid,
+the one consumer in the renderer bundle, imports only `isEmpty`, `memoize`, `merge` and `clone` from
+`es-toolkit/compat`. The changelog from 1.46.0 to 1.54.0 touches them by fixes towards Lodash's behaviour
+(`isEmpty` on functions with own enumerable properties, `clone` of a `DataView`'s offset and length) and a faster
+`merge`; the behaviour changes it lists for 1.54.0 (`throttle`, `round`, `before`/`after`/`curry` with `this`, and
+several `compat` functions) are in functions Mermaid does not import. postcss-selector-parser's docs override
+moves from 7.1.6 to 7.1.8 (GHSA-67xj-gfww-g738). domutils stays on 3.2.2 and 2.8.0, reviewed in `TRIAGE.md`.
 
 Two dependency-specific overrides are deliberately bounded:
 
@@ -124,6 +151,25 @@ The minimatch override then moved to 11.0.8 (#2738: GHSA-cf2h-pxjq-68xw, GHSA-c8
 to 11.0.10 (#2830: GHSA-3924-r96c-gp9w, a proto key bypassing the shared matcher cache's weighting), both patches of the 11.0 line
 with the same dependencies and the same API.
 
+semver 7 moved to 7.8.6 for GHSA-rfgr-cjwv-66j6 (#2991). Two consumers hold it back: electron-updater 6.8.9 and
+app-builder-lib 26.17.0 ask for `~7.7.3`, as their newest stable releases on 2026-12-16 do (6.8.12 and 26.18.1), and
+the 7.7 line has no fix. An override scoped to each moves its `>=7.0.0 <8.0.0` requests to `^7.8.6`; the semver 5 and 6
+copies below app-builder-lib are outside that key and follow their own fixed lines. The value is a range, not an exact
+pin, so these two do not hold the shared copy back at the next fix. The keys name no version: npm refuses a nested
+override whose key differs from the range of a direct dependency (`EOVERRIDE`), which electron-updater is. Qualification
+between 7.7.3 and 7.8.6:
+
+- electron-updater, the one of the two that ships, calls only `parse`, `valid`, `prerelease`, `eq`, `gt`, `lt`, `lte`
+  and `rcompare`. Those functions are the same code in both versions; the `SemVer` class changed only in `inc()`.
+- app-builder-lib also calls `validRange`, `satisfies`, `coerce`, `clean` and `gte`, over the dependency ranges of the
+  packages it collects. The range parser changed for `includePrerelease` (which it never passes), build metadata in a
+  range and an x-range with a number after a wildcard.
+- Both versions gave the same answer to 4,049,786 calls of these functions: every range of the lockfile (1,106) against
+  every locked version and a few prerelease, build and invalid ones (658). The crafted 32,000-character range took
+  3.5 s on 7.7.3 and under 1 ms on 7.8.6.
+
+Drop each override once its package asks for semver 7.8.6 or later.
+
 Lock resolution initially hit npm 10.9.2's internal Arborist `edgesOut` null error when introducing Vitest 4.
 An isolated npm 11.16.0 resolved the peers; npm 10.9.2 then reconciled the lock and reproduced clean `npm ci`.
 The project and security scanner retain npm 10.9.2. No global npm or another worktree's installation was changed.
@@ -135,9 +181,20 @@ updates eliminate the host's reachable findings. gRPC 1.83.1 was rejected by the
 Both now pin Go 1.26.11 (#2225: GO-2026-6859, net/http MaxBytesReader header race that can crash an HTTP/1 server,
 fixed in 1.26.11). Only the toolchain moved: no module requirement changed.
 
-golang.org/x/crypto is pinned to the untagged `v0.58.1-0.20261009181718-2f1f834330b2` (#2122), the fixed version of
-GO-2026-5932. No release is tagged past v0.58.0 (2026-11-09). That commit, 2f1f834330b2, is the only one on top of
+golang.org/x/crypto was pinned to the untagged `v0.58.1-0.20261009181718-2f1f834330b2` (#2122), the fixed version of
+GO-2026-5932. No release was tagged past v0.58.0 (2026-11-09). That commit, 2f1f834330b2, is the only one on top of
 v0.58.0 and only adds `openpgp/go.mod`, which carves the deprecated OpenPGP packages out into their own module: the
 module tree is v0.58.0's minus `openpgp/`, with the same `go.mod` (same go.mod hash in `go.sum`), and no package of
-either Go graph imports OpenPGP. Move to the first tagged release once one ships; the commits after it on master
-change SSH behaviour (DSA removal, known_hosts parsing) and need their own qualification.
+either Go graph imports OpenPGP.
+
+Both now pin Go 1.26.12 and the root module moves golang.org/x/net to v0.64.0 (#2958: GO-2026-7037, GO-2026-7039,
+GO-2026-7049, GO-2026-7051, GO-2026-7052; media type and multipart parsing, HTTPS proxy HTTP/2 pooling, IDNA CPU,
+ReverseProxy trailers; stdlib fixed in 1.26.12, x/net in 0.64.0). x/net v0.64.0 requires x/crypto v0.60.0, x/sys
+v0.50.0, x/term v0.48.0 and x/text v0.44.0, so those move with it (x/mod v0.42.0 and x/sync v0.25.0 with x/tools'
+graph); x/crypto is back on a tagged release. The SSH changes past v0.58.0 were qualified for the connection code
+(`pkg/remote`): DSA (`ssh-dss`) host and user keys are no longer parsed or negotiated (they were never in the default
+algorithms, and OpenSSH 10 removed DSA), so a server whose only host key is DSA, or an `id_dsa` user key, no longer
+connects; a known_hosts file now skips lines it cannot parse instead of failing whole, and fails only when it has no
+valid line, which can make a host reachable that a stray bad line used to block but never accepts a key that no valid
+line matches; ML-DSA/Ed25519 composite keys are added after every existing algorithm, so the negotiated algorithms are
+unchanged for existing hosts.

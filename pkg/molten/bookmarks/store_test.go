@@ -55,7 +55,10 @@ func TestReadStoreDropsWhatIsNotAValidRecord(t *testing.T) {
 	records := []any{
 		good,
 		map[string]any{"id": "js", "url": "javascript:alert(document.cookie)", "places": []any{appPlace()}},
-		map[string]any{"id": "file", "url": "file:///etc/passwd", "places": []any{appPlace()}},
+		map[string]any{"id": "share", "url": "file://server/share/page.html", "places": []any{appPlace()}},
+		map[string]any{"id": "unc", "url": "file:////server/share/page.html", "places": []any{appPlace()}},
+		map[string]any{"id": "barepath", "url": "/etc/passwd", "places": []any{appPlace()}},
+		map[string]any{"id": "climb", "url": "file:///project/../../etc/passwd", "places": []any{appPlace()}},
 		map[string]any{"id": "data", "url": "data:text/html,<b>x</b>", "places": []any{appPlace()}},
 		map[string]any{"id": "ftp", "url": "ftp://example.com/", "places": []any{appPlace()}},
 		map[string]any{"id": "nohost", "url": "https:///nohost", "places": []any{appPlace()}},

@@ -12,7 +12,7 @@ import { serverErrorText, ServerText } from "../i18n/server-text";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import type { WorktreeTerminal } from "../worktree-model";
-import { BuildsFacts } from "./builds-model";
+import type { BuildsFacts, BuildSource, BuildStart, GoldFreezePreview } from "./builds-model";
 import { CiRunRecord, CiState, upsertCiRun } from "./ci-model";
 import {
     DependencyState,
@@ -24,11 +24,23 @@ import {
     productGroupOfWorkspace,
     ProjectGroup,
 } from "./group-model";
-import { LogChunk, MissionSnapshot, RunRecord, RunResult, UntrustedInfo, upsertRun } from "./mission-model";
+import {
+    CiPlacementResult,
+    CiPlacements,
+    CiPlacementWord,
+    LogChunk,
+    MissionSnapshot,
+    RunRecord,
+    RunResult,
+    UntrustedInfo,
+    upsertRun,
+} from "./mission-model";
 import { MissionRequests } from "./mission-requests";
 import { useMissionScope } from "./mission-scope";
+import type { CarryToLineResult, FreezeResult } from "./release-line-facts";
 import { ReleaseChannel, ReleaseMilestone, ReleaseSession } from "./release-model";
 import { ReleaseFacts } from "./release-run";
+import type { ShipsReport } from "./release-ships";
 import type { SlotAnswer, SlotBusy } from "./slot-ask-model";
 
 // must match the names in pkg/molten/mission/collector.go
@@ -50,8 +62,22 @@ export const MissionCiStateCommand = "moltenmissioncistate";
 export const MissionCiRunCommand = "moltenmissioncirun";
 export const MissionCiLogCommand = "moltenmissioncilog";
 export const MissionCiCancelCommand = "moltenmissioncicancel";
+// must match CiPlacementsCommand and CiPlacementCommand in pkg/molten/mission/collector.go
+export const MissionCiPlacementsCommand = "moltenmissionciplacements";
+export const MissionCiPlacementCommand = "moltenmissionciplacement";
+// must match CiRunnersCommand in pkg/molten/mission/collector.go
+export const MissionCiRunnersCommand = "moltenmissioncirunners";
 export const MissionCiEvent = "molten:mission:ci";
 export const MissionBuildsCommand = "moltenmissionbuilds";
+export const MissionBuildSourceCommand = "moltenmissionbuildsource";
+export const MissionFreezePreviewCommand = "moltenmissionfreezepreview";
+// must match LineShipsCommand in pkg/molten/mission/collector.go
+export const MissionLineShipsCommand = "moltenmissionlineships";
+export const MissionFreezeLineCommand = "moltenmissionfreezeline";
+export const MissionUnfreezeLineCommand = "moltenmissionunfreezeline";
+export const MissionCarryLineCommand = "moltenmissioncarryline";
+export const MissionMoveTicketsCommand = "moltenmissionmovetickets";
+export const MissionCancelTicketCommand = "moltenmissioncancelticket";
 export const MissionReleaseCommand = "moltenmissionrelease";
 export const MissionReleaseStartCommand = "moltenmissionreleasestart";
 export const MissionReleaseEndCommand = "moltenmissionreleaseend";
@@ -273,9 +299,20 @@ export function missionRun(
     kind: string,
     id: string,
     version?: string,
-    asking?: SlotAsking
+    asking?: SlotAsking,
+    build?: BuildStart
 ): Promise<RunResult> {
-    return missionCall(MissionRunCommand, { dir, kind, id, version, ask: asking?.ask, place: asking?.place });
+    return missionCall(MissionRunCommand, {
+        dir,
+        kind,
+        id,
+        version,
+        ask: asking?.ask,
+        place: asking?.place,
+        source: build?.source,
+        freeze: build?.freeze,
+        commit: build?.commit,
+    });
 }
 
 export function missionLog(dir: string, runid: string, from: number): Promise<LogChunk> {
@@ -351,7 +388,10 @@ export function useMissionRuns(dir: string): RunRecord[] {
     return runs ?? [];
 }
 
-export type CiRunResult = { run?: CiRunRecord; untrusted?: UntrustedInfo; busy?: SlotBusy };
+// CiCarried (#2949): the code was green already, nothing ran; its verdicts were published on the commit asked for.
+export type CiCarried = { sha: string; from?: string; jobs: string[]; unposted?: string[]; error?: string };
+
+export type CiRunResult = { run?: CiRunRecord; untrusted?: UntrustedInfo; busy?: SlotBusy; carried?: CiCarried };
 
 export function ciRun(dir: string, branch: string, force: boolean, asking?: SlotAsking): Promise<CiRunResult> {
     return missionCall(MissionCiRunCommand, { dir, branch, force, ask: asking?.ask, place: asking?.place });
@@ -383,6 +423,22 @@ export function ciLog(dir: string, runid: string, job: string, from: number): Pr
 
 export function ciCancel(dir: string, runid: string): Promise<void> {
     return missionCall(MissionCiCancelCommand, { dir, runid });
+}
+
+// Where each job of the project's pipeline goes, and why (#2981); from is the worktree whose pipeline file is read.
+export function ciPlacements(dir: string, from?: string): Promise<CiPlacements> {
+    return missionCall(MissionCiPlacementsCommand, { dir, from });
+}
+
+// Sets the placement of a job in the pipeline file of the checkout from (the project's own when empty); none takes it
+// away, so the project's default applies. The commands then wait for the developer's trust again.
+export function ciSetPlacement(
+    dir: string,
+    job: string,
+    placement?: CiPlacementWord,
+    from?: string
+): Promise<CiPlacementResult> {
+    return missionCall(MissionCiPlacementCommand, { dir, from, job, placement });
 }
 
 // The project's local CI: runs kept current by the runner's events; branches and their verdicts reread when a run
@@ -457,6 +513,84 @@ export function useCiState(dir: string): { state: CiState; reload: () => void } 
 
 export function missionBuilds(dir: string, fresh: boolean): Promise<BuildsFacts> {
     return TabRpcClient.wshRpcCall(MissionBuildsCommand, { dir, fresh }, { route: MissionRouteId, timeout: 60000 });
+}
+
+// Keeps what the project's builds start from (FR-REL-009): its open release line or the trunk.
+export function missionBuildSource(dir: string, source: BuildSource): Promise<void> {
+    return missionCall(MissionBuildSourceCommand, { dir, source });
+}
+
+// What a gold for the next release would freeze, read from GitHub and origin when the confirmation opens; null when
+// there is no milestone to freeze.
+export function missionFreezePreview(dir: string): Promise<GoldFreezePreview> {
+    return TabRpcClient.wshRpcCall(MissionFreezePreviewCommand, { dir }, { route: MissionRouteId, timeout: 60000 });
+}
+
+// What freezing the next milestone would hold (FR-REL-010): the commit a freeze takes by default with the trunk's head
+// beside it, and the tickets of the commit asked for (at), the default one without it.
+export function missionFreezeChoice(dir: string, at?: string): Promise<GoldFreezePreview> {
+    return TabRpcClient.wshRpcCall(
+        MissionFreezePreviewCommand,
+        { dir, choice: true, at: at || undefined },
+        { route: MissionRouteId, timeout: 60000 }
+    );
+}
+
+// Freezes the milestone of a version at a commit of the trunk (the default one without at): the line is cut and pushed,
+// the checkout untouched. Refused as `molten release freeze` refuses it, which the rejection says.
+export function missionFreezeLine(dir: string, version: string, at?: string): Promise<FreezeResult> {
+    return TabRpcClient.wshRpcCall(
+        MissionFreezeLineCommand,
+        { dir, version, at: at || undefined },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Abandons a version's release line, refused while it holds a fix the trunk lacks.
+export function missionUnfreezeLine(dir: string, version: string): Promise<void> {
+    return TabRpcClient.wshRpcCall(
+        MissionUnfreezeLineCommand,
+        { dir, version },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Carries a ticket of the frozen milestone, merged on the trunk after the freeze, to the release line by a pull request.
+export function missionCarryToLine(dir: string, ticket: number): Promise<CarryToLineResult> {
+    return TabRpcClient.wshRpcCall(
+        MissionCarryLineCommand,
+        { dir, ticket },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Must match release.TicketsMoved.
+export type TicketsMoved = { milestone: string; moved: number[]; pulls?: number[] };
+
+// Moves an open ticket of the milestone a freeze would set aside (ticket 0: every one) to another open milestone: the one
+// titled `to`, the next one without it. The ticket's open pull requests go with it. Refused as the engine refuses it. With a
+// version, the milestone is the one of that open release line, which its public release waits for (FR-REL-011).
+export function missionMoveTickets(dir: string, ticket: number, to?: string, version?: string): Promise<TicketsMoved> {
+    return TabRpcClient.wshRpcCall(
+        MissionMoveTicketsCommand,
+        { dir, ticket: ticket || undefined, to: to || undefined, version: version || undefined },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Closes an open ticket of that milestone as not planned (of the open line's milestone with a version).
+export function missionCancelTicket(dir: string, ticket: number, version?: string): Promise<void> {
+    return TabRpcClient.wshRpcCall(
+        MissionCancelTicketCommand,
+        { dir, ticket, version: version || undefined },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// What the open release line ships (FR-REL-011), read when the list or the Release menu opens, never on a timer: null when
+// no line is open.
+export function missionLineShips(dir: string): Promise<ShipsReport> {
+    return TabRpcClient.wshRpcCall(MissionLineShipsCommand, { dir }, { route: MissionRouteId, timeout: 120000 });
 }
 
 // must match PipelineDrift in pkg/molten/mission/release_drift.go: the checkout's pipeline is not the one the release

@@ -191,11 +191,21 @@ export type TalkState = {
     reason: string;
     agentName: string;
     started: boolean;
+    // His agent had ended, and the message started a new session of his, without the earlier conversation (#3106).
+    restarted?: boolean;
     reply: string;
     where: TalkWhere;
 };
 
-export const IdleTalk: TalkState = { phase: "idle", reason: "", agentName: "", started: false, reply: "", where: null };
+export const IdleTalk: TalkState = {
+    phase: "idle",
+    reason: "",
+    agentName: "",
+    started: false,
+    restarted: false,
+    reply: "",
+    where: null,
+};
 
 export const SendingTalk: TalkState = { ...IdleTalk, phase: "sending" };
 
@@ -210,6 +220,7 @@ export type TalkStateWire = {
     reason?: string;
     agentname?: string;
     started?: boolean;
+    restarted?: boolean;
     reply?: string;
     where?: TalkWhere;
 };
@@ -223,19 +234,34 @@ export function talkStateOfWire(wire: TalkStateWire): TalkState {
         reason: wire.reason ?? "",
         agentName: wire.agentname ?? "",
         started: wire.started === true,
+        restarted: wire.restarted === true,
         reply: wire.reply ?? "",
         where: wire.where?.blockid ? wire.where : null,
     };
 }
 
+// His agent must be signed in again (FR-BOSS-018): wavesrv says it only from the agent's own evidence (its error record, or
+// its documented status command), never from silence or the words of an answer. Must match ReasonSignedOut.
+export const SignedOutReason = "signedout";
+
+export function isSignedOut(state: TalkState): boolean {
+    return state?.phase === "failed" && state.reason === SignedOutReason;
+}
+
 // Each cause of a failure has its own note (#2236): one note for all of them said "unreachable" when his terminal had
 // only refused a long message. The reasons are pkg/molten/brokksession/session.go's, and the window's UnreachableReason.
 const FailedNoteKeys = new Map<string, string>([
+    [SignedOutReason, "boss.panel.talk.signedOut"],
     ["gone", "boss.panel.talk.gone"],
     ["notsubmitted", "boss.panel.talk.notSubmitted"],
     ["humandraft", "boss.panel.talk.humanDraft"],
     ["unknownprompt", "boss.panel.talk.unknownPrompt"],
+    ["shellmode", "boss.panel.talk.shellMode"],
     ["noagent", "boss.panel.talk.agentStopped"],
+    ["agentended", "boss.panel.talk.agentEnded"],
+    ["terminalwaits", "boss.panel.talk.terminalWaits"],
+    ["left", "boss.panel.talk.sessionLeft"],
+    ["cut", "boss.panel.talk.answerCut"],
     ["refused", "boss.panel.talk.refused"],
     ["terminal", "boss.panel.talk.noTerminal"],
     ["nospace", "boss.panel.talk.noSpace"],
@@ -293,7 +319,8 @@ export function talkNoteKey(state: TalkState): string {
         case "queued":
             return "boss.panel.talk.queued";
         case "answering":
-            return "boss.panel.talk.thinking";
+            // The one sentence that says his earlier conversation is not in the new session (#3106).
+            return state.restarted ? "boss.panel.talk.thinkingRestarted" : "boss.panel.talk.thinking";
         case "needsanswer":
             return "boss.panel.talk.needsAnswer";
         case "unread":
@@ -313,7 +340,10 @@ export function talkNoteKey(state: TalkState): string {
     }
 }
 
-export type TalkWayOut = "chooseAgent" | "retry" | "openTerminal" | "clearAndSend";
+export type TalkWayOut = "chooseAgent" | "retry" | "openTerminal" | "clearAndSend" | "signIn";
+
+// The failures only an emptied prompt ends, which the developer's own click does.
+const ClearedByTheDeveloper = new Set(["unknownprompt", "humandraft", "shellmode"]);
 
 // The main way out of a failure: no failure is left without one (#2028), and his terminal is never it (#2257): talking
 // to him never needs leaving his layer. The terminal stays a secondary action (talkTerminalAside). Text in his prompt
@@ -326,7 +356,22 @@ export function talkWayOut(state: TalkState): TalkWayOut {
         case "busy":
             return "retry";
         case "failed":
-            return state.reason === "unknownprompt" || state.reason === "humandraft" ? "clearAndSend" : "retry";
+            // Signed out: a retry fails the same way, and the sign-in is the way out (FR-BOSS-018).
+            if (state.reason === SignedOutReason) {
+                return "signIn";
+            }
+            // His terminal waits for something that is the developer's to answer (a start-up line of his shell): his
+            // terminal is the way out, first (#3108); nothing is typed in it.
+            if (state.reason === "terminalwaits" && state.where != null) {
+                return "openTerminal";
+            }
+            // The answer was cut: the note says so on the message, and the field takes the next one. Nothing sends it
+            // again by itself (#3108).
+            if (state.reason === "cut") {
+                return null;
+            }
+            // Emptying the prompt also takes it out of its shell mode (#3094), which a retry never does.
+            return ClearedByTheDeveloper.has(state.reason) ? "clearAndSend" : "retry";
         case "unread":
         case "noreply":
             // His answer is only in his terminal (beside), and the field takes the next message: retrying is for when
@@ -353,10 +398,11 @@ export function talkTerminalAside(state: TalkState): boolean {
         case "failed":
             return (
                 state.reason === "noagent" ||
+                state.reason === "agentended" ||
+                state.reason === "cut" ||
                 state.reason === "notsubmitted" ||
                 state.reason === "refused" ||
-                state.reason === "humandraft" ||
-                state.reason === "unknownprompt"
+                ClearedByTheDeveloper.has(state.reason)
             );
         default:
             return false;
@@ -373,9 +419,19 @@ export function talkWayOutKey(way: TalkWayOut): string {
             return "boss.panel.talk.openTerminal";
         case "clearAndSend":
             return "boss.panel.talk.clearAndSend";
+        case "signIn":
+            return "boss.panel.talk.signInAgain";
         default:
             return null;
     }
+}
+
+// Once the developer signed in again, the message that was refused for it goes once, by itself, and only when nothing moved
+// since (FR-BOSS-018, AC-4): the talk still says it was the sign-in, the field still holds that message and nothing else,
+// and none is on its way. The developer who wrote something else, or emptied the field, sends nothing by this.
+export function resendsAfterSignIn(failed: string, field: string, state: TalkState): boolean {
+    const message = (failed ?? "").trim();
+    return message !== "" && (field ?? "").trim() === message && isSignedOut(state) && !onItsWay(state);
 }
 
 // What is left in the field once a message has gone (review of #2257): the field empties only when it still holds

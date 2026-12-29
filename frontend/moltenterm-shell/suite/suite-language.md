@@ -77,15 +77,20 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
     ready, a hollow dot draft or off, a haloed dot waiting), 8 px at least. Straw (warning) is never a dot. MoltenTerm's
     `StateMark` is this dot with the working beat on its arc. A call site picks the state by its meaning: connected is
     ready, reconnecting is running, needs approval is waiting, stopped or off is draft, failed is blocked.
-  - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form.
+  - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form and an `inline`
+    form (#2948): the same fill and figure beside a title, in the flow, with no position and no cut-out ring (a card of
+    Brokk's notes counts its items by state this way: red blocked, violet waiting, green ready).
   - `Tag` is a short static label: 18 px, the control radius, 11 px medium, no capitals, an optional icon. Tones:
     neutral, accent (only what pushes a choice: orange marks actions, so a status such as "latest" or "prepared" is
     neutral or success), success, warning, danger, running (what goes on now: the running heat on its edge and wash, the
     word in the secondary text, a `DominoLoader` inside in the heat; the terminal header's CI verdict while the CI runs,
     #2740).
-  - `Callout` is a banner in a tone (danger, warning, info: an orange tint that only informs is info), with an icon, a
-    `busy` form (the inline dominoes), a `compact` size and a `plain` text colour for long content; a short message
-    takes the tone's colour.
+  - `Callout` is a banner in a tone (danger, warning, info, success: an orange tint that only informs is info, and
+    success is what went through, in the ready colour), with an icon, a `busy` form (the inline dominoes), a `compact`
+    size and a `plain` text colour for long content; a short message takes the tone's colour. A message that leaves by
+    itself takes `drain` (#3122): a 2 px line along its bottom edge that shrinks from `from` to nothing over `ms`, dimmed
+    and still when `held`, drawn anew when `id` changes and absent under reduced motion; the kit does no timing, the
+    caller owns the clock.
   - The count pill is `.df-count` (`BlockCount`, 24 px, tabular digits); a block's tag is that pill with its content.
   - The state colours and the secondary text are slots (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`,
     `--df-accent-wash`, `--df-badge-ring`) that an app maps once on its `:root`, like the rest of the kit.
@@ -130,7 +135,10 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   caller draws the menu (MoltenTerm's is the app menu, `MenuSelect` in `../menu/menu-select.tsx`). A field shows its focus
   by its frame's accent border only: `fields.css` drops the app's keyboard ring on the bare field, outside the layer, because
   an unlayered ring outranks the layer (#2752, `build/field-focus-ring.test.ts`). The kit has no date field: a date is a
-  `TextField type="date"`, the native picker in the text field's frame, its parts in the text slots.
+  `TextField type="date"`, the native picker in the text field's frame, its parts in the text slots. A `SearchField` that
+  reads typed filters holds them as labels in its own frame (#3003): `before` takes the labels (a `Tag` with a remove
+  button each, as the Materials search draws them), which stand between the magnifier and the input and wrap to a second
+  line when they do not fit one; `filled` says the field holds a query although its input is empty, so the clear button shows.
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
 - Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and
@@ -320,7 +328,8 @@ card: each has its own outline, so a second bordered, rounded box in its body ad
   (`.df-block .df-callout`): no border, no radius, no wash, its tone told by the rail on its left (`--df-callout-icon`) and
   by its icon. Directly in a block's body it runs flush with the block between two hairlines; in `BlockRows` it is one of
   the rows. A caller writes `<Callout>` and nothing more; it never draws its own tinted box (`border-warning/40
-  bg-warning/10`), which the guard reads as a frame.
+  bg-warning/10`), which the guard reads as a frame. A dialog's body is such a place too, but its frame is the dialog's own,
+  not a class the stylesheet can name: the caller there writes `<Callout flat>` (`data-flat`, #2899), the same flat row.
 - **One form per place.** A component that stands on a page's ground (above or under the blocks) may be a framed card; the
   same component inside a block is a flat row. It takes the place as a prop (`inBlock`), never a second component. A card
   written in a stylesheet takes the flat form as a rule of the frame (`.df-block .mt-lib-pcard`), which the guard finds.
@@ -381,6 +390,69 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
 - A tab in a block's bar (`.df-bar-tab`, `BlockTabs`) is chosen by its fill, the same fill as a hovered button
   (`color-mix(text 12%)`), with no liseré: the other tabs are muted text, with a thin separator between two neighbours
   (hidden beside the chosen one). `build/selected-line.test.ts` guards it ("a tab in a block's bar is chosen by its fill").
+- An agent card of the side panel (`.mt-sb-acard`, #2908) is a person, not a sibling view, and carries no liseré: the
+  agent in front of the developer is told by its card raised (a 10 % veil under `--mt-shadow-e2`) and by a ring round its
+  portrait, `--mt-selected-ring` (1.5 px in the action colour, its outer edge `--mt-selected-ring-reach` off the disc, with
+  nothing painted in the 2 px gap, #2920). The ring is the action
+  colour, what is in front of the developer and where the keyboard goes; the workspace's colour stays on the liseré of the
+  views. The card's head carries `aria-current` (the one announcement) and the card `data-current` (what the stylesheet
+  reads), and never `mt-selected`, `mt-selected-action` nor `--mt-selected-line*`; a view row never draws the ring. `build/selected-line.test.ts` guards it ("an agent card is chosen by its raised card and the ring").
+
+### The agent card (#2908)
+
+- The agent of the side panel is a person's card (`sidebar-agent-card.tsx`, `sidebar-agents.tsx`), not a view's row: a
+  30 px medallion (`.mt-sb-portrait`) holding the first name's initial, the provider's mark at its foot (`ProviderMark`,
+  the generic agent glyph for a provider without a small mark) and the state's `StateMark` on its edge; the first name; the
+  state as a sentence on the heat scale. A folded card is 46 px high, and the people around the agent (its sub-agents, the
+  agents it is linked to) are small portraits (`.mt-sb-mini`, dashed for a sub-agent) on flat rows.
+- The medallion and the small portraits read the brass tile's slots (`--df-tile-edge`, `-from`, `-to`, `-fg`) and write none:
+  a portrait is the block tiles' recipe, round, never a colour of its own. Its disc is the box's `::before`, under the
+  initial, so a mask can cut it without cutting the marks on it.
+- The card has no surface of its own (#2920): its fill is a veil over whatever lies beneath it,
+  `color-mix(in srgb, var(--mt-veil) N%, transparent)`, as a view row is drawn (4 % at rest, 7 % under the pointer, 10 %
+  raised when selected, 16 % on the project chip after the name), so the theme's sidebar, the workspace's tint and a see-through window show through it in both
+  themes. No ground colour is guessed for the marks: the portrait's disc and its selected ring are masked round the
+  provider's plate and the state mark (`--mt-sb-portrait-holes`, an SVG mask), a small portrait's disc round its state mark,
+  and the people glyph round its count badge (radial-gradient holes, the badge's `--df-badge-ring` transparent). Never a
+  `box-shadow` ring of a surface's colour round a mark: it shows as a halo on any ground but that surface.
+  `sidebar-agent-card.test.tsx` fails when a fill turns opaque again ("the card follows the sidebar's ground").
+- The card stays flat inside: the unfolded body is rows under `GroupHeader form="label"` heads, no bordered box. The account
+  of an agent (#2906, "The account tag" below) has its tag after the first name (`AgentAccountSlot place="tag"`, with a
+  warning mark when the agent is not on its workspace's account), an "Account" row among the unfolded facts
+  (`place="row"`), and, on that mismatch, the state line says "On Work · this workspace uses Personal" in the warning tone
+  (`AgentStateLine`) and the actions end on "Reopen on Personal". The card reads its agent's account once, in an
+  `AgentAccountScope` (`settings/agent-accounts-view.tsx`), mounted only while an agent has two accounts: a window without
+  that reads no list and asks wavesrv nothing.
+
+### The account tag (#2906)
+
+- An account has an identity (FR-ACCT-015): one colour of the palette's eight, a label of 1 to 3 characters (by default the
+  first letter of its name) or one of eight icons. It is drawn by `AccountTag` (`account-tag.tsx` over `labels.css`), a key tag:
+  a rounded body whose leading edge is cut to a point and punched with a hole (a `clip-path` and a mask, so the fill is
+  one colour with nothing drawn over it), in the colour's own text (`--df-acct-N-fg`). Two sizes: `sm` (16 px, in headers,
+  cards, menus and fields) and `md` (20 px, in Settings and its editor). No other mark has that shape: the workspace keeps
+  its liseré and its dots, a context its ribbon, a state the heat scale, and orange stays the action.
+- The palette is eight pairs of tokens, `--mt-acct-N` and `--mt-acct-N-fg`, in `tokens.css`: dark in the root, light on
+  `.mt-light`, and the dark values again in the island the light theme keeps for the surfaces that stay dark; the kit reads
+  them as `--df-acct-N` slots. It holds no orange and none of the heat scale's colours, its text reads on its fill at 4.5:1
+  in each theme, and no free colour can be typed: the data holds the key ("1" to "8"), never a colour.
+- The pieces, all in `account-tag.tsx` (a file of its own, not `labels.tsx`: the tag shows only while an agent has two
+  accounts, so the startup JavaScript does not carry it, and the surfaces in the entry reach it through
+  `settings/agent-accounts-lazy.tsx`, which loads it once and draws the surface's own words until it has arrived):
+  `AccountTag` (the label or the icon; its `aria-label`, "Account: Work", is required, so
+  the colour is never the only signal), `AccountNamed` (the tag, then the name in the secondary text, then the off mark;
+  a narrow host hides `.df-acct-name` and keeps the tag and the mark), `AccountOffMark` (a triangle in the warning tone:
+  the agent is not on the account its workspace names) and `AccountSwatch` (a colour of the palette in the editor, a radio;
+  one that another account of the agent has is dimmed, never refused). A surface hands an account to the tag through
+  `accountTagProps` and never draws a mark, a class (`df-acct-*`, `data-acct`) or a colour slot of its own;
+  `build/account-tag.test.ts` guards it, and the palette's contrast and hues.
+- A menu row carries `account` (`{ color, label, icon, tag, name? }`) and the menu surface draws the tag before the name; a
+  native menu cannot draw it and folds the account's name into the sublabel. The tag shows once an agent has two accounts
+  or more, on every surface, Settings included, and never for an agent with fewer.
+- The identity is edited in Settings, under the account's row ("Colour and label…", saved with Save) and in the add form
+  (it follows the name until the developer changes it), by `AccountIdentityFields`. wavesrv keeps it with the account, on
+  this computer only, like the name (`pkg/molten/agentaccounts/identity.go`); the add form's defaults are the twins of the
+  Go ones (`addFormIdentities`).
 
 ### Buttons (#145, #2639)
 

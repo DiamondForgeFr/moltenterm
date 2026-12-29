@@ -24,6 +24,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"             // MOLTENTERM-PATCH (#19)
 	"github.com/wavetermdev/waveterm/pkg/molten/bookmarks"   // MOLTENTERM-PATCH (#1811)
 	"github.com/wavetermdev/waveterm/pkg/molten/fileconfine" // MOLTENTERM-PATCH (#1624)
+	"github.com/wavetermdev/waveterm/pkg/molten/filegive"    // MOLTENTERM-PATCH (#2899)
 	"github.com/wavetermdev/waveterm/pkg/molten/filesearch"  // MOLTENTERM-PATCH (#1625)
 	"github.com/wavetermdev/waveterm/pkg/molten/learning"    // MOLTENTERM-PATCH (#1879)
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"     // MOLTENTERM-PATCH (#31)
@@ -54,6 +55,8 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
 	"github.com/wavetermdev/waveterm/pkg/wslconn"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/brokksession" // MOLTENTERM-PATCH (#3108)
 
 	"net/http"
 	_ "net/http/pprof"
@@ -88,6 +91,8 @@ func doShutdown(reason string) {
 		log.Printf("shutting down: %s\n", reason)
 		ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancelFn()
+		// MOLTENTERM-PATCH (#3108): the terminals of Brokk's sessions are marked clean once no more input can reach them
+		brokksession.MarkCleanAtStop()
 		go blockcontroller.StopAllBlockControllersForShutdown()
 		shutdownActivityUpdate()
 		sendTelemetryWrapper()
@@ -606,6 +611,7 @@ func main() {
 	wcore.StartReopenRoute()    // MOLTENTERM-PATCH (#512): the last closed pane or tab comes back
 	wcore.StartViewPinRoute()   // MOLTENTERM-PATCH (#1184): pinned views are read and opened on a project
 	fileconfine.StartRoute()    // MOLTENTERM-PATCH (#1624): the file panels ask where a path really is
+	filegive.StartRoute()       // MOLTENTERM-PATCH (#2899): the file panel gives the selected files to an agent, a window only
 	filesearch.StartRoute()     // MOLTENTERM-PATCH (#1625): molten files shows an agent's search in its tab's file panel
 	bookmarks.StartRoute()      // MOLTENTERM-PATCH (#1811): molten bookmarks list reads a project's web page bookmarks
 	learning.StartRoute()       // MOLTENTERM-PATCH (#1879): what the guided workflows learned of the developer, molten learn

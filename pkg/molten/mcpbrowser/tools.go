@@ -82,7 +82,9 @@ func Tools() []ToolDef {
 				"gives you the tab, Open another tab opens a new one for you; with no answer within about a minute the " +
 				"result says \"waiting for the developer\" and nothing is opened or taken). With no such page, a new " +
 				"tab opens and loads the url (the site is allowed first). The result says \"reused tab N\" or " +
-				"\"opened tab N\". Pass newTab: true to open another copy on purpose (to compare two states, or two " +
+				"\"opened tab N\". When the page is never loaded (no answer about the site, the user refused it, the site " +
+				"is blocked or the address is refused), the new tab closes by itself and the result says no tab stays " +
+				"open: give the user the address in your answer instead. Pass newTab: true to open another copy on purpose (to compare two states, or two " +
 				"sign-ins). Tabs you create are yours to clean up: close each one with tabs_close when you no longer " +
 				"need it, unless the user wants it kept open. " + permissionHint,
 			InputSchema: objectSchema(map[string]any{

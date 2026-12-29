@@ -74,6 +74,49 @@ func MainCheckoutOfTree(root string) string {
 	return MainCheckoutOf(dirs.CommonDir)
 }
 
+// ClaudeProjectKey is the folder Claude Code keys a session's local scope by in ~/.claude.json (#2883, #2892): the
+// main checkout of the git repository the folder lies in (a linked worktree counts as its repository's main checkout),
+// else the folder itself. An entry under any other folder, a parent of it included, is not loaded: Claude Code 2.1.339
+// was checked with `claude mcp get` from a subfolder, a worktree and a folder outside git.
+func ClaudeProjectKey(cwd string) string {
+	cwd = filepath.Clean(cwd)
+	root := FindGitRoot(cwd)
+	if root == "" {
+		return cwd
+	}
+	if main := MainCheckoutOfTree(root); main != "" {
+		return filepath.Clean(main)
+	}
+	return root
+}
+
+// ClaudeSessionDir is the folder Claude Code works from for a session started in cwd: cwd with its symlinks resolved
+// (#2966). A session started through a link into a repository's subfolder is that subfolder, so the project key, the
+// settings and the .mcp.json walk all start from it. cwd, cleaned, when it cannot be resolved.
+func ClaudeSessionDir(cwd string) string {
+	if real, err := filepath.EvalSymlinks(cwd); err == nil {
+		return real
+	}
+	return filepath.Clean(cwd)
+}
+
+// ClaudeMcpJsonDirs lists the folders whose .mcp.json Claude Code loads for a session started in cwd, nearest first:
+// the session folder (ClaudeSessionDir) and each of its parents up to the file system's root, past the repository's
+// root and through the home folder (checked with Claude Code 2.1.339, #2883, and 2.1.349, #2966). nil for a relative
+// or empty cwd.
+func ClaudeMcpJsonDirs(cwd string) []string {
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		return nil
+	}
+	var rtn []string
+	for dir := ClaudeSessionDir(cwd); ; dir = filepath.Dir(dir) {
+		rtn = append(rtn, dir)
+		if dir == filepath.Dir(dir) {
+			return rtn
+		}
+	}
+}
+
 type WorktreeInfo struct {
 	Path   string `json:"path"`
 	Main   string `json:"main"`

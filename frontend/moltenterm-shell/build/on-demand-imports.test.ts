@@ -41,6 +41,11 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../boss/brokk-talk.tsx", "../brainstorm/brainstorm-prompts"],
         // The brainstorm panel loads into his group the first time the mode opens (#2285).
         ["../boss/brokk-group.tsx", "../brainstorm/brainstorm-panel"],
+        // Brokk's Agents panel and the agent queue it lists (FR-MC-056, #2995) load the first time the panel opens.
+        ["../boss/brokk-group.tsx", "./brokk-agents-panel"],
+        // Brokk's question about the queue and the priorities his agent proposed (FR-MC-055, #2986) load into his talk window
+        // the first time one stands before the developer.
+        ["../boss/brokk-talk.tsx", "./brokk-queue-card"],
         // The usage block under Brokk's square (the grid, the providers not used lately, a row's menu) loads once the window
         // is up; the rules that tell which plan usage calls him load when a reading first comes; the use of each agent
         // over 7 days loads when the hub or the group asks for it (#2341).
@@ -51,12 +56,20 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../palette/palette-actions.ts", "../brainstorm/brainstorm-replay"],
         // The annotate mode of the web page panel (#2327): its layer, model and painting load the first time it starts.
         ["../browser/browser-view.tsx", "./annotate-layer"],
+        // The Materials viewer's Markdown renderer (react-markdown and its plugins, FR-MAT-019, #3004) loads the first time
+        // a Markdown file is shown in the viewer.
+        ["../library/materials-viewer-stages.tsx", "./materials-viewer-markdown"],
         // The pick of who looks at a log watch card (FR-BOSS-012, NFR-BOSS-010): the notification host registers the
         // card's actions, and the picker loads the first time a pick is needed.
         ["../logwatch/logwatch-gestures.ts", "./logwatch-pick"],
         // The security fix block of the Integration list (FR-REV-036 AC17, #2591) loads when a dependency scan fails on
         // advisories no pull request caused.
         ["../reviews/reviews-view.tsx", "./reviews-security-fix"],
+        // The client of a pull request's explanation (FR-REV-039, #3129) loads the first time a Validate window reads or asks.
+        ["../review/review-explanation-wire.ts", "./explanation-client"],
+        // The code that tells wavesrv which pull requests are ready to merge, so that their explanations are written before
+        // a window opens (FR-REV-039, #3140), loads once the window is up, never with the startup.
+        ["../review/explanation-ahead-boot.ts", "./explanation-ahead"],
         // Wave's AI panel brings the AI SDK and zod (#2616): the workspace never mounts it, the app builder draws it.
         ["../lazy/aipanel-lazy.tsx", "@/app/aipanel/aipanel"],
         // The sysinfo chart's libraries, d3 with them, load when the first chart mounts (#2616).
@@ -66,6 +79,8 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../lazy/markdown-lazy.tsx", "../boss/brokk-markdown"],
         ["../companion/companion-view.tsx", "./companion-dashboard"],
         ["../releases/release-notes-host.tsx", "./release-notes-window"],
+        // The sign-in sheet of an AI account (#2904): the terminal and browser it hosts load with the first sign-in.
+        ["../settings/agent-accounts-signin-sheet-host.tsx", "./agent-accounts-signin-sheet"],
         // css-tree loads with the first background that names a URL, and with the vdom view (#2846).
         ["../lazy/css-tree-lazy.ts", "css-tree"],
         ["../../app/view/vdom/vdom-model.tsx", "@/app/view/vdom/vdom"],
@@ -85,10 +100,38 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../sessions/sessions-view-model.ts", "./sessions-view"],
         ["../tips/tips-view-model.ts", "./tips-view"],
         ["../../moltenterm-onboarding/onboarding-view-model.ts", "./onboarding-view"],
+        // What the first paint does not draw (#3022). The mod host starts once the workspace is on screen, and the app
+        // builder is the code of its own window.
+        ["../../wave.ts", "./molten/molten-start"],
+        ["../../wave.ts", "@/builder/builder-app"],
+        // Wave's onboarding and the builder's dialogs load when their modal is first drawn.
+        ["../../app/modals/modalregistry.tsx", "@/app/onboarding/onboarding"],
+        ["../../app/modals/modalregistry.tsx", "@/builder/builder-apppanel"],
+        ["../../app/modals/modalregistry.tsx", "@/builder/tabs/builder-secrettab"],
+        // The settings screen and its secrets list load with the first settings block.
+        ["../../app/view/waveconfig/waveconfig-model.ts", "../../../moltenterm-shell/settings/settings-view"],
+        ["../../app/view/waveconfig/waveconfig-model.ts", "@/app/view/waveconfig/secretscontent"],
+        // The connections menu loads with the first click on the header's icon.
+        ["../agent-links/agent-links-button.tsx", "./agent-links-menu"],
+        // The image of a dragged panel loads with the first drag.
+        ["../../layout/lib/TileLayout.tsx", "html-to-image"],
     ])("%s imports %s on demand only", (file, mod) => {
         const text = source(file);
         expect(staticImports(text)).not.toContain(mod);
         expect(text).toContain(`import("${mod}")`);
+    });
+
+    // The registry holds the on-demand modals under the name each component sets as its displayName, which is what
+    // `modalsModel.pushModal` pushes: the component is not loaded to read it (#3022).
+    it.each([
+        ["NewInstallOnboardingModal", "../../app/onboarding/onboarding.tsx"],
+        ["PublishAppModal", "../../builder/builder-apppanel.tsx"],
+        ["RenameFileModal", "../../builder/tabs/builder-filestab.tsx"],
+        ["DeleteFileModal", "../../builder/tabs/builder-filestab.tsx"],
+        ["SetSecretDialog", "../../builder/tabs/builder-secrettab.tsx"],
+    ])("the modal registry key %s is the displayName its component sets", (key, file) => {
+        expect(source(file)).toContain(`${key}.displayName = "${key}";`);
+        expect(source("../../app/modals/modalregistry.tsx")).toContain(`${key}: onDemandComponent(`);
     });
 
     // The Wave modules that drew them take them through those wrappers only (#2616).
@@ -146,6 +189,25 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
 
     it("css-tree is imported by no module: it comes through lazy/css-tree-lazy.ts", () => {
         expect(frontendOwnersOf((mod) => mod === "css-tree")).toEqual([]);
+    });
+
+    // What loads on demand reaches the page through a dynamic import alone (#3022): the builder's window, the mod host,
+    // the settings screen and the image library of a dragged panel.
+    it.each([
+        ["the app builder's window", /(^|\/)builder-app$/],
+        ["the mod host's start", /(^|\/)molten-start$/],
+        ["the settings screen", /(^|\/)settings-view$/],
+        ["the image library", /^html-to-image$/],
+        ["the explanations written ahead", /(^|\/)explanation-ahead$/],
+    ])("%s is imported statically by no module", (_name, isMod) => {
+        expect(frontendOwnersOf((mod) => isMod.test(mod))).toEqual([]);
+    });
+
+    // The connections menu is a chunk of the header's icon; the agent window, which loads on demand itself, shows it too.
+    it("the connections menu is imported statically by the agent window alone", () => {
+        expect(frontendOwnersOf((mod) => /(^|\/)agent-links-menu$/.test(mod))).toEqual([
+            "moltenterm-shell/agent-info/agent-info-window.tsx",
+        ]);
     });
 });
 

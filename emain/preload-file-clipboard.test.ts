@@ -25,4 +25,15 @@ describe("file clipboard preload", () => {
         expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith("moltenterm-copy-file", "/tmp/sample.md");
         expect(mocks.send).not.toHaveBeenCalled();
     });
+
+    // FR-FILE-006 (#2899): the list copy and the read of the clipboard's files, each on its own channel
+    it("copies a list of files, and reads the clipboard's files, each on its own channel, sending no event", async () => {
+        const api = mocks.expose.mock.calls.find(([name]) => name === "api")?.[1];
+        mocks.invoke.mockClear();
+        await api.copyFilesToClipboard(["/tmp/a.md", "/tmp/b"]);
+        expect(mocks.invoke).toHaveBeenLastCalledWith("moltenterm-copy-files", ["/tmp/a.md", "/tmp/b"]);
+        await api.readClipboardFiles();
+        expect(mocks.invoke).toHaveBeenLastCalledWith("moltenterm-read-clipboard-files");
+        expect(mocks.send).not.toHaveBeenCalled();
+    });
 });

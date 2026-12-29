@@ -144,12 +144,12 @@ func runState(sa StateArgs, env Env) (bool, int) {
 // StateArgsRequest is the report `molten agent state` sends for its arguments in the pane blockId; send false when it
 // reports nothing (StateRequestFrom).
 func StateArgsRequest(sa StateArgs, blockId string, stdin io.Reader, getenv func(string) string) (AgentStateRequest, bool) {
-	message, subagent, send := StateRequestFrom(sa.State, sa.Message, sa.Stdin, stdin)
+	f, send := StateRequestFrom(sa.State, sa.Message, sa.Stdin, stdin)
 	if !send {
 		return AgentStateRequest{}, false
 	}
-	return AgentStateRequest{BlockId: blockId, State: sa.State, Agent: sa.Agent, Message: message, Subagent: subagent,
-		Provider: ProviderHostFor(sa.Agent, getenv)}, true
+	return AgentStateRequest{BlockId: blockId, State: sa.State, Agent: sa.Agent, Message: f.Message, Subagent: f.Subagent,
+		WaitFor: f.WaitFor, Transcript: f.Transcript, Provider: ProviderHostFor(sa.Agent, getenv)}, true
 }
 
 // SendAgentState reports a state on its own connection.

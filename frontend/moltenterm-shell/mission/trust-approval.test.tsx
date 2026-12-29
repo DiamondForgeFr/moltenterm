@@ -5,11 +5,23 @@ import { ClientModel } from "@/app/store/client-model";
 import { atom } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { I18nModel } from "../i18n/i18n";
 import en from "../i18n/locales/en.json";
+import fr from "../i18n/locales/fr.json";
 import { MoltentermNotification, NotificationKeyPrefix } from "../notifications-model";
 import { AgentBar } from "../reviews/reviews-agent-bar";
 import { TrustPrompt } from "./runs-view";
 import { trustAskDirs, trustAskOf, trustReviewAction, TrustReviewGesture } from "./trust-approval-model";
+
+function inFrench<T>(fn: () => T): T {
+    const i18n = I18nModel.getInstance();
+    try {
+        i18n.setLanguageSetting("fr");
+        return fn();
+    } finally {
+        i18n.setLanguageSetting("");
+    }
+}
 
 function trustEntry(over: Partial<MoltentermNotification> = {}): MoltentermNotification {
     return {
@@ -125,5 +137,105 @@ describe("trust approval (#1017)", () => {
         expect(approve).toContain("web$ npm test");
         const run = renderToStaticMarkup(<TrustPrompt {...props} />);
         expect(run).toContain(en.mc.trust.trustAndRun);
+        expect(run).not.toContain("mc-trust-where");
+    });
+
+    // The server words each job's line from the placement the file gives it and the project's switch (#2981), so the sheet
+    // never promises "when this computer is loaded" to a job that goes remote every time, or to one that always runs here.
+    const SheetPlacement = en.server.mission.ci.placement.sheet;
+    const escaped = (text: string) => text.replace(/'/g, "&#x27;");
+    const sheetCommands = [
+        {
+            kind: "ci",
+            id: "everywhere",
+            run: "a",
+            remote: ["wf / Public"],
+            where: "by the repository's visibility",
+            wheretext: { code: "mission.ci.placement.sheet.byVisibility", vars: { jobs: "wf / Public" } },
+        },
+        {
+            kind: "ci",
+            id: "never",
+            run: "b",
+            placement: "loaded",
+            remote: ["wf / NoSwitch"],
+            where: "runs here",
+            wheretext: {
+                code: "mission.ci.placement.sheet.noOverflow",
+                vars: { trunk: "develop", jobs: "wf / NoSwitch" },
+            },
+        },
+        {
+            kind: "ci",
+            id: "gold",
+            run: "c",
+            pinned: true,
+            where: "needs this computer",
+            wheretext: { code: "mission.ci.placement.sheet.pinned" },
+        },
+        { kind: "ci", id: "plain", run: "d" },
+        {
+            kind: "cioverflow",
+            id: "overflow",
+            run: "github-actions, workflows of origin/develop, by repository visibility",
+        },
+    ];
+
+    it("shows where each job goes and why, not a rule that holds for another job (#2981)", () => {
+        const info = { hash: "h", commands: sheetCommands };
+        const html = renderToStaticMarkup(
+            <TrustPrompt projectName="App" dir="/p/App" info={info} onTrust={() => {}} onCancel={() => {}} />
+        );
+        expect(html).toContain(escaped(SheetPlacement.byVisibility.replace("{jobs}", "wf / Public")));
+        expect(html).toContain(
+            escaped(SheetPlacement.noOverflow.replace("{trunk}", "develop").replace("{jobs}", "wf / NoSwitch"))
+        );
+        expect(html).toContain(SheetPlacement.pinned);
+        expect(html.match(/data-testid="mc-trust-where"/g)).toHaveLength(3);
+        expect(html).not.toContain("When this computer is loaded, these remote jobs give its verdict");
+        expect(html).toContain("github-actions, workflows of origin/develop, by repository visibility");
+    });
+
+    it("words the lines in French too, and shows the English the server sent for a code it does not know", () => {
+        const french = inFrench(() =>
+            renderToStaticMarkup(
+                <TrustPrompt
+                    projectName="App"
+                    dir="/p/App"
+                    info={{ hash: "h", commands: sheetCommands }}
+                    onTrust={() => {}}
+                    onCancel={() => {}}
+                />
+            )
+        );
+        expect(french).toContain(escaped(fr.server.mission.ci.placement.sheet.pinned));
+        expect(french).toContain(
+            escaped(
+                fr.server.mission.ci.placement.sheet.noOverflow
+                    .replace("{trunk}", "develop")
+                    .replace("{jobs}", "wf / NoSwitch")
+            )
+        );
+        const unknown = renderToStaticMarkup(
+            <TrustPrompt
+                projectName="App"
+                dir="/p/App"
+                info={{
+                    hash: "h",
+                    commands: [
+                        {
+                            kind: "ci",
+                            id: "x",
+                            run: "a",
+                            where: "runs here: said in English",
+                            wheretext: { code: "mission.ci.placement.sheet.nope" },
+                        },
+                    ],
+                }}
+                onTrust={() => {}}
+                onCancel={() => {}}
+            />
+        );
+        expect(unknown).toContain("runs here: said in English");
     });
 });

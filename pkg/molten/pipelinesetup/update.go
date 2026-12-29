@@ -23,8 +23,9 @@ import (
 // they choose the new version.
 
 const (
-	// 1: the first template (#1030); 2: the pull-request flow, the reconciliation and the version labels (#1046).
-	TemplateVersion = 2
+	// 1: the first template (#1030); 2: the pull-request flow, the reconciliation and the version labels (#1046); 3: the
+	// promotion names its tag, so that a version frozen on its release line promotes the line (FR-REL-007, #2911).
+	TemplateVersion = 3
 
 	// What MoltenTerm wrote: the template version and a short hash of each step it wrote as drafted.
 	RecordFile = ".molten/release-setup.json"

@@ -18,6 +18,7 @@ import { StepBar, type StepBarStep, type StepStatus, StepTimeline, type Timeline
 import { DominoLoader } from "../suite/suite";
 import { useCopiedFlash } from "../suite/use-copied-flash";
 import { duration } from "../time-format";
+import { PhaseWhereTrail } from "./cicd-where";
 import { logTail } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
 import { BandRow, RowPhase, RowTone, saysOf } from "./run-row-model";
@@ -245,6 +246,9 @@ export type RunRowProps = {
     // Where the run is (a Tag, #2747): right after its name, so it reads before the bar, in both densities. A full row that
     // has one gives its first column more room, so a long name still keeps some.
     place?: ReactNode;
+    // Full only: the Tags of a run that runs in more than one place (#2984), on a line of their own under the context, where
+    // `place` would not leave the name room.
+    places?: ReactNode;
     // Compact only: the mark in place of the tone's (a finished run is ready), how long it took when the row's times do not
     // say it ("waiting", "2nd"), and when it ended or was asked, as words.
     mark?: ReactNode;
@@ -271,6 +275,7 @@ function FullRunRow({
     extra,
     stepsUnfolded,
     place,
+    places,
 }: RunRowProps) {
     const t = useT();
     // Unfolded steps keep one line of the row: why a run stopped, which the timeline does not say.
@@ -284,7 +289,7 @@ function FullRunRow({
             <div
                 className={cn(
                     "grid grid-cols-1 gap-x-6 gap-y-2.5 px-4 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:items-center",
-                    place == null
+                    place == null && places == null
                         ? "@min-[56rem]:grid-cols-[minmax(0,13rem)_minmax(9rem,1fr)_auto_auto]"
                         : "@min-[56rem]:grid-cols-[minmax(0,18rem)_minmax(9rem,1fr)_auto_auto]"
                 )}
@@ -302,6 +307,11 @@ function FullRunRow({
                             <span className="truncate text-12 text-muted" data-tip={row.context}>
                                 {row.context}
                             </span>
+                        ) : null}
+                        {places != null ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="run-row-places">
+                                {places}
+                            </div>
                         ) : null}
                     </div>
                 </div>
@@ -441,14 +451,30 @@ function timelineTime(current: RowPhase | undefined, t: ReturnType<typeof useT>)
 // bar, the done steps folded into one line, the step that runs washed in its state, and the ones to come. title is the
 // head's word, the run's name by default. A run that goes says what only its running step has to say (its progress); a run
 // that ended says how long each of its steps took, when its phases carry it (fullMeta, #2699: the trunk's CI jobs).
-export function RunSteps({ row, title, fullMeta }: { row: BandRow; title?: string; fullMeta?: boolean }) {
+export function RunSteps({
+    row,
+    title,
+    fullMeta,
+    hold,
+}: {
+    row: BandRow;
+    title?: string;
+    fullMeta?: boolean;
+    // What the run waits for with nothing of it started (#2984): said in the head in the quiet colour, since it is not the
+    // developer's turn.
+    hold?: string;
+}) {
     const t = useT();
     const tc = useTCount();
+    // A run that handed a job over or took one back keeps its done steps listed: the place of each one is what the run says.
+    const handed = row.phases.some((phase) => phase.where?.kind === "remote" || phase.where?.kind === "back");
     const steps = row.phases.map(
         (phase): TimelineStep => ({
             text: phase.lane ? `${phase.label} · ${phase.lane}` : phase.label,
             status: PhaseStep[phase.status],
-            meta: !fullMeta && (phase.status === "done" || phase.status === "todo") ? "" : phase.progress,
+            meta:
+                phase.meta ?? (!fullMeta && (phase.status === "done" || phase.status === "todo") ? "" : phase.progress),
+            trail: phase.where ? <PhaseWhereTrail where={phase.where} /> : undefined,
         })
     );
     return (
@@ -456,7 +482,9 @@ export function RunSteps({ row, title, fullMeta }: { row: BandRow; title?: strin
             title={title ?? row.name}
             label={t("mc.run.steps.label", { name: row.name })}
             steps={steps}
-            time={timelineTime(currentPhase(row), t)}
+            time={hold ?? timelineTime(currentPhase(row), t)}
+            timeQuiet={hold != null}
+            doneShown={handed ? row.phases.length : undefined}
             timeTone={
                 currentPhase(row)?.status === "failed"
                     ? "failed"
@@ -503,7 +531,18 @@ export function RunUnfolded({ steps, log }: { steps?: ReactNode; log?: ReactNode
 
 // The last lines of a run's log as they come, in a dark area without a frame under the run's row, with the whole log
 // and a copy of it a click away. bare: it sits in a cell of RunUnfolded, which gives it its place.
-export function RunLogArea({ log, testId, bare }: { log: string; testId?: string; bare?: boolean }) {
+export function RunLogArea({
+    log,
+    testId,
+    bare,
+    more,
+}: {
+    log: string;
+    testId?: string;
+    bare?: boolean;
+    // After Copy, on the footer's line: a link the run has (the remote run its job ran as, #2984).
+    more?: ReactNode;
+}) {
     const t = useT();
     const [whole, setWhole] = useState(false);
     const [copied, flashCopied] = useCopiedFlash();
@@ -558,6 +597,7 @@ export function RunLogArea({ log, testId, bare }: { log: string; testId?: string
                 <MoltenButton variant="link" type="button" onClick={copy} data-testid="run-row-log-copy">
                     {copied ? t("mc.frame.copied") : t("project.band.copyLog")}
                 </MoltenButton>
+                {more}
             </div>
         </div>
     );

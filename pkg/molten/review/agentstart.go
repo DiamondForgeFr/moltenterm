@@ -55,12 +55,19 @@ type AgentOrigin struct {
 	Tag   string `json:"tag,omitempty"`
 	Phase string `json:"phase,omitempty"`
 	Step  string `json:"step,omitempty"`
+	// From: the release line a carry agent's fix comes from; its target is Base (#2912).
+	From string `json:"from,omitempty"`
 	// Ticket and Advisories: the ticket and the advisories a security fix's agent works on (#2589).
 	Ticket     int    `json:"ticket,omitempty"`
 	Advisories string `json:"advisories,omitempty"`
 	// Auto: started without a click, under the developer's consent (#2589).
-	Auto bool   `json:"auto,omitempty"`
-	Mode string `json:"mode"`
+	Auto bool `json:"auto,omitempty"`
+	// Launch: the agent queue's launch the agent was started for (#2985); a start interrupted by a stop of MoltenTerm is
+	// found by it.
+	Launch string `json:"launch,omitempty"`
+	// Title: the title of the ticket a queued launch's agent works on, for the project view's line of it (#2995).
+	Title string `json:"title,omitempty"`
+	Mode  string `json:"mode"`
 	// At: when the developer asked, Unix milliseconds.
 	At int64 `json:"at"`
 }

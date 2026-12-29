@@ -25,6 +25,10 @@ type WshRpcFileInterface interface {
 	FileJoinCommand(ctx context.Context, paths []string) (*FileInfo, error)
 	FileListStreamCommand(ctx context.Context, data FileListData) <-chan RespOrErrorUnion[CommandRemoteListEntriesRtnData]
 	FileStreamCommand(ctx context.Context, data CommandFileStreamData) (*FileInfo, error)
+	// MOLTENTERM-PATCH (#2899): copy and move of files and folders (FR-FILE-006), types in moltenterm_filetransfer.go
+	FileTransferCheckCommand(ctx context.Context, data CommandFileTransferCheckData) (*FileTransferCheckRtnData, error)
+	FileTransferCommand(ctx context.Context, data CommandFileTransferData) (*FileTransferRtnData, error)
+	FileTransferCancelCommand(ctx context.Context, data CommandFileTransferCancelData) (bool, error)
 }
 
 type WshRpcRemoteFileInterface interface {
@@ -39,6 +43,10 @@ type WshRpcRemoteFileInterface interface {
 	RemoteWriteFileCommand(ctx context.Context, data FileData) error
 	RemoteFileJoinCommand(ctx context.Context, paths []string) (*FileInfo, error)
 	RemoteMkdirCommand(ctx context.Context, path string) error
+	// MOLTENTERM-PATCH (#2899): the engine of FR-FILE-006 runs on the host that owns both ends
+	RemoteFileTransferCheckCommand(ctx context.Context, data CommandRemoteFileTransferCheckData) (*FileTransferCheckRtnData, error)
+	RemoteFileTransferCommand(ctx context.Context, data CommandRemoteFileTransferData) (*FileTransferRtnData, error)
+	RemoteFileTransferCancelCommand(ctx context.Context, data CommandFileTransferCancelData) (bool, error)
 }
 
 type FileDataAt struct {

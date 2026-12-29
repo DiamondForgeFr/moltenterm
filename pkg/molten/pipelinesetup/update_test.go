@@ -41,6 +41,12 @@ func pre1046Repository(t *testing.T, edit func(string) string) string {
 	return dir
 }
 
+// withPromoteTag gives the fixture's promote steps the tag the template passes them since template 3 (#2911), for the
+// tests that follow something else than the offer of that change.
+func withPromoteTag(text string) string {
+	return strings.ReplaceAll(text, `"run": "molten release promote --workflow test.yml"`, `"run": "molten release promote --workflow test.yml --tag {tag}"`)
+}
+
 // updateAndMerge opens the update's pull request and merges it.
 func updateAndMerge(t *testing.T, s *Setup, req UpdateRequest) PrJob {
 	t.Helper()
@@ -276,7 +282,7 @@ func TestUpdateRefusesAChangedFileOrList(t *testing.T) {
 // An unprotected release branch keeps the promotion: a pre-#1046 pipeline only gets the version labels.
 func TestCheckUnprotectedPre1046PipelineOffersTheLabelsOnly(t *testing.T) {
 	t.Parallel()
-	dir := pre1046Repository(t, nil)
+	dir := pre1046Repository(t, withPromoteTag)
 	s := MakeSetup(githubAs(t, "[]", nil), nil)
 	check, err := s.Check(context.Background(), CheckRequest{Dir: dir})
 	if err != nil {
@@ -287,6 +293,49 @@ func TestCheckUnprotectedPre1046PipelineOffersTheLabelsOnly(t *testing.T) {
 	}
 	if len(check.Reasons) != 1 || check.Reasons[0].Code != UpdateReasonLabels || check.Reasons[0].Detail != "3" {
 		t.Fatalf("reasons: %+v", check.Reasons)
+	}
+}
+
+// FR-REL-007 (#2911): the promotion names its tag since template 3, so that a version frozen on its release line promotes
+// the line. A project set up before is offered the change as the template's own (never as an edit of its developer), and
+// the update writes it.
+func TestCheckOffersTheTagToThePromoteStepOfAnOlderSetup(t *testing.T) {
+	t.Parallel()
+	dir := pre1046Repository(t, nil)
+	s := prSetup(t, &fakeForge{}, "[]")
+	ctx := context.Background()
+	check, err := s.Check(ctx, CheckRequest{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ChangeKeys(check.Changes), ","); got != "changed:public/promote,changed:rc/promote,versions:versions" {
+		t.Fatalf("changes: %s", got)
+	}
+	for _, key := range []string{"rc/promote", "public/promote"} {
+		c, _ := changeByKey(check.Changes, key)
+		if c.Customised || !c.Take || strings.Contains(c.Before, "--tag") || !strings.Contains(c.After, "molten release promote --workflow test.yml --tag {tag}") {
+			t.Fatalf("%s: %+v", key, c)
+		}
+	}
+	if got := reasonCodes(check.Reasons); got != UpdateReasonLabels+","+UpdateReasonTemplate {
+		t.Fatalf("reasons: %s", got)
+	}
+	updateAndMerge(t, s, UpdateRequest{Dir: dir, Base: check.Base, Signature: check.Signature})
+	release := readPipeline(t, dir).Release
+	for _, steps := range [][]molten.PipelineStep{release.Rc, release.Public} {
+		if promote, ok := stepById(steps, "promote"); !ok || promote.Run != "molten release promote --workflow test.yml --tag {tag}" {
+			t.Fatalf("the update did not give the promote step its tag: %+v", promote)
+		}
+	}
+	if rec := readRecordFile(t, dir); rec == nil || rec.Template != TemplateVersion || rec.Steps["rc/promote"] == "" || rec.Steps["public/promote"] == "" {
+		t.Fatalf("record: %+v", rec)
+	}
+	again, err := s.Check(ctx, CheckRequest{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.State != UpdateStateUpToDate || len(again.Changes) != 0 {
+		t.Fatalf("after the update: %s %v", again.State, ChangeKeys(again.Changes))
 	}
 }
 

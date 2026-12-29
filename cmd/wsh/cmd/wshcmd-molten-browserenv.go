@@ -122,6 +122,16 @@ func moltenBrowserEnvRun(arg string) error {
 	if moltenBrowserEnvRpcErr != nil || RpcClient == nil || tabId == "" {
 		return moltenOsOpen(page)
 	}
+	// An account's sign-in terminal sends its page to the pane of its sheet whatever the site's engine, and a page it
+	// cannot send never lands in a workspace's panel (#2904).
+	if pane := signInSheetPane(); pane != "" {
+		err := queueInSignInSheet(pane, func(id string) waveobj.MetaMapType { return molten.BrowserEnvRequestMeta(id, page, false) })
+		if err != nil {
+			WriteStderr("molten-open: %v; opening it with the system instead\n", err)
+			return moltenOsOpen(page)
+		}
+		return nil
+	}
 	err := moltenBrowserEnvQueue(tabId, page)
 	if err != nil {
 		WriteStderr("molten-open: %v; opening it with the system instead\n", err)

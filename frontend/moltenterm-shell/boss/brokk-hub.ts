@@ -11,6 +11,7 @@
 // are tested without a wait. It is part of the bubble's up-front JavaScript: it imports nothing of the portrait.
 
 import type { AgentSeenView, AgentStatesData } from "../agent-state-model";
+import { sameSourcesInView } from "../source-in-view";
 import type { ToHandleItem } from "./boss-to-handle-model";
 import { GateEvent, gateHold } from "./brokk-gate";
 import type { PanelId } from "./brokk-group-model";
@@ -82,24 +83,6 @@ function sameView(a: HubView, b: HubView): boolean {
         a.heldKeys.join("\n") === b.heldKeys.join("\n") &&
         a.laterUntil === b.laterUntil &&
         a.ready === b.ready
-    );
-}
-
-function sameItems(a: string[], b: string[]): boolean {
-    const x = a ?? [];
-    const y = b ?? [];
-    return x.length === y.length && x.every((value, i) => value === y[i]);
-}
-
-// The focused block does not matter to what is in view: only the blocks and the projects shown do.
-function sameSeenView(a: AgentSeenView, b: AgentSeenView): boolean {
-    return (
-        a === b ||
-        (a != null &&
-            b != null &&
-            !!a.active === !!b.active &&
-            sameItems(a.blockIds, b.blockIds) &&
-            sameItems(a.prDirs, b.prDirs))
     );
 }
 
@@ -256,7 +239,7 @@ export class BrokkHub {
 
     // What this tab view shows (source-in-view.ts, #2166): an event whose source is in it is held back.
     inView(view: AgentSeenView): void {
-        if (sameSeenView(this.model.view, view)) {
+        if (sameSourcesInView(this.model.view, view)) {
             return;
         }
         this.run({ type: "view", view });

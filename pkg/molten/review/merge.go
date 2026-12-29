@@ -18,6 +18,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentsign"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -47,6 +48,10 @@ const (
 	CheckIdBehind   = "behind"
 	CheckIdComments = "comments"
 	CheckIdRestart  = "restart"
+	// rebase: GitHub cannot merge the branch by rebase (#2946), a merge commit in it; the sheet offers the ways out.
+	CheckIdRebase = "rebase"
+	// stacked: the branch is built on another open PR (#2953); merged alone it would bring that PR's commits with it.
+	CheckIdStacked = "stacked"
 
 	StepUpdate = "update"
 	StepWaitCi = "waitci"
@@ -85,6 +90,9 @@ const (
 	CheckCodeBehind          = "behind"
 	CheckCodeUnpublished     = "unpublished"
 	CheckCodeInFlight        = "inflight"
+	CheckCodeMergeCommit     = "mergecommit"
+	// stacked: built on the open PRs in Names (#2953); the plan's Stacked describes them.
+	CheckCodeStacked = "stacked"
 
 	// What the sheet writes about a merge's outcome (MergeRecord.Code).
 	MergeCodeMerged         = "merged"
@@ -108,6 +116,8 @@ const (
 	MergeCodeQueueClosed    = "queueclosed"
 	MergeCodeQueueTimeout   = "queuetimeout"
 	MergeCodeQueueStopped   = "queuestopped"
+	// cannotrebase: GitHub cannot merge the branch by rebase (a merge commit in it, #2946); nothing was merged.
+	MergeCodeCannotRebase = "cannotrebase"
 
 	// The errors of the merge commands, as codes the sheet translates (mergeErrorPrefix + code).
 	MergeErrRunning  = "running"
@@ -117,6 +127,8 @@ const (
 	MergeErrConfirm  = "confirm"
 	MergeErrNotFound = "nomerge"
 	MergeErrMethod   = "method"
+	// cannotrebase: a rebase merge asked for a branch GitHub cannot rebase (#2946).
+	MergeErrCannotRebase = "cannotrebase"
 
 	mergeErrorPrefix = "molten-review-merge:"
 )
@@ -137,7 +149,7 @@ const (
 	maxBlockedPolls = 8
 )
 
-var prViewFields = "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,closingIssuesReferences,mergeCommit,body,author"
+var prViewFields = "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,closingIssuesReferences,mergeCommit,body,author,isCrossRepository,reviewDecision"
 
 // GhRunner runs gh in a folder; tests fake it.
 type GhRunner func(ctx context.Context, dir string, args ...string) ([]byte, error)
@@ -155,6 +167,17 @@ type MergeCheck struct {
 	PrState string   `json:"prstate,omitempty"`
 }
 
+// StackedPr is an open PR a branch is built on (#2953), as GitHub has it now: the sheet names it and opens it.
+type StackedPr struct {
+	Number  int    `json:"number"`
+	Title   string `json:"title,omitempty"`
+	Url     string `json:"url,omitempty"`
+	HeadRef string `json:"headref"`
+	BaseRef string `json:"baseref"`
+	HeadOid string `json:"headoid"`
+	Draft   bool   `json:"draft,omitempty"`
+}
+
 // MergeStep is a step of the merge; the sheet writes it from the plan's branches and head.
 type MergeStep struct {
 	Id string `json:"id"`
@@ -169,6 +192,9 @@ type MergePlanRequest struct {
 	Dir string `json:"dir"`
 	// Ticket: the Review tab's (closingIssuesReferences, else the branch pattern); the PR's closing reference otherwise.
 	Ticket int `json:"ticket,omitempty"`
+	// Head: the head the row showed when Validate was clicked (FR-REV-037); a PR whose head is another one is not
+	// planned for merging, the developer sees its new commits first. Empty for a plan asked from a Review tab.
+	Head string `json:"head,omitempty"`
 }
 
 type MergePlan struct {
@@ -198,7 +224,14 @@ type MergePlan struct {
 	MethodRefused string `json:"methodrefused,omitempty"`
 	// Release: a release pull request (molten.ReleasePr…, #2562), which defaults to a merge commit; any other method asks
 	// for the developer's confirmation (WarningReleaseMethod) and its merge leaves the remembered method alone.
-	Release string              `json:"release,omitempty"`
+	Release string `json:"release,omitempty"`
+	// CannotRebase: GitHub says it cannot rebase the branch (canBeRebased false, a merge commit in it, #2946) while the
+	// rebase method is allowed: a rebase merge would be refused, so the sheet flags it before the developer validates and
+	// offers the agent's linear rebase or another method.
+	CannotRebase bool `json:"cannotrebase,omitempty"`
+	// Stacked: the open PRs the branch is built on (#2953), as the Reviews forecast found them and GitHub still has them
+	// open. Merging this one alone is refused, as in the group merge: the sheet offers both in order, or the other one.
+	Stacked []StackedPr         `json:"stacked,omitempty"`
 	Checks  []MergeCheck        `json:"checks"`
 	Steps   []MergeStep         `json:"steps"`
 	Cleanup []CleanupStepResult `json:"cleanup"`
@@ -218,6 +251,9 @@ type MergePlan struct {
 	redNames []string
 	// batch: the PRs a batch merge still has to merge after this one (FR-REV-025).
 	batch []int
+	// closing: the issues the PR closes (closingIssuesReferences), so the plan sheet says which tickets the cleanup
+	// closes and moves to Done (#3079).
+	closing []int
 }
 
 type MergeRequest struct {
@@ -296,6 +332,10 @@ type ghMergePr struct {
 	Author struct {
 		Login string `json:"login"`
 	} `json:"author"`
+	IsCrossRepository bool `json:"isCrossRepository"`
+	// ReviewDecision: "CHANGES_REQUESTED" stops the merge (FR-REV-037); threads: the review threads, read by inputs.
+	ReviewDecision string `json:"reviewDecision"`
+	threads        mergeThreads
 }
 
 type runningMerge struct {
@@ -333,6 +373,9 @@ type Merger struct {
 	localBusy  func(dir string) bool
 	// releaseKind: which release pull request goes from head into base (molten.ReleasePr…, #2562), "" for any other.
 	releaseKind func(dir string, head string, base string) string
+	// stackedOn: the PRs the last Reviews forecast found a PR's head built on (#2953), Forecaster.StackedOn; nil knows
+	// nothing.
+	stackedOn func(dir string, number int, head string) []int
 }
 
 func MakeMerger(store *Store, gh GhRunner, publish func(k PrKey, state State)) *Merger {
@@ -412,6 +455,55 @@ func (m *Merger) viewPr(ctx context.Context, dir string, k PrKey) (ghMergePr, er
 		return pr, fmt.Errorf("gh pr view did not answer pull request #%d", k.Number)
 	}
 	return pr, nil
+}
+
+// cannotRebase: GitHub says it cannot rebase the PR's branch (#2946). gh pr view does not give canBeRebased, the REST
+// pull request does, as rebaseable; null while GitHub computes it, an error or an unreadable answer all read as not known,
+// and only a plain false flags the PR. The repository is in the path: gh api takes no --repo.
+func (m *Merger) cannotRebase(ctx context.Context, dir string, k PrKey) bool {
+	if m.gh == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, ghCallTimeout)
+	defer cancel()
+	out, err := m.gh(ctx, dir, "api", "repos/"+k.Repo+"/pulls/"+strconv.Itoa(k.Number), "--jq", ".rebaseable")
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == "false"
+}
+
+// stackedBases: the open PRs the PR's head is built on (#2953). The facts are the Reviews forecast's, never computed
+// here; each base is read again on GitHub, and one merged, closed or unreadable since is left out: only an open base
+// holds the merge.
+func (m *Merger) stackedBases(ctx context.Context, dir string, k PrKey, head string) []StackedPr {
+	if m.stackedOn == nil {
+		return nil
+	}
+	var rtn []StackedPr
+	for _, n := range m.stackedOn(dir, k.Number, head) {
+		if n == k.Number {
+			continue
+		}
+		base, err := m.viewPr(ctx, dir, PrKey{Repo: k.Repo, Number: n})
+		if err != nil || !strings.EqualFold(base.State, "OPEN") {
+			continue
+		}
+		rtn = append(rtn, StackedPr{Number: n, Title: base.Title, Url: base.Url, HeadRef: base.HeadRefName, BaseRef: base.BaseRefName,
+			HeadOid: base.HeadRefOid, Draft: base.IsDraft})
+	}
+	return rtn
+}
+
+// cannotRebaseError: GitHub refused a rebase merge because it cannot rebase the branch (REST 405 "This branch can't be
+// rebased", #2946).
+func cannotRebaseError(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "can't be rebased") || strings.Contains(text, "cannot be rebased") ||
+		strings.Contains(text, "can not be rebased") || strings.Contains(text, "can’t be rebased")
 }
 
 func checkNames(checks []mission.ReviewCheck) []string {
@@ -515,7 +607,7 @@ func evaluate(pr ghMergePr, ci mission.ReviewCi, unpublished int, restart *Round
 		restartCheck.State, restartCheck.Code = CheckWarn, CheckCodeInFlight
 	}
 	checks = append(checks, restartCheck)
-	return checks
+	return append(checks, reviewChecks(pr)...)
 }
 
 // restartInFlight: the last round was handed back to an agent (Restart work, FR-REV-011) and the head did not move
@@ -596,16 +688,20 @@ func warningsOf(checks []MergeCheck) []string {
 	return rtn
 }
 
-func ticketOf(req int, pr ghMergePr) int {
+// closingOf: the issues the PR closes, GitHub's references then its body's keywords, as the cleanup reads them (#3079).
+func closingOf(repo string, pr ghMergePr) []int {
+	refs := make([]int, 0, len(pr.ClosingIssuesReferences))
+	for _, ref := range pr.ClosingIssuesReferences {
+		refs = append(refs, ref.Number)
+	}
+	return ticketref.ClosingIssues(refs, pr.Body, repo)
+}
+
+func ticketOf(req int, closing []int) int {
 	if req > 0 {
 		return req
 	}
-	for _, ref := range pr.ClosingIssuesReferences {
-		if ref.Number > 0 {
-			return ref.Number
-		}
-	}
-	return 0
+	return ticketref.Closing(closing)
 }
 
 func (m *Merger) inputs(ctx context.Context, dir string, k PrKey) (ghMergePr, mission.ReviewCi, int, State, error) {
@@ -619,6 +715,9 @@ func (m *Merger) inputs(ctx context.Context, dir string, k PrKey) (ghMergePr, mi
 	ci, err := mission.ParseReviewChecks(pr.StatusCheckRollup)
 	if err != nil {
 		return pr, ci, 0, State{}, uimsg.Errorf(uimsg.Make("review.checks", "detail", uimsg.Detail(err)), "the checks could not be read: %v", err)
+	}
+	if pr.threads, err = m.readThreads(ctx, dir, k); err != nil {
+		return pr, ci, 0, State{}, uimsg.Errorf(uimsg.Make("review.readpr", "detail", err.Error()), "%w", err)
 	}
 	unpublished, err := m.store.Unpublished(k)
 	if err != nil {
@@ -643,8 +742,17 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	if err != nil {
 		return MergePlan{}, err
 	}
-	checks := evaluate(pr, ci, unpublished, restartInFlight(state, pr.HeadRefOid))
+	checks := append(evaluate(pr, ci, unpublished, restartInFlight(state, pr.HeadRefOid)), headCheck(req.Head, pr)...)
+	stacked := m.stackedBases(ctx, req.Dir, req.PrKey, pr.HeadRefOid)
+	if len(stacked) > 0 {
+		names := make([]string, 0, len(stacked))
+		for _, s := range stacked {
+			names = append(names, strconv.Itoa(s.Number))
+		}
+		checks = append(checks, MergeCheck{Id: CheckIdStacked, State: CheckFail, Code: CheckCodeStacked, Names: names, Base: pr.BaseRefName})
+	}
 	blocking := blockingOf(checks)
+	closing := closingOf(req.Repo, pr)
 	plan := MergePlan{
 		Id:         uuid.NewString(),
 		Repo:       req.Repo,
@@ -652,7 +760,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 		Dir:        req.Dir,
 		Title:      pr.Title,
 		Url:        pr.Url,
-		Ticket:     ticketOf(req.Ticket, pr),
+		Ticket:     ticketOf(req.Ticket, closing),
 		HeadRef:    pr.HeadRefName,
 		BaseRef:    pr.BaseRefName,
 		HeadOid:    pr.HeadRefOid,
@@ -661,6 +769,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 		Mergeable:  pr.Mergeable,
 		Behind:     strings.EqualFold(pr.MergeStateStatus, "BEHIND"),
 		Checks:     checks,
+		Stacked:    stacked,
 		CanMerge:   blocking == nil,
 		Warnings:   warningsOf(checks),
 		CreatedAt:  m.now().UnixMilli(),
@@ -670,6 +779,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	if blocking != nil {
 		plan.Blocking = blocking.Id
 	}
+	plan.closing = closing
 	if queueable(checks) {
 		plan.GreenOnly = m.greenOnly != nil && m.greenOnly()
 		plan.CanQueue = !plan.GreenOnly
@@ -681,6 +791,10 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	}
 	plan.Methods, plan.Method, plan.MethodRule, plan.Queue = methods.methods, methods.method, methods.rule, methods.queue
 	plan.MethodRefused = methods.refused
+	if hasMethod(plan.Methods, MergeMethodRebase) && !plan.Queue && m.cannotRebase(ctx, req.Dir, req.PrKey) {
+		plan.CannotRebase = true
+		plan.Checks = append(plan.Checks, MergeCheck{Id: CheckIdRebase, State: CheckInfo, Code: CheckCodeMergeCommit, Base: pr.BaseRefName})
+	}
 	plan.Steps = planSteps(plan)
 	plan.Cleanup = currentPostMerge().Plan(ctx, plan.mergedPr("", ""))
 	if plan.Cleanup == nil {
@@ -703,7 +817,7 @@ func (p MergePlan) mergedPr(head string, merged string) MergedPr {
 	if head == "" {
 		head = p.HeadOid
 	}
-	pr := MergedPr{Dir: p.Dir, Repo: p.Repo, Number: p.Number, Ticket: p.Ticket, Url: p.Url, HeadRef: p.HeadRef, BaseRef: p.BaseRef, HeadOid: head, MergedOid: merged, BatchPrs: p.batch}
+	pr := MergedPr{Dir: p.Dir, Repo: p.Repo, Number: p.Number, Ticket: p.Ticket, Url: p.Url, HeadRef: p.HeadRef, BaseRef: p.BaseRef, HeadOid: head, MergedOid: merged, BatchPrs: p.batch, Closing: p.closing}
 	for _, step := range p.Cleanup {
 		if step.Id == CleanupStepAgentTree && step.Code == CleanupCodeWillRemove {
 			pr.AgentTree = step.Path
@@ -742,6 +856,9 @@ func (m *Merger) takePlan(req MergeRequest) (MergePlan, *runningMerge, chan stru
 	}
 	if req.Method != "" {
 		plan.Method = req.Method
+	}
+	if plan.CannotRebase && plan.Method == MergeMethodRebase {
+		return MergePlan{}, nil, nil, mergeError(MergeErrCannotRebase)
 	}
 	plan.Warnings = plan.confirmations()
 	if len(plan.Warnings) > 0 && !req.Override {
@@ -782,6 +899,9 @@ func (m *Merger) takeQueuePlan(req MergeRequest) (MergePlan, error) {
 	}
 	if req.Method != "" {
 		plan.Method = req.Method
+	}
+	if plan.CannotRebase && plan.Method == MergeMethodRebase {
+		return MergePlan{}, mergeError(MergeErrCannotRebase)
 	}
 	plan.Warnings = plan.confirmations()
 	if len(plan.Warnings) > 0 && !req.Override {
@@ -936,6 +1056,9 @@ func (m *Merger) run(ctx context.Context, plan MergePlan, record MergeRecord) {
 		if !ok {
 			return
 		}
+		if record, ok = m.recheckReview(ctx, plan, record); !ok {
+			return
+		}
 	}
 	m.signReview(ctx, plan, pr, state)
 	record.State = MergeMerging
@@ -956,6 +1079,10 @@ func (m *Merger) run(ctx context.Context, plan MergePlan, record MergeRecord) {
 		}
 		if _, ok := ghTransient(err.Error()); ok {
 			m.endGh(k, record, MergeCodeMergeError, err)
+			return
+		}
+		if record.Method == MergeMethodRebase && cannotRebaseError(err) {
+			m.end(k, record, MergeFailed, "", MergeCodeCannotRebase, err)
 			return
 		}
 		m.forgetMethods(plan.Repo)
@@ -981,6 +1108,30 @@ func (m *Merger) run(ctx context.Context, plan MergePlan, record MergeRecord) {
 	record.CleanupRunning = true
 	record = m.end(k, record, MergeMerged, "", MergeCodeMerged, nil)
 	m.cleanup(plan, record, head)
+}
+
+// recheckReview reads the review decision and the review threads again once the wait for CI on the updated branch is
+// over: they were read before the update, and the wait lasts as long as the CI, so a thread opened or a change requested
+// meanwhile would be merged over. A condition lost, or one that cannot be read, refuses the merge as at the click.
+func (m *Merger) recheckReview(ctx context.Context, plan MergePlan, record MergeRecord) (MergeRecord, bool) {
+	k := PrKey{Repo: plan.Repo, Number: plan.Number}
+	var pr ghMergePr
+	err := m.retryGh(ctx, k, "read of the review", func() error {
+		var err error
+		if pr, err = m.viewPr(ctx, plan.Dir, k); err != nil {
+			return err
+		}
+		pr.threads, err = m.readThreads(ctx, plan.Dir, k)
+		return err
+	}, nil)
+	if err != nil {
+		return m.endGh(k, record, MergeCodeReread, err), false
+	}
+	if blocking := blockingOf(reviewChecks(pr)); blocking != nil {
+		record.Blocking = blocking
+		return m.end(k, record, MergeRefused, RefusedCheck, MergeCodeCheck, nil), false
+	}
+	return record, true
 }
 
 // lastReviewUrl: the newest review MoltenTerm published on GitHub for the PR.

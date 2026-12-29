@@ -16,7 +16,6 @@ import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
 import { SearchField, TextArea, TextField } from "../suite/fields";
 import { BlockCount, BlockRows, CheckRow, SectionBlock } from "../suite/suite";
-import { AddressIcon } from "../favicon/favicon-mark";
 import {
     Bookmark,
     BookmarkFolder,
@@ -39,7 +38,7 @@ import {
     type PlaceRow,
     type PopoverRequest,
 } from "./bookmark-popover-model";
-import { HighlightedName, pathText, PlaceMarker, placeHint, placeTitle } from "./bookmark-parts";
+import { BookmarkAddressIcon, HighlightedName, pathText, PlaceMarker, placeHint, placeTitle } from "./bookmark-parts";
 import {
     copyBookmarkAt,
     editBookmark,
@@ -209,7 +208,7 @@ function NameRow({ bookmark, onProblem }: { bookmark: Bookmark; onProblem: (prob
         <div className="molten-bm-row-line" data-testid="bookmark-name-row">
             <span className="molten-bm-row-label">
                 <span className="molten-bm-icon">
-                    <AddressIcon address={bookmark.url} />
+                    <BookmarkAddressIcon address={bookmark.url} />
                 </span>
                 <span className="df-check-label">{t("browser.bookmarks.popover.name")}</span>
             </span>
@@ -461,7 +460,7 @@ function ElsewhereView({
                 <div className="molten-bm-row-line">
                     <span className="molten-bm-row-label">
                         <span className="molten-bm-icon">
-                            <AddressIcon address={bookmark.url} />
+                            <BookmarkAddressIcon address={bookmark.url} />
                         </span>
                         <span className="molten-bm-text">
                             <span className="df-check-label">{bookmark.title}</span>

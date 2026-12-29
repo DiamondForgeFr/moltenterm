@@ -6,6 +6,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fireAndForget } from "../frontend/util/util";
 import { callWithOriginalXdgCurrentDesktopAsync, getElectronAppResourcesPath, unamePlatform } from "./emain-platform";
+import { expandNativeHome } from "./moltenterm-home-path";
 import { handleAppIpc, onAppIpc } from "./moltenterm-privileged-ipc";
 
 // The notices the build generates (scripts/moltenterm-notices.mjs) and electron-builder ships under Resources/licenses
@@ -17,14 +18,7 @@ export function thirdPartyNoticesPath(resourcesPath: string): string {
     return path.join(resourcesPath, "licenses", ThirdPartyNoticesFile);
 }
 
-export function expandNativeHome(value: unknown, home: string, platform: string): string {
-    if (typeof value !== "string" || value === "") return null;
-    if (value === "~") return home;
-    if (value.startsWith("~/") || (platform === "win32" && value.startsWith("~\\"))) {
-        return home.replace(/[\\/]$/, "") + value.slice(1);
-    }
-    return value;
-}
+export { expandNativeHome };
 
 export function initNativePathIpc() {
     onAppIpc("open-native-path", (_event, value: unknown) => {

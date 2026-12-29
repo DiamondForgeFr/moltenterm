@@ -64,6 +64,7 @@ vi.mock("../palette/palette-actions", () => ({ runPaletteEntry: h.run }));
 vi.mock("../sidebar/view-pins-store", () => ({ ViewPins: { getInstance: () => ({ createView: vi.fn() }) } }));
 
 import { takeAddressFocus } from "../browser/address-focus";
+import { PrivatePageEntryId, privateBlockDef } from "../browser/private-page";
 import {
     dismissNewView,
     openFavorite,
@@ -180,6 +181,23 @@ describe("the chooser's choice and cancel (TC-SHELL-166)", () => {
         await openInNewView(webPage as any, "b1");
         expect(takeAddressFocus("b2")).toBe(true);
         expect(takeAddressFocus("b2")).toBe(false);
+    });
+
+    it("asks a private or discreet page's view for the address field's focus, as a web page's (#2936)", async () => {
+        for (const mode of ["private", "discreet"] as const) {
+            const privatePage = {
+                id: PrivatePageEntryId,
+                group: "panels",
+                label: "Private page",
+                icon: "",
+                run: { kind: "widget", blockdef: privateBlockDef(mode) },
+            };
+            expect(pageBlockDef(privatePage as any)).toEqual(privatePage.run.blockdef);
+            await openInNewView(privatePage as any, "b1");
+            expect(h.replaceBlock).toHaveBeenLastCalledWith("b1", privatePage.run.blockdef, true);
+            expect(takeAddressFocus("b2")).toBe(true);
+        }
+        expect(h.run).not.toHaveBeenCalled();
     });
 
     it("leaves the focus on a page that opens at an address, and on the other types (#1742)", async () => {

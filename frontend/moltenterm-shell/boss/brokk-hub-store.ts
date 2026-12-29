@@ -16,7 +16,6 @@ import { makeSeenViewAtom } from "../agent-seen";
 import { AgentStates } from "../agent-state-store";
 import { brainstormHolds } from "../brainstorm/brainstorm-hold";
 import { ContextScope } from "../contexts/context-scope";
-import { hiddenEventKeys } from "../contexts/context-scope-model";
 import { DownloadsModel } from "../downloads/downloads-store";
 import { dropLegacy, readLegacy } from "../legacy-storage";
 import { modalIsOpen } from "../modal-open";
@@ -24,6 +23,7 @@ import { MoltentermNotifications } from "../notifications-store";
 import { sidebarDragAtom } from "../sidebar/sidebar-drag";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { TopFieldModel } from "../sidebar/top-field-store";
+import { NothingInView } from "../source-in-view";
 import { releaseAvailableKey, ReleaseUpdateModel } from "../update/release-update-store";
 import { GoldUpdateModel, updateAvailableKey } from "../update/update-store";
 import { PendingHandoffs } from "./boss-handoffs";
@@ -75,6 +75,18 @@ function storage(): Storage {
     } catch {
         return null;
     }
+}
+
+// Something is open over the window that his visits, and his tips, wait for: the brainstorm mode (FR-BOSS-010 AC3), a
+// context menu, a dialog, or his own group. They come once it is gone.
+export function brokkOverlayOpen(): boolean {
+    return (
+        brainstormHolds() ||
+        ContextMenuModel.getInstance().session != null ||
+        modalIsOpen() ||
+        modalsModel.hasOpenModals() ||
+        globalStore.get(BossBubbleModel.getInstance().cardOpenAtom)
+    );
 }
 
 export class BrokkHubModel {
@@ -177,13 +189,7 @@ export class BrokkHubModel {
             now: () => Date.now(),
             setTimer: (run, ms) => setTimeout(run, ms),
             clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-            // The brainstorm mode holds his visits too (FR-BOSS-010 AC3): they come once it ends.
-            overlayOpen: () =>
-                brainstormHolds() ||
-                ContextMenuModel.getInstance().session != null ||
-                modalIsOpen() ||
-                modalsModel.hasOpenModals() ||
-                globalStore.get(BossBubbleModel.getInstance().cardOpenAtom),
+            overlayOpen: brokkOverlayOpen,
             openPanel: (panel) => {
                 const boss = BossBubbleModel.getInstance();
                 if (panel == null) {
@@ -258,27 +264,18 @@ export class BrokkHubModel {
         const marks = BrokkMarks.getInstance();
         const stopMarks = marks.start();
         adoptLegacyUsageSeen(marks);
-        // The hub is fed every context's agents and rows, and the keys of the events of other contexts only keep those out of
-        // what it shows: an event that leaves the window's scope has not ended, and what was told of it is shared by every
-        // view (FR-BOSS-009, #2476).
-        const scope = ContextScope.getInstance();
-        let hidden: string[] = [];
-        const hiddenKeysAtom = atom((get) => {
-            const next = hiddenEventKeys(
-                get(boss.allToHandleAtom),
-                get(agents.dataAtom),
-                get(scope.factsAtom),
-                get(scope.windowContextAtom)
-            );
-            hidden = next.length === hidden.length && next.every((key, i) => key === hidden[i]) ? hidden : next;
-            return hidden;
-        });
+        // What this view shows: the hub holds back what is in it, and the pull request cards and the finished agents in it are seen (FR-BOSS-014).
+        const inViewAtom = makeSeenViewAtom();
+        const tellInView = () => boss.setInView(globalStore.get(inViewAtom));
+        tellInView();
+        const stopInView = globalStore.sub(inViewAtom, tellInView);
+        // The hub is fed every context's agents and rows, in every window (FR-BOSS-013, #2927): changing the window's context
+        // changes only the order of the rows, so nothing is forgotten and nothing is told twice.
         const stopFeeds = feedBrokkHub(this.hub, {
             store: globalStore,
             agentsAtom: agents.dataAtom,
             agentsLoadedAtom: loadedAtom,
-            toHandleAtom: boss.allToHandleAtom,
-            hiddenKeysAtom,
+            toHandleAtom: boss.toHandleAtom,
             settingsAtom: this.settingsAtom,
             onAtom: boss.showAtom,
             sidebarOnScreenAtom: this.sidebarOnScreenAtom,
@@ -304,7 +301,7 @@ export class BrokkHubModel {
             heardAtAtom: marks.heardAtAtom,
             sharedAtom: marks.metaAtom,
             writesShared: () => pageWrites(),
-            inViewAtom: makeSeenViewAtom(),
+            inViewAtom,
             openDoneAtom: this.openDoneAtom,
         });
         const onStorage = (e: StorageEvent) => {
@@ -326,6 +323,8 @@ export class BrokkHubModel {
             window.removeEventListener("storage", onStorage);
             document.removeEventListener("visibilitychange", onVisible);
             stopFeeds();
+            stopInView();
+            boss.setInView(NothingInView);
             stopMarks();
         };
     }

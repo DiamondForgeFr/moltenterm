@@ -37,6 +37,8 @@ func TestMoltenReleaseHelper(t *testing.T) {
 	switch {
 	case len(args) == 4 && args[0] == "release" && args[1] == "promote" && args[2] == "--workflow":
 		err = env.Promote(ctx, release.PromoteOptions{Workflows: []string{args[3]}})
+	case len(args) == 6 && args[0] == "release" && args[1] == "promote" && args[2] == "--workflow" && args[4] == "--tag":
+		err = env.Promote(ctx, release.PromoteOptions{Workflows: []string{args[3]}, Tag: args[5]})
 	case len(args) == 3 && args[0] == "release" && args[1] == "ready":
 		err = env.Ready(ctx, args[2], false)
 	case len(args) == 3 && args[0] == "release" && args[1] == "prepare":

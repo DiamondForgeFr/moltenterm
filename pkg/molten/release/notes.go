@@ -280,19 +280,39 @@ func (e *Env) rangeSubjects(ctx context.Context, wt string, since string) ([]str
 // merges excluded, and so are the commits the release already holds under another hash (#1717). The notes, the
 // changelog coverage check and the plan (#1731) all read this range, so they agree on what a release ships.
 func (e *Env) rangeCommits(ctx context.Context, wt string, since string, head string) ([]versions.CommitInput, error) {
+	entries, err := e.rangeEntries(ctx, wt, since, head)
+	if err != nil {
+		return nil, err
+	}
+	var commits []versions.CommitInput
+	for _, entry := range entries {
+		commits = append(commits, versions.CommitInput{Subject: entry.Subject, Body: entry.Body})
+	}
+	return commits, nil
+}
+
+// rangeEntry is a commit of rangeEntries: its id, subject and body.
+type rangeEntry struct {
+	Sha     string
+	Subject string
+	Body    string
+}
+
+// rangeEntries is rangeCommits with the id of each commit, which tells which candidate holds it (FR-REL-011).
+func (e *Env) rangeEntries(ctx context.Context, wt string, since string, head string) ([]rangeEntry, error) {
 	// A fork's upstream history is not the project's own: the first release would otherwise list every upstream
 	// commit since the beginning.
 	var notUpstream []string
 	if remotes, _ := e.gitLines(ctx, wt, "remote"); slices.Contains(remotes, "upstream") {
 		notUpstream = []string{"--not", "--remotes=upstream"}
 	}
-	const format = "--format=%at%x1f%s%x1f%b%x1e"
+	const format = "--format=%at%x1f%s%x1f%H%x1f%b%x1e"
 	if since == "" {
 		out, err := e.git(ctx, wt, append([]string{"log", "--no-merges", format, head}, notUpstream...)...)
 		if err != nil {
 			return nil, err
 		}
-		return parseRangeCommits(out, nil), nil
+		return parseRangeEntries(out, nil), nil
 	}
 	// A release merged to the main branch under other hashes (rebased, cherry-picked) and synced back leaves develop
 	// with the original commits while the tag holds their equivalents: since..head lists what the release shipped
@@ -308,28 +328,31 @@ func (e *Env) rangeCommits(ctx context.Context, wt string, since string, head st
 	for _, line := range released {
 		shipped[line] = true
 	}
-	return parseRangeCommits(out, shipped), nil
+	return parseRangeEntries(out, shipped), nil
 }
 
-// parseRangeCommits reads rangeCommits' records ("date\x1fsubject\x1fbody\x1e"), leaving out those whose date and
+// parseRangeEntries reads rangeEntries' records ("date\x1fsubject\x1fid\x1fbody\x1e"), leaving out those whose date and
 // subject the shipped set holds.
-func parseRangeCommits(out string, shipped map[string]bool) []versions.CommitInput {
-	var commits []versions.CommitInput
+func parseRangeEntries(out string, shipped map[string]bool) []rangeEntry {
+	var entries []rangeEntry
 	for _, record := range strings.Split(out, "\x1e") {
-		fields := strings.SplitN(strings.TrimLeft(record, "\n"), rangeFieldSep, 3)
+		fields := strings.SplitN(strings.TrimLeft(record, "\n"), rangeFieldSep, 4)
 		if len(fields) < 2 || fields[1] == "" {
 			continue
 		}
 		if shipped[fields[0]+rangeFieldSep+fields[1]] {
 			continue
 		}
-		c := versions.CommitInput{Subject: fields[1]}
-		if len(fields) == 3 {
-			c.Body = strings.TrimSpace(fields[2])
+		entry := rangeEntry{Subject: fields[1]}
+		if len(fields) >= 3 {
+			entry.Sha = strings.TrimSpace(fields[2])
 		}
-		commits = append(commits, c)
+		if len(fields) == 4 {
+			entry.Body = strings.TrimSpace(fields[3])
+		}
+		entries = append(entries, entry)
 	}
-	return commits
+	return entries
 }
 
 func noteLine(subject string) string {

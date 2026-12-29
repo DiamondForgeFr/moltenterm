@@ -1,13 +1,14 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Validate's stepper (#672): the steps in the order they happen, drawn like the local build panel's phases (FR-MC-013)
-// standing upright, each with its state and what it will do or did underneath. A kept worktree shows what removing it
-// would lose and the panels still working in it, one destructive button that names what it does, Show the panel and
-// Show in folder.
+// The pieces the Validate window's steps share (#672, FR-REV-038): a row with its state, the Start an agent button of a PR
+// the merge put in conflict, and the buttons of a worktree the cleanup kept. A kept worktree shows what removing it would
+// lose and the panels still working in it, one destructive button that names what it does, Show the panel and Show in
+// folder.
 
 import { getApi, openLink } from "@/store/global";
 import { cn, fireAndForget } from "@/util/util";
+import { Check, FolderOpen, Minus, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import { useWordPhrase } from "../i18n/phrase";
@@ -17,18 +18,10 @@ import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ReviewCleanupPr, ReviewCleanupStepResult } from "./review-cleanup";
 import { showPanel } from "./review-panels";
-import { keptButtonLabel, panelName, StepRow, StepState, ValidateStep } from "./review-stepper";
+import { pressProps } from "./review-press";
+import { keptButtonLabel, panelName, StepRow, StepState } from "./review-stepper";
 
-const NodeClasses: Record<StepState, string> = {
-    todo: "border-border bg-transparent text-muted",
-    running: "border-accent/70 bg-accent/15 text-accent",
-    done: "border-success/60 bg-success/10 text-success",
-    skipped: "border-border bg-transparent text-muted",
-    needs: "border-warning/70 bg-warning/10 text-warning",
-    failed: "border-error/60 bg-error/10 text-error",
-};
-
-const RowTones: Record<StepState, string> = {
+export const RowTones: Record<StepState, string> = {
     todo: "text-muted",
     running: "text-accent",
     done: "text-success",
@@ -37,29 +30,29 @@ const RowTones: Record<StepState, string> = {
     failed: "text-danger",
 };
 
-function StateIcon({ state, small }: { state: StepState; small?: boolean }) {
-    const size = small ? "text-10" : "text-11";
+export function StateIcon({ state, small }: { state: StepState; small?: boolean }) {
+    const size = small ? "h-3 w-3" : "h-3.5 w-3.5";
     switch (state) {
         case "done":
-            return <i className={cn("fa fa-solid fa-check", size)} />;
+            return <Check className={size} aria-hidden />;
         case "failed":
-            return <i className={cn("fa fa-solid fa-xmark", size)} />;
+            return <X className={size} aria-hidden />;
         case "running":
             return <DominoLoader className={small ? "mt-dominos-icon" : "mt-dominos-node"} />;
         case "needs":
-            return <i className={cn("fa fa-solid fa-exclamation", size)} />;
+            return <TriangleAlert className={size} aria-hidden />;
         case "skipped":
-            return <i className={cn("fa fa-solid fa-minus", size)} />;
+            return <Minus className={size} aria-hidden />;
     }
     return <span className="h-1.5 w-1.5 rounded-full bg-current" />;
 }
 
-function ErrorText({ error }: { error: string }) {
+export function ErrorText({ error }: { error: string }) {
     if (!error) {
         return null;
     }
     return (
-        <Callout tone="danger" compact className="mt-1">
+        <Callout tone="danger" compact flat className="mt-1">
             <pre className="max-h-24 overflow-auto font-mono whitespace-pre-wrap break-words">{error}</pre>
         </Callout>
     );
@@ -112,7 +105,7 @@ function StartAgentButton({ pr, onStart }: { pr: ReviewCleanupPr; onStart: Start
     );
 }
 
-function Row({ row, onStartAgent }: { row: StepRow; onStartAgent?: StartAgentFn }) {
+export function Row({ row, onStartAgent }: { row: StepRow; onStartAgent?: StartAgentFn }) {
     const t = useT();
     return (
         <div className="flex items-start gap-2" data-row={row.id} data-state={row.state}>
@@ -132,6 +125,7 @@ function Row({ row, onStartAgent }: { row: StepRow; onStartAgent?: StartAgentFn 
                             size="sm"
                             type="button"
                             onClick={() => fireAndForget(() => openLink(row.url))}
+                            data-testid="validate-others-open"
                         >
                             {t("review.validate.others.open")}
                         </MoltenButton>
@@ -154,7 +148,7 @@ function Row({ row, onStartAgent }: { row: StepRow; onStartAgent?: StartAgentFn 
     );
 }
 
-type KeptActions = {
+export type KeptActions = {
     // The worktrees the cleanup kept: for work removing would lose, or for panels still open in them.
     steps: ReviewCleanupStepResult[];
     busy?: boolean;
@@ -173,7 +167,7 @@ function LeftoverStepButtons({ step, actions }: { step: ReviewCleanupStepResult;
                     type="button"
                     className="rounded-4 px-2 py-1"
                     disabled={actions.busy}
-                    onClick={() => actions.onRemoveLeftover(step)}
+                    {...pressProps(`remove-leftover-${step.id}`, () => actions.onRemoveLeftover(step))}
                     data-testid={`validate-remove-leftover-${step.id}`}
                 >
                     {t("review.validate.removeAgain")}
@@ -187,7 +181,7 @@ function LeftoverStepButtons({ step, actions }: { step: ReviewCleanupStepResult;
                 onClick={() => getApi().openNativePath(step.path)}
                 data-testid={`validate-show-leftover-${step.id}`}
             >
-                <i className="fa fa-solid fa-folder-open mr-1 text-11" />
+                <FolderOpen className="mr-1 inline h-3 w-3" aria-hidden />
                 {t("review.validate.showLeftover")}
             </MoltenButton>
         </div>
@@ -195,7 +189,7 @@ function LeftoverStepButtons({ step, actions }: { step: ReviewCleanupStepResult;
 }
 
 // canRemoveKept: the agent worktree can always be removed on the developer's choice; the review worktree only once its
-// panels are closed, never with changes in it (the sheet names them).
+// panels are closed, never with changes in it (the window names them).
 function canRemoveKept(step: ReviewCleanupStepResult): boolean {
     if (step.id === "agent-worktree") {
         return step.confirm != null;
@@ -214,7 +208,7 @@ function KeptStepButtons({ step, actions }: { step: ReviewCleanupStepResult; act
                     type="button"
                     className="rounded-4"
                     disabled={actions.busy}
-                    onClick={() => actions.onRemove(step)}
+                    {...pressProps(`remove-${step.id}`, () => actions.onRemove(step))}
                     data-testid={`validate-remove-${step.id}`}
                 >
                     {keptButtonLabel(t, step)}
@@ -243,7 +237,7 @@ function KeptStepButtons({ step, actions }: { step: ReviewCleanupStepResult; act
                     onClick={() => getApi().openNativePath(step.path)}
                     data-testid={`validate-show-${step.id}`}
                 >
-                    <i className="fa fa-solid fa-folder-open mr-1 text-11" />
+                    <FolderOpen className="mr-1 inline h-3 w-3" aria-hidden />
                     {step.id === "review-worktree"
                         ? t("review.validate.showReviewFolder")
                         : t("review.validate.showFolder")}
@@ -253,7 +247,7 @@ function KeptStepButtons({ step, actions }: { step: ReviewCleanupStepResult; act
     );
 }
 
-function KeptButtons({ actions }: { actions: KeptActions }) {
+export function KeptButtons({ actions }: { actions: KeptActions }) {
     const steps = (actions.steps ?? []).filter((s) => s != null);
     if (steps.length === 0) {
         return null;
@@ -268,123 +262,5 @@ function KeptButtons({ actions }: { actions: KeptActions }) {
                 )
             )}
         </div>
-    );
-}
-
-function StepItem({
-    step,
-    last,
-    top,
-    extra,
-    onStartAgent,
-}: {
-    step: ValidateStep;
-    last: boolean;
-    top?: React.ReactNode;
-    extra?: React.ReactNode;
-    onStartAgent?: StartAgentFn;
-}) {
-    const t = useT();
-    const [open, setOpen] = useState(false);
-    const showRows = step.rows.length > 0 && (!step.collapsed || open);
-    return (
-        <li
-            className="relative flex gap-3 pb-4 last:pb-0"
-            data-testid={`validate-step-${step.id}`}
-            data-state={step.state}
-        >
-            {!last ? <span className="absolute top-8 bottom-0 left-[13px] w-px bg-border" aria-hidden /> : null}
-            <span
-                className={cn(
-                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border",
-                    NodeClasses[step.state]
-                )}
-                data-status={step.state}
-            >
-                <StateIcon state={step.state} />
-            </span>
-            <div className="min-w-0 flex-1 pt-1">
-                <div className="flex items-center gap-2">
-                    <span
-                        className={cn(
-                            "text-13 leading-5 font-medium",
-                            step.state === "skipped" ? "text-secondary" : "text-primary"
-                        )}
-                    >
-                        {step.title}
-                    </span>
-                    <span className={cn("text-11 tracking-wide uppercase", RowTones[step.state])}>
-                        {t(`review.validate.state.${step.state}`)}
-                    </span>
-                </div>
-                {top}
-                {step.lines.map((line, i) => (
-                    <div key={i} className="break-words text-secondary">
-                        {line}
-                        {i === 0 && step.collapsed ? (
-                            <MoltenButton
-                                variant="link"
-                                tone="accent"
-                                size="sm"
-                                type="button"
-                                className="ml-2"
-                                onClick={() => setOpen(!open)}
-                                data-testid="validate-checks-toggle"
-                            >
-                                {open ? t("review.validate.checks.hide") : t("review.validate.checks.show")}
-                            </MoltenButton>
-                        ) : null}
-                    </div>
-                ))}
-                <ErrorText error={step.error} />
-                {showRows ? (
-                    <div className="mt-1.5 flex flex-col gap-1.5">
-                        {step.rows.map((row) => (
-                            <Row key={row.id} row={row} onStartAgent={onStartAgent} />
-                        ))}
-                    </div>
-                ) : null}
-                {extra}
-            </div>
-        </li>
-    );
-}
-
-export function ValidateStepper({
-    steps,
-    checksExtra,
-    mergeTop,
-    kept,
-    onStartAgent,
-}: {
-    steps: ValidateStep[];
-    // Under the checks: the confirmation of their warnings.
-    checksExtra?: React.ReactNode;
-    // Under the merge step's title: the choice of the merge method (#673).
-    mergeTop?: React.ReactNode;
-    kept?: KeptActions;
-    // A conflicting PR's Start an agent, in the other PRs' step (#691).
-    onStartAgent?: StartAgentFn;
-}) {
-    const t = useT();
-    return (
-        <ol className="flex flex-col" aria-label={t("review.validate.stepsLabel")} data-testid="validate-stepper">
-            {steps.map((step, i) => (
-                <StepItem
-                    key={step.id}
-                    step={step}
-                    last={i === steps.length - 1}
-                    top={step.id === "merge" ? mergeTop : null}
-                    onStartAgent={step.id === "others" ? onStartAgent : undefined}
-                    extra={
-                        step.id === "checks" ? (
-                            checksExtra
-                        ) : step.id === "cleanup" && kept ? (
-                            <KeptButtons actions={kept} />
-                        ) : null
-                    }
-                />
-            ))}
-        </ol>
     );
 }

@@ -20,6 +20,7 @@ import builtinDefaults from "../../../pkg/wconfig/defaultconfig/settings.json";
 import settingsSchema from "../../../schema/settings.json";
 import { hasKey, translate } from "../i18n/i18n-core";
 import {
+    FreeIdleKey,
     ResourceSettingIds,
     ResourceSettingKeys,
     ResourceSettingRanges,
@@ -43,14 +44,31 @@ const inFrench = (e: SettingEntry) => localizeSettingEntry(e, (key, vars) => tra
 const inEnglish = (e: SettingEntry) => localizeSettingEntry(e, (key, vars) => translate("en", key, vars));
 
 describe("the Resources group of Settings", () => {
-    it("is four number rows of the Agents section, in the order the gear gives them", () => {
+    it("is four number rows of the Agents section, in the order the gear gives them, then the switch that frees an idle slot", () => {
         const group = sectionEntries(catalog, "agents").filter((e) => e.group === "Resources");
-        expect(group.map((e) => e.key)).toEqual(ResourceSettingIds.map((id) => ResourceSettingKeys[id]));
+        expect(group.map((e) => e.key)).toEqual([
+            ...ResourceSettingIds.map((id) => ResourceSettingKeys[id]),
+            FreeIdleKey,
+        ]);
         for (const e of group) {
-            expect(e.control, e.key).toBe("number");
+            expect(e.control, e.key).toBe(e.key === FreeIdleKey ? "toggle" : "number");
             expect(e.scope, e.key).toBe("global");
         }
         expect(settingsGroupIcon(groupSlug("Resources"))).toBe("resources");
+    });
+
+    it("has a switch for the idle slot that is on unless turned off, worded in both languages (#3063)", () => {
+        const entry = catalog.find((e) => e.key === FreeIdleKey);
+        expect(entry.defaultValue).toBe(true);
+        for (const part of ["label", "description"]) {
+            expect(hasKey(`settings.items.${FreeIdleKey}.${part}`), part).toBe(true);
+        }
+        const english = inEnglish(entry);
+        const french = inFrench(entry);
+        expect(french.label).not.toBe(english.label);
+        expect(french.description).not.toBe(english.description);
+        expect(english.group).toBe("Resources");
+        expect(french.group).toBe("Ressources");
     });
 
     it("keeps each number in its range, as the gear does, whatever is typed", () => {

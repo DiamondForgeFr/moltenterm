@@ -79,12 +79,19 @@ export function ExchangeView({ items, name, confirming, busy, onPick, onConfirm,
                     >
                         <span className="sr-only">{item.role === "you" ? t("boss.panel.talk.you") : name}: </span>
                         {item.role === "brokk" ? (
-                            <AnswerText text={item.text} revealed={revealed} />
+                            item.cut === true && item.text === "" ? null : (
+                                <AnswerText text={item.text} revealed={revealed} />
+                            )
                         ) : (
                             <div className="mt-brokk-msg-text" data-testid="brokk-msg-text">
                                 {item.text}
                             </div>
                         )}
+                        {item.role === "brokk" && item.cut === true ? (
+                            <div className="mt-brokk-ask" role="status" data-testid="brokk-cut">
+                                {t("boss.panel.talk.answerCut", { name })}
+                            </div>
+                        ) : null}
                         {item.role === "brokk" && revealed == null && offersActions(items, item) ? (
                             <div
                                 className="mt-brokk-acts"

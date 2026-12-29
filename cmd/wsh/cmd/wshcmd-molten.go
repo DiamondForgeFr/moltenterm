@@ -26,6 +26,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
+	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/wps"
@@ -215,7 +216,7 @@ var moltenAgentYes bool
 
 var moltenAgentCmd = &cobra.Command{
 	Use:   "agent",
-	Short: "the molten guides (/mt-morph, /mt-pipeline, /mt-bug), installed at start for every coding agent found",
+	Short: "the molten guides (/mt-morph, /mt-pipeline, /mt-bug, /mt-browser), installed at start for every coding agent found",
 	Args:  cobra.ArbitraryArgs,
 	RunE:  moltenAgentRun,
 }
@@ -230,7 +231,7 @@ var moltenAgentListCmd = &cobra.Command{
 
 var moltenAgentInstallCmd = &cobra.Command{
 	Use:     "install <agent>",
-	Short:   "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent (at user level)",
+	Short:   "install /mt-morph, /mt-pipeline, /mt-bug and /mt-browser for a coding agent (at user level)",
 	Args:    cobra.ExactArgs(1),
 	RunE:    moltenWrap(moltenAgentInstallRun),
 	PreRunE: preRunSetupRpcClient,
@@ -1394,7 +1395,33 @@ func moltenHelpRun(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-var moltenBuiltinHelp = [][2]string{
+// moltenBrowserHelpMarker stands in moltenBuiltinHelp for the lines of the browser commands, which are written from the
+// bindings of pkg/molten/mcpbrowser (withBrowserHelp), never by hand: a tool's command shows up here by being bound.
+const moltenBrowserHelpMarker = "browser ..."
+
+func withBrowserHelp(lines [][2]string) [][2]string {
+	var browser [][2]string
+	for _, b := range mcpbrowser.CliBindings() {
+		if b.Existing || !strings.HasPrefix(b.Command, mcpbrowser.CliGroup+" ") {
+			continue
+		}
+		browser = append(browser, [2]string{mcpbrowser.CliSyntax(b), b.Short})
+	}
+	for _, only := range mcpbrowser.CliOnlyCommands() {
+		browser = append(browser, [2]string{mcpbrowser.CliOnlySyntax(only), only.Short})
+	}
+	var rtn [][2]string
+	for _, line := range lines {
+		if line[0] != moltenBrowserHelpMarker {
+			rtn = append(rtn, line)
+			continue
+		}
+		rtn = append(rtn, browser...)
+	}
+	return rtn
+}
+
+var moltenBuiltinHelp = withBrowserHelp([][2]string{
 	{"mod new <id> [--claude-code]", "create a mod from a template (disabled until enabled), with a Claude Code part"},
 	{"mod new <id> --language <code>", "create a language pack: data only, no code, no trust prompt"},
 	{"mod list", "list the mods of this tab and their state, and their Claude Code parts"},
@@ -1411,13 +1438,9 @@ var moltenBuiltinHelp = [][2]string{
 	{"i18n status", "the interface languages and how many strings each lacks"},
 	{"agent list", "the coding agents (installed, version, capabilities) and where the molten guides are installed"},
 	{"agent list --features", "which MoltenTerm feature works with which agent (native, adapted, process-only, none) and why"},
-	{"agent install <agent>", "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent"},
+	{"agent install <agent>", "install /mt-morph, /mt-pipeline, /mt-bug and /mt-browser for a coding agent"},
 	{"agent remove <agent>", "remove the molten guides from a coding agent, and stop installing them at start"},
-	{"browser list", "the tabs you hold in MoltenTerm's browser panel and the other pages open in this workspace (no MCP server needed)"},
-	{"browser open <url|path> [--new-tab] [--reload]", "open a page, or a local file the developer confirms, in the browser panel next to this terminal and bring it into view; an open page is reused"},
-	{"browser read [tab]", "the text of a tab's page (your latest tab by default); the first read on a site asks the developer"},
-	{"browser show [tab]", "bring one of your tabs in front of the developer without changing its page"},
-	{"browser close <tab>", "close a tab you opened"},
+	{moltenBrowserHelpMarker, ""},
 	{"project link [folder]", "link this workspace to its project (default: this terminal's folder)"},
 	{"project show", "show this workspace's project, its pipeline and its conventions"},
 	{"project logo [file]", "use an image of the project as the workspace icon"},
@@ -1431,6 +1454,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"rail group remove [workspace]", "take a workspace out of its group"},
 	{"rail group rename <group> [name]", "name a group; without a name it follows its first workspace's name again"},
 	{"rail group ungroup <group>", "dissolve a group; its workspaces stay in place"},
+	{"work path [<ticket>]", "make the project's work folder of a ticket (.molten/work/<N>-<title>, or misc/<date> without one) and print its path: keep there what the developer may want to see again"},
 	{"worktree link [folder]", "link this terminal to the git worktree its task runs in"},
 	{"worktree show", "show this terminal's worktree link and the tree of its folder"},
 	{"worktree unlink", "remove this terminal's worktree link (the worktree is untouched)"},
@@ -1458,7 +1482,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"bug report --title … --what …", "prepare a MoltenTerm bug report; --yes files it once you approved"},
 	{"bug comment <issue> --what …", "add your case to an existing MoltenTerm issue; --yes posts it"},
 	{"release plan [--rc|--public]", "the next release of this project, the milestone it ships and its open issues"},
-	{"release promote --workflow <file>", "bring the trunk onto the release branch once its CI is green"},
+	{"release promote --workflow <file> [--tag <tag>]", "bring the trunk (the version's release line, with --tag) onto the release branch once its CI is green"},
 	{"release ready <tag> [--pr]", "check, before anything is written, that the cut can go through; creates the release ticket when the milestone holds none"},
 	{"release prepare <tag> [--pr]", "bump the version and draft the notes beside the checkout, without committing (--pr: on the RC branch from the trunk)"},
 	{"release reconcile <tag>", "once, merge the release branch into the prepared RC branch with -s ours"},
@@ -1470,13 +1494,17 @@ var moltenBuiltinHelp = [][2]string{
 	{"release sync-back <tag> [--merge]", "carry the release commit back to the trunk by pull request (--merge: merge the tag in with a merge commit)"},
 	{"release close-milestone <tag>", "close the milestone of a published public release"},
 	{"release rehearse --workflow <file>", "build the release files from the trunk on GitHub without a tag or a release, and say where they are"},
+	{"release freeze <version> [--at <commit>] [--no-milestone] [--allow-open]", "cut the release line of a milestone (rc-X.Y.Z) from one commit of the trunk, by default the one the installed gold was built from, and push it to origin; open issues in the milestone block it"},
+	{"release unfreeze <version>", "abandon a release line: delete it on origin once every commit of it has its equivalent on the trunk (the tags cut on it stay)"},
+	{"release line [--ticket N] [--json]", "with a ticket: the branch its worktree is cut from and the branch its pull request targets (the release line for a ticket of the frozen milestone, else the trunk); without: the release line against the trunk"},
+	{"release carry [<pr|commit>] [--ticket N --to <side>] [--json]", "carry a fix between the release line and the trunk by a pull request of its own (cherry-pick, never forced); run again, it updates the open one"},
 	{"session list [--json]", "the terminal sessions that keep running across restarts, where they are and what runs in them"},
 	{"session show <id>", "focus a session's pane, or attach it to a new pane in this tab"},
 	{"session end <id> [--yes]", "end a session (asks first; never the one this command runs in)"},
 	{"version", "the MoltenTerm version and the Wave Terminal release it is based on (also --version)"},
 	{"help", "this list"},
 	{"<command> [args...]", "run a command provided by an enabled mod"},
-}
+})
 
 func formatMoltenHelp(list *MoltenModList) string {
 	var sb strings.Builder

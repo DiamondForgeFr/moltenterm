@@ -376,6 +376,24 @@ func FileStreamCommand(w *wshutil.WshRpc, data wshrpc.CommandFileStreamData, opt
 	return resp, err
 }
 
+// command "filetransfer", wshserver.FileTransferCommand
+func FileTransferCommand(w *wshutil.WshRpc, data wshrpc.CommandFileTransferData, opts *wshrpc.RpcOpts) (*wshrpc.FileTransferRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.FileTransferRtnData](w, "filetransfer", data, opts)
+	return resp, err
+}
+
+// command "filetransfercancel", wshserver.FileTransferCancelCommand
+func FileTransferCancelCommand(w *wshutil.WshRpc, data wshrpc.CommandFileTransferCancelData, opts *wshrpc.RpcOpts) (bool, error) {
+	resp, err := sendRpcRequestCallHelper[bool](w, "filetransfercancel", data, opts)
+	return resp, err
+}
+
+// command "filetransfercheck", wshserver.FileTransferCheckCommand
+func FileTransferCheckCommand(w *wshutil.WshRpc, data wshrpc.CommandFileTransferCheckData, opts *wshrpc.RpcOpts) (*wshrpc.FileTransferCheckRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.FileTransferCheckRtnData](w, "filetransfercheck", data, opts)
+	return resp, err
+}
+
 // command "filewrite", wshserver.FileWriteCommand
 func FileWriteCommand(w *wshutil.WshRpc, data wshrpc.FileData, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "filewrite", data, opts)
@@ -728,6 +746,24 @@ func RemoteFileStreamCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteFileStr
 func RemoteFileTouchCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "remotefiletouch", data, opts)
 	return err
+}
+
+// command "remotefiletransfer", wshserver.RemoteFileTransferCommand
+func RemoteFileTransferCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteFileTransferData, opts *wshrpc.RpcOpts) (*wshrpc.FileTransferRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.FileTransferRtnData](w, "remotefiletransfer", data, opts)
+	return resp, err
+}
+
+// command "remotefiletransfercancel", wshserver.RemoteFileTransferCancelCommand
+func RemoteFileTransferCancelCommand(w *wshutil.WshRpc, data wshrpc.CommandFileTransferCancelData, opts *wshrpc.RpcOpts) (bool, error) {
+	resp, err := sendRpcRequestCallHelper[bool](w, "remotefiletransfercancel", data, opts)
+	return resp, err
+}
+
+// command "remotefiletransfercheck", wshserver.RemoteFileTransferCheckCommand
+func RemoteFileTransferCheckCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteFileTransferCheckData, opts *wshrpc.RpcOpts) (*wshrpc.FileTransferCheckRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.FileTransferCheckRtnData](w, "remotefiletransfercheck", data, opts)
+	return resp, err
 }
 
 // command "remotegetinfo", wshserver.RemoteGetInfoCommand

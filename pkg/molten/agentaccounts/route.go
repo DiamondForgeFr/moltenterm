@@ -59,6 +59,12 @@ func (s *Service) handle(ctx context.Context, command string, _ localroute.Calle
 			return nil, err
 		}
 		return s.Rename(ctx, req)
+	case IdentityCommand:
+		req, err := decode[IdentityRequest](data)
+		if err != nil {
+			return nil, err
+		}
+		return s.SetIdentity(ctx, req)
 	case RemoveCommand:
 		req, err := decode[RemoveRequest](data)
 		if err != nil {
@@ -89,6 +95,12 @@ func (s *Service) handle(ctx context.Context, command string, _ localroute.Calle
 			return nil, err
 		}
 		return s.SignInDone(ctx, req)
+	case SignInCancelCommand:
+		req, err := decode[SignInCancelRequest](data)
+		if err != nil {
+			return nil, err
+		}
+		return s.SignInCancel(req)
 	case TerminalMetaCommand:
 		req, err := decode[TerminalMetaRequest](data)
 		if err != nil {

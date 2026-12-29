@@ -36,6 +36,8 @@ type MergedPr struct {
 	AgentTree string `json:"agenttree,omitempty"`
 	// BatchPrs: the PRs a batch merge still has to merge (FR-REV-025).
 	BatchPrs []int `json:"batchprs,omitempty"`
+	// Closing: the issues the PR closes on GitHub; only those are closed and moved to Done (#2700, #3079).
+	Closing []int `json:"closing,omitempty"`
 }
 
 // PostMerge is the cleanup after the merge (FR-REV-013).
@@ -95,14 +97,17 @@ func (c *Cleaner) Plan(ctx context.Context, pr MergedPr) []CleanupStepResult {
 			continue
 		}
 		step := CleanupStepResult{Id: id, State: CleanupStatePlanned, Ticket: pr.Ticket, Branch: pr.HeadRef, Base: pr.BaseRef}
+		if (id == CleanupStepTicketClose || id == CleanupStepTicketDone) && len(pr.Closing) > 0 {
+			step.Ticket = pr.Closing[0]
+		}
 		switch id {
 		case CleanupStepTicketClose:
-			if pr.Ticket <= 0 {
-				step.Code = CleanupCodeNoTicket
+			if len(pr.Closing) == 0 {
+				step.Code = unclosedTicket(id, pr.Ticket).Code
 			}
 		case CleanupStepTicketDone:
-			if pr.Ticket <= 0 {
-				step.Code = CleanupCodeNoTicket
+			if len(pr.Closing) == 0 {
+				step.Code = unclosedTicket(id, pr.Ticket).Code
 			} else if !UsesSfWorkflow(r.dir) {
 				step.Code = CleanupCodeNoSfWorkflow
 			}

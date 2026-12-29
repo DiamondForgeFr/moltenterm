@@ -15,6 +15,7 @@ import { DominoLoader } from "../suite/suite";
 import "./annotate-entry.css";
 import { excerptOf, MaxZones, sameAddress, type Zone } from "./annotate-model";
 import type { MarkKind } from "./annotate-wire";
+import { displayLocalText, localFileOf } from "./local-page";
 
 type IconComponent = ComponentType<{
     size?: number;
@@ -302,7 +303,12 @@ export function CaptureBar({ done, total, onCancel }: { done: number; total: num
     );
 }
 
+// A page as the list names it: its host and path, and for a file of this computer (FR-BRW-027) the file's name.
 function hostPath(address: string): string {
+    const file = localFileOf(address);
+    if (file != null) {
+        return displayLocalText(file.name, 80);
+    }
     try {
         const url = new URL(address);
         return `${url.host}${url.pathname === "/" ? "" : url.pathname}`;

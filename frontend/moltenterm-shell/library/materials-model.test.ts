@@ -1,6 +1,8 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import en from "../i18n/locales/en.json";
 import fr from "../i18n/locales/fr.json";
@@ -10,18 +12,26 @@ import {
     groupMaterials,
     makeOpenPanelLookup,
     Material,
+    MaterialCopyType,
     materialFolderPath,
     materialForm,
     materialKeepOffer,
+    MaterialKindOther,
     materialLinkedFiles,
     materialOpenPlan,
     materialOriginKey,
+    MaterialShownCommand,
     materialSizeText,
+    MaterialSourceOpened,
+    MaterialSourceWork,
     materialsProjectName,
     materialVersion,
     newMaterialsCount,
     recoveredParts,
 } from "./materials-model";
+
+// Read while the file is collected, which has no timeout.
+const GoMaterials = readFileSync(join(__dirname, "../../../pkg/molten/agentmaterials.go"), "utf8");
 
 function lookup(dict: any, key: string): unknown {
     return key.split(".").reduce((node, part) => node?.[part], dict);
@@ -250,5 +260,71 @@ describe("materialsProjectName (#1508)", () => {
         expect(materialsProjectName("", { key: "beeb5ffcb009a90c", name: "app" })).toBe("app");
         expect(materialsProjectName("", { key: "beeb5ffcb009a90c", folder: "/p/my-app/" })).toBe("my-app");
         expect(materialsProjectName("", { key: "beeb5ffcb009a90c" })).toBe("");
+    });
+});
+
+describe("the work folder as a source of materials (#2969)", () => {
+    const Work = {
+        source: "work",
+        original: "/p/.molten/work/2969-work-folder/index.html",
+        workfolder: "2969-work-folder",
+        ticket: 2969,
+    };
+
+    it("says where a file of the work folder or an opened page comes from", () => {
+        expect(materialOriginKey(mat({ ...Work }))).toBe("work");
+        expect(materialOriginKey(mat({ ...Work, agent: "Adrien" }))).toBe("workBy");
+        expect(materialOriginKey(mat({ source: "opened" }))).toBe("opened");
+        expect(materialOriginKey(mat({ source: "opened", agent: "Adrien" }))).toBe("openedBy");
+    });
+
+    it("lists a file of a type Materials never keeps as 'Not copied: type', with no offer to copy it", () => {
+        const data = mat({ ...Work, kind: "other", copy: "type", original: "/p/.molten/work/2969/data.json" });
+        expect(materialForm(data)).toEqual({ key: "notCopiedType", warn: true });
+        expect(materialKeepOffer(data)).toBeNull();
+        expect(materialOpenPlan(data)).toEqual({ how: "folder", path: "/p/.molten/work/2969/data.json" });
+        expect(
+            materialOpenPlan(mat({ kind: "other", copy: "type", original: "/x.json", originalgone: true }))
+        ).toBeNull();
+    });
+
+    it("finds a file by its ticket and by the folder it is in, the data the grouping by ticket reads", () => {
+        const list = [
+            mat({ ...Work, id: "a" }),
+            mat({ id: "b", ticket: 12, workfolder: "12" }),
+            mat({ id: "c", workfolder: "misc/2026-12-15" }),
+        ];
+        expect(filterMaterials(list, "#2969").map((m) => m.id)).toEqual(["a"]);
+        expect(filterMaterials(list, "2969-work-folder").map((m) => m.id)).toEqual(["a"]);
+        expect(filterMaterials(list, "misc").map((m) => m.id)).toEqual(["c"]);
+        expect(list.filter((m) => m.ticket === 2969)).toHaveLength(1);
+    });
+
+    it("has every word it composes in both languages", () => {
+        const keys = [
+            "library.materials.kind.other",
+            "library.materials.form.notCopiedType",
+            ...["opened", "openedBy", "work", "workBy"].map((k) => `library.materials.origin.${k}`),
+            "notif.source.materials",
+            ...["title", "work", "workBy"].map((k) => `server.materials.notice.${k}`),
+        ];
+        for (const key of keys) {
+            expect(typeof lookup(en, key), key).toBe("string");
+            expect(typeof lookup(fr, key), key).toBe("string");
+        }
+        expect(lookup(en, "library.materials.form.notCopiedType")).toBe("Not copied: type");
+    });
+
+    it("names the constants the registry sends, as pkg/molten/agentmaterials.go does", () => {
+        const wanted: Record<string, string> = {
+            MaterialShownCommand,
+            MaterialKindOther,
+            MaterialSourceOpened,
+            MaterialSourceWork,
+            MaterialCopyType,
+        };
+        for (const [name, value] of Object.entries(wanted)) {
+            expect(GoMaterials, name).toMatch(new RegExp(`${name}\\s*=\\s*"${value}"`));
+        }
     });
 });

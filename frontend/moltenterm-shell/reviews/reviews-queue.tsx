@@ -5,8 +5,8 @@
 // hovering (rank, ⟲ rebased by your agent, ◔ waits for its CI), its cost in rebases, a legend for the marks shown and
 // the PRs left out, and "Merge in this order…" at the bottom right, after the steps (developer decision 2026-10-24);
 // each step's checkbox, which takes it out of the group merge or puts it back (#1108), the steps taken out after the
-// others; the status line after a merge; and a card's task queued for a busy agent (FR-REV-022 AC12). The data is
-// reviews-queue-model.ts's and reviews-ask-queue.ts's.
+// others; and a card's task queued for a busy agent (FR-REV-022 AC12). The message after a merge is
+// reviews-report.tsx's (#3122). The data is reviews-queue-model.ts's and reviews-ask-queue.ts's.
 
 import { cn } from "@/util/util";
 import { useLayoutEffect, useRef } from "react";
@@ -19,16 +19,7 @@ import { ForecastStatusLine } from "./reviews-forecast";
 import type { ForecastStatus } from "./reviews-forecast-model";
 import type { ReviewPr } from "./reviews-model";
 import type { ScopeLabel } from "./reviews-owners-model";
-import {
-    AfterMerge,
-    afterMergeText,
-    MergeQueue,
-    queueChosen,
-    queueCost,
-    queueLegend,
-    QueueMinSteps,
-    shownNumber,
-} from "./reviews-queue-model";
+import { MergeQueue, queueChosen, queueCost, queueLegend, QueueMinSteps, shownNumber } from "./reviews-queue-model";
 import { RowRail } from "./reviews-rail";
 
 function stop(e: React.SyntheticEvent) {
@@ -295,84 +286,6 @@ function StepCheck({ checked, label, onToggle }: { checked: boolean; label: stri
                 aria-hidden
             />
         </button>
-    );
-}
-
-// The status line after a merge (FR-REV-024): what changed and the next step; nothing starts without the click.
-// inBlock: the line sits in a section's block as a flat row of it, its state told by the rail on its left (#2760), as the
-// queue under it; out of a block (on the panel's ground) it is a banner with its tint.
-export function AfterMergeLine({
-    after,
-    busy,
-    onHandOver,
-    onClose,
-    inBlock,
-}: {
-    after: AfterMerge;
-    busy: boolean;
-    onHandOver: () => void;
-    onClose: () => void;
-    inBlock?: boolean;
-}) {
-    const t = useT();
-    const word = useWordPhrase();
-    if (after == null) {
-        return null;
-    }
-    return (
-        <div
-            role="status"
-            aria-label={t("reviews.queue.after.aria")}
-            className={cn(
-                "flex flex-wrap items-center gap-2 text-12 text-secondary",
-                inBlock
-                    ? "relative px-4 py-2.5"
-                    : "rounded-r-4 border-l-[3px] border-[var(--mt-state-done)] bg-[color-mix(in_srgb,var(--mt-state-done)_8%,transparent)] px-2.5 py-1.5"
-            )}
-            onKeyDown={stop}
-            data-testid="reviews-after-merge"
-        >
-            {inBlock ? <RowRail tone="ready" /> : null}
-            <span className="min-w-0 flex-1">{word(afterMergeText(after))}</span>
-            {after.needs.length > 0 ? (
-                <>
-                    <MoltenButton
-                        variant="secondary"
-                        size="sm"
-                        type="button"
-                        onClick={onHandOver}
-                        aria-busy={busy || undefined}
-                        data-tip={t("reviews.queue.after.handOverTitle")}
-                        className="flex shrink-0 items-center leading-4"
-                        data-testid="reviews-after-merge-handover"
-                    >
-                        {busy ? <DominoLoader /> : null}
-                        {t("reviews.queue.after.handOver")}
-                    </MoltenButton>
-                    <MoltenButton
-                        variant="secondary"
-                        size="sm"
-                        type="button"
-                        onClick={onClose}
-                        className="flex shrink-0 items-center leading-4"
-                        data-testid="reviews-after-merge-later"
-                    >
-                        {t("reviews.queue.after.later")}
-                    </MoltenButton>
-                </>
-            ) : (
-                <MoltenButton
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    onClick={onClose}
-                    className="flex shrink-0 items-center leading-4"
-                    data-testid="reviews-after-merge-later"
-                >
-                    {t("reviews.queue.after.close")}
-                </MoltenButton>
-            )}
-        </div>
     );
 }
 

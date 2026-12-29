@@ -89,12 +89,58 @@ func (l *routeLink) handleCi(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.ci.StatusFrom(req.Dir, req.Rev, req.From)
+	case CiPlacementsCommand:
+		var req CiPlacementsRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.ci.Placements(req)
+	case CiPlacementCommand:
+		var req CiPlacementRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.ci.SetPlacement(req)
+	case CiRunnersCommand:
+		var req CiRunnersRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.ci.Runners(req)
+	case CiTuneCommand:
+		var req CiTuneRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.ci.Tune(req)
+	case CiTuneApplyCommand, CiTuneSettleCommand, CiTuneOpenCommand:
+		var req CiTuneActRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		switch command {
+		case CiTuneApplyCommand:
+			return l.ci.TuneApply(req)
+		case CiTuneSettleCommand:
+			return l.ci.TuneSettle(req)
+		}
+		return nil, l.ci.TuneOpen(req)
+	case CiTuneNudgeCommand, CiTuneNudgeAckCommand:
+		var req CiTuneNudgeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		if command == CiTuneNudgeAckCommand {
+			return l.ci.TuneNudgeAck(req)
+		}
+		return l.ci.TuneNudge(req)
 	}
 	return nil, fmt.Errorf("unknown mission control command %q", command)
 }
 
 // handleFrom is handle with who asked known: a run a window starts is the developer's own (#2768), which goes ahead of the
-// agents' for a heavy-work place and may ask before it waits; a terminal's run is an agent's and queues.
+// agents' for a heavy-work place and may ask before it waits; a terminal's run is an agent's and queues. The same goes for
+// the reviews: only a window's rail ask may start the reports query (FR-REV-039, #3140).
 func (l *routeLink) handleFrom(command string, data any, caller localroute.Caller) (any, error) {
 	switch command {
 	case CiRunCommand:
@@ -111,6 +157,15 @@ func (l *routeLink) handleFrom(command string, data any, caller localroute.Calle
 		}
 		req.Developer = caller.IsUi()
 		return l.runs.Start(req)
+	case ReviewsCommand:
+		var req ReviewsRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		// Only a window's passive ask may start a read (reviews_passive.go): the request cannot say it, a terminal's ask is
+		// answered from what the collector knows.
+		req.window = caller.IsWindow
+		return l.reviews.Get(req)
 	}
 	return l.handle(command, data)
 }
@@ -143,6 +198,68 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.runs.BuildsFacts(req.Dir, req.Fresh)
+	case BuildSourceCommand:
+		var req struct {
+			Dir    string `json:"dir"`
+			Source string `json:"source"`
+		}
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return nil, l.runs.SetBuildSource(req.Dir, req.Source)
+	case FreezePreviewCommand:
+		var req FreezePreviewRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.FreezePreviewOf(req)
+	case LineShipsCommand:
+		var req GetRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.LineShipsOf(req.Dir)
+	case FreezeLineCommand:
+		var req LineFreezeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		result, err := l.runs.FreezeLine(req)
+		l.collector.Invalidate(req.Dir)
+		return result, err
+	case UnfreezeLineCommand:
+		var req LineUnfreezeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		err := l.runs.UnfreezeLine(req)
+		l.collector.Invalidate(req.Dir)
+		return nil, err
+	case CarryLineCommand:
+		var req LineCarryRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		result, err := l.runs.CarryToLine(req)
+		l.collector.ForgetLine(req.Dir)
+		l.collector.Invalidate(req.Dir)
+		return result, err
+	case MoveTicketsCommand:
+		var req TicketsMoveRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		result, err := l.runs.MoveOpenTickets(req)
+		l.collector.Invalidate(req.Dir)
+		return result, err
+	case CancelTicketCommand:
+		var req TicketCancelRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		err := l.runs.CancelOpenTicket(req)
+		l.collector.Invalidate(req.Dir)
+		return nil, err
 	case ReleaseCommand, ReleaseEndCommand:
 		var req ReleaseNotesRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -586,7 +703,19 @@ var windowCommands = map[string]string{
 	ReleaseDispatchCommand: "a release's workflow is started by hand from a MoltenTerm window",
 	ReleaseSaveCommand:     "release notes are saved from a MoltenTerm window",
 	VerifyHereCommand:      "a build is verified here instead of by GitHub's CI from a MoltenTerm window",
+	BuildSourceCommand:     "what a gold is built from is chosen from a MoltenTerm window",
+	FreezeLineCommand:      "a milestone is frozen from a MoltenTerm window, an agent runs molten release freeze",
+	UnfreezeLineCommand:    "a release line is abandoned from a MoltenTerm window, an agent runs molten release unfreeze",
+	CarryLineCommand:       "a fix is carried to the release line from a MoltenTerm window, an agent runs molten release carry",
+	MoveTicketsCommand:     "an open ticket is moved to another milestone from a MoltenTerm window, an agent runs gh issue edit",
+	CancelTicketCommand:    "an open ticket is cancelled from a MoltenTerm window, an agent runs gh issue close",
 	CicdDismissCommand:     "a red run is dismissed from the CI/CD queue from a MoltenTerm window",
+	// The tune (FR-MC-052) proposes to agents and applies nothing for them: a placement, a number of the budget and a pane of
+	// the system's settings change only on the developer's confirmed click, one proposal at a time.
+	CiTuneApplyCommand:    "a proposal of the tune is applied from a MoltenTerm window, an agent reads molten resources tune",
+	CiTuneSettleCommand:   "a proposal of the tune is answered from a MoltenTerm window, an agent reads molten resources tune",
+	CiTuneOpenCommand:     "the system's settings are opened from a MoltenTerm window, an agent reads molten resources tune",
+	CiTuneNudgeAckCommand: "a nudge of the tune is answered from a MoltenTerm window",
 	// The release setup writes in the project and starts a coding agent (FR-MC-036): the developer's click only.
 	SetupRefineCommand: "a release setup is refined from a MoltenTerm window",
 	SetupWriteCommand:  "a release setup is written from a MoltenTerm window",

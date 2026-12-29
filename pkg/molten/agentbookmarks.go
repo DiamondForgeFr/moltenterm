@@ -36,13 +36,16 @@ type BookmarkPlace struct {
 }
 
 // Bookmark is one bookmark as an agent reads it, once, with the places it has among those visible from the terminal and
-// no other. Withheld: the address carried a credential and is not given.
+// no other. Withheld: the address carried a credential and is not given. Local: the bookmark is a file of this computer
+// (FR-BRW-027), Path its absolute path; the address is then file:/// and the path, nothing else of it.
 type Bookmark struct {
 	Title       string          `json:"title"`
 	Url         string          `json:"url"`
 	Places      []BookmarkPlace `json:"places"`
 	Description string          `json:"description"`
 	Withheld    bool            `json:"withheld,omitempty"`
+	Local       bool            `json:"local,omitempty"`
+	Path        string          `json:"path,omitempty"`
 }
 
 // BookmarksProject names the project a list is read from.

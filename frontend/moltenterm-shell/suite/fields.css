@@ -182,6 +182,25 @@
         appearance: none;
     }
 
+    /* A search field that holds labels before its input (SearchField `before`): the frame grows to a second line when the
+       labels do not fit one, and the input keeps room to type in. */
+    .df-search[data-labelled] {
+        height: auto;
+        min-height: var(--df-control-height);
+        flex-wrap: wrap;
+        gap: 3px 6px;
+        padding-block: 3px;
+    }
+
+    .df-search[data-labelled] .df-search-input {
+        flex: 1 1 80px;
+        height: 20px;
+    }
+
+    .df-search[data-labelled] .df-search-clear {
+        margin-left: auto;
+    }
+
     .df-search-clear {
         display: inline-flex;
         flex: none;

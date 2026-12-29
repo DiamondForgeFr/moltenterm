@@ -52,6 +52,13 @@ type AgentStateRequest struct {
 	Transcript            string `json:"transcript,omitempty"`
 	// SessionId: the hook's session_id, for the main session's reports (#2474).
 	SessionId string `json:"sessionid,omitempty"`
+	// WaitFor: a waiting report is a sub-agent's question (its agent_id), shown in the pane like the main session's
+	// own (#3101); its Transcript is left empty.
+	WaitFor string `json:"waitfor,omitempty"`
+	// Opened: the wait comes from the hook that runs as the dialog opens (PermissionRequest), never late.
+	Opened bool `json:"opened,omitempty"`
+	// SignedOut: the error report says the agent refused its sign-in (signedout.go, FR-BOSS-018).
+	SignedOut bool `json:"signedout,omitempty"`
 }
 
 // ValidAgentState and ValidAgentId accept what molten.ValidAgentState and molten.ValidAgentId accept, without a

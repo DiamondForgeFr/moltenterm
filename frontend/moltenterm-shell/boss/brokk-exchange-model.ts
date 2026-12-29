@@ -160,6 +160,8 @@ export type BrokkItem = {
     final: boolean;
     // The tone he tagged it with (AC88); neutral when none, or left out.
     tone?: BrokkTone;
+    // His agent stopped before it answered the message, or before it finished (#3108); the exchange says so on it.
+    cut?: boolean;
 };
 export type ExchangeItem = YouItem | BrokkItem;
 

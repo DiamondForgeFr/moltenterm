@@ -68,13 +68,14 @@ func (r *Reader) UseOutside(cfg OutsideConfig) {
 	r.outside.config.Store(&cfg)
 }
 
-// UseHolders tells where the places held now are (the broker's): a command under the process of a place is not outside.
+// UseHolders tells where the places held now are (the broker's, with the freed ones' of #3063: their command is listed once,
+// as freed): a command under the process of a place is not outside.
 func (r *Reader) UseHolders(fn func() []HolderRef) {
 	r.outside.places.Store(&fn)
 }
 
 func init() {
-	Default.UseHolders(DefaultBroker.HeldPlaces)
+	Default.UseHolders(DefaultBroker.AccountedPlaces)
 }
 
 // procKind is what is kept of a process whose arguments were read: the kind of heavy command it is ("" when it is none) and

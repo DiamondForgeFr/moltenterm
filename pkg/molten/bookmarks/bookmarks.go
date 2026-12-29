@@ -71,10 +71,15 @@ func clean(value any, max int, multiline bool) string {
 	return rtn
 }
 
-// address is a bookmark's address as an agent reads it. ok is false for what is not a web address: only http and
-// https are kept, whoever wrote the meta. The fragment is dropped (an OAuth redirect carries its token there), then
-// credentials and sensitive parameters; an address that is signed or holds a secret is withheld, not given.
+// address is a bookmark's address as an agent reads it. ok is false for what is not a web address or a file of this
+// computer: only http, https and file:///<path> are kept, whoever wrote the meta (a file of another computer, file://host/...,
+// is not). The fragment is dropped (an OAuth redirect carries its token there), then credentials and sensitive
+// parameters; an address that is signed or holds a secret is withheld, not given. A file's address keeps its path only
+// (FR-BRW-027), and has no host.
 func address(raw string) (cleaned string, host string, withheld bool, ok bool) {
+	if file, local := localFileOf(raw); local {
+		return file.Url, "", false, true
+	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(raw) > maxAddress {
 		return "", "", false, false
@@ -87,6 +92,14 @@ func address(raw string) (cleaned string, host string, withheld bool, ok bool) {
 		return "", host, true, true
 	}
 	return cleaned, host, false, true
+}
+
+// localFileOf is the file of this computer a bookmark's address names, ok false for any other address.
+func localFileOf(raw string) (materials.LocalAddress, bool) {
+	if len(raw) > maxAddress {
+		return materials.LocalAddress{}, false
+	}
+	return materials.LocalFile(raw)
 }
 
 func objects(value any) []map[string]any {

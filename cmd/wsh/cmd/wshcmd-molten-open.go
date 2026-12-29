@@ -92,6 +92,17 @@ func moltenOpenRun(cmd *cobra.Command, args []string) error {
 	url := moltenPageUrl(args[0])
 	engine := strings.ToLower(strings.TrimSpace(moltenOpenBrowser))
 	tabId := getTabIdFromEnv()
+	// An account's sign-in terminal opens its pages in its sheet (#2904).
+	if pane := signInSheetPane(); pane != "" {
+		if err := queueInSignInSheet(pane, func(id string) waveobj.MetaMapType { return molten.BrowserOpenRequestMeta(id, url) }); err != nil {
+			return err
+		}
+		if moltenJson {
+			return moltenWriteJson(moltenOpenResult{Route: browsers.Route{Engine: browsers.EngineApp}, Url: url, Panel: pane})
+		}
+		WriteStdout("opened in the sign-in sheet\n")
+		return nil
+	}
 	var route browsers.Route
 	err := moltenBrowserRequest(browsers.OpenCommand, browsers.OpenRequest{Url: url, Engine: engine}, &route)
 	if err != nil {
@@ -139,8 +150,17 @@ func moltenOpenRun(cmd *cobra.Command, args []string) error {
 
 // openInMoltenTerm shows a page in the browser panel of the Wave tab: a page this tab already shows is brought into view,
 // not opened a second time (unless newTab), and a tab with no panel gets one. It returns the panel and whether the page
-// was already open. `molten open` and `molten browser open` for a local file both go through it.
+// was already open. `molten open` and `molten browser open` for a local file both go through it. A local page it shows is
+// kept in Materials, copied once into the project's work folder (#2969).
 func openInMoltenTerm(tabId string, url string, newTab bool) (string, bool, error) {
+	panel, reused, err := showInMoltenTerm(tabId, url, newTab)
+	if err == nil {
+		moltenKeepShownPage(url)
+	}
+	return panel, reused, err
+}
+
+func showInMoltenTerm(tabId string, url string, newTab bool) (string, bool, error) {
 	if !newTab {
 		// If it cannot be found out whether the tab shows the page, the page opens as it always did.
 		if shown, err := showOpenPage(tabId, url); err == nil && shown != "" {

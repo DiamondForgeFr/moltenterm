@@ -13,6 +13,7 @@ const Mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./review-client", () => ({
+    reviewExplainFacts: vi.fn(async () => ({ number: 7, files: 0 }) as any),
     reviewMerge: Mocks.merge,
     reviewMergeCancel: vi.fn(async () => {}),
     reviewMergePlan: Mocks.plan,

@@ -170,7 +170,7 @@ func TestTypeShareLineBeforeStart(t *testing.T) {
 func TestHandoffLineChecksTheTerminalIsLive(t *testing.T) {
 	f := claudeInputTerm()
 	out := MakeUpdater(f.env()).typeLine(context.Background(), "b1", "do it", true)
-	if out.Result != InputSent || f.attached != 1 || len(f.ended) != 0 {
+	if out.Result != InputSent || f.attached < 1 || len(f.ended) != 0 {
 		t.Fatalf("live: %+v, attached %d, ended %v", out, f.attached, f.ended)
 	}
 

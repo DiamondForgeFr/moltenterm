@@ -38,8 +38,9 @@ const DefaultCommandTimeout = 2 * time.Second
 const WebSocketChannelSize = 128
 
 type StableConnInfo struct {
-	ConnId string
-	LinkId baseds.LinkId
+	ConnId       string
+	LinkId       baseds.LinkId
+	RegisteredAt time.Time // MOLTENTERM-PATCH (#3056)
 }
 
 var GlobalLock = &sync.Mutex{}
@@ -137,10 +138,12 @@ func processWSCommand(jmsg map[string]any, outputCh chan any, rpcInputCh chan ba
 type wsConnState struct {
 	readWait    time.Duration
 	writeFailed atomic.Bool
+	drops       *wsDropTracker // MOLTENTERM-PATCH (#2954)
+	connId      string         // MOLTENTERM-PATCH (#3056)
 }
 
 func makeWsConnState() *wsConnState {
-	return &wsConnState{readWait: wsReadWaitTimeout}
+	return &wsConnState{readWait: wsReadWaitTimeout, drops: globalWsDrops}
 }
 
 // MOLTENTERM-PATCH (#2557, #2609): a close the peer asked for (1000, 1001, or 1005 from a bare close(), which the
@@ -152,6 +155,12 @@ func logReadEnd(routeId string, err error, st *wsConnState) {
 	}
 	if st.writeFailed.Load() {
 		log.Printf("[websocket] ReadPump closed (%s) after the write side failed: %v\n", routeId, err)
+		return
+	}
+	// MOLTENTERM-PATCH (#2954, #3056): a 1006 waits for its tab to come back before it is called an error, unless the
+	// tab came back first.
+	if websocket.IsCloseError(err, websocket.CloseAbnormalClosure) && st.drops != nil {
+		holdOrRecoverDrop(routeId, st.connId, err, st.drops)
 		return
 	}
 	log.Printf("[websocket] ReadPump error (%s): %v\n", routeId, err)
@@ -274,8 +283,9 @@ func registerConn(wsConnId string, stableId string, wproxy *wshutil.WshRpcProxy)
 	// MOLTENTERM-PATCH (#662): only this websocket (the windows and Electron main) carries window sources.
 	linkId := wshutil.DefaultRouter.RegisterWindowRouter(wproxy)
 	RouteToConnMap[stableId] = &StableConnInfo{
-		ConnId: wsConnId,
-		LinkId: linkId,
+		ConnId:       wsConnId,
+		LinkId:       linkId,
+		RegisteredAt: time.Now(), // MOLTENTERM-PATCH (#3056)
 	}
 }
 
@@ -320,7 +330,11 @@ func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 	defer wproxy.Close() // MOLTENTERM-PATCH (#2334): a router send racing this close finds the proxy closed instead of panicking
 	registerConn(wsConnId, stableId, wproxy)
 	defer unregisterConn(wsConnId, stableId)
+	// MOLTENTERM-PATCH (#2954, #3056): after registerConn, so an old socket's 1006 either is pending here already or
+	// finds this connection in RouteToConnMap (holdOrRecoverDrop).
+	globalWsDrops.connected(stableId)
 	connState := makeWsConnState() // MOLTENTERM-PATCH (#2609)
+	connState.connId = wsConnId    // MOLTENTERM-PATCH (#3056)
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 	go func() {

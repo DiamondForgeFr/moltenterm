@@ -21,6 +21,11 @@ vi.mock("@/app/store/global", async () => {
         },
     };
 });
+vi.mock("@/app/store/client-model", async () => {
+    const { atom } = await import("jotai");
+    const clientAtom = atom({ meta: {} });
+    return { ClientModel: { getInstance: () => ({ clientAtom }) } };
+});
 vi.mock("../command-panel/bindings", () => ({ writeSettings: vi.fn(async () => {}) }));
 // The usage readers ask wavesrv over RPC. An empty answer leaves the readings and the use the test sets as they are.
 vi.mock("@/app/store/wshrpcutil", async (importOriginal) => {
@@ -162,7 +167,6 @@ vi.mock("./brokk-notes-panel", () => ({ NotificationsPanel: () => <div data-test
 vi.mock("../brainstorm/brainstorm-panel", () => ({ BrainstormPanel: () => <div data-testid="mock-bspanel" /> }));
 vi.mock("./brokk-keepawake-panel", () => ({ BrokkKeepAwakePanel: () => <div data-testid="mock-keepawake" /> }));
 vi.mock("./brokk-rows-panels", () => ({
-    AgentsPanel: () => <div data-testid="mock-agents" />,
     SessionsPanel: () => <div data-testid="mock-sessions" />,
     DownloadsPanel: () => <div data-testid="mock-downloads" />,
 }));
@@ -791,9 +795,9 @@ describe("the windows never overlap (AC18)", () => {
         const talk = readFileSync(join(__dirname, "brokk-talk.tsx"), "utf8");
         // During a brainstorm, while his agent asks a permission (#2257), or while a question about the brainstorms waits
         // (#2248), it stays open whatever has the focus.
-        // A message waiting for him (#2284) too.
+        // A message waiting for him (#2284) too, and what he says of the queue (FR-MC-055, #2986).
         expect(talk).toContain(
-            "const open = conversationOpen(focused, text) || brainstorming || asking || prompted || queued != null;"
+            "const open = conversationOpen(focused, text) || brainstorming || asking || prompted || queued != null || queueCard;"
         );
         expect(talk).toContain("onFocus={() => setFocused(true)}");
         // The focus moving from the field to a button of the window is still the conversation.

@@ -11,6 +11,7 @@ import type { ServerText } from "../i18n/server-text";
 import type { MarkReadyResult } from "../reviews/reviews-model";
 import type { SecurityFix } from "../reviews/security-fix-model";
 import type { ReviewCleanupResult, ReviewCleanupStepResult } from "./review-cleanup";
+import type { ExplainFacts } from "./review-explain-facts";
 import { ReviewAnchor, ReviewDepth, reviewScope } from "./review-session";
 
 // must match pkg/molten/review/route.go
@@ -23,6 +24,7 @@ const CompareCommand = "moltenreviewcompare";
 const WorktreeCommand = "moltenreviewworktree";
 const StateCommand = "moltenreviewstate";
 const PrStateCommand = "moltenreviewprstate";
+const ExplainFactsCommand = "moltenreviewexplainfacts";
 const ViewedCommand = "moltenreviewviewed";
 const ShownCommand = "moltenreviewshown";
 const MergePlanCommand = "moltenreviewmergeplan";
@@ -206,6 +208,16 @@ export type ReviewMergeCheck = {
     prstate?: string;
 };
 export type ReviewMergeStep = { id: "update" | "waitci" | "merge" };
+// must match StackedPr in pkg/molten/review/merge.go
+export type ReviewStackedPr = {
+    number: number;
+    title?: string;
+    url?: string;
+    headref: string;
+    baseref: string;
+    headoid: string;
+    draft?: boolean;
+};
 // must match MergeMethod… in pkg/molten/review/mergemethod.go, in GitHub's order
 export type ReviewMergeMethod = "merge" | "squash" | "rebase";
 // must match molten.ReleasePr… in pkg/molten/branches.go
@@ -236,6 +248,10 @@ export type ReviewMergePlan = {
     methodrefused?: ReviewMergeMethod;
     // A release pull request (#2562): a merge commit by default, any other method asks for confirmation.
     release?: ReviewReleasePr;
+    // GitHub cannot rebase the branch, a merge commit in it (#2946): a rebase merge would be refused.
+    cannotrebase?: boolean;
+    // The open PRs the branch is built on (#2953), as the Reviews forecast found them: merging alone is refused.
+    stacked?: ReviewStackedPr[];
     checks: ReviewMergeCheck[];
     steps: ReviewMergeStep[];
     // The cleanup after the merge, every step planned.
@@ -415,6 +431,17 @@ export function reviewPrState(dir: string, repo: string, num: number): Promise<R
     return call(PrStateCommand, { dir, repo, number: num });
 }
 
+// reviewExplainFacts reads what the Explanation step shows that no agent writes: the size, the main files and the tickets.
+// Two calls to GitHub, made when the window opens and once more when its cleanup ends; no poller.
+export function reviewExplainFacts(req: {
+    dir: string;
+    repo: string;
+    number: number;
+    ticket?: number;
+}): Promise<ExplainFacts> {
+    return call(ExplainFactsCommand, req, GitTimeoutMs);
+}
+
 export function setReviewViewed(
     repo: string,
     num: number,
@@ -436,6 +463,7 @@ export function reviewMergePlan(req: {
     repo: string;
     number: number;
     ticket?: number;
+    head?: string;
 }): Promise<ReviewMergePlan> {
     return call(MergePlanCommand, req, GitTimeoutMs);
 }
@@ -711,6 +739,8 @@ export function askReviewRebase(
         url?: string;
         ticket?: number;
         mergedpr?: number;
+        // unstack: the closed PR the branch was built on (#2953); only the PR's own commits are rebased.
+        unstack?: number;
     } & AgentStart
 ): Promise<ReviewRestartResult> {
     return call(RebaseCommand, req, RestartTimeoutMs);
@@ -825,6 +855,31 @@ export function askReleaseResolve(req: {
     tabname?: string;
 }): Promise<ReviewRestartResult> {
     return call(ReleaseResolveCommand, req, RestartTimeoutMs);
+}
+
+// must match CarryResolveCommand in pkg/molten/review/carry_resolve.go
+const CarryResolveCommand = "moltenreviewcarryresolve";
+
+// askCarryResolve is the developer's click on Hand it to the agent on the notification of a carry that conflicts
+// (FR-REL-008): a new agent starts in its own copy of the target, with the commits to carry and the pull request to open.
+export function askCarryResolve(req: {
+    dir: string;
+    ticket?: number;
+    pr: number;
+    from: string;
+    to: string;
+    branch: string;
+    title?: string;
+    prtitle?: string;
+    source?: string;
+    commits: string[];
+    mainline?: number;
+    files?: string[];
+    mode: AgentMode;
+    workspaceid: string;
+    tabname?: string;
+}): Promise<ReviewRestartResult> {
+    return call(CarryResolveCommand, req, RestartTimeoutMs);
 }
 
 // must match SecurityFixCommand and SecurityFixStopCommand in pkg/molten/review/securityfix.go

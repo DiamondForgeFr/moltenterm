@@ -93,6 +93,8 @@ export function handledKindOf(run: AnswerRun): HandledKind {
         case "rerun":
         case "done":
             return run.kind as HandledKind;
+        case "rerunall":
+            return "rerun";
         case "handoff":
             return run.decision === "once" || run.decision === "always" ? "handoff" : null;
         default:

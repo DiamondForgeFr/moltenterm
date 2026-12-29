@@ -39,6 +39,20 @@ func SignInBlockMetaForAccount(agent agentaccounts.Agent, account agentaccounts.
 	return signInTerminalMeta(agent.ProfileId, note, pathList, env)
 }
 
+// SignInProcedureFor is how the agent signs in, from the catalog, for the sign-in sheet (#2904): the sheet shows the page,
+// the device code or the terminal's prompt that the procedure leads to. Nothing of it comes from the window.
+func SignInProcedureFor(agent agentaccounts.Agent) agentaccounts.SignInProcedure {
+	profile, err := molten.FindAgent(agent.ProfileId)
+	if err != nil {
+		return agentaccounts.SignInProcedure{}
+	}
+	entry := signInEntry(profile)
+	if entry == nil {
+		return agentaccounts.SignInProcedure{}
+	}
+	return agentaccounts.SignInProcedure{Kind: entry.Kind, Opens: entry.Opens, Slash: entry.Slash, Command: entry.Command}
+}
+
 // accountEnvChange is the account's folder variable for a command that asks about it.
 func accountEnvChange(agent agentaccounts.Agent, account agentaccounts.Account) agentaccounts.EnvChange {
 	if account.Folder == "" {

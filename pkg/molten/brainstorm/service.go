@@ -20,6 +20,9 @@ const (
 
 	// A message or an answer kept in conversation.jsonl is cut past this many characters.
 	maxTurnText = 20000
+
+	// How many saved answers' keys the service remembers across swaps (keptKeys).
+	maxKeptKeys = 2000
 )
 
 // Summary is what the views show of a brainstorm: the widget's title, folder, times and state.
@@ -105,8 +108,10 @@ type FindResult struct {
 type LoadResult struct {
 	State State  `json:"state"`
 	Turns []Turn `json:"turns"`
-	// ResumeBrief: his folder holds this brainstorm's resume brief; without it, his session is not told to read one.
+	// ResumeBrief: his folder holds this brainstorm's resume brief, in the file ResumeFile (a file of this resume alone);
+	// without it, his session is not told to read one.
 	ResumeBrief bool   `json:"resumebrief,omitempty"`
+	ResumeFile  string `json:"resumefile,omitempty"`
 	Error       string `json:"error,omitempty"`
 }
 
@@ -133,6 +138,10 @@ type TurnRequest struct {
 	// Late: the answer began while the mode was open, and the developer left before it ended (#2284). Leaving never
 	// cuts his work: it is saved in the brainstorm left (same Swap), without opening the mode again.
 	Late bool `json:"late,omitempty"`
+	// Slug: the brainstorm the answer began in. With Late, an answer whose brainstorm was left for another one (a new
+	// idea, a load, a fork: the swap moved) is kept in that brainstorm, saved on disk, and never in the open one
+	// (#3108, AC-7): leaving never cuts his work, whichever way he leaves.
+	Slug string `json:"slug,omitempty"`
 }
 
 type TurnResult struct {
@@ -142,6 +151,21 @@ type TurnResult struct {
 	Duplicate bool     `json:"duplicate"`
 	Stale     bool     `json:"stale,omitempty"`
 	Added     []string `json:"added,omitempty"`
+	// ResumeBrief: this answer opened the mode on a new brainstorm (his answer detected one), and his folder holds its
+	// resume brief: the brainstorm's own session, which starts clean, reads it (the exchange and the graph, #3108, AC-5).
+	ResumeBrief bool   `json:"resumebrief,omitempty"`
+	ResumeFile  string `json:"resumefile,omitempty"`
+	// Kept: the answer was kept in the brainstorm named by Slug, which is not the open one.
+	Kept bool `json:"kept,omitempty"`
+	// Saved: the exchange is in the saved brainstorm now, applied, kept or put there by an earlier read of the same answer.
+	Saved bool `json:"saved,omitempty"`
+	// Failed: the write of the exchange failed, so it may still be kept later and its session must wait (#3108). Not Saved
+	// and not Failed is nothing to keep (an answer that is no brainstorm's, one before its first central idea, a stale one,
+	// a brainstorm that is gone): the page tells his session left that it can end, since no later try would keep it.
+	Failed bool `json:"failed,omitempty"`
+	// Resumed: the answer, which began in a brainstorm left, was applied to it again because the mode holds it open
+	// again (A, then B, then A): the conversation on screen gets the exchange (#3108).
+	Resumed bool `json:"resumed,omitempty"`
 }
 
 type Service struct {
@@ -166,8 +190,13 @@ type Service struct {
 	// What was said before the first central idea: written with the folder that idea makes.
 	pending []Turn
 	keys    map[string]bool
-	savedAt int64
-	saveErr string
+	// keptKeys: every answer already kept in a brainstorm, the open one or one left (TurnRequest.Slug); they stay known
+	// across swaps, so that an answer read twice is kept once, also when its brainstorm was resumed in between.
+	keptKeys map[string]bool
+	savedAt  int64
+	saveErr  string
+	// writeFailed: a write of the turn being applied failed (TurnResult.Failed); Turn clears it first.
+	writeFailed bool
 
 	// appLanguage is the interface's language, a brainstorm's when the developer's messages do not say theirs (#2250).
 	appLanguage func() string
@@ -187,6 +216,7 @@ func MakeService(store *Store, now func() time.Time, publish func(int64), logf f
 		logf:        logf,
 		sessionId:   newId(),
 		keys:        map[string]bool{},
+		keptKeys:    map[string]bool{},
 		appLanguage: func() string { return "" },
 		run:         execGit,
 		projectsDir: func() string { return "" },
@@ -319,21 +349,41 @@ func opensMode(b *Block) bool {
 // counts: it opens the mode (he detected a brainstorm); anything else is a normal exchange and is not kept.
 func (s *Service) Turn(req TurnRequest) TurnResult {
 	s.lock.Lock()
+	s.writeFailed = false
+	resumedLate := false
 	if req.Swap != nil && *req.Swap != s.swap {
-		defer s.lock.Unlock()
-		return TurnResult{State: s.stateLocked(), Stale: true}
+		// The brainstorm the answer began in is the one the mode holds again (resumed since, A then B then A): the answer is
+		// its own, and goes the way of the open one's, once (by its key). Another brainstorm's is kept where it began.
+		resumedLate = req.Late && req.Slug != "" && s.session != nil && s.session.Info.Slug == req.Slug
+		if !resumedLate {
+			if req.Late && req.Slug != "" {
+				return s.turnLeft(req)
+			}
+			// Nothing holds it: the brainstorm it began in has no folder (before its first central idea), so no later try
+			// would keep it either.
+			defer s.lock.Unlock()
+			return TurnResult{State: s.stateLocked(), Stale: true}
+		}
+	}
+	block := req.Block
+	if resumedLate && block != nil && s.session != nil && StartsNewIdea(s.session.Graph, *block) {
+		// A late answer never starts another idea in the brainstorm the developer reopened (as in turnLeft): its words are
+		// kept, its block is not.
+		block = nil
 	}
 	late := !s.open && req.Late && req.Swap != nil && s.session != nil
+	openedByBrokk := false
 	if !s.open && !late {
 		if !opensMode(req.Block) || ValidateBlock(*req.Block) != nil {
 			defer s.lock.Unlock()
 			return TurnResult{State: s.stateLocked()}
 		}
 		s.openLocked(ByBrokk)
+		openedByBrokk = true
 	}
-	if req.Key != "" && s.keys[req.Key] {
+	if req.Key != "" && (s.keys[req.Key] || s.keptKeys[req.Key]) {
 		defer s.lock.Unlock()
-		return TurnResult{State: s.stateLocked(), Duplicate: true}
+		return TurnResult{State: s.stateLocked(), Duplicate: true, Saved: s.keptKeys[req.Key]}
 	}
 	if req.Key != "" {
 		s.keys[req.Key] = true
@@ -344,25 +394,107 @@ func (s *Service) Turn(req TurnRequest) TurnResult {
 	}
 	rtn := TurnResult{}
 	recorded := false
-	if req.Block != nil {
+	if block != nil {
 		var brief *BriefDraft
 		var briefNode string
-		rtn, brief, briefNode = s.applyLocked(*req.Block, at)
+		rtn, brief, briefNode = s.applyLocked(*block, at)
 		if s.session != nil && rtn.Applied {
 			// The developer's words of this turn count for the brainstorm's language, which its brief is written in.
 			s.appendTurnLocked(req, at)
 			recorded = true
 			concluded := brief != nil && s.concludeLocked(*brief, briefNode, at)
-			s.session.Info.State = stateAfter(s.session.Info.State, *req.Block, len(rtn.Added), concluded, s.session.Brief != nil)
+			s.session.Info.State = stateAfter(s.session.Info.State, *block, len(rtn.Added), concluded, s.session.Brief != nil)
 		}
 	}
 	if recorded {
-		s.saveLocked(at)
+		rtn.Saved = s.saveLocked(at)
 	} else {
-		s.recordLocked(req, at)
+		rtn.Saved = s.recordLocked(req, at)
 	}
+	rtn.Failed = !rtn.Saved && s.writeFailed
+	if rtn.Saved {
+		s.keepKeyLocked(req.Key)
+	}
+	if (openedByBrokk || resumedLate) && s.session != nil {
+		// The answer that opened the brainstorm, or one applied to the brainstorm reopened since (A, B, A): the session that
+		// reads the brainstorm from its brief starts from what it holds now, this answer included.
+		rtn.ResumeFile = s.writeResumeLocked()
+		rtn.ResumeBrief = rtn.ResumeFile != ""
+	}
+	rtn.Resumed = resumedLate && rtn.Saved
 	version := s.changedLocked()
 	rtn.State = s.stateLocked()
+	s.lock.Unlock()
+	s.tell(version)
+	return rtn
+}
+
+// keepKeyLocked remembers an answer saved in a brainstorm, across swaps. The answers that matter are the few still coming
+// when the developer moves, so the memory is bounded: it starts over past maxKeptKeys.
+func (s *Service) keepKeyLocked(key string) {
+	if key == "" {
+		return
+	}
+	if len(s.keptKeys) >= maxKeptKeys {
+		s.keptKeys = map[string]bool{}
+	}
+	s.keptKeys[key] = true
+}
+
+// turnLeft keeps a late answer in the brainstorm it began in, which the developer left by moving to another (a new idea,
+// a load, a fork): that brainstorm is read from its folder, grown with the exchange and its graph block, and saved, while
+// the open one, its conversation and its remembered place are not touched (#3108). It starts no brainstorm: a block that
+// would begin another idea, or a brainstorm that no longer exists, keeps nothing. Called with the lock held, which it
+// releases.
+func (s *Service) turnLeft(req TurnRequest) TurnResult {
+	stale := func() TurnResult {
+		defer s.lock.Unlock()
+		return TurnResult{State: s.stateLocked(), Stale: true}
+	}
+	if req.Key != "" && s.keptKeys[req.Key] {
+		defer s.lock.Unlock()
+		return TurnResult{State: s.stateLocked(), Duplicate: true, Saved: true}
+	}
+	saved, err := s.store.LoadSlug(req.Slug)
+	if err != nil {
+		return stale()
+	}
+	at := req.At
+	if at <= 0 {
+		at = s.now().UnixMilli()
+	}
+	left := &Service{store: s.store, now: s.now, logf: s.logf, appLanguage: s.appLanguage, keys: map[string]bool{}, session: &saved}
+	rtn := TurnResult{}
+	recorded := false
+	if req.Block != nil && !StartsNewIdea(saved.Graph, *req.Block) {
+		var brief *BriefDraft
+		var briefNode string
+		rtn, brief, briefNode = left.applyLocked(*req.Block, at)
+		if rtn.Applied {
+			left.appendTurnLocked(req, at)
+			recorded = true
+			concluded := brief != nil && left.concludeLocked(*brief, briefNode, at)
+			left.session.Info.State = stateAfter(left.session.Info.State, *req.Block, len(rtn.Added), concluded, left.session.Brief != nil)
+		}
+	}
+	if !recorded {
+		left.appendTurnLocked(req, at)
+	}
+	left.ensureLanguageLocked()
+	left.settleBriefLocked()
+	left.session.Info.Updated = at
+	if err := s.store.Save(*left.session); err != nil {
+		s.logf("[brainstorm] the answer of a brainstorm left could not be saved: %s\n", reasonOf(err))
+		// A write that failed is no "nothing to keep": the session of that brainstorm waits for the answer to be kept later.
+		defer s.lock.Unlock()
+		return TurnResult{State: s.stateLocked(), Failed: true}
+	}
+	s.keepKeyLocked(req.Key)
+	s.listRev++
+	version := s.changedLocked()
+	rtn.State = s.stateLocked()
+	rtn.Kept = true
+	rtn.Saved = true
 	s.lock.Unlock()
 	s.tell(version)
 	return rtn
@@ -465,6 +597,7 @@ func (s *Service) applyLocked(block Block, at int64) (TurnResult, *BriefDraft, s
 		if err != nil {
 			s.logf("[brainstorm] the folder of a new idea could not be made: %s\n", reasonOf(err))
 			s.saveErr = reasonOf(err)
+			s.writeFailed = true
 			return TurnResult{Dropped: true}, nil, ""
 		}
 		saved.Turns = append(saved.Turns, s.pending...)
@@ -480,9 +613,9 @@ func (s *Service) applyLocked(block Block, at int64) (TurnResult, *BriefDraft, s
 	return TurnResult{Applied: true, Added: applied.Added}, applied.Brief, applied.BriefNode
 }
 
-func (s *Service) recordLocked(req TurnRequest, at int64) {
+func (s *Service) recordLocked(req TurnRequest, at int64) bool {
 	s.appendTurnLocked(req, at)
-	s.saveLocked(at)
+	return s.saveLocked(at)
 }
 
 // appendTurnLocked keeps the exchange in the brainstorm's conversation, or before its first central idea.
@@ -505,10 +638,11 @@ func (s *Service) appendTurnLocked(req TurnRequest, at int64) {
 	}
 }
 
-// saveLocked writes the folder at each turn's end (AC9): a crash loses at most the turn in progress.
-func (s *Service) saveLocked(at int64) {
+// saveLocked writes the folder at each turn's end (AC9): a crash loses at most the turn in progress. It tells whether the
+// folder holds it now: with no brainstorm yet there is none to write, and a write that failed leaves it as it was.
+func (s *Service) saveLocked(at int64) bool {
 	if s.session == nil {
-		return
+		return false
 	}
 	s.ensureLanguageLocked()
 	s.settleBriefLocked()
@@ -516,11 +650,13 @@ func (s *Service) saveLocked(at int64) {
 	if err := s.store.Save(*s.session); err != nil {
 		s.logf("[brainstorm] the brainstorm could not be saved: %s\n", reasonOf(err))
 		s.saveErr = reasonOf(err)
-		return
+		s.writeFailed = true
+		return false
 	}
 	if err := s.store.Remember(s.session.Dir); err != nil {
 		s.logf("[brainstorm] the open brainstorm could not be remembered: %s\n", reasonOf(err))
 	}
 	s.saveErr = ""
 	s.savedAt = s.now().UnixMilli()
+	return true
 }

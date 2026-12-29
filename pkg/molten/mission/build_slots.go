@@ -35,13 +35,14 @@ type buildPlace struct {
 	closed bool
 }
 
-// openPlace makes the place a build will take: no place is held until the build needs one.
-func (r *Runs) openPlace(runId string, ask slotAsk) {
+// openPlace makes the place a build will take: no place is held until the build needs one. dir is the project the build
+// belongs to, for the priorities.
+func (r *Runs) openPlace(runId string, dir string, ask slotAsk) {
 	if r.slots == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &buildPlace{runs: r, ask: ask, holder: resources.Holder{Kind: jobline.KindBuild}, ctx: ctx, cancel: cancel}
+	p := &buildPlace{runs: r, ask: ask, holder: resources.Holder{Kind: jobline.KindBuild, Dir: ProjectDirOf(dir)}, ctx: ctx, cancel: cancel}
 	r.lock.Lock()
 	defer r.lock.Unlock()
 	if r.places == nil {

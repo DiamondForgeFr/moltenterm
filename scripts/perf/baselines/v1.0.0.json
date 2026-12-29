@@ -1,0 +1,3178 @@
+{
+ "meta": {
+  "id": "v1.0.0",
+  "commit": null,
+  "dirty": false,
+  "harnessCommit": "2976fff1",
+  "packaged": {
+   "executable": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app/Contents/MacOS/MoltenTerm",
+   "bundle": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app",
+   "version": "1.0.0"
+  },
+  "profile": "audit",
+  "scenarios": [
+   "startup",
+   "session",
+   "leaks",
+   "load",
+   "mods",
+   "working",
+   "transcripts",
+   "hiddenviews",
+   "webviews",
+   "restart"
+  ],
+  "background": true,
+  "startedAt": "2026-12-24T15:49:15.995Z",
+  "durationS": 2445,
+  "machine": {
+   "platform": "darwin",
+   "arch": "arm64",
+   "cpu": "Apple M1 Max",
+   "cores": 10,
+   "memGB": 64,
+   "loadAvg": "4.81 11.86 17.87",
+   "ci": false
+  },
+  "electron": null,
+  "memoryMethod": "footprint",
+  "settings": {
+   "scenarios": [
+    "bundle",
+    "startup",
+    "session",
+    "leaks",
+    "load",
+    "mods",
+    "working",
+    "transcripts",
+    "hiddenviews",
+    "webviews",
+    "restart"
+   ],
+   "transcripts": {
+    "size": "full",
+    "settleS": 20,
+    "windowS": 600,
+    "askEveryS": 15,
+    "commitEveryS": 30,
+    "pprofS": 30
+   },
+   "hiddenViews": {
+    "counts": [
+     3,
+     2,
+     0
+    ],
+    "workspaces": 6,
+    "settleS": 60,
+    "gpuTerminals": 20,
+    "gpuHiddenWaitS": 15
+   },
+   "webviews": {
+    "discardMin": 1,
+    "shownSettleS": 10,
+    "frozenWaitS": 10,
+    "discardTimeoutS": 180,
+    "tickWindowS": 3
+   },
+   "restart": {
+    "size": "full",
+    "settleS": 30,
+    "exitTimeoutS": 30,
+    "liveTimeoutS": 120,
+    "askEveryS": 15,
+    "commitEveryS": 30
+   },
+   "windowStates": {
+    "states": [
+     "focused",
+     "unfocused",
+     "hidden",
+     "minimised"
+    ],
+    "workspaces": [
+     1,
+     6
+    ],
+    "settleS": 10,
+    "reachTimeoutS": 10
+   },
+   "coldRuns": 3,
+   "warmRuns": 5,
+   "settleS": 60,
+   "samples": 12,
+   "intervalS": 5,
+   "minimisedSettleS": 10,
+   "switchRounds": 2,
+   "deletes": 4,
+   "loops": 20,
+   "loadProcs": 12,
+   "loadTimeoutS": 30,
+   "modsSettleS": 30,
+   "workingSettleS": 30,
+   "modsMany": 10,
+   "modsWorkspaces": 6,
+   "traceS": 5
+  }
+ },
+ "metrics": {
+  "startup.failedLaunches": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "startup.jsEvaluatedMB": {
+   "value": 11.89,
+   "stat": "median",
+   "n": 8,
+   "median": 11.89,
+   "p95": 11.89,
+   "min": 11.89,
+   "max": 11.89,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    11.89,
+    11.89,
+    11.89,
+    11.89,
+    11.89,
+    11.89,
+    11.89,
+    11.89
+   ]
+  },
+  "startup.waveReadyColdMs": {
+   "value": 1078,
+   "stat": "median",
+   "n": 3,
+   "median": 1078,
+   "p95": 3427,
+   "min": 1072,
+   "max": 3688,
+   "spreadPct": null,
+   "spreadAbs": null,
+   "samples": [
+    3688,
+    1072,
+    1078
+   ]
+  },
+  "startup.tabviewInitColdMs": {
+   "value": 313,
+   "stat": "median",
+   "n": 3,
+   "median": 313,
+   "p95": 313.9,
+   "min": 305,
+   "max": 314,
+   "spreadPct": null,
+   "spreadAbs": null,
+   "samples": [
+    313,
+    305,
+    314
+   ]
+  },
+  "startup.waveReadyWarmMs": {
+   "value": 1115,
+   "stat": "median",
+   "n": 5,
+   "median": 1115,
+   "p95": 1131.8,
+   "min": 1109,
+   "max": 1136,
+   "spreadPct": 1,
+   "spreadAbs": 11.5,
+   "samples": [
+    1109,
+    1136,
+    1114,
+    1115,
+    1115
+   ]
+  },
+  "startup.tabviewInitWarmMs": {
+   "value": 306,
+   "stat": "median",
+   "n": 5,
+   "median": 306,
+   "p95": 306.8,
+   "min": 299,
+   "max": 307,
+   "spreadPct": 0.8,
+   "spreadAbs": 2.5,
+   "samples": [
+    299,
+    301,
+    307,
+    306,
+    306
+   ]
+  },
+  "idle.cpu1wsVisiblePct": {
+   "value": 10.18,
+   "stat": "median",
+   "n": 12,
+   "median": 10.18,
+   "p95": 12.93,
+   "min": 8.7,
+   "max": 14.22,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    10.06,
+    10.27,
+    14.22,
+    11.88,
+    10.09,
+    9.08,
+    10.27,
+    8.7,
+    9.89,
+    10.09,
+    11.44,
+    11.06
+   ]
+  },
+  "idle.spawns1wsPerMin": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "mem.total1wsMB": {
+   "value": 556,
+   "stat": "median",
+   "n": 4,
+   "median": 556,
+   "p95": 561.7,
+   "min": 542,
+   "max": 562,
+   "spreadPct": 1.1,
+   "spreadAbs": 6,
+   "samples": [
+    542,
+    552,
+    560,
+    562
+   ]
+  },
+  "renderer.taskMsPerS": {
+   "value": 5.89,
+   "stat": "value",
+   "n": 1
+  },
+  "renderer.timerFiresPerS": {
+   "value": 1.8,
+   "stat": "value",
+   "n": 1
+  },
+  "idle.cpu3wsVisiblePct": {
+   "value": 33.62,
+   "stat": "median",
+   "n": 12,
+   "median": 33.62,
+   "p95": 38.14,
+   "min": 29.6,
+   "max": 40.47,
+   "spreadPct": 3,
+   "spreadAbs": 1.02,
+   "samples": [
+    33.88,
+    33.04,
+    32.38,
+    35.58,
+    35.71,
+    33.35,
+    32.96,
+    40.47,
+    36.23,
+    31.29,
+    29.6,
+    35.53
+   ]
+  },
+  "idle.cpu6wsVisiblePct": {
+   "value": 10.69,
+   "stat": "median",
+   "n": 12,
+   "median": 10.69,
+   "p95": 12.39,
+   "min": 5.53,
+   "max": 12.83,
+   "spreadPct": 8.3,
+   "spreadAbs": 0.88,
+   "samples": [
+    9.29,
+    10.69,
+    7.53,
+    12.04,
+    10.69,
+    12.83,
+    11.25,
+    8.69,
+    11.89,
+    11.06,
+    8.72,
+    5.53
+   ]
+  },
+  "idle.spawns6wsPerMin": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "mem.total6wsMB": {
+   "value": 1265.5,
+   "stat": "median",
+   "n": 4,
+   "median": 1265.5,
+   "p95": 1265.5,
+   "min": 1263.5,
+   "max": 1265.5,
+   "spreadPct": 0.1,
+   "spreadAbs": 1,
+   "samples": [
+    1263.5,
+    1265.5,
+    1265.5,
+    1265.5
+   ]
+  },
+  "mem.gpu6wsMB": {
+   "value": 522,
+   "stat": "median",
+   "n": 4,
+   "median": 522,
+   "p95": 522,
+   "min": 522,
+   "max": 522,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    522,
+    522,
+    522,
+    522
+   ]
+  },
+  "mem.hiddenViewMB": {
+   "value": 103,
+   "stat": "median",
+   "n": 4,
+   "median": 103,
+   "p95": 103,
+   "min": 101,
+   "max": 103,
+   "spreadPct": 1,
+   "spreadAbs": 1,
+   "samples": [
+    101,
+    103,
+    103,
+    103
+   ]
+  },
+  "ws.raceBlockedMs": {
+   "value": null,
+   "stat": "value",
+   "n": 0
+  },
+  "leak.viewsAfterDeletes": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "load.firstTabMs": {
+   "value": 1142,
+   "stat": "value",
+   "n": 1
+  },
+  "load.blankWindow": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "mods.cpuDeltaPct": {
+   "value": -0.22,
+   "stat": "value",
+   "n": 1
+  },
+  "mods.memDeltaMB": {
+   "value": 13.1,
+   "stat": "value",
+   "n": 1
+  },
+  "mods.manyCpuDeltaPct": {
+   "value": -0.11,
+   "stat": "value",
+   "n": 1
+  },
+  "mods.manyMemDeltaMB": {
+   "value": 1.2,
+   "stat": "value",
+   "n": 1
+  },
+  "working.cpu3Pct": {
+   "value": 72.5,
+   "stat": "median",
+   "n": 12,
+   "median": 72.5,
+   "p95": 73.82,
+   "min": 70.05,
+   "max": 73.96,
+   "spreadPct": 0.7,
+   "spreadAbs": 0.52,
+   "samples": [
+    73.7,
+    72.49,
+    72.52,
+    73.04,
+    71.64,
+    73.08,
+    70.05,
+    73.96,
+    71.97,
+    72.39,
+    73.51,
+    72.13
+   ]
+  },
+  "working.cpu10Pct": {
+   "value": 81.1,
+   "stat": "median",
+   "n": 12,
+   "median": 81.1,
+   "p95": 82.48,
+   "min": 78.19,
+   "max": 82.51,
+   "spreadPct": 1,
+   "spreadAbs": 0.78,
+   "samples": [
+    81.15,
+    80.94,
+    81.14,
+    81.06,
+    81.67,
+    82.51,
+    78.19,
+    80.93,
+    80.68,
+    82.31,
+    80.3,
+    82.46
+   ]
+  },
+  "transcripts.cpuPct": {
+   "value": 81.53,
+   "stat": "median",
+   "n": 120,
+   "median": 81.53,
+   "p95": 84.05,
+   "min": 75.61,
+   "max": 99.21,
+   "spreadPct": 0.1,
+   "spreadAbs": 0.08,
+   "samples": [
+    94.88,
+    99.21,
+    83.02,
+    81.54,
+    79.45,
+    81.11,
+    80.28,
+    83.51,
+    77.99,
+    81.69,
+    80.71,
+    81.69,
+    81.69,
+    82.89,
+    84.11,
+    81.47,
+    80.24,
+    82.43,
+    76.76,
+    85.11,
+    80.63,
+    80.66,
+    81.88,
+    81.82,
+    81.54,
+    82.77,
+    80.01,
+    83.86,
+    79.83,
+    82.49,
+    75.61,
+    83.98,
+    81.88,
+    81.92,
+    81.27,
+    81.85,
+    82.28,
+    79.31,
+    80.48,
+    83.04,
+    80.88,
+    80.25,
+    81.31,
+    82.34,
+    82.16,
+    81.65,
+    83.09,
+    82.26,
+    83.25,
+    79.97,
+    80.7,
+    83.7,
+    78.88,
+    82.12,
+    77.91,
+    81.44,
+    84.49,
+    81.12,
+    81.7,
+    82.9,
+    79.75,
+    80.25,
+    79.64,
+    81.19,
+    81.75,
+    81.35,
+    78.28,
+    83.38,
+    82.15,
+    82.54,
+    80.5,
+    81.49,
+    81.83,
+    80.62,
+    82.54,
+    81.52,
+    79.6,
+    82.28,
+    81.49,
+    80.33,
+    82.84,
+    79.1,
+    82.51,
+    80.02,
+    82.48,
+    81.59,
+    80.27,
+    81.27,
+    80.93,
+    78.28,
+    84.13,
+    80.65,
+    82.44,
+    81.87,
+    82.43,
+    81.03,
+    81.35,
+    81.65,
+    81.64,
+    80.48,
+    80.91,
+    78.88,
+    80.99,
+    79.3,
+    82.11,
+    80.89,
+    84.04,
+    80.17,
+    83.7,
+    82.06,
+    81.27,
+    80.21,
+    81.67,
+    80.86,
+    82.71,
+    80.02,
+    81.64,
+    79.69,
+    81.83,
+    80.1
+   ]
+  },
+  "transcripts.wavesrvCpuPct": {
+   "value": 1.39,
+   "stat": "value",
+   "n": 1
+  },
+  "transcripts.spawnsPerMin": {
+   "value": 358.23,
+   "stat": "value",
+   "n": 1
+  },
+  "transcripts.ghCallsPerMin": {
+   "value": 4.74,
+   "stat": "value",
+   "n": 1
+  },
+  "transcripts.snapshotWritesPerMin": {
+   "value": 2.57,
+   "stat": "value",
+   "n": 1
+  },
+  "transcripts.snapshotWrittenKBPerMin": {
+   "value": 110.3,
+   "stat": "value",
+   "n": 1
+  },
+  "transcripts.companionsLive": {
+   "value": 6,
+   "stat": "value",
+   "n": 1
+  },
+  "views.hidden3TotalMB": {
+   "value": 1245.4,
+   "stat": "median",
+   "n": 4,
+   "median": 1245.4,
+   "p95": 1247.4,
+   "min": 1243.4,
+   "max": 1247.4,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    1247.4,
+    1243.4,
+    1243.4,
+    1247.4
+   ]
+  },
+  "views.hidden3GpuMB": {
+   "value": 496.5,
+   "stat": "median",
+   "n": 4,
+   "median": 496.5,
+   "p95": 497,
+   "min": 496,
+   "max": 497,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    497,
+    496,
+    496,
+    497
+   ]
+  },
+  "views.hidden3Count": {
+   "value": 3,
+   "stat": "value",
+   "n": 1
+  },
+  "views.hidden3PerViewMB": {
+   "value": 110,
+   "stat": "median",
+   "n": 12,
+   "median": 110,
+   "p95": 115,
+   "min": 110,
+   "max": 115,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    115,
+    110,
+    110,
+    115,
+    110,
+    110,
+    115,
+    110,
+    110,
+    115,
+    110,
+    110
+   ]
+  },
+  "views.hidden3SumMB": {
+   "value": 335,
+   "stat": "median",
+   "n": 4,
+   "median": 335,
+   "p95": 335,
+   "min": 335,
+   "max": 335,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    335,
+    335,
+    335,
+    335
+   ]
+  },
+  "views.hidden2TotalMB": {
+   "value": 1070.3,
+   "stat": "median",
+   "n": 4,
+   "median": 1070.3,
+   "p95": 1070.3,
+   "min": 1070.3,
+   "max": 1070.3,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    1070.3,
+    1070.3,
+    1070.3,
+    1070.3
+   ]
+  },
+  "views.hidden2GpuMB": {
+   "value": 438,
+   "stat": "median",
+   "n": 4,
+   "median": 438,
+   "p95": 438.85,
+   "min": 438,
+   "max": 439,
+   "spreadPct": 0.1,
+   "spreadAbs": 0.5,
+   "samples": [
+    439,
+    438,
+    438,
+    438
+   ]
+  },
+  "views.hidden2Count": {
+   "value": 2,
+   "stat": "value",
+   "n": 1
+  },
+  "views.hidden2PerViewMB": {
+   "value": 111,
+   "stat": "median",
+   "n": 8,
+   "median": 111,
+   "p95": 111,
+   "min": 111,
+   "max": 111,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    111,
+    111,
+    111,
+    111,
+    111,
+    111,
+    111,
+    111
+   ]
+  },
+  "views.hidden2SumMB": {
+   "value": 222,
+   "stat": "median",
+   "n": 4,
+   "median": 222,
+   "p95": 222,
+   "min": 222,
+   "max": 222,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    222,
+    222,
+    222,
+    222
+   ]
+  },
+  "views.hidden0TotalMB": {
+   "value": 574.6,
+   "stat": "median",
+   "n": 4,
+   "median": 574.6,
+   "p95": 575.45,
+   "min": 573.6,
+   "max": 575.6,
+   "spreadPct": 0.2,
+   "spreadAbs": 1,
+   "samples": [
+    574.6,
+    574.6,
+    573.6,
+    575.6
+   ]
+  },
+  "views.hidden0GpuMB": {
+   "value": 275,
+   "stat": "median",
+   "n": 4,
+   "median": 275,
+   "p95": 275.85,
+   "min": 274,
+   "max": 276,
+   "spreadPct": 0.4,
+   "spreadAbs": 1,
+   "samples": [
+    275,
+    275,
+    274,
+    276
+   ]
+  },
+  "views.hidden0Count": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "views.gpuTerminalsShownMB": {
+   "value": 447,
+   "stat": "median",
+   "n": 4,
+   "median": 447,
+   "p95": 502.7,
+   "min": 425,
+   "max": 509,
+   "spreadPct": 4.9,
+   "spreadAbs": 22,
+   "samples": [
+    467,
+    509,
+    425,
+    427
+   ]
+  },
+  "views.gpuTerminalsHiddenMB": {
+   "value": 438,
+   "stat": "median",
+   "n": 4,
+   "median": 438,
+   "p95": 445.8,
+   "min": 427,
+   "max": 447,
+   "spreadPct": 0.2,
+   "spreadAbs": 1,
+   "samples": [
+    439,
+    447,
+    437,
+    427
+   ]
+  },
+  "webview.shownMB": {
+   "value": 19,
+   "stat": "median",
+   "n": 8,
+   "median": 19,
+   "p95": 21.65,
+   "min": 17,
+   "max": 22,
+   "spreadPct": 15.8,
+   "spreadAbs": 3,
+   "samples": [
+    20,
+    17,
+    21,
+    18,
+    21,
+    18,
+    22,
+    18
+   ]
+  },
+  "webview.frozenMB": {
+   "value": 17.5,
+   "stat": "median",
+   "n": 8,
+   "median": 17.5,
+   "p95": 19,
+   "min": 16,
+   "max": 19,
+   "spreadPct": 17.1,
+   "spreadAbs": 3,
+   "samples": [
+    19,
+    16,
+    19,
+    16,
+    19,
+    16,
+    19,
+    16
+   ]
+  },
+  "webview.totalShownMB": {
+   "value": 762.5,
+   "stat": "median",
+   "n": 4,
+   "median": 762.5,
+   "p95": 767.29,
+   "min": 713.6,
+   "max": 767.6,
+   "spreadPct": 3.1,
+   "spreadAbs": 24,
+   "samples": [
+    759.5,
+    765.5,
+    767.6,
+    713.6
+   ]
+  },
+  "webview.totalFrozenMB": {
+   "value": 1071.9,
+   "stat": "median",
+   "n": 4,
+   "median": 1071.9,
+   "p95": 1073.75,
+   "min": 1056.5,
+   "max": 1073.9,
+   "spreadPct": 0.9,
+   "spreadAbs": 9.7,
+   "samples": [
+    1073.9,
+    1070.9,
+    1072.9,
+    1056.5
+   ]
+  },
+  "webview.totalDiscardedMB": {
+   "value": 1015,
+   "stat": "median",
+   "n": 4,
+   "median": 1015,
+   "p95": 1018.9,
+   "min": 1007.5,
+   "max": 1019.5,
+   "spreadPct": 0.5,
+   "spreadAbs": 5.5,
+   "samples": [
+    1019.5,
+    1015.5,
+    1014.5,
+    1007.5
+   ]
+  },
+  "webview.discardAfterS": {
+   "value": 60.3,
+   "stat": "value",
+   "n": 1
+  },
+  "webview.ticksShownPerS": {
+   "value": 62.5,
+   "stat": "value",
+   "n": 1
+  },
+  "webview.ticksFrozenPerS": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "restart.inPlace": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "restart.appExitMs": {
+   "value": 609,
+   "stat": "value",
+   "n": 1
+  },
+  "restart.waveReadyMs": {
+   "value": 1698,
+   "stat": "value",
+   "n": 1
+  },
+  "restart.terminalsLiveMs": {
+   "value": 2002,
+   "stat": "value",
+   "n": 1
+  },
+  "ws.createP95Ms": {
+   "value": 139,
+   "stat": "p95",
+   "n": 16,
+   "median": 65.5,
+   "p95": 139,
+   "min": 40,
+   "max": 139,
+   "spreadPct": 17.5,
+   "spreadAbs": 24.35,
+   "samples": [
+    69,
+    66,
+    75,
+    66,
+    65,
+    64,
+    46,
+    64,
+    67,
+    40,
+    136,
+    139,
+    49,
+    47,
+    41,
+    139
+   ]
+  },
+  "ws.switchNewP95Ms": {
+   "value": 50.8,
+   "stat": "p95",
+   "n": 5,
+   "median": 46,
+   "p95": 50.8,
+   "min": 29,
+   "max": 51,
+   "spreadPct": 1.6,
+   "spreadAbs": 0.8,
+   "samples": [
+    31,
+    46,
+    51,
+    50,
+    29
+   ]
+  },
+  "ws.switchVisitedP95Ms": {
+   "value": 319.95,
+   "stat": "p95",
+   "n": 12,
+   "median": 213,
+   "p95": 319.95,
+   "min": 32,
+   "max": 326,
+   "spreadPct": 27.4,
+   "spreadAbs": 87.75,
+   "samples": [
+    32,
+    326,
+    57,
+    315,
+    44,
+    285,
+    245,
+    219,
+    207,
+    283,
+    203,
+    196
+   ]
+  },
+  "ws.deleteP95Ms": {
+   "value": 122.55,
+   "stat": "p95",
+   "n": 14,
+   "median": 38.5,
+   "p95": 122.55,
+   "min": 27,
+   "max": 131,
+   "spreadPct": 5.5,
+   "spreadAbs": 6.7,
+   "samples": [
+    37,
+    27,
+    35,
+    37,
+    28,
+    31,
+    31,
+    40,
+    110,
+    131,
+    118,
+    104,
+    117,
+    109
+   ]
+  },
+  "ws.failedOps": {
+   "value": 1,
+   "stat": "value",
+   "n": 1
+  }
+ },
+ "details": {
+  "idle": {
+   "1 ws visible": {
+    "total": {
+     "value": 10.18,
+     "stat": "median",
+     "n": 12,
+     "median": 10.18,
+     "p95": 12.93,
+     "min": 8.7,
+     "max": 14.22,
+     "spreadPct": 0,
+     "spreadAbs": 0,
+     "samples": [
+      10.06,
+      10.27,
+      14.22,
+      11.88,
+      10.09,
+      9.08,
+      10.27,
+      8.7,
+      9.89,
+      10.09,
+      11.44,
+      11.06
+     ]
+    },
+    "processes": 9,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 6.42,
+      "cpuMean": 6.55,
+      "rssMB": 135
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.28,
+      "rssMB": 214.8
+     },
+     "other": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 3.3
+     },
+     "renderer": {
+      "n": 3,
+      "cpuMed": 3.16,
+      "cpuMean": 3.52,
+      "rssMB": 553.5
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 55.4
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.2,
+      "rssMB": 47.3
+     },
+     "wsh": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 29
+     }
+    },
+    "window": [
+     {
+      "focused": true,
+      "visible": true,
+      "minimized": false
+     }
+    ],
+    "spawns": {
+     "gitGhPerMin": 0,
+     "totalPerMin": 0
+    },
+    "counters": null
+   },
+   "3 ws visible": {
+    "total": {
+     "value": 33.62,
+     "stat": "median",
+     "n": 12,
+     "median": 33.62,
+     "p95": 38.14,
+     "min": 29.6,
+     "max": 40.47,
+     "spreadPct": 3,
+     "spreadAbs": 1.02,
+     "samples": [
+      33.88,
+      33.04,
+      32.38,
+      35.58,
+      35.71,
+      33.35,
+      32.96,
+      40.47,
+      36.23,
+      31.29,
+      29.6,
+      35.53
+     ]
+    },
+    "processes": 16,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 25.51,
+      "cpuMean": 26.12,
+      "rssMB": 144.1
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.21,
+      "rssMB": 231.2
+     },
+     "other": {
+      "n": 3,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 10
+     },
+     "renderer": {
+      "n": 5,
+      "cpuMed": 7.6,
+      "cpuMean": 7.62,
+      "rssMB": 1164.3
+     },
+     "utility": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 63.1
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 56.2
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.18,
+      "rssMB": 50.8
+     },
+     "wsh": {
+      "n": 3,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 88
+     }
+    },
+    "window": [
+     {
+      "focused": true,
+      "visible": true,
+      "minimized": false
+     }
+    ],
+    "spawns": {
+     "gitGhPerMin": 0,
+     "totalPerMin": 0
+    },
+    "counters": null
+   },
+   "6 ws visible": {
+    "total": {
+     "value": 10.69,
+     "stat": "median",
+     "n": 12,
+     "median": 10.69,
+     "p95": 12.39,
+     "min": 5.53,
+     "max": 12.83,
+     "spreadPct": 8.3,
+     "spreadAbs": 0.88,
+     "samples": [
+      9.29,
+      10.69,
+      7.53,
+      12.04,
+      10.69,
+      12.83,
+      11.25,
+      8.69,
+      11.89,
+      11.06,
+      8.72,
+      5.53
+     ]
+    },
+    "processes": 21,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 7.23,
+      "cpuMean": 6.61,
+      "rssMB": 153.8
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.26,
+      "rssMB": 244.2
+     },
+     "other": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 20
+     },
+     "renderer": {
+      "n": 5,
+      "cpuMed": 2.87,
+      "cpuMean": 2.88,
+      "rssMB": 1258.7
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 53.1
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.23,
+      "rssMB": 52.3
+     },
+     "wsh": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 174.7
+     }
+    },
+    "window": [
+     {
+      "focused": true,
+      "visible": true,
+      "minimized": false
+     }
+    ],
+    "spawns": {
+     "gitGhPerMin": 0,
+     "totalPerMin": 0
+    },
+    "counters": null
+   }
+  },
+  "memory": {
+   "1 ws": {
+    "method": "footprint",
+    "totalMB": 562,
+    "byKind": {
+     "main": 66,
+     "renderer": 211,
+     "utility-network": 8,
+     "gpu": 234,
+     "wavesrv": 24,
+     "wsh": 17,
+     "other": 2
+    },
+    "views": {
+     "activeMB": 126,
+     "hiddenMB": [],
+     "spareMB": [
+      67
+     ],
+     "webviewMB": [
+      18
+     ]
+    }
+   },
+   "3 ws": {
+    "method": "footprint",
+    "totalMB": 1297.6,
+    "byKind": {
+     "main": 74,
+     "renderer": 459,
+     "utility": 19,
+     "utility-network": 8.5,
+     "gpu": 653,
+     "wavesrv": 27,
+     "wsh": 51,
+     "other": 6.1
+    },
+    "views": {
+     "activeMB": 128,
+     "hiddenMB": [
+      125,
+      119
+     ],
+     "spareMB": [
+      72
+     ],
+     "webviewMB": [
+      15
+     ]
+    }
+   },
+   "6 ws": {
+    "method": "footprint",
+    "totalMB": 1265.5,
+    "byKind": {
+     "main": 83,
+     "renderer": 508,
+     "utility-network": 8.3,
+     "gpu": 522,
+     "wavesrv": 29,
+     "wsh": 103,
+     "other": 12.2
+    },
+    "views": {
+     "activeMB": 116,
+     "hiddenMB": [
+      103,
+      114,
+      101
+     ],
+     "spareMB": [
+      74
+     ],
+     "webviewMB": []
+    }
+   },
+   "6 ws, 3 hidden views asked": {
+    "method": "footprint",
+    "totalMB": 1247.4,
+    "byKind": {
+     "main": 79,
+     "renderer": 521,
+     "utility-network": 8.2,
+     "gpu": 497,
+     "wavesrv": 29,
+     "wsh": 101,
+     "other": 12.2
+    },
+    "views": {
+     "activeMB": 117,
+     "hiddenMB": [
+      115,
+      110,
+      110
+     ],
+     "spareMB": [
+      69
+     ],
+     "webviewMB": []
+    }
+   },
+   "6 ws, 2 hidden views asked": {
+    "method": "footprint",
+    "totalMB": 1070.3,
+    "byKind": {
+     "main": 75,
+     "renderer": 406,
+     "utility-network": 8,
+     "gpu": 438,
+     "wavesrv": 28,
+     "wsh": 103,
+     "other": 12.3
+    },
+    "views": {
+     "activeMB": 115,
+     "hiddenMB": [
+      111,
+      111
+     ],
+     "spareMB": [
+      69
+     ],
+     "webviewMB": []
+    }
+   },
+   "6 ws, 0 hidden views asked": {
+    "method": "footprint",
+    "totalMB": 575.6,
+    "byKind": {
+     "main": 62,
+     "renderer": 185,
+     "utility-network": 7.5,
+     "gpu": 276,
+     "wavesrv": 25,
+     "wsh": 18,
+     "other": 2.1
+    },
+    "views": {
+     "activeMB": 117,
+     "hiddenMB": [],
+     "spareMB": [
+      68
+     ],
+     "webviewMB": []
+    }
+   },
+   "webview shown": {
+    "method": "footprint",
+    "totalMB": 713.6,
+    "byKind": {
+     "main": 73,
+     "renderer": 248,
+     "utility-network": 8.6,
+     "gpu": 339,
+     "wavesrv": 25,
+     "wsh": 18,
+     "other": 2
+    },
+    "views": {
+     "activeMB": 140,
+     "hiddenMB": [],
+     "spareMB": [
+      68
+     ],
+     "webviewMB": [
+      22,
+      18
+     ]
+    }
+   },
+   "webview hidden (frozen)": {
+    "method": "footprint",
+    "totalMB": 1056.5,
+    "byKind": {
+     "main": 71,
+     "renderer": 367,
+     "utility-network": 8.4,
+     "gpu": 545,
+     "wavesrv": 26,
+     "wsh": 35,
+     "other": 4.1
+    },
+    "views": {
+     "activeMB": 125,
+     "hiddenMB": [
+      133
+     ],
+     "spareMB": [
+      74
+     ],
+     "webviewMB": [
+      19,
+      16
+     ]
+    }
+   },
+   "webview discarded": {
+    "method": "footprint",
+    "totalMB": 1007.5,
+    "byKind": {
+     "main": 70,
+     "renderer": 328,
+     "utility-network": 8.4,
+     "gpu": 536,
+     "wavesrv": 26,
+     "wsh": 35,
+     "other": 4.1
+    },
+    "views": {
+     "activeMB": 124,
+     "hiddenMB": [
+      134
+     ],
+     "spareMB": [
+      70
+     ],
+     "webviewMB": []
+    }
+   }
+  },
+  "startup": {
+   "runs": [
+    {
+     "kind": "cold",
+     "wavesrvReady": 2901,
+     "createWin": 3295,
+     "initBare": 3533,
+     "waveReady": 3688,
+     "firstTabviewInitMs": 313,
+     "tabviewInits": [
+      313
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    },
+    {
+     "kind": "warm",
+     "wavesrvReady": 288,
+     "createWin": 671,
+     "initBare": 900,
+     "waveReady": 1109,
+     "firstTabviewInitMs": 299,
+     "tabviewInits": [
+      299
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    },
+    {
+     "kind": "warm",
+     "wavesrvReady": 318,
+     "createWin": 700,
+     "initBare": 933,
+     "waveReady": 1136,
+     "firstTabviewInitMs": 301,
+     "tabviewInits": [
+      301
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    },
+    {
+     "kind": "warm",
+     "wavesrvReady": 280,
+     "createWin": 668,
+     "initBare": 902,
+     "waveReady": 1114,
+     "firstTabviewInitMs": 307,
+     "tabviewInits": [
+      307
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    },
+    {
+     "kind": "warm",
+     "wavesrvReady": 298,
+     "createWin": 681,
+     "initBare": 916,
+     "waveReady": 1115,
+     "firstTabviewInitMs": 306,
+     "tabviewInits": [
+      306
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    },
+    {
+     "kind": "warm",
+     "wavesrvReady": 291,
+     "createWin": 673,
+     "initBare": 908,
+     "waveReady": 1115,
+     "firstTabviewInitMs": 306,
+     "tabviewInits": [
+      306
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    },
+    {
+     "kind": "cold",
+     "wavesrvReady": 299,
+     "createWin": 685,
+     "initBare": 918,
+     "waveReady": 1072,
+     "firstTabviewInitMs": 305,
+     "tabviewInits": [
+      305
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    },
+    {
+     "kind": "cold",
+     "wavesrvReady": 295,
+     "createWin": 686,
+     "initBare": 924,
+     "waveReady": 1078,
+     "firstTabviewInitMs": 314,
+     "tabviewInits": [
+      314
+     ],
+     "timedOut": false,
+     "jsEvaluatedMB": 11.89,
+     "jsTop": [
+      {
+       "name": "index-C076d9Zr.js",
+       "mb": 9.78
+      },
+      {
+       "name": "fr-C7OcBLrR.js",
+       "mb": 0.64
+      },
+      {
+       "name": "en-CZBmCYSs.js",
+       "mb": 0.58
+      },
+      {
+       "name": "plot-libs-B4IEzBBV.js",
+       "mb": 0.39
+      },
+      {
+       "name": "transform-CJDGc4Gm.js",
+       "mb": 0.1
+      },
+      {
+       "name": "emblem-catalog-BQN7IKH0.js",
+       "mb": 0.07
+      },
+      {
+       "name": "view360-radar-LDkHOd6z.js",
+       "mb": 0.06
+      },
+      {
+       "name": "time-JbGHpERJ.js",
+       "mb": 0.04
+      },
+      {
+       "name": "index.cjs",
+       "mb": 0.03
+      },
+      {
+       "name": "brokk-state-model-MLRGzduq.js",
+       "mb": 0.03
+      },
+      {
+       "name": "top-field-open-CGBXw9Yp.js",
+       "mb": 0.03
+      },
+      {
+       "name": "view360-places-chooser-Bht8nWFO.js",
+       "mb": 0.02
+      }
+     ]
+    }
+   ]
+  },
+  "workspaces": {
+   "samples": {
+    "create": [
+     69,
+     66,
+     75,
+     66,
+     65,
+     64,
+     46,
+     64,
+     67,
+     40,
+     136,
+     139,
+     49,
+     47,
+     41,
+     139
+    ],
+    "switchNew": [
+     31,
+     46,
+     51,
+     50,
+     29
+    ],
+    "switchVisited": [
+     32,
+     326,
+     57,
+     315,
+     44,
+     285,
+     245,
+     219,
+     207,
+     283,
+     203,
+     196
+    ],
+    "delete": [
+     37,
+     27,
+     35,
+     37,
+     28,
+     31,
+     31,
+     40,
+     110,
+     131,
+     118,
+     104,
+     117,
+     109,
+     null
+    ]
+   },
+   "relaunch6ws": {
+    "wavesrvReady": 309,
+    "createWin": 696,
+    "initBare": 935,
+    "waveReady": 1140,
+    "firstTabviewInitMs": 311,
+    "tabviewInits": [
+     311
+    ],
+    "timedOut": false
+   },
+   "race": {
+    "created": "b31426ed-6163-476e-b48c-c2134c31788b",
+    "foundMs": 19,
+    "blockedMs": null,
+    "screen": [
+     [
+      44,
+      ""
+     ],
+     [
+      68,
+      "d9adf423-5eef-4290-980e-7b2d9308838a"
+     ]
+    ]
+   }
+  },
+  "renderer": {
+   "metrics": {
+    "windowS": 10,
+    "taskMsPerS": 5.89,
+    "scriptMsPerS": 1.95,
+    "layoutsPerS": 0.5,
+    "styleRecalcsPerS": 2.5,
+    "jsHeapMB": 24.2,
+    "nodes": 2570,
+    "listeners": 1233
+   },
+   "trace": {
+    "windowS": 5,
+    "events": 8130,
+    "timerFiresPerS": 1.8,
+    "animationFramesPerS": 0,
+    "topFunctionCalls": [
+     "4.5 ms performWorkUntilDeadline index-C076d9Zr.js:253365",
+     "2.6 ms dispatchEvent index-C076d9Zr.js:264494",
+     "1.3 ms (anonymous) index-C076d9Zr.js:19081",
+     "1.3 ms observerCallback index-C076d9Zr.js:68119",
+     "0.9 ms wsConn.onmessage index-C076d9Zr.js:64972",
+     "0.6 ms (anonymous) index-C076d9Zr.js:262196",
+     "0.1 ms dispatchDiscreteEvent index-C076d9Zr.js:264474",
+     "0.1 ms sendPing index-C076d9Zr.js:65073"
+    ]
+   }
+  },
+  "leaks": {
+   "afterDeletes": {
+    "deleted": 4,
+    "tabViews": 2,
+    "spares": 1,
+    "unresponsive": 0,
+    "leaked": 0,
+    "webviews": 1
+   },
+   "gatedLoops": {
+    "loops": 5,
+    "tabViews": 2,
+    "spares": 1,
+    "unresponsive": 0,
+    "leaked": 0,
+    "webviews": 1
+   }
+  },
+  "load": {
+   "busyProcesses": 12,
+   "timeoutS": 30,
+   "wavesrvReady": 312,
+   "createWin": 704,
+   "initBare": 979,
+   "waveReady": 1142,
+   "firstTabviewInitMs": 351,
+   "tabviewInits": [
+    351
+   ],
+   "timedOut": false,
+   "onScreen": [
+    "5c06f3e2-cf5d-45e0-8ed7-9a97ae2718fd"
+   ],
+   "blank": 0
+  },
+  "mods": {
+   "on": {
+    "tabviewInitMs": 301,
+    "cpuPct": 10.27,
+    "memMB": 554.1
+   },
+   "off": {
+    "tabviewInitMs": 289,
+    "cpuPct": 10.49,
+    "memMB": 541
+   },
+   "none": {
+    "mods": 0,
+    "workspaces": 6,
+    "tabviewInitMs": 301,
+    "cpuPct": 39.45,
+    "memMB": 1636.2
+   },
+   "many": {
+    "mods": 10,
+    "workspaces": 6,
+    "tabviewInitMs": 299,
+    "cpuPct": 39.34,
+    "memMB": 1637.4
+   }
+  },
+  "working": {
+   "3": {
+    "total": {
+     "value": 72.5,
+     "stat": "median",
+     "n": 12,
+     "median": 72.5,
+     "p95": 73.82,
+     "min": 70.05,
+     "max": 73.96,
+     "spreadPct": 0.7,
+     "spreadAbs": 0.52,
+     "samples": [
+      73.7,
+      72.49,
+      72.52,
+      73.04,
+      71.64,
+      73.08,
+      70.05,
+      73.96,
+      71.97,
+      72.39,
+      73.51,
+      72.13
+     ]
+    },
+    "processes": 15,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 33.49,
+      "cpuMean": 33.46,
+      "rssMB": 144.5
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 2.17,
+      "cpuMean": 2.11,
+      "rssMB": 220
+     },
+     "other": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 8.7
+     },
+     "renderer": {
+      "n": 2,
+      "cpuMed": 36.83,
+      "cpuMean": 36.75,
+      "rssMB": 612.4
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.02,
+      "rssMB": 55.5
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.2,
+      "rssMB": 50.3
+     },
+     "wsh": {
+      "n": 3,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 88.7
+     }
+    },
+    "view": {
+     "activity": "active",
+     "motion": "live",
+     "headers": 3,
+     "animations": 36
+    }
+   },
+   "10": {
+    "total": {
+     "value": 81.1,
+     "stat": "median",
+     "n": 12,
+     "median": 81.1,
+     "p95": 82.48,
+     "min": 78.19,
+     "max": 82.51,
+     "spreadPct": 1,
+     "spreadAbs": 0.78,
+     "samples": [
+      81.15,
+      80.94,
+      81.14,
+      81.06,
+      81.67,
+      82.51,
+      78.19,
+      80.93,
+      80.68,
+      82.31,
+      80.3,
+      82.46
+     ]
+    },
+    "processes": 36,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 29.48,
+      "cpuMean": 29.51,
+      "rssMB": 156.2
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 1.78,
+      "cpuMean": 1.85,
+      "rssMB": 228.9
+     },
+     "other": {
+      "n": 20,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 29.1
+     },
+     "renderer": {
+      "n": 2,
+      "cpuMed": 49.45,
+      "cpuMean": 49.42,
+      "rssMB": 675.4
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.02,
+      "rssMB": 55.6
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.39,
+      "cpuMean": 0.31,
+      "rssMB": 56.1
+     },
+     "wsh": {
+      "n": 10,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 288.1
+     }
+    },
+    "view": {
+     "activity": "active",
+     "motion": "live",
+     "headers": 10,
+     "animations": 92
+    }
+   }
+  },
+  "transcripts": {
+   "windowS": 607,
+   "data": {
+    "agents": 6,
+    "bigTranscriptBytes": 104857600,
+    "rollouts": 2000,
+    "branches": 44,
+    "tags": 8,
+    "worktrees": 2
+   },
+   "cpu": {
+    "total": {
+     "value": 81.53,
+     "stat": "median",
+     "n": 120,
+     "median": 81.53,
+     "p95": 84.05,
+     "min": 75.61,
+     "max": 99.21,
+     "spreadPct": 0.1,
+     "spreadAbs": 0.08,
+     "samples": [
+      94.88,
+      99.21,
+      83.02,
+      81.54,
+      79.45,
+      81.11,
+      80.28,
+      83.51,
+      77.99,
+      81.69,
+      80.71,
+      81.69,
+      81.69,
+      82.89,
+      84.11,
+      81.47,
+      80.24,
+      82.43,
+      76.76,
+      85.11,
+      80.63,
+      80.66,
+      81.88,
+      81.82,
+      81.54,
+      82.77,
+      80.01,
+      83.86,
+      79.83,
+      82.49,
+      75.61,
+      83.98,
+      81.88,
+      81.92,
+      81.27,
+      81.85,
+      82.28,
+      79.31,
+      80.48,
+      83.04,
+      80.88,
+      80.25,
+      81.31,
+      82.34,
+      82.16,
+      81.65,
+      83.09,
+      82.26,
+      83.25,
+      79.97,
+      80.7,
+      83.7,
+      78.88,
+      82.12,
+      77.91,
+      81.44,
+      84.49,
+      81.12,
+      81.7,
+      82.9,
+      79.75,
+      80.25,
+      79.64,
+      81.19,
+      81.75,
+      81.35,
+      78.28,
+      83.38,
+      82.15,
+      82.54,
+      80.5,
+      81.49,
+      81.83,
+      80.62,
+      82.54,
+      81.52,
+      79.6,
+      82.28,
+      81.49,
+      80.33,
+      82.84,
+      79.1,
+      82.51,
+      80.02,
+      82.48,
+      81.59,
+      80.27,
+      81.27,
+      80.93,
+      78.28,
+      84.13,
+      80.65,
+      82.44,
+      81.87,
+      82.43,
+      81.03,
+      81.35,
+      81.65,
+      81.64,
+      80.48,
+      80.91,
+      78.88,
+      80.99,
+      79.3,
+      82.11,
+      80.89,
+      84.04,
+      80.17,
+      83.7,
+      82.06,
+      81.27,
+      80.21,
+      81.67,
+      80.86,
+      82.71,
+      80.02,
+      81.64,
+      79.69,
+      81.83,
+      80.1
+     ]
+    },
+    "processes": 24,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 33.43,
+      "cpuMean": 33.03,
+      "rssMB": 148
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 2.17,
+      "cpuMean": 2.1,
+      "rssMB": 222.5
+     },
+     "other": {
+      "n": 12,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 17.6
+     },
+     "renderer": {
+      "n": 2,
+      "cpuMed": 43.71,
+      "cpuMean": 43.46,
+      "rssMB": 648.1
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.05,
+      "rssMB": 55.6
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 1.39,
+      "cpuMean": 2.93,
+      "rssMB": 82.7
+     },
+     "wsh": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0.01,
+      "rssMB": 174
+     }
+    }
+   },
+   "spawns": {
+    "gitGhPerMin": 358.23,
+    "totalPerMin": 358.23
+   },
+   "counters": null,
+   "gh": {
+    "calls": 48,
+    "perMin": 4.74,
+    "byCommand": {
+     "repo view": 9,
+     "pr list": 18,
+     "run list": 9,
+     "release list": 9,
+     "api repos/perf-fixture/project/milestones?state=open&per_page=20": 9,
+     "issue view": 2
+    }
+   },
+   "snapshots": {
+    "writes": 26,
+    "bytes": 1143084,
+    "writesPerMin": 2.57,
+    "kbPerMin": 110.3
+   },
+   "companions": {
+    "whenOpened": [
+     "loading",
+     "loading",
+     "loading",
+     "loading",
+     "loading",
+     "loading"
+    ],
+    "atEnd": [
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live"
+    ],
+    "live": 6
+   },
+   "grownBytes": 7801460,
+   "agentCommits": 20,
+   "pprof": "pprof-transcripts.pb.gz"
+  },
+  "hiddenViews": {
+   "workspaces": 6,
+   "counts": {
+    "0": {
+     "asked": 0,
+     "tabViews": 2,
+     "hidden": 0,
+     "spares": 1,
+     "total": {
+      "value": 574.6,
+      "stat": "median",
+      "n": 4,
+      "median": 574.6,
+      "p95": 575.45,
+      "min": 573.6,
+      "max": 575.6,
+      "spreadPct": 0.2,
+      "spreadAbs": 1,
+      "samples": [
+       574.6,
+       574.6,
+       573.6,
+       575.6
+      ]
+     },
+     "gpu": {
+      "value": 275,
+      "stat": "median",
+      "n": 4,
+      "median": 275,
+      "p95": 275.85,
+      "min": 274,
+      "max": 276,
+      "spreadPct": 0.4,
+      "spreadAbs": 1,
+      "samples": [
+       275,
+       275,
+       274,
+       276
+      ]
+     },
+     "active": {
+      "value": 117,
+      "stat": "median",
+      "n": 4,
+      "median": 117,
+      "p95": 117,
+      "min": 117,
+      "max": 117,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       117,
+       117,
+       117,
+       117
+      ]
+     },
+     "perView": {
+      "value": null,
+      "stat": "value",
+      "n": 0
+     },
+     "hiddenSum": {
+      "value": 0,
+      "stat": "median",
+      "n": 4,
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "2": {
+     "asked": 2,
+     "tabViews": 4,
+     "hidden": 2,
+     "spares": 1,
+     "total": {
+      "value": 1070.3,
+      "stat": "median",
+      "n": 4,
+      "median": 1070.3,
+      "p95": 1070.3,
+      "min": 1070.3,
+      "max": 1070.3,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       1070.3,
+       1070.3,
+       1070.3,
+       1070.3
+      ]
+     },
+     "gpu": {
+      "value": 438,
+      "stat": "median",
+      "n": 4,
+      "median": 438,
+      "p95": 438.85,
+      "min": 438,
+      "max": 439,
+      "spreadPct": 0.1,
+      "spreadAbs": 0.5,
+      "samples": [
+       439,
+       438,
+       438,
+       438
+      ]
+     },
+     "active": {
+      "value": 114.5,
+      "stat": "median",
+      "n": 4,
+      "median": 114.5,
+      "p95": 115,
+      "min": 114,
+      "max": 115,
+      "spreadPct": 0.9,
+      "spreadAbs": 1,
+      "samples": [
+       114,
+       115,
+       114,
+       115
+      ]
+     },
+     "perView": {
+      "value": 111,
+      "stat": "median",
+      "n": 8,
+      "median": 111,
+      "p95": 111,
+      "min": 111,
+      "max": 111,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       111,
+       111,
+       111,
+       111,
+       111,
+       111,
+       111,
+       111
+      ]
+     },
+     "hiddenSum": {
+      "value": 222,
+      "stat": "median",
+      "n": 4,
+      "median": 222,
+      "p95": 222,
+      "min": 222,
+      "max": 222,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       222,
+       222,
+       222,
+       222
+      ]
+     }
+    },
+    "3": {
+     "asked": 3,
+     "tabViews": 5,
+     "hidden": 3,
+     "spares": 1,
+     "total": {
+      "value": 1245.4,
+      "stat": "median",
+      "n": 4,
+      "median": 1245.4,
+      "p95": 1247.4,
+      "min": 1243.4,
+      "max": 1247.4,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       1247.4,
+       1243.4,
+       1243.4,
+       1247.4
+      ]
+     },
+     "gpu": {
+      "value": 496.5,
+      "stat": "median",
+      "n": 4,
+      "median": 496.5,
+      "p95": 497,
+      "min": 496,
+      "max": 497,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       497,
+       496,
+       496,
+       497
+      ]
+     },
+     "active": {
+      "value": 115,
+      "stat": "median",
+      "n": 4,
+      "median": 115,
+      "p95": 116.85,
+      "min": 114,
+      "max": 117,
+      "spreadPct": 0.4,
+      "spreadAbs": 0.5,
+      "samples": [
+       116,
+       114,
+       114,
+       117
+      ]
+     },
+     "perView": {
+      "value": 110,
+      "stat": "median",
+      "n": 12,
+      "median": 110,
+      "p95": 115,
+      "min": 110,
+      "max": 115,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       115,
+       110,
+       110,
+       115,
+       110,
+       110,
+       115,
+       110,
+       110,
+       115,
+       110,
+       110
+      ]
+     },
+     "hiddenSum": {
+      "value": 335,
+      "stat": "median",
+      "n": 4,
+      "median": 335,
+      "p95": 335,
+      "min": 335,
+      "max": 335,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       335,
+       335,
+       335,
+       335
+      ]
+     }
+    }
+   },
+   "gpu": {
+    "terminals": 20,
+    "hiddenWaitS": 15,
+    "shownGpu": {
+     "value": 447,
+     "stat": "median",
+     "n": 4,
+     "median": 447,
+     "p95": 502.7,
+     "min": 425,
+     "max": 509,
+     "spreadPct": 4.9,
+     "spreadAbs": 22,
+     "samples": [
+      467,
+      509,
+      425,
+      427
+     ]
+    },
+    "hiddenGpu": {
+     "value": 438,
+     "stat": "median",
+     "n": 4,
+     "median": 438,
+     "p95": 445.8,
+     "min": 427,
+     "max": 447,
+     "spreadPct": 0.2,
+     "spreadAbs": 1,
+     "samples": [
+      439,
+      447,
+      437,
+      427
+     ]
+    },
+    "shownTotal": {
+     "value": 1271.7,
+     "stat": "median",
+     "n": 4,
+     "median": 1271.7,
+     "p95": 1327.4,
+     "min": 1251.7,
+     "max": 1333.7,
+     "spreadPct": 1.7,
+     "spreadAbs": 21,
+     "samples": [
+      1291.7,
+      1333.7,
+      1251.7,
+      1251.7
+     ]
+    },
+    "hiddenTotal": {
+     "value": 1347,
+     "stat": "median",
+     "n": 4,
+     "median": 1347,
+     "p95": 1358.2,
+     "min": 1333,
+     "max": 1360,
+     "spreadPct": 0,
+     "spreadAbs": 0.5,
+     "samples": [
+      1348,
+      1360,
+      1346,
+      1333
+     ]
+    }
+   }
+  },
+  "webviews": {
+   "discardMin": 1,
+   "block": "07a1494b-8aab-47ef-bbb8-5c8c35226183",
+   "shown": {
+    "present": 2,
+    "guest": {
+     "value": 19,
+     "stat": "median",
+     "n": 8,
+     "median": 19,
+     "p95": 21.65,
+     "min": 17,
+     "max": 22,
+     "spreadPct": 15.8,
+     "spreadAbs": 3,
+     "samples": [
+      20,
+      17,
+      21,
+      18,
+      21,
+      18,
+      22,
+      18
+     ]
+    },
+    "total": {
+     "value": 762.5,
+     "stat": "median",
+     "n": 4,
+     "median": 762.5,
+     "p95": 767.29,
+     "min": 713.6,
+     "max": 767.6,
+     "spreadPct": 3.1,
+     "spreadAbs": 24,
+     "samples": [
+      759.5,
+      765.5,
+      767.6,
+      713.6
+     ]
+    },
+    "rate": {
+     "ticksPerS": 62.5,
+     "framesPerS": 119.8
+    }
+   },
+   "frozen": {
+    "present": 2,
+    "guest": {
+     "value": 17.5,
+     "stat": "median",
+     "n": 8,
+     "median": 17.5,
+     "p95": 19,
+     "min": 16,
+     "max": 19,
+     "spreadPct": 17.1,
+     "spreadAbs": 3,
+     "samples": [
+      19,
+      16,
+      19,
+      16,
+      19,
+      16,
+      19,
+      16
+     ]
+    },
+    "total": {
+     "value": 1071.9,
+     "stat": "median",
+     "n": 4,
+     "median": 1071.9,
+     "p95": 1073.75,
+     "min": 1056.5,
+     "max": 1073.9,
+     "spreadPct": 0.9,
+     "spreadAbs": 9.7,
+     "samples": [
+      1073.9,
+      1070.9,
+      1072.9,
+      1056.5
+     ]
+    },
+    "rate": {
+     "ticksPerS": 0,
+     "framesPerS": 0
+    },
+    "afterS": 10,
+    "isFrozen": true
+   },
+   "discardAfterS": 60.3,
+   "discardLogged": true,
+   "discarded": {
+    "present": 0,
+    "guest": {
+     "value": null,
+     "stat": "value",
+     "n": 0
+    },
+    "total": {
+     "value": 1015,
+     "stat": "median",
+     "n": 4,
+     "median": 1015,
+     "p95": 1018.9,
+     "min": 1007.5,
+     "max": 1019.5,
+     "spreadPct": 0.5,
+     "spreadAbs": 5.5,
+     "samples": [
+      1019.5,
+      1015.5,
+      1014.5,
+      1007.5
+     ]
+    },
+    "rate": null
+   }
+  },
+  "restart": {
+   "before": {
+    "terminals": {
+     "7f563ed1-eb19-4023-86dd-5632aba98d25": "running",
+     "eca3833d-d4d1-4f6d-83b9-1cb60a73c2d7": "running",
+     "e9e9b94f-c10c-4808-9997-624d59aa26e2": "running",
+     "eb11e496-011b-4ed0-9871-f619ae8e8040": "running",
+     "cca69ce9-050e-42ca-ac9c-9ad0606d1547": "running",
+     "81ab0332-5f45-44b0-b77b-396f29fdb517": "running"
+    },
+    "companions": [
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live"
+    ]
+   },
+   "inPlace": false,
+   "appExitMs": 609,
+   "relaunchWaveReadyMs": 1088,
+   "waveReadyMs": 1698,
+   "terminalsLiveMs": 2002,
+   "companionsLiveMs": null,
+   "after": {
+    "terminals": {
+     "7f563ed1-eb19-4023-86dd-5632aba98d25": "running",
+     "eca3833d-d4d1-4f6d-83b9-1cb60a73c2d7": "running",
+     "e9e9b94f-c10c-4808-9997-624d59aa26e2": "running",
+     "eb11e496-011b-4ed0-9871-f619ae8e8040": "running",
+     "cca69ce9-050e-42ca-ac9c-9ad0606d1547": "running",
+     "81ab0332-5f45-44b0-b77b-396f29fdb517": "running"
+    },
+    "companions": [
+     "noagent",
+     "noagent",
+     "noagent",
+     "noagent",
+     "noagent",
+     "noagent"
+    ]
+   },
+   "liveByDeadline": false
+  }
+ },
+ "errors": [
+  {
+   "scenario": "leaks",
+   "message": "workspace 3e662110-604e-4296-9a18-99fe184cbde9 was not deleted within 30 s"
+  }
+ ]
+}

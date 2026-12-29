@@ -7,15 +7,18 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
 // Claude Code's files (code.claude.com/docs/en/mcp, settings, skills, plugins; read 2026-10-30):
 //   - ~/.claude.json ($CLAUDE_CONFIG_DIR/.claude.json when set): mcpServers (user scope), and projects[<folder>] with
 //     the local-scope mcpServers, the .mcp.json approvals and the servers turned off with /mcp. The file also holds
 //     account details: only the fields below are decoded.
-//   - .mcp.json at the project's root: project scope, used once approved (enabledMcpjsonServers,
+//   - .mcp.json of the session folder and of each parent up to / (molten.ClaudeMcpJsonDirs): project scope, used once approved (enabledMcpjsonServers,
 //     enableAllProjectMcpServers) unless refused (disabledMcpjsonServers).
-//   - settings.json and settings.local.json (user, then project): enabledPlugins and the approvals.
+//   - settings.json (user), then the project's settings.json and settings.local.json (claudeProjectSettings):
+//     enabledPlugins and the approvals.
 //   - plugins/installed_plugins.json: each plugin's install folder, whose .mcp.json, .claude-plugin/plugin.json
 //     mcpServers and skills/ the plugin brings.
 //   - skills/ of the configuration folder (personal) and .claude/skills of the project.
@@ -111,14 +114,18 @@ func decodeJson[T any](path string) (T, bool) {
 // ReadClaude lists Claude Code's servers, skills and plugins for a session started in cwd.
 func ReadClaude(env Env, cwd string) Toolkit {
 	configDir := claudeConfigDir(env)
-	dirs := projectDirs(env, cwd)
+	if cwd != "" && filepath.IsAbs(cwd) {
+		cwd = molten.ClaudeSessionDir(cwd)
+	}
+	skillEnv := env
+	if filepath.IsAbs(env.Home) {
+		skillEnv.Home = molten.ClaudeSessionDir(env.Home)
+	}
 	state, _ := decodeJson[claudeState](claudeStateFile(env))
 
-	// Settings, lowest precedence first: the user's, then the project's from its root down to cwd.
-	settingsFiles := []string{filepath.Join(configDir, "settings.json"), filepath.Join(configDir, "settings.local.json")}
-	for i := len(dirs) - 1; i >= 0; i-- {
-		settingsFiles = append(settingsFiles, filepath.Join(dirs[i], ".claude", "settings.json"), filepath.Join(dirs[i], ".claude", "settings.local.json"))
-	}
+	// The configuration folder's settings.local.json is not read by Claude Code (2.1.349, #2966): user settings are
+	// settings.json only.
+	settingsFiles := append([]string{filepath.Join(configDir, "settings.json")}, claudeProjectSettings(cwd)...)
 	enabledPlugins := map[string]bool{}
 	var approved, refused []string
 	approveAll := false
@@ -138,14 +145,13 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	}
 	var turnedOff []string
 	var local []*claudeProject
-	for _, dir := range dirs {
-		if p := state.Projects[dir]; p != nil {
-			local = append(local, p)
-			approved = append(approved, p.EnabledMcpjsonServers...)
-			refused = append(refused, p.DisabledMcpjsonServers...)
-			turnedOff = append(turnedOff, p.DisabledMcpServers...)
-			approveAll = approveAll || p.EnableAllProjectMcpServers
-		}
+	sessionKey := claudeSessionKey(cwd)
+	if p := state.Projects[sessionKey]; sessionKey != "" && p != nil {
+		local = append(local, p)
+		approved = append(approved, p.EnabledMcpjsonServers...)
+		refused = append(refused, p.DisabledMcpjsonServers...)
+		turnedOff = append(turnedOff, p.DisabledMcpServers...)
+		approveAll = approveAll || p.EnableAllProjectMcpServers
 	}
 	stateOf := func(name string, fallback string) string {
 		if slices.Contains(turnedOff, name) {
@@ -160,7 +166,7 @@ func ReadClaude(env Env, cwd string) Toolkit {
 			tk.Servers = append(tk.Servers, McpServer{Name: name, Transport: s.transport(), Scope: ScopeLocal, State: stateOf(name, "")})
 		}
 	}
-	for _, dir := range dirs {
+	for _, dir := range molten.ClaudeMcpJsonDirs(cwd) {
 		m, ok := decodeJson[mcpJson](filepath.Join(dir, claudeMcpJson))
 		if !ok {
 			continue
@@ -181,13 +187,13 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	}
 
 	tk.Skills = append(tk.Skills, readSkills(filepath.Join(configDir, "skills"), ScopeUser, "")...)
-	for _, dir := range dirs {
+	for _, dir := range projectDirs(skillEnv, cwd) {
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(dir, ".claude", "skills"), ScopeProject, "")...)
 	}
 
 	installed, _ := decodeJson[claudeInstalled](filepath.Join(configDir, "plugins", claudePluginsFile))
 	for key, installs := range installed.Plugins {
-		install, ok := claudeInstallFor(installs, dirs)
+		install, ok := claudeInstallFor(installs, sessionKey)
 		if !ok {
 			continue
 		}
@@ -208,11 +214,42 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	return finish(tk)
 }
 
-// claudeInstallFor picks the install a session in dirs uses: a project's or local one for one of its folders first,
+// claudeSessionKey is the folder Claude Code looks a session started in cwd up by, in the projects of ~/.claude.json
+// and the projectPath of a plugin install (#2892): molten.ClaudeProjectKey of the resolved session folder (#2966), with
+// its symlinks resolved. Claude Code
+// looks it up exactly: an entry under a parent folder, a symlink alias, a trailing slash or another case is not
+// loaded, so the entries are never cleaned or resolved here. "" for a relative or empty cwd.
+func claudeSessionKey(cwd string) string {
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		return ""
+	}
+	return molten.ClaudeSessionDir(molten.ClaudeProjectKey(molten.ClaudeSessionDir(cwd)))
+}
+
+// claudeProjectSettings lists the project settings files Claude Code reads for a session started in cwd, lowest
+// precedence first (#2966, probed with Claude Code 2.1.349 and `claude mcp get` in a temporary home):
+// .claude/settings.json of cwd itself, .claude/settings.local.json of cwd, then .claude/settings.local.json of the
+// session's project (molten.ClaudeProjectKey: the main checkout, or cwd outside git), which wins over cwd's. No parent
+// folder's settings are read, the repository's root and the home folder included, and a linked worktree's root is
+// read only when it is cwd. cwd is the session folder with its symlinks resolved (molten.ClaudeSessionDir). nil for a
+// relative or empty cwd.
+func claudeProjectSettings(cwd string) []string {
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		return nil
+	}
+	cwd = molten.ClaudeSessionDir(cwd)
+	rtn := []string{filepath.Join(cwd, ".claude", "settings.json"), filepath.Join(cwd, ".claude", "settings.local.json")}
+	if key := molten.ClaudeProjectKey(cwd); key != cwd {
+		rtn = append(rtn, filepath.Join(key, ".claude", "settings.local.json"))
+	}
+	return rtn
+}
+
+// claudeInstallFor picks the install a session keyed by key uses: a project's or local one for that project first,
 // then the user's.
-func claudeInstallFor(installs []claudeInstall, dirs []string) (claudeInstall, bool) {
+func claudeInstallFor(installs []claudeInstall, key string) (claudeInstall, bool) {
 	for _, in := range installs {
-		if in.Scope != ScopeUser && in.ProjectPath != "" && slices.Contains(dirs, filepath.Clean(in.ProjectPath)) {
+		if in.Scope != ScopeUser && key != "" && in.ProjectPath == key {
 			return in, true
 		}
 	}

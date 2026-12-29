@@ -22,6 +22,8 @@ export type CicdRunLog = {
     text: string;
     // false: no log can be read now (a GitHub job that still runs): the row says when it will be.
     shown: boolean;
+    // The job of a local CI run the log is of: its step says where it ran (#2984).
+    job?: string;
     // A GitHub run's log, as gh gave it (#2699): only the steps that failed, and cut to its end when it was too long.
     failedonly?: boolean;
     truncated?: boolean;
@@ -112,5 +114,5 @@ export function useCicdRunLog(dir: string, run: CicdRun, picked?: string): CicdR
             stop();
         };
     }, [dir, run.id, run.source, run.ref, job, going, github, waiting, panelId]);
-    return { text, shown: !waiting, ...flags };
+    return { text, shown: !waiting, job: job || undefined, ...flags };
 }

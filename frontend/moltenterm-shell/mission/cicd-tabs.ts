@@ -21,8 +21,9 @@ export type HistoryFilter = (typeof HistoryFilters)[number];
 // release waits on.
 export type HistorySection = "trunk";
 
-// What shows when a panel opens: a tab, the history's filter and the part of it to bring into view.
-export type CicdTarget = { tab: CicdTabId; filter?: HistoryFilter; section?: HistorySection };
+// What shows when a panel opens: a tab, the history's filter and the part of it to bring into view, and whether the Jobs tab
+// opens its Tune block (#2983: the companion's "Open in CI/CD" on the placements to tune).
+export type CicdTarget = { tab: CicdTabId; filter?: HistoryFilter; section?: HistorySection; tune?: boolean };
 
 // What a caller asked the History tab to bring into view, and when it asked (a new ask has a new time): a part of the tab, or
 // the local CI's run of a commit, which unfolds (#2740).

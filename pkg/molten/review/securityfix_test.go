@@ -47,8 +47,11 @@ type securityFixture struct {
 	// ticketState: what `gh issue view` says of the fix's ticket ("" for an answer gh cannot give).
 	ticketState string
 	milestones  []string
-	loaded      bool
 	working     int
+	// strained: the computer is in a state that is a real risk (its memory pressure is critical), so no agent starts;
+	// loaded: it is loaded, which alone refuses nothing (#3066).
+	strained bool
+	loaded   bool
 	// machine: the computer the budget is worked out for, the developer's own (10 cores, 64 GiB: 6 agents) unless a test
 	// sets another; pressure: its memory pressure ("" is normal).
 	machine   resources.Machine
@@ -217,6 +220,9 @@ func (f *securityFixture) budget() resources.View {
 	machine.Pressure = resources.PressureNormal
 	if f.pressure != "" {
 		machine.Pressure = f.pressure
+	}
+	if f.strained {
+		machine.Pressure = resources.PressureCritical
 	}
 	return resources.Budget(resources.Inputs{Machine: machine, Agents: resources.AgentSample{Working: f.working}})
 }
@@ -791,17 +797,18 @@ func TestSecurityFixIsNeverRelaunchedOnItsOwnAfterAStop(t *testing.T) {
 	}
 }
 
-// AC11: the launch waits, and says why, while the computer is loaded or the agents fill their places; it never makes
-// another one leave, and starts by itself once there is room.
+// AC11: the launch waits, and says why, while the computer is at risk (#3066: a critical memory pressure, its memory under
+// its floor or an extreme load) or the agents fill their places; it never makes another one leave, and starts by itself once
+// there is room.
 func TestSecurityFixWaitsForAPlace(t *testing.T) {
 	t.Parallel()
 	f := makeSecurityFixture(t)
 	block := securityBlock()
-	f.set(func() { f.loaded = true })
+	f.set(func() { f.strained = true })
 	res := f.ask(block)
 	fix := f.fix(block)
 	if res.Status != SecurityFixWaiting || fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonMachineBusy || fix.RetryAt <= f.now().UnixMilli() {
-		t.Fatalf("a loaded machine waits: %+v %+v", res, fix)
+		t.Fatalf("a machine at risk waits: %+v %+v", res, fix)
 	}
 	if len(f.ghCalls) != 0 || len(f.terminalLines()) != 0 || len(f.tabs) != 0 {
 		t.Fatalf("nothing is made while it waits: gh %v, terminals %v", f.ghCalls, f.terminalLines())
@@ -811,7 +818,7 @@ func TestSecurityFixWaitsForAPlace(t *testing.T) {
 	if len(f.terminalLines()) != 0 {
 		t.Fatal("it does not retry before its time")
 	}
-	f.set(func() { f.loaded, f.working = false, referenceAgentsMax })
+	f.set(func() { f.strained, f.working = false, referenceAgentsMax })
 	f.advance(securityRetryAfter + time.Second)
 	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, st)
 	if fix = f.fix(block); fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonAgentLimit {
@@ -825,9 +832,9 @@ func TestSecurityFixWaitsForAPlace(t *testing.T) {
 	}
 }
 
-// #2766: the places an agent may take are the computer's budget, not a number written in the code: a small computer fills
-// at one agent, a short memory closes the launch like a load does, and the same agents on the developer's computer leave
-// room.
+// #2766, #3066: the places an agent may take are the computer's budget, not a number written in the code: a small computer
+// fills at one agent, a memory under its floor or at a critical pressure closes the launch, a warning or a load alone does
+// not, and the same agents on the developer's computer leave room.
 func TestSecurityFixPlaceFollowsTheComputersBudget(t *testing.T) {
 	t.Parallel()
 	f := makeSecurityFixture(t)
@@ -839,11 +846,11 @@ func TestSecurityFixPlaceFollowsTheComputersBudget(t *testing.T) {
 		t.Fatalf("a computer with 4 cores and 8 GiB takes one agent: %+v", fix)
 	}
 	st := &securityFollowState{}
-	f.set(func() { f.working, f.pressure = 0, resources.PressureWarn })
+	f.set(func() { f.working, f.pressure = 0, resources.PressureCritical })
 	f.advance(securityRetryAfter + time.Second)
 	f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, st)
 	if fix := f.fix(block); fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonMachineBusy {
-		t.Fatalf("a memory under pressure is a busy machine: %+v", fix)
+		t.Fatalf("a memory at a critical pressure is a busy machine: %+v", fix)
 	}
 	if len(f.terminalLines()) != 0 {
 		t.Fatalf("nothing starts while it waits: %v", f.terminalLines())
@@ -859,6 +866,58 @@ func TestSecurityFixPlaceFollowsTheComputersBudget(t *testing.T) {
 	g.set(func() { g.working = 3 })
 	if res := g.ask(block); res.Status == SecurityFixWaiting {
 		t.Fatalf("3 agents leave room on the developer's computer: %+v", res)
+	}
+}
+
+// #3066: the launch starts under a warning of the memory and on a loaded computer, and waits only when the state is a real
+// risk: a critical pressure, a memory under its floor (a tenth of the memory, 6.4 GiB of 64), an extreme load (10 per core).
+func TestSecurityFixStartsUnderAWarningAndWaitsOnlyForARealRisk(t *testing.T) {
+	t.Parallel()
+	gib := int64(1) << 30
+	available := func(bytes int64) func(*resources.Machine) {
+		return func(m *resources.Machine) { m.MemAvailable = &bytes }
+	}
+	load5 := func(load float64) func(*resources.Machine) {
+		return func(m *resources.Machine) { m.Load5 = &load }
+	}
+	cases := []struct {
+		name     string
+		pressure string
+		loaded   bool
+		machine  func(*resources.Machine)
+		starts   bool
+	}{
+		{name: "a warning that lasts, 16 GiB available (2026-12-23)", pressure: resources.PressureWarn, machine: available(16 * gib), starts: true},
+		{name: "a warning alone", pressure: resources.PressureWarn, starts: true},
+		{name: "a loaded computer", loaded: true, machine: load5(30), starts: true},
+		{name: "the memory at its floor", machine: available(6871947673), starts: true},
+		{name: "the memory one byte under its floor", machine: available(6871947672)},
+		{name: "a critical pressure", pressure: resources.PressureCritical},
+		{name: "the load just under 10 per core", machine: load5(99.9), starts: true},
+		{name: "the load at 10 per core", machine: load5(100)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := makeSecurityFixture(t)
+			block := securityBlock()
+			machine := resources.Machine{System: "test", Known: true, Cores: 10, PerfCores: 8, MemTotal: 64 << 30}
+			if c.machine != nil {
+				c.machine(&machine)
+			}
+			f.set(func() { f.machine, f.pressure, f.loaded, f.working = machine, c.pressure, c.loaded, 2 })
+			res := f.ask(block)
+			fix := f.fix(block)
+			if c.starts {
+				if res.Status == SecurityFixWaiting || fix.State != secfix.FixWorking || len(f.terminalLines()) != 1 {
+					t.Fatalf("it starts: %+v %+v, terminals %v", res, fix, f.terminalLines())
+				}
+				return
+			}
+			if res.Status != SecurityFixWaiting || fix.State != secfix.FixWaiting || fix.Reason != secfix.ReasonMachineBusy || len(f.terminalLines()) != 0 {
+				t.Fatalf("it waits for the state of the computer: %+v %+v, terminals %v", res, fix, f.terminalLines())
+			}
+		})
 	}
 }
 

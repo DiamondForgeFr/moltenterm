@@ -32,7 +32,9 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/materials"
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
 	"github.com/wavetermdev/waveterm/pkg/molten/perfcounters"
+	"github.com/wavetermdev/waveterm/pkg/molten/prexplain"
 	"github.com/wavetermdev/waveterm/pkg/molten/railorder"
+	"github.com/wavetermdev/waveterm/pkg/molten/release"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
@@ -60,7 +62,24 @@ const (
 	CiLogCommand            = "moltenmissioncilog"
 	CiCancelCommand         = "moltenmissioncicancel"
 	CiStatusCommand         = "moltenmissioncistatus"
+	CiPlacementsCommand     = "moltenmissionciplacements"
+	CiPlacementCommand      = "moltenmissionciplacement"
+	CiRunnersCommand        = "moltenmissioncirunners"
+	CiTuneCommand           = "moltenmissioncitune"
+	CiTuneApplyCommand      = "moltenmissioncituneapply"
+	CiTuneSettleCommand     = "moltenmissioncitunesettle"
+	CiTuneOpenCommand       = "moltenmissioncituneopen"
+	CiTuneNudgeCommand      = "moltenmissioncitunenudge"
+	CiTuneNudgeAckCommand   = "moltenmissioncitunenudgeack"
 	BuildsCommand           = "moltenmissionbuilds"
+	BuildSourceCommand      = "moltenmissionbuildsource"
+	FreezePreviewCommand    = "moltenmissionfreezepreview"
+	LineShipsCommand        = "moltenmissionlineships"
+	FreezeLineCommand       = "moltenmissionfreezeline"
+	UnfreezeLineCommand     = "moltenmissionunfreezeline"
+	CarryLineCommand        = "moltenmissioncarryline"
+	MoveTicketsCommand      = "moltenmissionmovetickets"
+	CancelTicketCommand     = "moltenmissioncancelticket"
 	ReleaseCommand          = "moltenmissionrelease"
 	ReleaseStartCommand     = "moltenmissionreleasestart"
 	ReleaseEndCommand       = "moltenmissionreleaseend"
@@ -149,6 +168,12 @@ type Snapshot struct {
 	Github     *GithubSnapshot `json:"github,omitempty"`
 	GithubAt   int64           `json:"githubat,omitempty"`
 	Refreshing bool            `json:"refreshing,omitempty"`
+	// The open release line (FR-REL-010): when it was frozen, its fixes and the state of each one's carry, what waits on
+	// the trunk since it forked. Absent when none is open.
+	Line *release.LineFacts `json:"line,omitempty"`
+	// The version each channel's next release carries (FR-REL-011), by the rule `molten release plan` follows: the open
+	// line's, else the next open milestone's, else the commits'. Computed from this snapshot, never read on its own.
+	NextRelease *release.Proposals `json:"nextrelease,omitempty"`
 	// Read and validated on every request (FR-MC-008): the agent writing the file sees the panels follow at once.
 	Pipeline *molten.PipelineReport `json:"pipeline,omitempty"`
 	// The branch pull requests target when the project declares one (FR-REV-001), read with the pipeline.
@@ -187,6 +212,8 @@ type projectState struct {
 	broadcastDigest string
 	// A window asked while a refresh ran, so it shows the project as refreshing until it is told the refresh ended.
 	sawRefreshing bool
+	// What the open release line was last read from (collector_line.go).
+	line lineMemo
 }
 
 type Collector struct {
@@ -650,6 +677,11 @@ func (c *Collector) refresh(dir string, plan refreshPlan) {
 		githubSnap = CollectGithub(ctx, c.run, dir)
 	}
 	snap := c.applyRefresh(dir, plan, gitSnap, gitErr, githubSnap)
+	if plan.git || plan.github {
+		snap.Line = c.refreshLine(ctx, dir, snap)
+		snap.NextRelease = proposalsOf(snap)
+		c.keepProposals(dir, snap.NextRelease)
+	}
 	report := molten.ValidatePipeline(dir)
 	snap.Pipeline = &report
 	snap.PrTarget = molten.PrTargetBranch(dir)
@@ -836,6 +868,10 @@ func Start() {
 	// The local CI's lanes and the builds take heavy-work places (#2768): a run an agent starts waits its turn, the
 	// developer's own asks first.
 	ci.UseSlots(resources.DefaultBroker)
+	// Each run records what it read of this computer, which the tune of the budget reads (FR-MC-052).
+	ci.UseLoad(SystemLoader())
+	ci.UseTune(SystemTune())
+	ci.UseFinishing(collector.BranchHasOpenPullRequest)
 	runs.UseSlots(resources.DefaultBroker)
 	cicd = MakeCicd(collector, runs, ci, ExecRunner, MakeCicdMasks(CicdMasksDir(dataDir)), publishCicd)
 	runs.UseAgentEnv(func(dir string) []string { return agentchoice.Resolve(dir, "").RunEnv() })
@@ -892,6 +928,8 @@ func Start() {
 	companion.Start()
 	// The companion's Tasks block reads the project's active milestone (#2392).
 	milestones.Start()
+	// The explanation of a pull request in the Validate window (FR-REV-039, #3129).
+	prexplain.Start()
 	// The workspace task checkpoint (FR-CONT-007) updates from the agents' turns the companion reads.
 	checkpoint.Start()
 	// The materials registry (FR-MAT-001) reads the signals of the sessions the checkpoint follows.

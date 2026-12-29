@@ -64,10 +64,12 @@ type TalkWhere struct {
 
 // TalkState is the state of the last message, as every window shows it.
 type TalkState struct {
-	Phase     string     `json:"phase"`
-	Reason    string     `json:"reason,omitempty"`
-	AgentName string     `json:"agentname,omitempty"`
-	Started   bool       `json:"started,omitempty"`
+	Phase     string `json:"phase"`
+	Reason    string `json:"reason,omitempty"`
+	AgentName string `json:"agentname,omitempty"`
+	Started   bool   `json:"started,omitempty"`
+	// Restarted: his agent had ended, and this message started a new session of his, without the earlier conversation.
+	Restarted bool       `json:"restarted,omitempty"`
 	Reply     string     `json:"reply,omitempty"`
 	Where     *TalkWhere `json:"where,omitempty"`
 }
@@ -110,6 +112,7 @@ func talkStateOf(result *Result) TalkState {
 		Reason:    result.Reason,
 		AgentName: result.AgentName,
 		Started:   result.Started,
+		Restarted: result.Restarted,
 		Where:     whereOf(result.BlockId, result.TabId, result.WorkspaceId),
 	}
 }
@@ -205,6 +208,15 @@ func withLead(lead string, text string) string {
 		return text
 	}
 	return lead + " " + text
+}
+
+// givenBeyond is what his agent was given when it is more than the developer typed, else nothing: only his own words
+// are shown and saved as his, and the rest is kept apart for the page that needs it (TalkEntry.Sent).
+func givenBeyond(typed string, given string) string {
+	if given == typed {
+		return ""
+	}
+	return given
 }
 
 // joinQueued: a message sent while one waits joins it, one per paragraph (#2284).

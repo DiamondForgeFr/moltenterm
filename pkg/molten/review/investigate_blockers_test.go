@@ -20,7 +20,7 @@ import (
 func (f *restartFixture) agentOnBranch() {
 	tree := f.agentTreeOnBranch()
 	f.terms[realOf(tree)] = []mission.WorktreeTerminal{{BlockId: "agent-term"}}
-	f.runs["agent-term"] = molten.AgentRunInfo{Agent: molten.AgentIdClaude, Running: true, State: molten.AgentStateIdle, FirstName: "Victoire"}
+	f.runs["agent-term"] = molten.AgentRunInfo{Agent: molten.AgentIdClaude, Running: true, State: molten.AgentStateIdle, FirstName: "Vesper"}
 }
 
 func textInOrder(t *testing.T, text string, parts ...string) {

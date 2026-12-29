@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 import { PendingHandoff } from "../agent-handoff-types";
+import { AgentStateInfo, AgentStatesData } from "../agent-state-model";
 import en from "../i18n/locales/en.json";
 import fr from "../i18n/locales/fr.json";
-import { AgentStateInfo, AgentStatesData } from "../agent-state-model";
 import { MoltentermNotification } from "../notifications-model";
 import { ReviewPr, ReviewsAnswer } from "../reviews/reviews-model";
 import { DurableSession } from "../sessions/sessions-model";
@@ -198,16 +198,267 @@ describe("buildToHandle: pull requests", () => {
         expect(row.actions[1].run).toEqual({ kind: "external", url: ready.url });
     });
 
-    it("leaves out a PR that is not mergeable yet, a draft, or an answer GitHub did not give", () => {
+    it("leaves out a PR whose checks still run, a draft, or an answer GitHub did not give", () => {
         const pending = pr(1, { ci: { state: "pending", success: 0, failure: 0, pending: 1, checks: [] } });
-        const conflicting = pr(2, { merge: "conflicts" });
+        const running = pr(2, {
+            merge: "running",
+            ci: { state: "pending", success: 0, failure: 0, pending: 1, checks: [] },
+        });
+        const draft = pr(4, { draft: true, merge: "conflicts" });
         const broken: Record<string, ReviewsAnswer> = {
             "/work/x": { dir: "/work/x", state: "error", ready: [pr(3)], drafts: [] } as ReviewsAnswer,
         };
         const list = buildToHandle(
-            input({ answers: { ...answers("/work/moltenterm", pending, conflicting), ...broken } })
+            input({ answers: { ...answers("/work/moltenterm", pending, running, draft), ...broken } })
         );
         expect(list.items).toEqual([]);
+    });
+
+    it("lists a PR that waits for the developer's gesture as an unblock row, whatever blocks it (FR-BOSS-016)", () => {
+        const conflicting = pr(2, { merge: "conflicts" });
+        const changes = pr(3, { reviewdecision: "CHANGES_REQUESTED" });
+        const behind = pr(4, { merge: "behind" });
+        const blocked = pr(5, { merge: "blocked" });
+        const list = buildToHandle(
+            input({ answers: answers("/work/moltenterm", conflicting, changes, behind, blocked) })
+        );
+        expect(list.items.map((item) => item.key)).toEqual(["card:prUnblock:/work/moltenterm"]);
+        const members = list.items[0].card.members;
+        expect(members.map((item) => item.key).sort()).toEqual([
+            "unblock:/work/moltenterm:2",
+            "unblock:/work/moltenterm:3",
+            "unblock:/work/moltenterm:4",
+            "unblock:/work/moltenterm:5",
+        ]);
+        const byNumber = Object.fromEntries(members.map((item) => [item.pr.number, item]));
+        expect(byNumber[2].pr.state).toBe("waiting");
+        expect(byNumber[2].pr.reason).toEqual({ key: "reviews.merge.why.conflicts", vars: { base: "develop" } });
+        expect(byNumber[3].pr.reason).toEqual({ key: "reviews.merge.why.changes" });
+        expect(byNumber[4].pr.reason).toEqual({ key: "boss.todo.prBehind", vars: { base: "develop" } });
+        expect(byNumber[5].pr.reason).toEqual({ key: "reviews.merge.why.rule" });
+        expect(byNumber[2].tone).toBe("waiting");
+    });
+
+    it("keeps a failing CI red even when the PR also conflicts: one state per PR, the gravest", () => {
+        const both = pr(7, {
+            merge: "conflicts",
+            ci: {
+                state: "failure",
+                success: 0,
+                failure: 1,
+                pending: 0,
+                checks: [{ name: "Go", state: "failure" }] as ReviewPr["ci"]["checks"],
+            },
+        });
+        const list = buildToHandle(input({ answers: answers("/work/moltenterm", both) }));
+        expect(list.items.map((item) => item.key)).toEqual(["ci:/work/moltenterm:7"]);
+        expect(list.items[0].pr.state).toBe("blocked");
+    });
+});
+
+function failingPr(number: number, extra: Partial<ReviewPr> = {}): ReviewPr {
+    return pr(number, {
+        ci: {
+            state: "failure",
+            success: 0,
+            failure: 1,
+            pending: 0,
+            checks: [{ name: "Go", state: "failure" }] as ReviewPr["ci"]["checks"],
+        },
+        ...extra,
+    });
+}
+
+describe("buildToHandle: one card per kind of wait and place (FR-BOSS-016)", () => {
+    const dir = "/work/moltenterm";
+
+    it("makes 2 cards of 4 blocked and 4 ready pull requests, not 8 rows (AC-1)", () => {
+        const list = buildToHandle(
+            input({
+                answers: answers(
+                    dir,
+                    failingPr(1),
+                    failingPr(2),
+                    pr(3, { merge: "conflicts" }),
+                    pr(4, { merge: "behind" }),
+                    pr(5),
+                    pr(6),
+                    pr(7),
+                    pr(8)
+                ),
+            })
+        );
+        expect(list.items.map((item) => item.key).sort()).toEqual([`card:prMerge:${dir}`, `card:prUnblock:${dir}`]);
+        const unblock = list.items.find((item) => item.key === `card:prUnblock:${dir}`);
+        const merge = list.items.find((item) => item.key === `card:prMerge:${dir}`);
+        expect(unblock.card.members.map((m) => m.pr.number)).toEqual([1, 2, 3, 4]);
+        expect(unblock.card.members.map((m) => m.pr.state)).toEqual(["blocked", "blocked", "waiting", "waiting"]);
+        expect(merge.card.members.map((m) => m.pr.number)).toEqual([5, 6, 7, 8]);
+    });
+
+    it("sorts the numbers by state, the gravest first, then by number", () => {
+        const list = buildToHandle(
+            input({
+                answers: answers(
+                    dir,
+                    pr(9, { merge: "conflicts" }),
+                    failingPr(12),
+                    pr(3, { merge: "behind" }),
+                    failingPr(4)
+                ),
+            })
+        );
+        const card = list.items[0].card;
+        expect(card.members.map((m) => `${m.pr.state}:${m.pr.number}`)).toEqual([
+            "blocked:4",
+            "blocked:12",
+            "waiting:3",
+            "waiting:9",
+        ]);
+    });
+
+    it("keeps places apart: one card per project", () => {
+        const list = buildToHandle(
+            input({
+                answers: {
+                    ...answers("/work/a", pr(1), pr(2)),
+                    ...answers("/work/b", pr(3), pr(4)),
+                },
+            })
+        );
+        expect(list.items.map((item) => item.key).sort()).toEqual(["card:prMerge:/work/a", "card:prMerge:/work/b"]);
+    });
+
+    it("keeps the row of a kind that holds one item as it is today (AC-6)", () => {
+        const list = buildToHandle(input({ answers: answers(dir, failingPr(1), pr(5)) }));
+        expect(list.items.map((item) => item.key).sort()).toEqual([`ci:${dir}:1`, `ready:${dir}:5`]);
+        expect(list.items.every((item) => item.card == null)).toBe(true);
+    });
+
+    it("keeps a card that was grouped in the singular until it goes away", () => {
+        const grouped = { [`card:prMerge:${dir}`]: { at: 1, grouped: true, seen: {} } };
+        const list = buildToHandle(input({ answers: answers(dir, pr(5)), cards: grouped }));
+        expect(list.items.map((item) => item.key)).toEqual([`card:prMerge:${dir}`]);
+        expect(list.items[0].card.members.map((m) => m.pr.number)).toEqual([5]);
+    });
+
+    it("names the card by its kind, in the singular and the plural", () => {
+        const two = buildToHandle(input({ answers: answers(dir, pr(5), pr(6)) })).items[0];
+        expect(two.line).toEqual({ key: "boss.group.notes.prMerge" });
+        const grouped = { [`card:prMerge:${dir}`]: { at: 1, grouped: true, seen: {} } };
+        const one = buildToHandle(input({ answers: answers(dir, pr(5)), cards: grouped })).items[0];
+        expect(one.card.members).toHaveLength(1);
+    });
+
+    it("is unread until the developer saw its pull requests, and unread again when one joins or gets worse", () => {
+        const seen = {
+            [`card:prMerge:${dir}`]: { at: 1, grouped: true, seen: { "5": "ready", "6": "ready" } as const },
+        };
+        const same = buildToHandle(input({ answers: answers(dir, pr(5), pr(6)), cards: seen })).items[0];
+        expect(same.seen).toBe(true);
+        expect(same.card.news).toEqual([]);
+        const joined = buildToHandle(input({ answers: answers(dir, pr(5), pr(6), pr(7)), cards: seen })).items[0];
+        expect(joined.seen).toBe(false);
+        expect(joined.card.news).toEqual([7]);
+        const left = buildToHandle(input({ answers: answers(dir, pr(5), pr(6)), cards: seen })).items[0];
+        expect(left.seen).toBe(true);
+        const onlyOne = buildToHandle(input({ answers: answers(dir, pr(5)), cards: seen })).items[0];
+        expect(onlyOne.seen).toBe(true);
+    });
+
+    it("does not make a card unread when a pull request gets better, and does when one gets worse", () => {
+        const seen = {
+            [`card:prUnblock:${dir}`]: { at: 1, grouped: true, seen: { "1": "blocked", "2": "blocked" } as const },
+        };
+        const better = buildToHandle(
+            input({ answers: answers(dir, pr(1, { merge: "conflicts" }), failingPr(2)), cards: seen })
+        ).items[0];
+        expect(better.seen).toBe(true);
+        const mixed = {
+            [`card:prUnblock:${dir}`]: { at: 1, grouped: true, seen: { "1": "waiting", "2": "waiting" } as const },
+        };
+        const worse = buildToHandle(
+            input({ answers: answers(dir, failingPr(1), pr(2, { merge: "conflicts" })), cards: mixed })
+        ).items[0];
+        expect(worse.seen).toBe(false);
+        expect(worse.card.news).toEqual([1]);
+    });
+
+    it("does not make the merge card unread for a pull request that got better and moved over from the unblock card", () => {
+        const marks = {
+            [`card:prUnblock:${dir}`]: { at: 1, grouped: true, seen: { "1": "blocked", "2": "blocked" } as const },
+            [`card:prMerge:${dir}`]: { at: 1, grouped: true, seen: { "5": "ready", "6": "ready" } as const },
+        };
+        const list = buildToHandle(
+            input({ answers: answers(dir, pr(1), failingPr(2), failingPr(3), pr(5), pr(6)), cards: marks })
+        );
+        const merge = list.items.find((item) => item.key === `card:prMerge:${dir}`);
+        expect(merge.card.members.map((m) => m.pr.number)).toEqual([1, 5, 6]);
+        expect(merge.seen).toBe(true);
+    });
+
+    it("counts a card once in the badge, however many pull requests it holds, and none once seen", () => {
+        const unseen = buildToHandle(
+            input({ answers: answers(dir, failingPr(1), failingPr(2), pr(3, { merge: "conflicts" })) })
+        );
+        expect(toHandleBadge(unseen)).toMatchObject({ count: 1, tone: "error" });
+        const marks = {
+            [`card:prUnblock:${dir}`]: {
+                at: 1,
+                grouped: true,
+                seen: { "1": "blocked", "2": "blocked", "3": "waiting" } as const,
+            },
+        };
+        const seen = buildToHandle(
+            input({ answers: answers(dir, failingPr(1), failingPr(2), pr(3, { merge: "conflicts" })), cards: marks })
+        );
+        expect(seen.items).toHaveLength(1);
+        expect(toHandleBadge(seen).count).toBe(0);
+    });
+
+    it("sets the whole card aside with Later, and a single pull request aside out of its card", () => {
+        const whole = buildToHandle(
+            input({ answers: answers(dir, pr(5), pr(6)), parked: { [`card:prMerge:${dir}`]: true } })
+        );
+        expect(whole.items).toEqual([]);
+        expect(whole.parked).toBe(1);
+        const one = buildToHandle(input({ answers: answers(dir, pr(5), pr(6)), parked: { [`ready:${dir}:5`]: true } }));
+        expect(one.items.map((item) => item.key)).toEqual([`ready:${dir}:6`]);
+        expect(one.parked).toBe(1);
+    });
+
+    it("leaves a pull request the developer archived out of its card, for the episode it showed", () => {
+        const handled = markRowHandled(
+            {},
+            { key: `ready:${dir}:5`, since: Date.parse("2026-11-01T10:00:00Z"), tone: "success" },
+            1000
+        );
+        const list = buildToHandle(input({ answers: answers(dir, pr(5), pr(6), pr(7)), handled }));
+        expect(list.items[0].card.members.map((m) => m.pr.number)).toEqual([6, 7]);
+    });
+
+    it("has no card when the last pull request left, and tells the groups and the projects read", () => {
+        const list = buildToHandle(input({ answers: answers(dir, pr(5)) }));
+        expect(list.groups.map((g) => g.cardKey)).toEqual([`card:prMerge:${dir}`]);
+        expect(list.loadedDirs).toEqual([dir]);
+        const empty = buildToHandle(input({ answers: answers(dir) }));
+        expect(empty.items).toEqual([]);
+        expect(empty.groups).toEqual([]);
+        expect(empty.loadedDirs).toEqual([dir]);
+    });
+
+    it("offers one action that opens the place, and a rerun of the failing CI when the card holds some", () => {
+        const list = buildToHandle(
+            input({ answers: answers(dir, failingPr(1), failingPr(2), pr(3, { merge: "conflicts" })) })
+        );
+        const card = list.items[0];
+        expect(card.actions.map((a) => a.id)).toEqual(["integration", "rerunall", "later"]);
+        expect(card.actions[0].primary).toBe(true);
+        expect(card.actions[0].run).toEqual({ kind: "integration", dir, number: 1 });
+        expect(card.actions[1].labelVars).toEqual({ count: 2 });
+        expect(card.actions[1].run).toEqual({ kind: "rerunall", dir, numbers: [1, 2] });
+        const merge = buildToHandle(input({ answers: answers(dir, pr(5), pr(6)) })).items[0];
+        expect(merge.actions.map((a) => a.id)).toEqual(["integration", "later"]);
     });
 });
 

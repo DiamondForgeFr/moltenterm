@@ -95,6 +95,9 @@ func newFixture(t *testing.T) *fixture {
 			BlockMeta: func(a Agent, account Account, note string) (waveobj.MetaMapType, error) {
 				return waveobj.MetaMapType{waveobj.MetaKey_View: "term", waveobj.MetaKey_Cmd: a.ProfileId + " login", "note": note}, nil
 			},
+			Procedure: func(a Agent) SignInProcedure {
+				return SignInProcedure{Kind: "command", Opens: "browser", Command: a.ProfileId + " login"}
+			},
 			Check: func(ctx context.Context, a Agent, account Account, blockId string) (SignInCheck, error) {
 				f.lock.Lock()
 				defer f.lock.Unlock()

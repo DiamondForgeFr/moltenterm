@@ -3,8 +3,7 @@
 
 // The batch merge and the merge queue in the Reviews list (FR-REV-025, FR-REV-026, DS-REV-017): the confirmation
 // modal, opened from the merge queue's Merge in this order (#1062), (the order, the method, what the agent does, the main checkout untouched; Enter adds them
-// to the queue, Escape cancels), the banner over the list while the queue runs and once it ended, and each PR's mark on
-// its row. Nothing opens by itself: the agent's terminal is reached from the banner's Go to the agent.
+// to the queue, Escape cancels), the banner over the list while the queue runs, and each PR's mark on its row. Nothing opens by itself: the agent's terminal is reached from the banner's Go to the agent.
 
 import { cn, fireAndForget } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
@@ -17,11 +16,10 @@ import { MergeMethodPicker } from "../review/merge-method-picker";
 import { ReviewMergeMethod, ReviewMergeMethods, reviewMergeMethods } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { MoltenButton } from "../suite/button";
-import { Tag, type TagTone } from "../suite/labels";
+import { Callout, Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { BatchRuns } from "./reviews-batch-client";
 import {
-    batchActive,
     batchCancelKeys,
     batchConfirmKey,
     batchCurrent,
@@ -30,6 +28,7 @@ import {
     batchMethodShown,
     BatchPlan,
     batchPlanCostText,
+    batchOutsideText,
     batchReleaseNote,
     BatchRowMark,
     batchRowMark,
@@ -37,13 +36,12 @@ import {
     batchShownSteps,
     batchStepText,
     BatchStopAction,
-    batchSummary,
     batchTitle,
     canWithdraw,
     methodText,
     ShownIds,
+    stackedBaseOf,
 } from "./reviews-batch-model";
-import type { CardTone } from "./reviews-card-model";
 import { RowRail } from "./reviews-rail";
 
 const MarkTones: Record<string, TagTone> = {
@@ -94,7 +92,8 @@ export function BatchStopLine({
     if (help == null) {
         return null;
     }
-    const vars = { number, base };
+    const stackedOn = stackedBaseOf(mark.item);
+    const vars = { number, base, pr: stackedOn > 0 ? `#${stackedOn}` : "" };
     return (
         <div className="flex min-w-0 flex-col gap-1 text-11 leading-4" data-testid="reviews-batch-stop">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -131,7 +130,27 @@ export function BatchStopLine({
                         data-action={help.action}
                     >
                         {busy ? <DominoLoader /> : null}
-                        {t(`reviews.batch.stop.${help.action}`)}
+                        {t(`reviews.batch.stop.${help.action}`, vars)}
+                    </MoltenButton>
+                ) : null}
+                {help.also != null ? (
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        className="flex shrink-0 items-center gap-1.5 leading-5"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            if (!busy) {
+                                onAction(help.also);
+                            }
+                        }}
+                        onKeyDown={stop}
+                        data-tip={t(`reviews.batch.stop.${help.also}Title`, vars)}
+                        data-testid="reviews-batch-stop-also"
+                        data-action={help.also}
+                    >
+                        {t(`reviews.batch.stop.${help.also}`, vars)}
                     </MoltenButton>
                 ) : null}
                 {help.outage ? (
@@ -225,8 +244,9 @@ export function BatchConfirmDialog({
     }, [dir, repo, base, prsKey]);
     const method = batchMethodShown(methods, picked);
     const count = plan.steps.length;
+    const outside = batchOutsideText(plan);
     const start = () => {
-        if (starting || count === 0 || method == null) {
+        if (starting || count === 0 || method == null || outside !== "") {
             return;
         }
         setStarting(true);
@@ -289,7 +309,7 @@ export function BatchConfirmDialog({
                         type="button"
                         className="rounded-4 py-1"
                         aria-busy={starting || undefined}
-                        aria-disabled={method == null || undefined}
+                        aria-disabled={method == null || outside !== "" || undefined}
                         onClick={start}
                         data-testid="reviews-batch-confirm-start"
                     >
@@ -330,6 +350,11 @@ export function BatchConfirmDialog({
                 <p className="text-secondary" data-testid="reviews-batch-confirm-cost">
                     {batchPlanCostText(plan)}
                 </p>
+                {outside !== "" ? (
+                    <Callout tone="warning" role="alert" data-testid="reviews-batch-confirm-outside">
+                        {outside}
+                    </Callout>
+                ) : null}
                 {methods != null && method != null ? (
                     <MergeMethodPicker
                         methods={methods.methods}
@@ -367,22 +392,18 @@ export function BatchConfirmDialog({
     );
 }
 
-// The banner in the Reviews list's "In progress" section (FR-REV-026 AC7, #1123, #1876): who works on the queue and its PRs
-// in order, the dominoes while it runs, its progress and the PR in progress, each validated PR with its place and
-// Cancel validation until its merge starts, Stop and the way to the agent's terminal; the summary once it ended, until
-// Hide.
+// The banner of a merge queue that runs, over the Reviews list (FR-REV-026 AC7, #1123, #2141): who works on the queue and
+// its PRs in order, the dominoes while it runs, its progress and the PR in progress, each validated PR with its place and
+// Cancel validation until its merge starts, Stop and the way to the agent's terminal. It stays a card on the panel's
+// ground. Once the queue ended the banner is gone: what it did is the merge report's one message (#3122, reviews-report.tsx).
 // ids: the number each PR's card shows (#1108), by PR number.
-// inBlock: the banner of an ended queue sits in "In progress" as a flat row of the block, its state told by the rail on its
-// left (#2753); the banner of a running queue heads the page and stays a card on the panel's ground.
-export function BatchBanner({ run, ids, inBlock }: { run: BatchRun; ids?: ShownIds; inBlock?: boolean }) {
+export function BatchBanner({ run, ids }: { run: BatchRun; ids?: ShownIds }) {
     const t = useT();
     useLocale();
     const word = useWordPhrase();
-    // The agent's terminal still open: an ended queue whose agent stays (its copy kept) is reached from here too.
     const agent = useSharedAgent(run.blockid);
     const [busy, setBusy] = useState("");
     const [error, setError] = useState<Phrase>(null);
-    const active = batchActive(run);
     const current = batchCurrent(run);
     const act = (what: string, fn: () => Promise<unknown>) => {
         if (busy) {
@@ -402,45 +423,27 @@ export function BatchBanner({ run, ids, inBlock }: { run: BatchRun; ids?: ShownI
     };
     const model = BatchRuns.getInstance();
     const needsYou = run.items.some((it) => it.state === "failed" || it.waiting);
-    const allMerged = run.state === "done" && run.items.every((it) => it.state === "merged");
-    const tone = needsYou
-        ? "border-warning/50 bg-warning/10"
-        : active
-          ? "border-accent/40 bg-accent/5"
-          : allMerged
-            ? "border-success/40 bg-success/10"
-            : "border-border bg-hover/40";
-    const rail: CardTone = needsYou ? "you" : active ? "running" : allMerged ? "ready" : "draft";
+    const tone = needsYou ? "border-warning/50 bg-warning/10" : "border-accent/40 bg-accent/5";
     const steps = batchShownSteps(run);
     const cancel = batchCancelKeys(run);
     return (
         <div
-            className={cn(
-                "flex flex-col gap-1.5 text-12 leading-5",
-                inBlock ? "relative px-4 py-2.5" : cn("rounded-4 border px-3 py-2", tone)
-            )}
+            className={cn("flex flex-col gap-1.5 rounded-4 border px-3 py-2 text-12 leading-5", tone)}
             role="status"
             aria-live="polite"
             data-testid="reviews-batch-banner"
             data-state={run.state}
         >
-            {inBlock ? <RowRail tone={rail} /> : null}
             <div className="flex min-w-0 items-center gap-2">
-                {active && current != null ? (
+                {current != null ? (
                     <DominoLoader className="text-accent" />
                 ) : (
-                    <i
-                        className={cn(
-                            "fa fa-solid fa-layer-group text-11",
-                            run.state === "done" ? "text-success" : active ? "text-accent" : "text-muted"
-                        )}
-                        aria-hidden
-                    />
+                    <i className="fa fa-solid fa-layer-group text-11 text-accent" aria-hidden />
                 )}
                 <span className="min-w-0 grow truncate font-medium text-primary" data-testid="reviews-batch-headline">
                     {batchHeadline(run, agent?.firstname, ids)}
                 </span>
-                {run.blockid && (active || run.kept || agent != null) ? (
+                {run.blockid ? (
                     <MoltenButton
                         variant="secondary"
                         size="sm"
@@ -457,39 +460,24 @@ export function BatchBanner({ run, ids, inBlock }: { run: BatchRun; ids?: ShownI
                         <i className="fa fa-solid fa-arrow-right text-10" aria-hidden />
                     </MoltenButton>
                 ) : null}
-                {active ? (
-                    <MoltenButton
-                        variant="secondary"
-                        size="sm"
-                        type="button"
-                        className="flex shrink-0 items-center gap-1.5 leading-5"
-                        aria-disabled={run.cancelasked || undefined}
-                        onClick={() => !run.cancelasked && act("cancel", () => model.cancel(run))}
-                        data-tip={t(cancel.title)}
-                        data-testid="reviews-batch-cancel"
-                    >
-                        {busy === "cancel" ? <DominoLoader /> : null}
-                        {run.cancelasked ? t("reviews.batch.cancelling") : t(cancel.label)}
-                    </MoltenButton>
-                ) : (
-                    <MoltenButton
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        className="flex shrink-0 items-center gap-1.5 border border-transparent px-1 leading-5"
-                        onClick={() => act("dismiss", () => model.dismiss(run))}
-                        aria-label={t("reviews.batch.dismiss")}
-                        data-tip={t("reviews.batch.dismiss")}
-                        data-testid="reviews-batch-dismiss"
-                    >
-                        <i className="fa fa-solid fa-xmark text-11" aria-hidden />
-                    </MoltenButton>
-                )}
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    className="flex shrink-0 items-center gap-1.5 leading-5"
+                    aria-disabled={run.cancelasked || undefined}
+                    onClick={() => !run.cancelasked && act("cancel", () => model.cancel(run))}
+                    data-tip={t(cancel.title)}
+                    data-testid="reviews-batch-cancel"
+                >
+                    {busy === "cancel" ? <DominoLoader /> : null}
+                    {run.cancelasked ? t("reviews.batch.cancelling") : t(cancel.label)}
+                </MoltenButton>
             </div>
             <div className="text-11 text-secondary" data-testid="reviews-batch-title">
                 {batchTitle(run, ids)}
             </div>
-            {active && run.resumedat ? (
+            {run.resumedat ? (
                 <div className="text-11 text-secondary" data-testid="reviews-batch-resumed">
                     {t("reviews.batch.resumed")}
                 </div>
@@ -535,11 +523,6 @@ export function BatchBanner({ run, ids, inBlock }: { run: BatchRun; ids?: ShownI
                         );
                     })}
                 </ol>
-            ) : null}
-            {!active ? (
-                <div className="text-11 text-secondary" data-testid="reviews-batch-summary">
-                    {batchSummary(run, ids)}
-                </div>
             ) : null}
             {error != null ? (
                 <div className="text-11 text-danger" role="alert">

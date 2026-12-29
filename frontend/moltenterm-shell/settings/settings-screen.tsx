@@ -57,6 +57,8 @@ import { workspaceShownName } from "../workspace-default-name";
 import { openCurrentWorkspaceEditor } from "../workspace-edit";
 import { NewWorkspaceViewsCard } from "../workspace-views/workspace-views-settings";
 import { AccountsSettingKey } from "./agent-accounts-model";
+import { ExplainOffMetaKey, ExplainSettingKey, setExplanations, withEffectiveExplain } from "./explain-switch";
+import { SignInDock } from "./agent-accounts-signin-sheet-host";
 import { resourceSettingOfKey } from "./resources-settings-model";
 import { AboutBuildCard, AboutUpdatesCard } from "./settings-about";
 import { AgentAccountsCard } from "./settings-accounts";
@@ -153,9 +155,35 @@ function platformName(): string {
     return p === "win32" ? "windows" : p;
 }
 
+// The explanations' switch keeps the developer's off in two places, the setting and a mark in the client's meta that no
+// terminal can write (explain-switch.ts), and writes them in the order that lets off win.
+async function writeExplanations(value: unknown): Promise<void> {
+    const clientId = ClientModel.getInstance().clientId;
+    await setExplanations(
+        value,
+        {
+            writeMark: async (mark) => {
+                if (clientId == null) {
+                    throw new Error("settings: no client to keep the choice in");
+                }
+                await RpcApi.SetMetaCommand(TabRpcClient, {
+                    oref: WOS.makeORef("client", clientId),
+                    meta: { [ExplainOffMetaKey]: mark } as MetaType,
+                });
+            },
+            writeSetting: (setting) => writeSettings({ [ExplainSettingKey]: setting }),
+        },
+        Date.now()
+    );
+}
+
 // Writing null clears the key: settings.json loses it, as when deleting the line, and the default applies again. The
 // rows are the app's settings only: the workspace's are edited in its sheet (FR-SHELL-101).
 async function writeValue(entry: SettingEntry, value: unknown): Promise<void> {
+    if (entry.key === ExplainSettingKey) {
+        await writeExplanations(value);
+        return;
+    }
     await writeSettings({ [entry.key]: value ?? null });
 }
 
@@ -795,11 +823,12 @@ export type SettingsPageData = {
 
 export function useSettingsPageData(): SettingsPageData {
     const t = useT();
-    const settings = useAtomValue(atoms.settingsAtom) as Record<string, unknown>;
+    const savedSettings = useAtomValue(atoms.settingsAtom) as Record<string, unknown>;
     const fullConfig = useAtomValue(atoms.fullConfigAtom);
     const workspace = useAtomValue(atoms.workspace);
     const allWorkspaces = useAllWorkspaces();
     const clientMeta = useClientMeta();
+    const settings = useMemo(() => withEffectiveExplain(savedSettings, clientMeta), [savedSettings, clientMeta]);
     // Rebuilt when the language changes, so the rows and the search speak the shown language.
     const catalog = useMemo(() => localizeCatalog(settingsCatalog(platformName()), t), [t]);
     // A group's icon follows its English name, which the interface language does not change.
@@ -1231,6 +1260,7 @@ export function SettingsScreen({ blockId, files, onOpenFile, model, initialSecti
                         )}
                     </PageFill>
                 </div>
+                <SignInDock owner={blockId} />
             </div>
         </div>
     );

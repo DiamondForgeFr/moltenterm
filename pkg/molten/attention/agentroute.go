@@ -46,6 +46,7 @@ var agentRoute = localroute.Route{
 			molten.SlotAcquireCommand:            localroute.AllowLocalTerminal,
 			molten.SlotRenewCommand:              localroute.AllowLocalTerminal,
 			molten.SlotReleaseCommand:            localroute.AllowLocalTerminal,
+			molten.SlotFreeCommand:               localroute.AllowWindow,
 			molten.AgentNameLocksCommand:         localroute.AllowUi,
 			molten.AgentNameLockCommand:          localroute.AllowUi,
 			molten.AgentNameUnlockCommand:        localroute.AllowUi,

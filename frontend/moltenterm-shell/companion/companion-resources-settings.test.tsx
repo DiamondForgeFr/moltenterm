@@ -7,9 +7,15 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { writeSettings } from "../command-panel/bindings";
 import { I18nModel } from "../i18n/i18n";
-import { busyReading, gib, setBy } from "./companion-resources-fixture";
-import { focusFirstField, ResourcesSettingsBody } from "./companion-resources-settings";
+import { busyReading, freeIdleOff, gib, setBy } from "./companion-resources-fixture";
+import { focusFirstField, ResourcesSettingsBody, writeFreeIdleSetting } from "./companion-resources-settings";
+
+vi.mock("../command-panel/bindings", async (original) => ({
+    ...(await original<typeof import("../command-panel/bindings")>()),
+    writeSettings: vi.fn(() => Promise.resolve()),
+}));
 
 const Now = 1_760_000_000_000;
 
@@ -125,6 +131,43 @@ describe("the gear's popover", () => {
         } as unknown as HTMLElement;
         expect(focusFirstField(empty)).toBe(false);
         expect(focusFirstField(null)).toBe(false);
+    });
+
+    // #3063 (FR-MC-058, AC-6): the switch "Free an idle slot by itself", on by default, in the block's own settings.
+    it("has the switch that frees an idle slot by itself, on unless the developer turned it off (AC-6)", () => {
+        const on = body();
+        expect(on).toMatch(
+            /<button[^>]*role="switch"[^>]*aria-checked="true"[^>]*data-testid="companion-resources-setting-freeidle"/
+        );
+        expect(on).toContain("Free an idle slot by itself");
+        expect(on).toContain("After 30 min without activity, when another run waits. The command is not stopped.");
+        expect(on).toMatch(/class="df-switch" data-on=""/);
+        const off = body(freeIdleOff(busyReading(Now)));
+        expect(off).toMatch(/aria-checked="false"/);
+        expect(off).not.toMatch(/class="df-switch" data-on=""/);
+        expect(on.indexOf("companion-resources-setting-agents")).toBeLessThan(
+            on.indexOf("companion-resources-setting-freeidle")
+        );
+        expect(on.match(/<input /g)).toHaveLength(4);
+    });
+
+    it("says the switch in French, and draws none for a wavesrv that does not give it", () => {
+        const html = inLanguage("fr", () => body());
+        expect(plain(html)).toContain("Libérer seul une place inactive");
+        expect(plain(html)).toContain(
+            "Après 30 min sans activité, quand un autre travail attend. La commande n&#x27;est pas arrêtée."
+        );
+        const old = busyReading(Now);
+        delete old.settings.freeidle;
+        expect(body(old)).not.toContain("companion-resources-setting-freeidle");
+        expect(body(null)).not.toContain("companion-resources-setting-freeidle");
+    });
+
+    it("writes off as false and clears the key to turn it on, so that on stays what automatic gives", async () => {
+        await writeFreeIdleSetting(false);
+        expect(writeSettings).toHaveBeenLastCalledWith({ "molten:resources:freeidle": false });
+        await writeFreeIdleSetting(true);
+        expect(writeSettings).toHaveBeenLastCalledWith({ "molten:resources:freeidle": null });
     });
 
     it("works with no reading: the fields stay, and nothing is said of automatic", () => {

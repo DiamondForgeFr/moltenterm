@@ -18,9 +18,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { connect, evaluate, listTargets } from "./cdp.mjs";
+import { connect, evaluate, listTargets, TabViewUrl, ViewStateExpr } from "./cdp.mjs";
 import { processKind, snapshot } from "./procs.mjs";
 import { Driver } from "./workspace.mjs";
+
+export { TabViewUrl };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,10 +36,6 @@ const BurnMs = 300;
 const MinBurnShare = 0.5;
 // A renderer whose CPU time moved more than this share of the winner's is not told apart from it.
 const MaxRunnerUpShare = 0.5;
-
-// A tab view loads the app's page from the package: served by the app scheme (molten-app://app/index.html, #2847), a
-// file (file://.../frontend/index.html) before.
-export const TabViewUrl = /^molten-app:\/\/app\/index\.html|\/frontend\/index\.html/;
 
 const UnsupportedMain =
   "this needs the Electron main process's inspector, which a packaged build has off (the EnableNodeCliInspectArguments " +
@@ -99,10 +97,7 @@ export function onScreenIds(rows) {
     .sort();
 }
 
-const ProbeExpr = `(() => ({
-    tabId: globalThis.globalAtoms ? globalStore.get(globalAtoms.staticTabId) ?? null : null,
-    state: globalThis.moltenTabActivity?.state() ?? null,
-    focused: document.hasFocus() }))()`;
+const ProbeExpr = ViewStateExpr;
 
 const burnExpr = (ms) =>
   `(() => { const end = performance.now() + ${ms}; while (performance.now() < end) {} return 1; })()`;
@@ -306,6 +301,8 @@ async function openBrowser(port) {
 export class PackagedDriver extends Driver {
   // The window cannot be minimised from a page.
   canMinimise = false;
+  // Nor focused, blurred or hidden: the window states are driven from outside (window-os.mjs).
+  drivesWindow = false;
   hub = null;
   browser = null;
   attribution = null;
@@ -445,6 +442,36 @@ export class PackagedDriver extends Driver {
     const rows = await this.hub.probeApp();
     const state = rows.find((r) => r.state != null && r.state !== "hidden")?.state ?? null;
     return [{ focused: state === "active", visible: isOnScreenState(state), minimized: state === "minimized" }];
+  }
+
+  // What each tab view says of itself, whether its window shows or not (#2857).
+  async viewStates() {
+    return (await this.hub.probeApp())
+      .filter((r) => !r.error)
+      .map((r) => ({ tabId: r.tabId, state: r.state, visibility: r.visibility ?? null, focused: !!r.focused }));
+  }
+
+  // A connection to the tab view of `tabId`, on screen or not: the caller closes it.
+  async pageForTab(tabId) {
+    const row = (await this.hub.probeApp()).find((r) => r.tabId === tabId);
+    if (!row) {
+      throw new Error(`no page for tab ${tabId}`);
+    }
+    return this.deps.open(row.target.webSocketDebuggerUrl);
+  }
+
+  // `expr` evaluated in every webview whose address matches `urlRe`: {id, url, value} or {id, url, error}.
+  async evalWebviews(urlRe, expr) {
+    const targets = (await this.hub.refresh()).filter((t) => t.type === "webview" && urlRe.test(t.url ?? ""));
+    return Promise.all(
+      targets.map(async (t) => {
+        try {
+          return { id: t.id, url: t.url, value: await this.hub.evalOn(t.id, expr) };
+        } catch (e) {
+          return { id: t.id, url: t.url, error: e.message };
+        }
+      })
+    );
   }
 
   minimize() {

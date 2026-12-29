@@ -389,11 +389,15 @@ func (s *Stacks) Len(workspaceId string) int {
 	return len(s.entries[workspaceId])
 }
 
-// The block meta a reopened pane does not take back: requests a panel had not handled yet, and notices about the
-// moment it closed.
+// The block meta a reopened pane does not take back: requests a panel had not handled yet, notices about the moment it
+// closed, and Brokk's own marks (the marker of his session and everything that goes with it: its kind, start, retirement,
+// brief, draft, clean mark, and the one that says the developer was given the terminal). A pane the developer reopens
+// himself is his own terminal, never one of Brokk's sessions, and it must not look like one to what reads those marks
+// (#3108).
 var transientMetaPrefixes = []string{
 	molten.BrowserOpenKeyPrefix,
 	molten.BrowserCloseKeyPrefix,
+	molten.OwnSessionMetaKey,
 }
 
 var transientMetaKeys = map[string]bool{

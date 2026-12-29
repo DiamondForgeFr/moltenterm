@@ -24,6 +24,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/aiusechat"
 	"github.com/wavetermdev/waveterm/pkg/authkey"
 	"github.com/wavetermdev/waveterm/pkg/filestore"
+	"github.com/wavetermdev/waveterm/pkg/molten/materials" // MOLTENTERM-PATCH (#3004): the check before a material's page is served
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/remote/fileshare/wshfs"
 	"github.com/wavetermdev/waveterm/pkg/schema"
@@ -304,7 +305,7 @@ func handleStreamFileWithMime(w http.ResponseWriter, r *http.Request, path strin
 		}
 		message := fmt.Sprintf("file not found: %q", path)
 		if requiredMime != "" {
-			message = "PDF preview unavailable"
+			message = "Preview unavailable"
 		}
 		http.Error(w, message, http.StatusNotFound)
 		return nil
@@ -312,7 +313,7 @@ func handleStreamFileWithMime(w http.ResponseWriter, r *http.Request, path strin
 	if fileInfo.IsDir {
 		message := fmt.Sprintf("cannot stream directory: %q", path)
 		if requiredMime != "" {
-			message = "PDF preview unavailable"
+			message = "Preview unavailable"
 		}
 		http.Error(w, message, http.StatusBadRequest)
 		return nil
@@ -473,9 +474,10 @@ const schemaPrefix = "/schema/"
 
 func makeWebHandler() http.Handler {
 	gr := mux.NewRouter()
-	previews := newPreviewCapabilities(wshfs.Stat, func(w http.ResponseWriter, r *http.Request, path string) error {
-		return handleStreamFileWithMime(w, r, path, false, "application/pdf")
-	}, authkey.ValidateRendererRequest)
+	// MOLTENTERM-PATCH (#3004): the capability serves a material's HTML page too, with its own policy (preview_capability.go).
+	previews := newPreviewCapabilities(wshfs.Stat, func(w http.ResponseWriter, r *http.Request, path string, mime string) error {
+		return handleStreamFileWithMime(w, r, path, false, mime)
+	}, authkey.ValidateRendererRequest, materials.ServedFile)
 	gr.HandleFunc("/wave/preview-resource", previews.issue)
 	gr.PathPrefix(previewResourcePrefix).HandlerFunc(previews.resource)
 

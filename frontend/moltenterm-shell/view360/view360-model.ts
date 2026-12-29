@@ -2032,6 +2032,33 @@ export class View360Model {
         }
     }
 
+    // A panel an agent shows the developer (#1812, #1994) glides into view, except when the glide would take the panel the
+    // developer works in, a carpet panel in view holding the layout's focus, out of view (#2935): under a 360 × 1 the
+    // agent's next navigation took the visible place back from the page the developer had just opened with ⌘T, which
+    // went on holding the keyboard off screen while the agent's page, which holds back the developer's input, showed in
+    // its place. The agent's page then waits on the carpet, its bar and the companion saying why.
+    revealForAgent(blockId: string): void {
+        const layout = this.layout;
+        if (layout == null || !blockId) {
+            return;
+        }
+        const node = this.layoutModel.getNodeByBlockId?.(blockId);
+        const columnId = node == null ? null : this.carpetColumnOf(node.id);
+        if (columnId == null) {
+            return;
+        }
+        const working = this.carpetColumnOf(globalStore.get(this.layoutModel.focusedNode)?.id);
+        if (working != null && working !== columnId) {
+            const now = this.glideTarget ?? this.scrollLeft;
+            const target = scrollToRevealColumn(layout, columnId, now);
+            const inViewNow = visibleCarpetColumnIds(layout, now).includes(working);
+            if (inViewNow && !visibleCarpetColumnIds(layout, target).includes(working)) {
+                return;
+            }
+        }
+        this.scrollToColumn(columnId);
+    }
+
     // Called just before a panel closes (FR-SHELL-126-AC3): under a 360 × N the places in view stay N, the stored panel
     // next to the closed one taking its place. The next pass puts that column first in view (pendingStart); a close
     // that does not happen leaves nothing behind, the plan expiring.

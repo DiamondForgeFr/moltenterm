@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/versions"
@@ -28,6 +29,24 @@ const PipelineSchema = 1
 
 // must match pkg/molten/agentdocs/pipeline-format.md
 var PipelineVariables = []string{"{version}", "{tag}", "{branch}"}
+
+// The bounds of a job's remotejobs (#2980), and their form: the workflow file the job is declared in, then its name.
+const (
+	MaxRemoteJobs    = 20
+	MaxRemoteJobName = 200
+)
+
+var remoteJobRe = regexp.MustCompile(`^(\.github/workflows/[A-Za-z0-9._-]+\.ya?ml) / (\S.*)$`)
+
+// Where a job of the local CI runs (FR-MC-050, DS-MC-033): here only, on the remote CI whether or not this computer is
+// loaded, or on the remote CI while this computer is loaded.
+const (
+	PipelinePlacementLocal  = "local"
+	PipelinePlacementRemote = "remote"
+	PipelinePlacementLoaded = "loaded"
+)
+
+var PipelinePlacements = []string{PipelinePlacementLocal, PipelinePlacementRemote, PipelinePlacementLoaded}
 
 type PipelineBranches struct {
 	Trunk   string `json:"trunk,omitempty"`
@@ -82,7 +101,25 @@ type PipelineJob struct {
 	Lane string `json:"lane,omitempty"`
 	// What the job checks, in one sentence: the CI/CD panel's Jobs tab shows it (#637).
 	Description string `json:"description,omitempty"`
+	// The jobs of the project's remote CI that run this job's commands (FR-MC-049, FR-MC-050), each pinned by its workflow
+	// file and its name (".github/workflows/ci.yml / Backend"): when this computer is loaded and the project lets its local
+	// CI overflow, their result on the same commit stands for this job. A job without them always runs here, since nothing
+	// else runs its commands.
+	RemoteJobs []string `json:"remotejobs,omitempty"`
+	// Where the job runs (FR-MC-050): "local", "remote" (on its remote jobs, whether or not this computer is loaded) or
+	// "loaded" (on them while this computer is loaded). Left out, the project's default applies: ci.overflow in a
+	// SaaSFoundryAI project, the repository's visibility elsewhere. The default is resolved when a run starts and never
+	// written in the file.
+	Placement string `json:"placement,omitempty"`
+	// The job needs this computer (the gold, a check the remote CI cannot run): it runs here whatever its placement or the
+	// default says, and says so.
+	NeedsComputer bool `json:"needscomputer,omitempty"`
 	PipelineCommand
+}
+
+// MovesRemote: the job's own placement sends it to the remote CI.
+func (j PipelineJob) MovesRemote() bool {
+	return j.Placement == PipelinePlacementRemote || j.Placement == PipelinePlacementLoaded
 }
 
 type PipelineCi struct {
@@ -94,6 +131,10 @@ type PipelineCi struct {
 	// The project's dependency or security scan among its GitHub checks (FR-REV-036): what Moltenterm reads when it
 	// fails on a pull request. Declaring it needs no local job.
 	Security *secfix.Declaration `json:"security,omitempty"`
+	// The label of a machine of the project's own that runs its remote CI (#2982, FR-MC-051): a self-hosted runner of the
+	// repository, registered on that machine, that the workflows ask for with `runs-on`. The label only: never an address, a
+	// user, a key or a token (RefusedField). In a SaaSFoundryAI project the machines are the manifest's.
+	Runner string `json:"runner,omitempty"`
 }
 
 const PipelineCiStatusesGithub = "github"
@@ -348,6 +389,8 @@ type pipelineChecker struct {
 	report *PipelineReport
 	// The file holds a `group` key, even an empty one: `"group": ""` is refused, not read as no group.
 	groupSet bool
+	// The repository's workflows, read once when a job names remote jobs (FR-MC-050).
+	workflows *workflowIndex
 }
 
 func (c *pipelineChecker) errorf(format string, args ...any) {
@@ -405,6 +448,43 @@ func referencedScript(run string) string {
 		return candidate
 	}
 	return ""
+}
+
+// checkRemoteJobs: each name pins one remote job by its workflow file and its name ("<workflow path> / <job>", #2980), is
+// said once, and stays short and printable: it is shown in the trust dialog and in the statuses.
+func (c *pipelineChecker) checkRemoteJobs(where string, names []string) {
+	if len(names) > MaxRemoteJobs {
+		c.errorf("%s: remotejobs names %d jobs, at most %d", where, len(names), MaxRemoteJobs)
+		return
+	}
+	seen := map[string]bool{}
+	for _, name := range names {
+		switch {
+		case strings.TrimSpace(name) == "":
+			c.errorf("%s: remotejobs holds an empty name", where)
+		case len(name) > MaxRemoteJobName:
+			c.errorf("%s: remotejobs holds a name longer than %d characters", where, MaxRemoteJobName)
+		case strings.IndexFunc(name, unicode.IsControl) >= 0:
+			c.errorf("%s: remotejobs holds a name with a control character", where)
+		case strings.IndexFunc(name, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) >= 0:
+			// A bidirectional override or an invisible joiner shows the trust dialog another job than the one matched.
+			c.errorf("%s: remotejobs holds a name with an invisible format character", where)
+		case !remoteJobRe.MatchString(name):
+			c.errorf("%s: remotejobs %q is not \"<workflow file> / <job>\", for example \".github/workflows/ci.yml / Backend\"", where, name)
+		case seen[name]:
+			c.errorf("%s: remotejobs names %q twice", where, name)
+		}
+		seen[name] = true
+	}
+}
+
+// SplitRemoteJob parts a remotejobs name into its workflow file and its job's name.
+func SplitRemoteJob(name string) (string, string, bool) {
+	m := remoteJobRe.FindStringSubmatch(name)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
 }
 
 func (c *pipelineChecker) checkCommand(where string, cmd PipelineCommand) {
@@ -787,7 +867,10 @@ func (c *pipelineChecker) check(p *Pipeline) {
 			label := fmt.Sprintf("ci.jobs[%d]", i)
 			c.checkId(label, job.Name, seen)
 			c.checkCommand(label+" ("+job.Name+")", job.PipelineCommand)
+			c.checkRemoteJobs(label+" ("+job.Name+")", job.RemoteJobs)
+			c.checkPlacement(label+" ("+job.Name+")", job)
 		}
+		c.checkRunner(p.Ci.Runner)
 		if p.Ci.Prepare != nil {
 			c.checkCommand("ci.prepare", *p.Ci.Prepare)
 		}
@@ -935,6 +1018,13 @@ func unknownFieldWarning(path string) string {
 	return where + ": " + text
 }
 
+// refusedFieldError is the refusal of a field that would hold an address or a credential (#2982): not an unknown field to
+// wait for a newer MoltenTerm, but one no MoltenTerm reads, since a machine is named by its label and registered on itself.
+func refusedFieldError(path string) string {
+	return fmt.Sprintf("%s: refused: a project file never holds an address or a credential for a machine. Name the runner by its label in ci.runner "+
+		"and register it on the machine itself (see molten docs: ci-runner.md)", path)
+}
+
 func unknownFieldRefusal(path string) string {
 	where, name := splitFieldPath(path)
 	text := fmt.Sprintf("unknown field %q (see molten docs: pipeline-format.md)", name)
@@ -1055,6 +1145,14 @@ func ValidatePipelineData(dir string, data []byte) PipelineReport {
 	return validatePipelineData(dir, data, report).Strict()
 }
 
+// ValidatePipelineBytes checks contents proposed for the project's `.molten/project.json` as ValidatePipeline checks the
+// file itself: a field this build does not know is a warning, not a refusal (FR-MC-050: `molten ci placement` changes one
+// member of a file another build may have written).
+func ValidatePipelineBytes(dir string, data []byte) PipelineReport {
+	report := PipelineReport{Path: filepath.Join(dir, ProjectPipelineFile), Present: true, Errors: []string{}, Warnings: []string{}}
+	return validatePipelineData(dir, data, report)
+}
+
 // An unknown field is ignored with a warning rather than refused (#2370): a field added by a newer MoltenTerm must not
 // lock an older build out of the whole pipeline, a release in flight included.
 func validatePipelineData(dir string, data []byte, report PipelineReport) PipelineReport {
@@ -1066,6 +1164,10 @@ func validatePipelineData(dir string, data []byte, report PipelineReport) Pipeli
 	}
 	report.Unknown = unknownFields("", data, reflect.TypeOf(pipeline))
 	for _, field := range report.Unknown {
+		if RefusedField(field) {
+			report.Errors = append(report.Errors, refusedFieldError(field))
+			continue
+		}
 		report.Warnings = append(report.Warnings, unknownFieldWarning(field))
 	}
 	checker := &pipelineChecker{dir: dir, report: &report}

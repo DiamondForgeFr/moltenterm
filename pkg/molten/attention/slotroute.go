@@ -6,6 +6,7 @@ package attention
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -29,7 +30,7 @@ const (
 
 func isSlotCommand(command string) bool {
 	switch command {
-	case molten.SlotAcquireCommand, molten.SlotRenewCommand, molten.SlotReleaseCommand:
+	case molten.SlotAcquireCommand, molten.SlotRenewCommand, molten.SlotReleaseCommand, molten.SlotFreeCommand:
 		return true
 	}
 	return false
@@ -42,12 +43,22 @@ type slotEnv struct {
 	broker      *resources.Broker
 	runs        func() []molten.AgentRunInfo
 	workspaceOf func(blockId string) string
-	wait        time.Duration
+	// knownProject tells whether a folder is a project MoltenTerm knows: a request's Dir that is none is dropped, and the
+	// run goes by the rest of the priorities (#2986).
+	knownProject func(dir string) bool
+	wait         time.Duration
 }
 
 // systemSlotEnv is wavesrv's: its own broker and states, and the workspace the database says a block is in.
 func systemSlotEnv() slotEnv {
-	return slotEnv{broker: resources.DefaultBroker, runs: AgentRuns, workspaceOf: workspaceOfBlock, wait: resources.SlotPollWait}
+	return slotEnv{broker: resources.DefaultBroker, runs: AgentRuns, workspaceOf: workspaceOfBlock, knownProject: KnownProject, wait: resources.SlotPollWait}
+}
+
+// KnownProject tells whether dir is the main checkout of a project a workspace is linked to.
+func KnownProject(dir string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return ProjectWorkspace(ctx, dir) != ""
 }
 
 func workspaceOfBlock(blockId string) string {
@@ -78,6 +89,12 @@ func handleSlotCommand(ctx context.Context, env slotEnv, command string, caller 
 			return nil, err
 		}
 		return resources.SlotReleased{Released: env.broker.Release(req.Id)}, nil
+	case molten.SlotFreeCommand:
+		var req resources.SlotFreeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return env.broker.Free(req.Id), nil
 	}
 	return nil, fmt.Errorf("unknown slot command %q", command)
 }
@@ -111,10 +128,20 @@ func slotRequest(data any, caller localroute.Caller, env slotEnv) (resources.Slo
 		agentRuns = env.runs()
 	}
 	req.Holder = nameSlotHolder(req.Holder, caller, agentRuns, env.workspaceOf)
+	req.Holder.Dir = cleanSlotDir(req.Holder.Dir, env.knownProject)
 	// The developer's priority and the place over the ceiling are the window's to ask (#2768): a terminal's request is an
 	// agent's, whatever its JSON says.
 	req.Developer, req.Over = false, false
 	return req, nil
+}
+
+// cleanSlotDir keeps the project folder a terminal named when it is a clean absolute path MoltenTerm knows as a project,
+// "" otherwise.
+func cleanSlotDir(dir string, known func(dir string) bool) string {
+	if dir == "" || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || known == nil || !known(dir) {
+		return ""
+	}
+	return dir
 }
 
 func nameSlotHolder(h resources.Holder, caller localroute.Caller, runs []molten.AgentRunInfo, workspaceOf func(blockId string) string) resources.Holder {
@@ -128,6 +155,9 @@ func nameSlotHolder(h resources.Holder, caller localroute.Caller, runs []molten.
 	h.Ticket = max(h.Ticket, 0)
 	h.Kind = cutText(h.Kind, maxSlotKind)
 	h.Branch = cutText(h.Branch, maxSlotBranch)
+	// A run inside an agent's terminal finishes what the agent works on: it goes before a new agent of its priority. Only
+	// wavesrv says so, never the request.
+	h.Finishing = h.Agent != ""
 	return h
 }
 

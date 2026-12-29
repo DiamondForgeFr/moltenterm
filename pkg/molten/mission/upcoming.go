@@ -111,6 +111,9 @@ type BranchAgent struct {
 	Effort      string `json:"effort,omitempty"`
 	Description string `json:"description,omitempty"`
 	State       string `json:"state,omitempty"`
+	// Waiting (#3095): a running sub-agent whose turn ended and that waits only on background commands of its own, not on
+	// a sub-agent of its own. It can still resume, but it does no work on the branch now.
+	Waiting bool `json:"waiting,omitempty"`
 	// AgentId (#1955): a sub-agent's id in its CLI, the one its lead resumes it by.
 	AgentId string `json:"agentid,omitempty"`
 	// Signed (#1603): a background agent named by its work's signature (FirstName, AgentName: the CLI's name as
@@ -149,6 +152,9 @@ type UpcomingAnswer struct {
 	PrBranches []UpcomingPrBranch `json:"prbranches,omitempty"`
 	// Starters: the linked worktrees whose work an agent terminal still running started (#2572).
 	Starters []UpcomingStarter `json:"starters,omitempty"`
+	// Carries: for each open PR and each branch of a sub-agent at work that may work for it, whether git says the branch
+	// carries the PR's work (FR-REV-037, upcoming_carries.go). A pair git could not answer for is not listed.
+	Carries []UpcomingCarry `json:"carries,omitempty"`
 	// HumanTesting: whether the project's workflow has a Human Testing column (UpcomingHumanTestingYes, …No), ""
 	// when it declares none (#1172).
 	HumanTesting string      `json:"humantesting,omitempty"`
@@ -221,6 +227,11 @@ type upcomingState struct {
 	// The commits each candidate has ahead of the target, by the two commits (aheadKey): the last answer's, so a branch
 	// nobody touched costs no git call (#2844).
 	ahead map[string]int
+	// Whether a sub-agent's branch carries an open PR's work, by the commits it was read for (carryOf, upcoming_carries.go).
+	carries map[string]bool
+	// The pull requests looked up by head for the candidates the snapshot names no closed one for, by branch and tip
+	// (#2962, upcoming_prlookup.go).
+	prLookups map[string]prLookup
 }
 
 type Upcoming struct {
@@ -413,28 +424,30 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 	}
 	candidates := UpcomingCandidates(refs, heads, ticketRes, answer.Target, trees, agentBranches(answer.Agents))
 	ownerOf := lockOwners(places, answer.Agents, procs)
-	closed := closedPrsByBranch(snap)
+	shas := refShas(refs)
+	state := u.stateOf(dir)
+	closed := u.withLookedUpPrs(dir, snap, state, candidates, closedPrsByBranch(snap), shas)
+	locals := parseLocalBranches(g.lines("for-each-ref", "--format="+localBranchFormat, "refs/heads"))
+	gone := goneUpstreams(locals)
 	remotes := remoteBranches(refs)
 	prTickets := openPrTickets(snap, ticketRes)
 	branches := make([]UpcomingBranch, 0, len(candidates))
-	shas := refShas(refs)
 	targetSha := shas[targetRef]
 	if targetSha == "" {
 		targetSha = shas["refs/heads/"+targetRef]
 	}
-	state := u.stateOf(dir)
 	aheadNow := map[string]int{}
 	for _, c := range candidates {
-		ref := "refs/heads/" + c.Branch
-		if c.Remote {
-			ref = "refs/remotes/origin/" + c.Branch
-		}
+		ref := candidateRef(c)
 		done := classifyDone(g, closed, c, ref, targetRef)
 		if done.leftover {
 			leftover, shown := withTreeLock(LeftoverOf(c, done.pr, remotes, answer.Target), trees, ownerOf)
 			if shown {
 				answer.Leftovers = append(answer.Leftovers, leftover)
 			}
+			continue
+		}
+		if !done.found && goneMerged(g, c, gone, targetRef, ref) {
 			continue
 		}
 		c = withAfter(c, done)
@@ -458,7 +471,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 		reviewTrees = realPath(u.env.ReviewTreesDir(dir))
 	}
 	answer.Leftovers = ExtraLeftovers(g, closed, answer.Leftovers, ExtraLeftoverFacts{
-		Trees: trees, Locals: parseLocalBranches(g.lines("for-each-ref", "--format="+localBranchFormat, "refs/heads")),
+		Trees: trees, Locals: locals,
 		Upcoming: upcomingNames(candidates), Target: answer.Target, TargetRef: targetRef, ReviewTrees: reviewTrees,
 	})
 	drafts := OpenDrafts(snap, refs, ticketRes)
@@ -466,6 +479,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 	answer.TicketsError = ticketErr
 	answer.Branches = ApplyUpcomingTickets(branches, tickets)
 	answer.Drafts = ApplyDraftTickets(drafts, tickets)
+	answer.Carries = u.carriesOf(g, state, snap, ticketRes, answer.Agents, shas)
 	return answer
 }
 
@@ -762,10 +776,16 @@ func SubagentBranchAgents(trees []treeEntry, panels []BranchAgent, subs []PaneSu
 		rtn = append(rtn, BranchAgent{
 			Branch: tree.branch, Worktree: tree.path, Kind: UpcomingAgentSubagent, Agent: s.Agent, Started: s.Started,
 			ActiveAt: s.LastWrite, ParentBlockId: s.ParentBlockId, ParentFirstName: s.ParentFirstName, Model: s.Model,
-			Effort: s.Effort, Description: s.Description, State: s.State, AgentId: s.AgentId,
+			Effort: s.Effort, Description: s.Description, State: s.State, Waiting: waitsOnCommandsOnly(s), AgentId: s.AgentId,
 		})
 	}
 	return rtn
+}
+
+// waitsOnCommandsOnly (#3095): the sub-agent runs only because its turn ended on background commands of its own, which
+// it waits on: none of its own sub-agents runs.
+func waitsOnCommandsOnly(s PaneSubagent) bool {
+	return s.State == companion.SubagentRunning && s.Waiting && !s.Awaiting
 }
 
 // subagentTree: the linked worktree without an agent panel a sub-agent works in, as SubagentBranchAgents places it.
@@ -810,7 +830,7 @@ func UnplacedSubagents(trees []treeEntry, panels []BranchAgent, subs []PaneSubag
 		rtn = append(rtn, BranchAgent{
 			Branch: branch, Worktree: worktree, Kind: UpcomingAgentSubagent, Agent: s.Agent, Started: s.Started,
 			ActiveAt: s.LastWrite, ParentBlockId: s.ParentBlockId, ParentFirstName: s.ParentFirstName, Model: s.Model,
-			Effort: s.Effort, Description: s.Description, State: s.State, AgentId: s.AgentId,
+			Effort: s.Effort, Description: s.Description, State: s.State, Waiting: waitsOnCommandsOnly(s), AgentId: s.AgentId,
 		})
 	}
 	return rtn

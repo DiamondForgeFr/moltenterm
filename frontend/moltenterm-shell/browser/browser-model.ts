@@ -5,7 +5,7 @@
 // functions: the view applies them and writes the result. Since #1187 (FR-SHELL-083) a panel shows one page: what
 // opened a tab opens a panel beside it, and the list holds that one page.
 
-import { isPrivateStartPage, PrivateMode, PrivateStartUrl } from "./private-page";
+import { isPrivateStartPage, PrivateMode, PrivateStartUrl, withoutQueryAndFragment } from "./private-page";
 import { searchUrl, webSearchTemplate } from "./search-engine";
 
 // must match BrowserView, BrowserTabsMetaKey, BrowserActiveMetaKey, BrowserOpenKeyPrefix and BrowserRecentMetaKey in
@@ -351,6 +351,16 @@ export function readCloseRequests(meta: Record<string, any>): BrowserCloseReques
     return rtn.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+// What an agent's close request does to the panel: nothing for a tab that is not an agent's (any terminal can write
+// block meta) or not there, else the tab closes, and the panel with it when it was its last one, as Cmd+W does. An
+// agent's tab whose page never loaded closes this way, with the panel made for it (#3110).
+export function closeRequestEffect(state: BrowserState, tabId: string): "none" | "tab" | "panel" {
+    if (!isAgentTabId(tabId) || !state.tabs.some((t) => t.id === tabId)) {
+        return "none";
+    }
+    return state.tabs.length <= 1 ? "panel" : "tab";
+}
+
 export function consumeCloseRequestsMeta(consumed: BrowserCloseRequest[]): Record<string, null> {
     const rtn: Record<string, null> = {};
     for (const request of consumed) {
@@ -381,8 +391,10 @@ export function consumeShowRequestsMeta(consumed: BrowserShowRequest[]): Record<
 
 // What a panel saves of its tabs. A private or discreet panel saves one tab on the private start page, with no title,
 // engine or flag, whatever it shows (#2727): its address, title and history stay in the window's memory, and a restart
-// brings the panel back on an empty page.
-export function browserMeta(state: BrowserState, mode?: PrivateMode): Record<string, any> {
+// brings the panel back on an empty page. The pane of a sign-in sheet (signInSheet) saves each address without its query
+// and fragment, and no title: its pages carry a sign-in's one-time code, and every terminal of the workspace can read
+// the block's meta (#2904). The window keeps the whole addresses in memory (rememberSheetPane).
+export function browserMeta(state: BrowserState, mode?: PrivateMode, signInSheet = false): Record<string, any> {
     if (mode != null) {
         return {
             [BrowserTabsMetaKey]: [{ id: state.activeId, url: PrivateStartUrl }],
@@ -391,8 +403,8 @@ export function browserMeta(state: BrowserState, mode?: PrivateMode): Record<str
     }
     return {
         [BrowserTabsMetaKey]: state.tabs.map((t) => {
-            const saved: Record<string, any> = { id: t.id, url: t.url };
-            if (t.title) {
+            const saved: Record<string, any> = { id: t.id, url: signInSheet ? withoutQueryAndFragment(t.url) : t.url };
+            if (t.title && !signInSheet) {
                 saved.title = t.title;
             }
             if (t.engine) {
@@ -490,6 +502,12 @@ export function updateTab(state: BrowserState, id: string, patch: Partial<Omit<B
             return t;
         }
         const next = { ...t, ...patch };
+        // The answer to the question of FR-BRW-014 was for the page the tab showed: a tab that moves to another address
+        // keeps none of it unless the patch grants it, so a local page it reaches later (a handed-off tab brought back, a
+        // bookmark, a request of a terminal) asks again.
+        if (patch.url !== undefined && patch.url !== t.url && patch.allowed === undefined) {
+            delete next.allowed;
+        }
         changed = next.url !== t.url || next.title !== t.title || next.allowed !== t.allowed;
         return next;
     });

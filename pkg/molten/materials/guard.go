@@ -42,10 +42,13 @@ type guard struct {
 	// own: MoltenTerm's data and configuration folders (briefs, checkpoints, the materials themselves).
 	own  []string
 	temp []string
+	// foldCase: the disks of this system name one folder in any case (darwin, windows), so ~/.SSH is ~/.ssh and the
+	// folders are compared without regard to case; Linux keeps an exact comparison.
+	foldCase bool
 }
 
 func makeGuard(home string, own []string) guard {
-	g := guard{home: home}
+	g := guard{home: home, foldCase: foldsCase(runtime.GOOS)}
 	for _, dir := range own {
 		if dir != "" {
 			g.own = append(g.own, realOrClean(dir))
@@ -77,10 +80,28 @@ func realOrClean(path string) string {
 	return filepath.Clean(path)
 }
 
-// within tells whether path is dir or inside it.
+// foldsCase tells whether the default disks of a system are case-insensitive.
+func foldsCase(goos string) bool {
+	return goos == "darwin" || goos == "windows"
+}
+
+// within tells whether path is dir or inside it, comparing the names exactly.
 func within(path string, dir string) bool {
+	return withinFold(path, dir, false)
+}
+
+// within tells whether path is dir or inside it, without regard to case when the guard folds case: the forbidden
+// folders are matched this way, so ~/.SSH is refused where it names ~/.ssh.
+func (g guard) within(path string, dir string) bool {
+	return withinFold(path, dir, g.foldCase)
+}
+
+func withinFold(path string, dir string, fold bool) bool {
 	if dir == "" {
 		return false
+	}
+	if fold {
+		path, dir = strings.ToLower(path), strings.ToLower(dir)
 	}
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
@@ -101,13 +122,13 @@ func (g guard) forbidden(real string) string {
 	if g.home != "" {
 		home := realOrClean(g.home)
 		for _, dir := range forbiddenHomeDirs {
-			if within(real, filepath.Join(home, filepath.FromSlash(dir))) {
+			if g.within(real, filepath.Join(home, filepath.FromSlash(dir))) {
 				return "under a keys, credentials or agent configuration folder"
 			}
 		}
 	}
 	for _, dir := range g.own {
-		if within(real, dir) {
+		if g.within(real, dir) {
 			return "MoltenTerm's own data"
 		}
 	}

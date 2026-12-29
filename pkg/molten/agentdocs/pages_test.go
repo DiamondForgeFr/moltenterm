@@ -57,34 +57,74 @@ func TestPagesGuideExplainsReusingAnOpenPage(t *testing.T) {
 	}
 }
 
-// pages.md tells an agent without the MCP server to use `molten browser` (#2596): every command of the group, what it is
-// the command of, the rules it keeps, and the tools that stay MCP-only.
-func TestPagesGuideExplainsTheCommandLineForAgentsWithoutTheMcpServer(t *testing.T) {
+// pages.md leads with `molten browser` (#2596, #3044): every command of the group, what it is the command of, the rules it
+// keeps, how pictures go, and that the MCP server is an adapter of the same commands. The rendered mt-browser guide lists
+// every command from the bindings (pkg/molten tests); this page names each one beside its tool.
+func TestPagesGuideLeadsWithTheCommandLineForEveryAgent(t *testing.T) {
 	data, err := fs.ReadFile(Files, "pages.md")
 	if err != nil {
 		t.Fatalf("pages.md is not embedded: %v", err)
 	}
 	text := string(data)
 	for _, b := range mcpbrowser.CliBindings() {
-		switch {
-		case b.Command == "":
-			if !strings.Contains(text, "`"+b.Tool+"`") {
-				t.Errorf("pages.md does not say that %s stays an MCP tool", b.Tool)
-			}
-		case strings.HasPrefix(b.Command, mcpbrowser.CliGroup+" "):
+		if !strings.Contains(text, "`"+b.Tool+"`") {
+			t.Errorf("pages.md does not say which tool %s runs", b.Command)
+		}
+		if b.Existing {
 			if !strings.Contains(text, "molten "+b.Command) {
 				t.Errorf("pages.md does not show `molten %s`", b.Command)
 			}
-			if !strings.Contains(text, "`"+b.Tool+"`") {
-				t.Errorf("pages.md does not say which tool %s runs", b.Command)
-			}
+			continue
+		}
+		words := strings.Fields(b.Command)
+		if name := words[len(words)-1]; !strings.Contains(text, "`"+name+"`") && !strings.Contains(text, "molten "+b.Command) {
+			t.Errorf("pages.md does not name the command `molten %s`", b.Command)
 		}
 	}
-	for _, want := range []string{"Without an MCP server", "--json", "--new-tab", "--reload", "once the developer confirms", "untrusted-page-content",
-		"asks the developer", "connections menu", "molten agent send", "exits 1"} {
+	for _, only := range mcpbrowser.CliOnlyCommands() {
+		if !strings.Contains(text, "molten "+only.Command) {
+			t.Errorf("pages.md does not show `molten %s`", only.Command)
+		}
+	}
+	for _, want := range []string{"From the command line", "every agent", "whether or not an MCP server runs", "mt-browser", "--json", "--new-tab", "--reload",
+		"once the developer confirms", "untrusted-page-content", "asks the developer", "connections menu", "molten agent send", "molten agent list --active",
+		"molten agent whoami", "exits 1", "adapter of the same commands", "never pile up", "--forget-after-read", "10 minutes", "`files`"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("pages.md does not mention %q", want)
 		}
+	}
+	if strings.Index(text, "From the command line") > strings.Index(text, "With the molten-browser tools") {
+		t.Errorf("pages.md leads with the command line, the MCP server comes after it")
+	}
+}
+
+// The browser instructions of the MCP server and the guides never send an agent to `claude mcp list` to know whether the
+// browser server is there: it starts each server to test it and says nothing of what MoltenTerm stopped. They point at
+// `molten agent integration status` (#3044).
+func TestNoGuideTellsAnAgentToTrustTheAgentsOwnServerList(t *testing.T) {
+	err := fs.WalkDir(Files, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".md") {
+			return err
+		}
+		data, err := fs.ReadFile(Files, path)
+		if err != nil {
+			return err
+		}
+		for _, banned := range []string{"claude mcp list", "codex mcp list", "mcp get "} {
+			for _, line := range strings.Split(string(data), "\n") {
+				if strings.Contains(line, banned) && !strings.Contains(line, "Never trust") {
+					t.Errorf("%s tells an agent to run %q: it points at molten agent integration status instead: %s", path, banned, line)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := fs.ReadFile(Files, BrowserGuideFile)
+	if !strings.Contains(string(data), "molten agent integration status") {
+		t.Errorf("mt-browser.md must point at molten agent integration status for the state of the browser server")
 	}
 }
 

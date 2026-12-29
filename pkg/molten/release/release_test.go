@@ -47,6 +47,8 @@ type fakeGh struct {
 	ciEvent    string
 	ciRequired []string
 	ciJobs     string
+	// The branch the runs ciRuns lists ran on (default develop): a release line's CI runs on the line.
+	ciBranch string
 	// The jobs of a workflow's run (JSON), by workflow file; ciJobs answers the others. ciWorkflows numbers the workflows
 	// asked about, for their run ids.
 	ciJobsOf    map[string]string
@@ -67,8 +69,10 @@ type fakeGh struct {
 	// The pages of the milestone's issues (JSON), by page number: a page not listed is empty. nil: `issues` answers every
 	// page.
 	issuePages map[int]string
-	// Answers the milestones with this error.
-	milestonesFail error
+	// Answers the milestones with this error, from the call after the first milestonesOkCalls ones (0: from the first).
+	milestonesFail    error
+	milestonesOkCalls int
+	milestoneCalls    int
 	// Answers the issues of the milestone with this error.
 	issuesFail error
 	// The number `issue create` answers with (default 1801), and the error that refuses it.
@@ -78,6 +82,8 @@ type fakeGh struct {
 	openIssues string
 	// The issues `issue create` made, by number, which GitHub answers when asked for one by its number.
 	created map[int]string
+	// The edits (issue edit, issue close, pr edit) the fake accepts; one whose call holds this text fails.
+	failWrite string
 	// Called with each call before it is answered, outside the lock.
 	onCall func(joined string)
 }
@@ -100,6 +106,14 @@ func (f *fakeGh) called(prefix ...string) [][]string {
 		}
 	}
 	return rtn
+}
+
+// failsMilestoneCall counts a call of the milestone list and says whether milestonesFail answers it.
+func (f *fakeGh) failsMilestoneCall() bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.milestoneCalls++
+	return f.milestonesFail != nil && f.milestoneCalls > f.milestonesOkCalls
 }
 
 func (f *fakeGh) answer(args []string) ([]byte, error) {
@@ -147,10 +161,14 @@ func (f *fakeGh) answer(args []string) ([]byte, error) {
 		if f.ciWorkflows[workflow] == 0 {
 			f.ciWorkflows[workflow] = len(f.ciWorkflows) + 1
 		}
+		branch := f.ciBranch
+		if branch == "" {
+			branch = "develop"
+		}
 		run := func(state int, status string, conclusion string) string {
 			id := f.ciWorkflows[workflow]*10 + state
-			return fmt.Sprintf(`{"workflow_runs":[{"id":%d,"event":%q,"status":%q,"conclusion":%q,"head_sha":%q,"head_branch":"develop","html_url":"https://ci/%d","repository":{"full_name":"acme/app"},"head_repository":{"full_name":"acme/app"}}]}`,
-				id, event, status, conclusion, sha, id)
+			return fmt.Sprintf(`{"workflow_runs":[{"id":%d,"event":%q,"status":%q,"conclusion":%q,"head_sha":%q,"head_branch":%q,"html_url":"https://ci/%d","repository":{"full_name":"acme/app"},"head_repository":{"full_name":"acme/app"}}]}`,
+				id, event, status, conclusion, sha, branch, id)
 		}
 		switch f.ciRuns[workflow] {
 		case "green":
@@ -202,12 +220,17 @@ func (f *fakeGh) answer(args []string) ([]byte, error) {
 		return []byte(f.prs), nil
 	case strings.HasPrefix(joined, "pr create"):
 		return []byte("https://github.example/pr/9\n"), nil
+	case strings.HasPrefix(joined, "issue edit"), strings.HasPrefix(joined, "issue close"), strings.HasPrefix(joined, "pr edit"):
+		if f.failWrite != "" && strings.Contains(joined, f.failWrite) {
+			return nil, fmt.Errorf("gh: HTTP 502")
+		}
+		return nil, nil
 	case strings.HasPrefix(joined, "release view"):
 		if f.noRelease {
 			return nil, fmt.Errorf("gh release view: release not found")
 		}
 		return []byte(fmt.Sprintf(`{"isDraft":%v,"url":"https://github.example/releases/%s"}`, f.draft, args[2])), nil
-	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/milestones?") && f.milestonesFail != nil:
+	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/milestones?") && f.failsMilestoneCall():
 		return nil, f.milestonesFail
 	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/milestones?") && f.milestones != "":
 		return []byte(f.milestones), nil

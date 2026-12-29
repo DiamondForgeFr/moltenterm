@@ -17,6 +17,10 @@ func TestAgentStartAdviceOfEachShapeOfComputer(t *testing.T) {
 	loaded.Loaded, loaded.PerCore = true, ptr(2.3)
 	stalled := machineOf(10, 64)
 	stalled.Pressure = PressureWarn
+	critical := machineOf(10, 64)
+	critical.Pressure = PressureCritical
+	extreme := machineOf(10, 64)
+	extreme.Load5 = ptr(100.0)
 	unknown := Machine{System: "test", Cores: 8, PerfCores: 8, MemTotal: 16 * GiB, Pressure: PressureUnknown}
 	small := machineOf(4, 8)
 
@@ -37,17 +41,26 @@ func TestAgentStartAdviceOfEachShapeOfComputer(t *testing.T) {
 			want: StartAdvice{Past: true, Reason: ReasonAgentLimit, Working: 9, Max: 6, Available: 0},
 		},
 		{
-			// The load closes the places whatever the count: the reason is the computer's, not the agents'.
+			// A loaded computer alone asks nothing (#3066): its heavy runs wait, its agents do not.
 			name: "loaded with few at work", machine: loaded, working: 2,
-			want: StartAdvice{Past: true, Reason: ReasonMachineBusy, Working: 2, Max: 6, Available: 0},
+			want: StartAdvice{Working: 2, Max: 6, Available: 4},
 		},
 		{
 			name: "loaded and over", machine: loaded, working: 8,
-			want: StartAdvice{Past: true, Reason: ReasonMachineBusy, Working: 8, Max: 6, Available: 0},
+			want: StartAdvice{Past: true, Reason: ReasonAgentLimit, Working: 8, Max: 6, Available: 0},
 		},
 		{
-			name: "short of memory", machine: stalled, working: 0,
-			want: StartAdvice{Past: true, Reason: ReasonMachineBusy, Working: 0, Max: 6, Available: 0},
+			name: "a warning of the memory alone", machine: stalled, working: 0,
+			want: StartAdvice{Working: 0, Max: 6, Available: 6},
+		},
+		{
+			// The computer's state refuses whatever the count: the reason is the computer's, and the cause says which.
+			name: "memory pressure critical", machine: critical, working: 0,
+			want: StartAdvice{Past: true, Reason: ReasonMachineBusy, Cause: CauseMemory, Working: 0, Max: 6, Available: 0},
+		},
+		{
+			name: "an extreme load, over the limit too", machine: extreme, working: 8,
+			want: StartAdvice{Past: true, Reason: ReasonMachineBusy, Cause: CauseLoad, Working: 8, Max: 6, Available: 0},
 		},
 		{
 			// The safe default of a computer the system tells too little about: 3 agents.
@@ -103,6 +116,13 @@ func TestAgentStartAdviceJsonIsFixed(t *testing.T) {
 	}
 	if string(past) != `{"past":true,"reason":"machinebusy","working":2,"max":6,"available":0}` {
 		t.Fatalf("json = %s", past)
+	}
+	caused, err := json.Marshal(StartAdvice{Past: true, Reason: ReasonMachineBusy, Cause: CauseMemory, Working: 2, Max: 6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(caused) != `{"past":true,"reason":"machinebusy","cause":"memory","working":2,"max":6,"available":0}` {
+		t.Fatalf("json = %s", caused)
 	}
 }
 

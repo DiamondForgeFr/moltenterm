@@ -14,6 +14,7 @@ import {
     changedFiles,
     describeSelection,
     extraVitestFiles,
+    goCommand,
     goGraph,
     GoReaders,
     goReadersOf,
@@ -328,6 +329,29 @@ describe("arguments", () => {
         expect(() => parseArgs(["--run", "--", "-v"])).toThrow(/need --only/);
         expect(() => parseArgs(["--base"])).toThrow(/needs a value/);
         expect(() => parseArgs(["--bogus"])).toThrow(/unknown argument/);
+    });
+});
+
+describe("go test timeout (#3042)", () => {
+    it("gives every go test 20 minutes, full suite and affected packages", () => {
+        expect(goCommand({ full: "shared ground", packages: [] }, [])).toEqual([
+            "go",
+            "test",
+            "-timeout=20m",
+            "./cmd/...",
+            "./pkg/...",
+        ]);
+        expect(goCommand({ full: null, packages: [{ dir: "pkg/a" }] }, [])).toEqual([
+            "go",
+            "test",
+            "-timeout=20m",
+            "./pkg/a",
+        ]);
+    });
+
+    it("lets a -timeout given after -- win, since go test keeps the last one", () => {
+        const command = goCommand({ full: null, packages: [{ dir: "pkg/a" }] }, ["-timeout=40m"]);
+        expect(command.at(-1)).toBe("-timeout=40m");
     });
 });
 

@@ -14,6 +14,7 @@ import type { ServerText } from "../i18n/server-text";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import type { WorkflowTrigger } from "./ci-jobs-model";
+import type { CiRemoteJob } from "./ci-model";
 import { MissionRouteId } from "./mission-client";
 import type { BuildVerify } from "./mission-model";
 import { MissionRequests } from "./mission-requests";
@@ -56,6 +57,17 @@ export type CicdSubstep = {
     finishedat?: number;
 };
 
+// Where a job of the local CI runs (#2984, FR-MC-053): on this computer, or handed to the remote CI.
+export type CicdStepPlace = "local" | "remote";
+
+// A job of the remote CI that gives a job of the local CI its verdict, and the step it is at while it runs: the workflow's
+// file ("ci.yml"), the job's own name ("Backend") and its page on GitHub, as the run's record keeps them.
+export type CicdRemote = CiRemoteJob & {
+    sub?: string;
+    subindex?: number;
+    subtotal?: number;
+};
+
 // A job of the local CI, a phase of a build or a release step, a job of a GitHub run.
 export type CicdStep = {
     id: string;
@@ -63,6 +75,8 @@ export type CicdStep = {
     status: CicdStepStatus;
     // The job's own result when it says more than the status: cancelled, skipped, timed_out, interrupted.
     conclusion?: string;
+    // With the "reused" conclusion: the commit whose green verdict on the same tree a local CI job kept, when known (#2988).
+    reusedfrom?: string;
     lane?: string;
     startedat?: number;
     finishedat?: number;
@@ -73,6 +87,19 @@ export type CicdStep = {
     url?: string;
     // A GitHub job's own steps, in order.
     substeps?: CicdSubstep[];
+    // A job of the local CI: where it runs and why (#2984). Back: it started remote and runs here now. For a remote one,
+    // the run that runs it ("github-actions run 42"), the remote jobs that stand for it, and what it waits for: a job whose
+    // remote run has not started is still to do, and wait says what for. runner is the label of the project's own machine
+    // that ran it (#2982), when one did.
+    place?: CicdStepPlace;
+    why?: string;
+    whytext?: ServerText;
+    where?: string;
+    runner?: string;
+    wait?: string;
+    waittext?: ServerText;
+    back?: boolean;
+    remote?: CicdRemote[];
 };
 
 // Where a running run is: its running step and, on GitHub, that job's running step.
@@ -141,6 +168,8 @@ export type CicdRun = {
     // A local run still going: stopped by missionCancel (a build, a step) or ciCancel (the CI).
     cancel?: boolean;
     rerun?: CicdRerunKey;
+    // A GitHub run that gives verdicts to jobs of the local CI (#2984): their names.
+    serves?: string[];
 };
 
 export type CicdSummary = {
@@ -244,6 +273,9 @@ export type CicdJob = {
     if?: string;
     needs?: string[];
     uses?: string;
+    // A workflow's job that asks for the project's own machine with runs-on (#2982): the machine's label. The Jobs tab says
+    // it where it says GitHub.
+    runner?: string;
     trigger: CicdTrigger;
     // Every event that starts it (a workflow's on:); a job started by hand has none.
     triggers: WorkflowTrigger[];

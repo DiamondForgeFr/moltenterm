@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -186,8 +187,9 @@ func TestCollectorRereadsOnChangeOnlyForAView(t *testing.T) {
 		if name == "gh" {
 			return nil, &MissingProgramError{Name: "gh"}
 		}
-		// A read of a project's git lists its refs once.
-		if len(args) > 0 && args[0] == "for-each-ref" {
+		// A read of a project's git lists its branches, remotes and tags once; the line's own look at the remote branches
+		// (collector_line.go) is not a read of git.
+		if len(args) > 0 && args[0] == "for-each-ref" && slices.Contains(args, "refs/tags") {
 			gitReads.Add(1)
 		}
 		return plainRunner(ctx, d, name, args...)

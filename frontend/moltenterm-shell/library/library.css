@@ -658,64 +658,6 @@
     background: color-mix(in srgb, var(--mt-veil) 10%, transparent);
 }
 
-.mt-lib-mat {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    padding: 7px 10px;
-    border-radius: var(--mt-radius-panel);
-    color: var(--mt-text-2);
-    cursor: pointer;
-}
-
-.mt-lib-mat:hover {
-    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
-}
-
-.mt-lib-mat.is-sel {
-    background: color-mix(in srgb, var(--mt-veil) 9%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
-}
-
-.mt-lib-mat-th {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 44px;
-    height: 32px;
-    overflow: hidden;
-    border-radius: var(--mt-radius-control);
-    background: var(--mt-surface-2);
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
-    color: var(--mt-text-3);
-}
-
-.mt-lib-mat-tx {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    flex-direction: column;
-    gap: 1px;
-}
-
-.mt-lib-mat-tx b {
-    overflow: hidden;
-    color: var(--mt-text-1);
-    font-size: var(--mt-text-12);
-    font-weight: var(--mt-weight-medium);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.mt-lib-mat-tx > span {
-    overflow: hidden;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .mt-lib-tk {
     color: var(--mt-text-2);
     font-family: var(--fixed-font, monospace);
@@ -725,39 +667,6 @@
 .mt-lib-mat-pin {
     color: var(--mt-text-3);
     font-size: var(--mt-text-11);
-}
-
-/* The selected row carries the one orange button and the menu; the others show the menu on hover. */
-.mt-lib-mat-go,
-.mt-lib-mat-more {
-    display: none;
-    flex-shrink: 0;
-}
-
-.mt-lib-mat.is-sel .mt-lib-mat-go {
-    display: inline-flex;
-}
-
-.mt-lib-mat.is-sel .mt-lib-mat-more,
-.mt-lib-mat:hover .mt-lib-mat-more {
-    display: grid;
-}
-
-.mt-lib-mat-more {
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border: 0;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
-    color: var(--mt-text-2);
-    cursor: pointer;
-}
-
-.mt-lib-mat-more:hover {
-    background: color-mix(in srgb, var(--mt-veil) 14%, transparent);
-    color: var(--color-primary);
 }
 
 /* The section's menu, next to its scope (Search past sessions, FR-MAT-008). */
@@ -810,196 +719,141 @@
 }
 
 .mt-lib-mat-ask {
-    margin: 2px 0 6px 64px;
+    margin: 2px 0 6px 74px;
 }
 
-/* Material cards on a wide section (#1546, DS-MAT-010). The kind and the state take state and neutral tokens: the
-   action orange stays on the one button. */
-.mt-lib-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 10px;
-    padding: 2px 2px 8px;
-}
-
-.mt-lib-card {
+/* The Materials section (FR-MAT-019, #3004): the list on the left, the viewer of the selected material on the right.
+   A section narrower than the two side by side shows one pane at a time (data-layout="pane"), the viewer covering the
+   list once a row is chosen. */
+.mt-mat {
     display: flex;
-    min-width: 0;
+    min-height: 360px;
+    height: 100%;
     flex-direction: column;
-    overflow: hidden;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 4%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-line-1, var(--mt-line-2));
-    color: var(--mt-text-2);
-    cursor: pointer;
+    gap: 8px;
     outline: none;
 }
 
-.mt-lib-card:hover {
-    background: color-mix(in srgb, var(--mt-veil) 7%, transparent);
+.mt-mat-main {
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: minmax(300px, 372px) minmax(0, 1fr);
+    gap: 10px;
 }
 
-.mt-lib-card.is-sel {
+.mt-mat[data-layout="pane"] .mt-mat-main {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.mt-mat[data-layout="pane"][data-pane="viewer"] .mt-mat-list,
+.mt-mat[data-layout="pane"][data-pane="list"] .mt-mat-view {
+    display: none;
+}
+
+.mt-mat-list {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: 2px;
+    overflow: auto;
+}
+
+.mt-mat-view {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--mt-radius-panel);
+    background: var(--mt-surface-1);
+    box-shadow: inset 0 0 0 1px var(--mt-line-1);
+}
+
+/* A row of the list: a 56 x 36 thumbnail, the title over what says where it comes from, then its state. The selected
+   row carries the liseré (mt-selected-action) over its fill; its menu shows on hover, focus and selection. */
+.mt-row {
+    display: grid;
+    flex: none;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    height: 52px;
+    padding: 0 6px 0 8px;
+    border-radius: var(--mt-radius-panel);
+    color: var(--mt-text-2);
+    cursor: pointer;
+}
+
+.mt-row:hover {
+    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
+}
+
+.mt-row.is-sel {
     background: color-mix(in srgb, var(--mt-veil) 9%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
 }
 
-.mt-lib-card:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--mt-text-3);
+.mt-row:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--df-accent) 40%, transparent);
+    outline-offset: -2px;
 }
 
-.mt-lib-card-vis {
+.mt-row-thumb {
     position: relative;
     display: grid;
     place-items: center;
-    aspect-ratio: 16 / 10;
+    width: 56px;
+    height: 36px;
     overflow: hidden;
+    border-radius: var(--mt-radius-control);
     background: var(--mt-surface-2);
-    box-shadow: inset 0 -1px 0 var(--mt-line-2);
+    box-shadow: inset 0 0 0 1px var(--mt-line-1);
+    color: var(--mt-text-3);
 }
 
-.mt-lib-card-img {
+.mt-row-thumb > svg {
+    width: 16px;
+    height: 16px;
+}
+
+.mt-row-img {
     width: 100%;
     height: 100%;
     object-fit: cover;
 }
 
-.mt-lib-card-icon {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    max-width: 90%;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-32);
-}
-
-.mt-lib-card-host {
-    max-width: 100%;
-    overflow: hidden;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.mt-lib-card-kind {
-    --mt-kind: var(--mt-state-draft);
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 20px;
-    padding: 0 7px;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-kind) 20%, var(--mt-surface-1, var(--mt-surface-2)));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-kind) 40%, transparent);
-    color: var(--mt-kind);
-    font-size: var(--mt-text-11);
-    font-weight: var(--mt-weight-semibold);
-    white-space: nowrap;
-}
-
-.mt-lib-card-kind.is-page {
-    --mt-kind: var(--mt-state-info);
-}
-
-.mt-lib-card-kind.is-link {
-    --mt-kind: var(--mt-state-waiting);
-}
-
-.mt-lib-card-kind.is-image {
-    --mt-kind: var(--mt-state-ready);
-}
-
-.mt-lib-card-kind.is-video {
-    --mt-kind: var(--mt-state-warning);
-}
-
-.mt-lib-card-kind.is-pdf {
-    --mt-kind: var(--mt-state-blocked);
-}
-
-/* The form's tag over the thumbnail: the tag's tint laid over a solid surface, so the picture never shows through. */
-.mt-lib-card-state {
-    position: absolute;
-    top: 9px;
-    right: 8px;
-    background: linear-gradient(var(--df-tag-fill), var(--df-tag-fill)), var(--mt-surface-2);
-}
-
-/* The one action and the menu at the foot of the visual, on hover, focus or selection. */
-.mt-lib-card-acts {
-    position: absolute;
-    right: 8px;
-    bottom: 8px;
-    display: none;
-    align-items: center;
-    gap: 6px;
-}
-
-.mt-lib-card:hover .mt-lib-card-acts,
-.mt-lib-card:focus-within .mt-lib-card-acts,
-.mt-lib-card.is-sel .mt-lib-card-acts {
-    display: flex;
-}
-
-.mt-lib-card-acts .mt-lib-mat-go {
-    display: inline-flex;
-}
-
-.mt-lib-card-acts .mt-lib-mat-more {
-    display: grid;
-    background: color-mix(in srgb, var(--mt-veil) 10%, var(--mt-surface-2));
-}
-
-.mt-lib-card-body {
+.mt-row-main {
     display: flex;
     min-width: 0;
     flex-direction: column;
     gap: 3px;
-    padding: 8px 10px 10px;
 }
 
-.mt-lib-card-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-}
-
-.mt-lib-card-title {
-    display: -webkit-box;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--mt-text-1);
-    font-size: var(--mt-text-13);
-    font-weight: var(--mt-weight-semibold);
-    line-height: 1.3;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-}
-
-.mt-lib-card-head .mt-lib-mat-pin {
-    margin-top: 3px;
-}
-
-.mt-lib-card-place {
+.mt-row-title {
     display: flex;
     min-width: 0;
     align-items: center;
     gap: 6px;
-    color: var(--mt-text-2);
-    font-size: var(--mt-text-11);
-}
-
-.mt-lib-card-place.is-live {
     color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-medium);
 }
 
-.mt-lib-card-origin {
+.mt-row-title > b {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-row-title > .mt-lib-mat-pin {
+    flex: none;
+    width: 12px;
+    height: 12px;
+}
+
+.mt-row-sub {
+    min-width: 0;
     overflow: hidden;
     color: var(--mt-text-3);
     font-size: var(--mt-text-11);
@@ -1007,9 +861,31 @@
     white-space: nowrap;
 }
 
-.mt-lib-card .mt-lib-mat-ask {
-    margin: 6px 0 0;
-    cursor: default;
+.mt-row-sub .mt-kind {
+    font-size: inherit;
+}
+
+.mt-row-end {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+}
+
+.mt-row-end .df-tag {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mt-row-end .molten-btn-icon {
+    visibility: hidden;
+}
+
+.mt-row:hover .molten-btn-icon,
+.mt-row:focus-within .molten-btn-icon,
+.mt-row.is-sel .molten-btn-icon {
+    visibility: visible;
 }
 
 /* The project a material was produced in, when the list mixes several. */
@@ -1028,135 +904,6 @@
     font-size: var(--mt-text-11);
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.mt-lib-card-proj-vis {
-    position: absolute;
-    bottom: 8px;
-    left: 8px;
-    max-width: 55%;
-}
-
-/* The grid and, beside it, the panel of the selected material (#1816): the grid takes what the panel leaves. */
-.mt-lib-mat-main {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-}
-
-.mt-lib-mat-list {
-    flex: 1;
-    min-width: 0;
-}
-
-.mt-lib-detail {
-    position: sticky;
-    top: 0;
-    display: flex;
-    flex: 0 0 min(340px, 38%);
-    min-width: 0;
-    max-height: 100%;
-    flex-direction: column;
-    overflow-y: auto;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
-    color: var(--mt-text-2);
-}
-
-.mt-lib-detail-vis {
-    position: relative;
-    display: grid;
-    place-items: center;
-    aspect-ratio: 4 / 3;
-    flex-shrink: 0;
-    overflow: hidden;
-    background: var(--mt-surface-2);
-    box-shadow: inset 0 -1px 0 var(--mt-line-2);
-}
-
-/* A picture shows whole; a capture of a page fills the frame from its top. */
-.mt-lib-card-img.is-large {
-    object-position: top;
-}
-
-.mt-lib-card-img.is-large[data-kind="image"] {
-    object-fit: contain;
-    object-position: center;
-}
-
-.mt-lib-detail-close {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: var(--mt-radius-panel);
-    background: color-mix(in srgb, var(--mt-veil) 12%, var(--mt-surface-2));
-    box-shadow: inset 0 0 0 1px var(--mt-line-2);
-    color: var(--mt-text-2);
-}
-
-.mt-lib-detail-close:hover {
-    color: var(--color-primary);
-}
-
-.mt-lib-detail-body {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px 12px;
-}
-
-.mt-lib-detail-title {
-    color: var(--mt-text-1);
-    font-size: var(--mt-text-13);
-    font-weight: var(--mt-weight-semibold);
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-}
-
-.mt-lib-detail-chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-}
-
-.mt-lib-card-origin.is-wrap {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-}
-
-.mt-lib-detail-link {
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    overflow-wrap: anywhere;
-}
-
-.mt-lib-detail-acts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-}
-
-.mt-lib-detail-acts .mt-lib-mat-go {
-    display: inline-flex;
-}
-
-.mt-lib-detail .mt-lib-mat-ask {
-    margin: 4px 0 0;
-}
-
-[data-detail="open"] .mt-lib-card.is-sel .mt-lib-card-acts .mt-lib-mat-go {
-    display: none;
 }
 
 /* Put-away views. */

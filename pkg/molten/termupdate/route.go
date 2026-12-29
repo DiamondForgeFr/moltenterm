@@ -178,10 +178,12 @@ func makeService() *service {
 			}
 			return replace(ctx, blockId, cwd, notice)
 		},
-		WatchPrompt: s.prompts.watch,
-		InputState:  s.inputs.state,
-		ExpectOwn:   s.inputs.expectOwn,
-		WatchOwn:    s.inputs.watchOwn,
+		WatchPrompt:  s.prompts.watch,
+		InputState:   s.inputs.state,
+		ExpectOwn:    s.inputs.expectOwn,
+		WatchOwn:     s.inputs.watchOwn,
+		NoHumanInput: s.inputs.noHumanInput,
+		HumanTyped:   s.inputs.humanTyped,
 		EffortLevels: func(agent string, model string) []string {
 			return agentcontinuity.EffortLevels(agentEnv(), agent, model)
 		},

@@ -55,43 +55,63 @@ export function PanelFrame({
     count,
     beside,
     actions,
+    tools,
+    bleed,
     onClose,
     children,
 }: {
     id: string;
     title: string;
-    // The number of rows the panel lists, when it counts any.
-    count?: number;
+    // The number of rows the panel lists, when it counts any; the Agents panel adds the launches that wait ("14 · 5 waiting").
+    count?: ReactNode;
     // What sits next to the title (the Notifications panel's switch to the archive).
     beside?: ReactNode;
     // The compact icon buttons, before the close control.
     actions?: ReactNode;
+    // A bar under the header that stays while the rows scroll (the Agents panel's search and state filter, #2091).
+    tools?: ReactNode;
+    // The rows go edge to edge: the body takes the panel's side padding back, so a row's own hairline spans the panel.
+    bleed?: boolean;
     onClose: () => void;
     children: ReactNode;
 }) {
     const t = useT();
+    const head = (
+        <div className="mt-brokk-gp-head" {...(tools == null ? { [PanelHeadAttr]: "" } : {})}>
+            <h2 className="mt-brokk-gp-title" data-testid={`brokk-panel-title-${id}`}>
+                {title}
+            </h2>
+            {count != null ? (
+                <span className="mt-brokk-gp-count" data-testid={`brokk-panel-count-${id}`}>
+                    {count}
+                </span>
+            ) : null}
+            {beside}
+            <span className="flex-1" />
+            {actions}
+            <HeaderIconButton
+                icon="xmark"
+                label={t("boss.group.closePanel")}
+                testId="brokk-panel-close"
+                onClick={onClose}
+            />
+        </div>
+    );
     return (
         <>
-            <div className="mt-brokk-gp-head" {...{ [PanelHeadAttr]: "" }}>
-                <h2 className="mt-brokk-gp-title" data-testid={`brokk-panel-title-${id}`}>
-                    {title}
-                </h2>
-                {count != null ? (
-                    <span className="mt-brokk-gp-count" data-testid={`brokk-panel-count-${id}`}>
-                        {count}
-                    </span>
-                ) : null}
-                {beside}
-                <span className="flex-1" />
-                {actions}
-                <HeaderIconButton
-                    icon="xmark"
-                    label={t("boss.group.closePanel")}
-                    testId="brokk-panel-close"
-                    onClick={onClose}
-                />
-            </div>
-            <div className="mt-brokk-gp-scroll" data-testid={`brokk-panel-body-${id}`}>
+            {tools == null ? (
+                head
+            ) : (
+                <div className="mt-brokk-gp-top" {...{ [PanelHeadAttr]: "" }}>
+                    {head}
+                    {tools}
+                </div>
+            )}
+            <div
+                className="mt-brokk-gp-scroll"
+                data-bleed={bleed ? "" : undefined}
+                data-testid={`brokk-panel-body-${id}`}
+            >
                 <div {...{ [PanelContentAttr]: "" }}>{children}</div>
             </div>
         </>

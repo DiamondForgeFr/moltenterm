@@ -21,10 +21,12 @@ func resourceSettings() resources.Settings {
 		ReserveMemGiB: settings.MoltenResourcesReserveMem,
 		Slots:         settings.MoltenResourcesSlots,
 		Agents:        settings.MoltenResourcesAgents,
+		FreeIdle:      settings.MoltenResourcesFreeIdle,
 	})
 }
 
 func startResources() {
 	resources.Default.UseSettings(resourceSettings)
 	resources.Default.UseDataDir(wavebase.GetWaveDataDir)
+	startIdleLook()
 }

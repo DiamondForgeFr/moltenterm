@@ -28,7 +28,12 @@ import {
     fileConfineHeaderElems,
 } from "../../../moltenterm-shell/file-confine/file-confine";
 import { FileCopyModel } from "../../../moltenterm-shell/file-copy/file-copy"; // MOLTENTERM-PATCH (#2115)
+import { makePreviewFileFocus } from "./preview-file-focus"; // MOLTENTERM-PATCH (#2899)
+import { makePreviewFileRemove } from "./preview-file-remove"; // MOLTENTERM-PATCH (#2899)
+import { makePreviewFileTransfer } from "./preview-file-transfer"; // MOLTENTERM-PATCH (#2899)
 import { FileFilterModel } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
+import { GiveHostModel } from "../../../moltenterm-shell/file-select/give-host-model"; // MOLTENTERM-PATCH (#2899)
+import { forgetSplitZoneOver } from "../../../moltenterm-shell/split/drop-state"; // MOLTENTERM-PATCH (#2899)
 import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#2846)
 import { makeDirectoryDefaultMenuItems } from "./preview-directory-utils";
 import type { PreviewEnv } from "./previewenv";
@@ -172,6 +177,8 @@ export class PreviewModel implements ViewModel {
     fileContent: WritableAtom<Promise<string>, [string], void>;
     newFileContent: PrimitiveAtom<string | null>;
     connectionError: PrimitiveAtom<string>;
+    connectionRetry: PrimitiveAtom<number>; // MOLTENTERM-PATCH (#2899)
+    stopConnectionWatch: () => void; // MOLTENTERM-PATCH (#2899)
     errorMsgAtom: PrimitiveAtom<ErrorMsg>;
 
     openFileModal: PrimitiveAtom<boolean>;
@@ -187,12 +194,16 @@ export class PreviewModel implements ViewModel {
     refreshVersion: PrimitiveAtom<number>;
     directorySearchActive: PrimitiveAtom<boolean>;
     refreshCallback: () => void;
+    fileRemove = makePreviewFileRemove(this); // MOLTENTERM-PATCH (#2899): outlives the view of a folder
+    fileTransfer = makePreviewFileTransfer(this); // MOLTENTERM-PATCH (#2899): so do copy, cut, paste and drag
+    fileFocus = makePreviewFileFocus(this); // MOLTENTERM-PATCH (#2899): a shown file is read again at the focus when it changed
     directoryKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     codeEditKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     env: PreviewEnv;
     confine: FileConfineGate; // MOLTENTERM-PATCH (#1624)
     fileFilter: FileFilterModel; // MOLTENTERM-PATCH (#1625)
     fileCopy: FileCopyModel; // MOLTENTERM-PATCH (#2115)
+    give: GiveHostModel; // MOLTENTERM-PATCH (#2899): the dialog that gives a selection to an agent outlives the listing
 
     constructor({ blockId, nodeModel, tabModel, waveEnv }: ViewModelInitType) {
         this.viewType = "preview";
@@ -232,10 +243,14 @@ export class PreviewModel implements ViewModel {
             platform: () => PLATFORM,
             hasUnsaved: () => globalStore.get(this.newFileContent) != null,
         });
+        // MOLTENTERM-PATCH (#2899): a question, a run and the give dialog hold each other out, in both directions
+        this.give = new GiveHostModel(blockId, { held: () => this.fileRemove.busy || this.fileTransfer.busy });
+        this.fileTransfer.held = () => this.fileRemove.busy || this.give.draft != null;
         this.markdownShowToc = atom(false);
         this.filterOutNowsh = atom(true);
         this.monacoRef = createRef();
         this.connectionError = atom("");
+        this.connectionRetry = atom(0); // MOLTENTERM-PATCH (#2899)
         this.errorMsgAtom = atom(null) as PrimitiveAtom<ErrorMsg | null>;
         this.viewIcon = atom((get) => {
             const blockData = get(this.blockAtom);
@@ -307,6 +322,7 @@ export class PreviewModel implements ViewModel {
             if (fileCopyPill != null) {
                 viewTextChildren.push(fileCopyPill);
             }
+            viewTextChildren.push(...this.fileTransfer.pills(get)); // MOLTENTERM-PATCH (#2899): a cut waits, a gesture says
             let saveClassName = "grey";
             if (get(this.newFileContent) !== null) {
                 saveClassName = "green";
@@ -457,7 +473,13 @@ export class PreviewModel implements ViewModel {
             return fileInfo?.path;
         });
         this.connection = atom<Promise<string>>(async (get) => {
-            const connName = get(this.blockAtom)?.meta?.connection;
+            // MOLTENTERM-PATCH (#2899): read the name, not the whole block: any write of the block's meta (the time the
+            // panel took the focus, a filter) made this promise and the stat of the folder again, which suspended the panel
+            // and swapped the listing on screen for "Loading…" while a click was in flight.
+            const connName = get(this.connectionImmediate);
+            // The connection coming back after a failed first ensure is the one other reason to make it again: nothing
+            // else would clear the error, and the stat that failed with it would stay failed.
+            get(this.connectionRetry);
             try {
                 await this.env.rpc.ConnEnsureCommand(TabRpcClient, { connname: connName }, { timeout: 60000 });
                 globalStore.set(this.connectionError, "");
@@ -517,6 +539,7 @@ export class PreviewModel implements ViewModel {
                         path,
                     },
                 });
+                this.fileFocus.noteRead(path, file); // MOLTENTERM-PATCH (#2899)
                 return file;
             } catch (e) {
                 const errorStatus: ErrorMsg = {
@@ -562,16 +585,35 @@ export class PreviewModel implements ViewModel {
             return get(connAtom);
         });
 
+        // MOLTENTERM-PATCH (#2899): a connection that was lost and comes back is not ensured again, only one whose ensure failed,
+        // and only at the switch to connected: a connection that stays connected writes its status again and again, and an
+        // ensure that keeps failing would be asked again each time
+        let wasConnected = globalStore.get(this.connStatus)?.status == "connected";
+        this.stopConnectionWatch = globalStore.sub(this.connStatus, () => {
+            const connected = globalStore.get(this.connStatus)?.status == "connected";
+            const switched = connected && !wasConnected;
+            wasConnected = connected;
+            if (!switched || globalStore.get(this.connectionError) == "") {
+                return;
+            }
+            globalStore.set(this.connectionRetry, (n) => n + 1);
+        });
+
         this.noPadding = atom(true);
         this.confine.start(); // MOLTENTERM-PATCH (#1624)
         this.fileFilter.start(); // MOLTENTERM-PATCH (#1625)
+        this.fileFocus.start(); // MOLTENTERM-PATCH (#2899)
     }
 
     // MOLTENTERM-PATCH (#1624)
     dispose() {
+        this.fileFocus.dispose(); // MOLTENTERM-PATCH (#2899)
+        this.stopConnectionWatch?.(); // MOLTENTERM-PATCH (#2899)
+        forgetSplitZoneOver(this.blockId); // MOLTENTERM-PATCH (#2899)
         this.confine.dispose();
         this.fileFilter.dispose(); // MOLTENTERM-PATCH (#1625)
         this.fileCopy.dispose(); // MOLTENTERM-PATCH (#2115)
+        this.give.dispose(); // MOLTENTERM-PATCH (#2899)
     }
 
     // MOLTENTERM-PATCH (#2115): the file the panel shows now, read when the button or the menu is used
@@ -767,6 +809,7 @@ export class PreviewModel implements ViewModel {
             globalStore.set(this.fileContent, newFileContent);
             globalStore.set(this.newFileContent, null);
             console.log("saved file", filePath);
+            await this.fileFocus.noteSaved(newFileContent); // MOLTENTERM-PATCH (#2899)
         } catch (e) {
             const errorStatus: ErrorMsg = {
                 status: "Save Failed",

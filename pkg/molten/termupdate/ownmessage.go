@@ -89,6 +89,50 @@ func WatchOwnPrompt(blockId string, onForeign func(foreign bool)) {
 	u.env.WatchOwn(blockId, onForeign)
 }
 
+// NoHumanInput proves that nothing a human wrote is in the terminal of an own session opened at openedAt (Unix
+// milliseconds): the input watch saw every input of the terminal since it opened, and none but MoltenTerm's own (what
+// a terminal answers to its program's queries is no text and no command). false: it did not, or it cannot tell, which a
+// restart of wavesrv always causes for the terminals opened before it.
+func NoHumanInput(blockId string, openedAt int64) bool {
+	u := getRunningUpdater()
+	if u == nil || u.env.NoHumanInput == nil {
+		return false
+	}
+	return u.env.NoHumanInput(blockId, openedAt)
+}
+
+// HumanTyped tells whether the input watch saw a human's key or paste in the terminal of an own session: a fact it saw,
+// so it holds across restarts of nothing (the watch forgets at wavesrv's start), and never says true for what it merely
+// could not tell. false: it saw none, or the watch is not running.
+func HumanTyped(blockId string) bool {
+	u := getRunningUpdater()
+	if u == nil || u.env.HumanTyped == nil {
+		return false
+	}
+	return u.env.HumanTyped(blockId)
+}
+
+var carriedLock sync.Mutex
+var carried = map[string]bool{}
+
+// CarryNoHumanInput takes up again, for these terminals of an own session, the proof the last run made as it stopped in
+// order: wavesrv refused every input from then on and wrote that nothing a human wrote was in them, and no input can reach
+// a terminal while wavesrv is down. It runs once at wavesrv's start, before any input is accepted; the input watch then
+// counts the terminals from there, so a human's key of this run still breaks the proof (#3108).
+func CarryNoHumanInput(blockIds []string) {
+	carriedLock.Lock()
+	defer carriedLock.Unlock()
+	for _, id := range blockIds {
+		carried[id] = true
+	}
+}
+
+func carriedNoHumanInput(blockId string) bool {
+	carriedLock.Lock()
+	defer carriedLock.Unlock()
+	return carried[blockId]
+}
+
 var ownWatchLock sync.Mutex
 var ownWatches = map[string]func(bool){}
 
@@ -141,14 +185,8 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 	// The agent at rest, asked again right before each key that could cut or answer something: a turn a background
 	// task started meanwhile is never interrupted, and a question it asks is never answered.
 	atRest := func() AgentInputResult {
-		if run, ok := u.env.AgentRun(blockId); ok && run.Running {
-			switch run.State {
-			case molten.AgentStateWaiting:
-				return base(refusedWaiting(name))
-			case molten.AgentStateWorking:
-				return base(refused(InputReasonWorking, uimsg.Make("termupdate.line.working", "agent", name),
-					fmt.Sprintf("%s is working: wait for its turn to end.", name)))
-			}
+		if r := u.busyResult(blockId, name); r.Result != "" {
+			return base(r)
 		}
 		if !u.inputState(blockId).Precise && (facts.AtRest == nil || !facts.AtRest()) {
 			return base(refused(InputReasonUnsettled, uimsg.Make("termupdate.line.unsettled", "agent", name),
@@ -196,7 +234,31 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 			return r
 		}
 	}
-	if r := send(pasteStart + text + pasteEnd); r.Result != "" {
+	// The prompt is empty now, but Claude Code's Ctrl+C keeps the shell mode a "!" opened (#3094): read again after the
+	// clear, so that Codex's Ctrl+C, which leaves it, counts.
+	in = u.inputState(blockId)
+	entry, r := makePromptEntry(agent, name, text, true, in)
+	if r.Result != "" {
+		return base(r)
+	}
+	if !entry.enter {
+		// This path always presses Enter: a mode it cannot tell waits for the developer's clear, which leaves it.
+		return base(refusedShellMode(name))
+	}
+	for _, key := range entry.leave {
+		// Asked again right before the key, like every other: a human's text typed meanwhile would lose a character.
+		if r := atRest(); r.Result != "" {
+			return r
+		}
+		if u.inputState(blockId).Foreign {
+			return base(refused(InputReasonHumanDraft, uimsg.Make("termupdate.line.humandraft", "agent", name),
+				fmt.Sprintf("Text typed in %s's terminal waits in its prompt: nothing was typed.", name)))
+		}
+		if r := send(key); r.Result != "" {
+			return r
+		}
+	}
+	if r := send(entry.paste); r.Result != "" {
 		return r
 	}
 	// Not at rest any more: the line stays as MoltenTerm's own, which the next try empties first.

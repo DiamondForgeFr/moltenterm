@@ -16,10 +16,25 @@ import (
 // readings of his answer, his agent's state, and the waits of the follow and of the queue, which the test releases one
 // at a time.
 type fakeTalk struct {
-	lock      sync.Mutex
-	found     Result
-	says      []Result
-	said      []Request
+	lock  sync.Mutex
+	found Result
+	says  []Result
+	said  []Request
+	// foundBy and saysBy answer for one kind (a brainstorm's session) where the test names it; leaves are the kinds the
+	// talk left, in order, leftCount how many times each, and ended the terminals it asked to end ("kind:block").
+	foundBy   map[string]Result
+	saysBy    map[string][]Result
+	factsBy   map[string]TalkFacts
+	leaves    []string
+	leftCount map[string]int64
+	ended     []string
+	// onEnd runs when the talk asks for a terminal to be ended, before the end is recorded; onLookup when it looks for the
+	// session of a kind, after the answer is chosen. A test uses them to hold a call or to make a move meanwhile.
+	onEnd    func()
+	onLookup func(kind string)
+	// onSay runs while his agent is asked to take a message, before the answer is chosen: a test holds the typing there, then
+	// lets it go, with no sleep (#3108).
+	onSay     func(req Request)
 	reply     func(req ReplyRequest) (Reply, bool)
 	reads     []ReplyRequest
 	facts     TalkFacts
@@ -43,6 +58,11 @@ func makeFakeTalk() *fakeTalk {
 		follows: make(chan struct{}),
 		queues:  make(chan struct{}),
 		done:    make(chan struct{}),
+
+		foundBy:   map[string]Result{},
+		saysBy:    map[string][]Result{},
+		factsBy:   map[string]TalkFacts{},
+		leftCount: map[string]int64{},
 	}
 }
 
@@ -58,10 +78,8 @@ func (f *fakeTalk) talk(t *testing.T) *Talk {
 	talk := f.makeTalk()
 	t.Cleanup(func() {
 		talk.update(func() bool {
-			for _, tr := range append([]*tracked{talk.tracked}, talk.replayedLocked()...) {
-				if tr != nil {
-					tr.stopped = true
-				}
+			for _, tr := range append(talk.followedLocked(), talk.replayedLocked()...) {
+				tr.stopped = true
 			}
 			talk.sendGen++
 			return true
@@ -73,20 +91,65 @@ func (f *fakeTalk) talk(t *testing.T) *Talk {
 
 func (f *fakeTalk) makeTalk() *Talk {
 	return MakeTalk(TalkEnv{
-		Lookup: func(context.Context) Result {
+		Lookup: func(_ context.Context, kind string) Result {
 			f.lock.Lock()
-			defer f.lock.Unlock()
-			return f.found
+			found, ok := f.foundBy[kind]
+			if !ok {
+				found = f.found
+			}
+			hook := f.onLookup
+			f.lock.Unlock()
+			if hook != nil {
+				hook(kind)
+			}
+			return found
 		},
 		Say: func(_ context.Context, req Request) Result {
 			f.lock.Lock()
+			hook := f.onSay
+			f.lock.Unlock()
+			if hook != nil {
+				hook(req)
+			}
+			f.lock.Lock()
 			defer f.lock.Unlock()
 			f.said = append(f.said, req)
+			if says, ok := f.saysBy[req.Kind]; ok && len(says) > 0 {
+				rtn := says[0]
+				if len(says) > 1 {
+					f.saysBy[req.Kind] = says[1:]
+				}
+				return rtn
+			}
 			rtn := f.says[0]
 			if len(f.says) > 1 {
 				f.says = f.says[1:]
 			}
 			return rtn
+		},
+		// The service's rules (session.go Leave and End): leaving retires the kind's session and moves its epoch on.
+		Leave: func(_ context.Context, kind string) LeaveResult {
+			f.lock.Lock()
+			defer f.lock.Unlock()
+			f.leaves = append(f.leaves, kind)
+			f.leftCount[kind]++
+			blockId := f.found.BlockId
+			if found, ok := f.foundBy[kind]; ok {
+				blockId = found.BlockId
+			}
+			return LeaveResult{Kind: kind, Epoch: f.leftCount[kind] + 1, BlockId: blockId}
+		},
+		End: func(_ context.Context, kind string, blockId string) bool {
+			f.lock.Lock()
+			hook := f.onEnd
+			f.lock.Unlock()
+			if hook != nil {
+				hook()
+			}
+			f.lock.Lock()
+			defer f.lock.Unlock()
+			f.ended = append(f.ended, kind+":"+blockId)
+			return true
 		},
 		Reply: func(_ context.Context, req ReplyRequest) (Reply, bool) {
 			f.lock.Lock()
@@ -95,10 +158,13 @@ func (f *fakeTalk) makeTalk() *Talk {
 			f.lock.Unlock()
 			return read(req)
 		},
-		Facts: func(string) TalkFacts {
+		Facts: func(blockId string) TalkFacts {
 			f.lock.Lock()
 			defer f.lock.Unlock()
 			f.factsRead++
+			if facts, ok := f.factsBy[blockId]; ok {
+				return facts
+			}
 			return f.facts
 		},
 		Pending: func() *PermissionAsk {
@@ -454,7 +520,7 @@ func TestTheBrainstormHasItsOwnConversation(t *testing.T) {
 	f.reading(t)
 	eventually(t, "his answer comes in", func() bool { return len(talk.View().Main) == 2 })
 	view := talk.View()
-	if view.Lead != "" || view.Main[0].Text != "[brainstorm] a video app for kids" {
+	if view.Lead != "" || view.Main[0].Text != "a video app for kids" || view.Main[0].Sent != "[brainstorm] a video app for kids" {
 		t.Fatalf("the lead went with the message, once: %+v", view)
 	}
 	carry := view.Main[0].Id

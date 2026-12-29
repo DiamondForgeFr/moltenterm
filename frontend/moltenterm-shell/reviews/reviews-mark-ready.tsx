@@ -15,6 +15,9 @@ import { ReviewsModel } from "./reviews-store";
 
 export type MarkReadyPhase = "idle" | "confirm" | "sending" | "failed";
 
+// The card action's id, which is also what the row's busy says while it sends.
+const RowRunId = "mark-ready";
+
 export type MarkReadyState = {
     phase: MarkReadyPhase;
     error: string;
@@ -41,16 +44,25 @@ export function useMarkReady(dir: string, number: number, repo: string, onReady?
             setPhase("confirm");
         },
         confirm: () => {
-            if (phase === "sending") {
+            const model = ReviewsModel.getInstance();
+            // The row and the window of the pull request share it: sent once, and busy on both while it goes.
+            if (phase === "sending" || model.rowBusy(dir, number) === RowRunId) {
                 return;
             }
+            const held = model.holdRowRun(dir, number, RowRunId);
             setPhase("sending");
             fireAndForget(async () => {
-                const failed = await ReviewsModel.getInstance().markReady(dir, number, repo);
-                setError(failed);
-                setPhase(failed != null ? "failed" : "idle");
-                if (failed == null) {
-                    onReady?.();
+                try {
+                    const failed = await model.markReady(dir, number, repo);
+                    setError(failed);
+                    setPhase(failed != null ? "failed" : "idle");
+                    if (failed == null) {
+                        onReady?.();
+                    }
+                } finally {
+                    if (held) {
+                        model.releaseRowRun(dir, number, RowRunId);
+                    }
                 }
             });
         },

@@ -239,24 +239,29 @@ func (r *Restarter) releaseBrief(ctx context.Context, req ReleaseResolveRequest,
 
 // releaseTree makes the agent's copy: a new worktree, detached at origin/<trunk>, in MoltenTerm's data folder.
 func (r *Restarter) releaseTree(ctx context.Context, req ReleaseResolveRequest) (string, error) {
-	r.git(ctx, req.Dir, "worktree", "prune")
-	r.git(ctx, req.Dir, "fetch", "--quiet", "origin", "+refs/heads/"+req.Trunk+":refs/remotes/origin/"+req.Trunk)
-	start := "origin/" + req.Trunk
-	if _, err := r.git(ctx, req.Dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+start); err != nil {
-		return "", uimsg.Errorf(uimsg.Make("review.branchmissing", "branch", req.Trunk), "the branch %s was found neither in the project nor on origin", req.Trunk)
+	return r.detachedCopy(ctx, req.Dir, req.Trunk, releaseTreePre+unsafeNameRe.ReplaceAllString(req.Tag, "-"))
+}
+
+// detachedCopy makes a new worktree of the project, detached at origin/<branch>, under the project's folder of copies in
+// MoltenTerm's data folder; name is the folder's name, with a number after it when it is taken.
+func (r *Restarter) detachedCopy(ctx context.Context, dir string, branch string, name string) (string, error) {
+	r.git(ctx, dir, "worktree", "prune")
+	r.git(ctx, dir, "fetch", "--quiet", "origin", "+refs/heads/"+branch+":refs/remotes/origin/"+branch)
+	start := "origin/" + branch
+	if _, err := r.git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+start); err != nil {
+		return "", uimsg.Errorf(uimsg.Make("review.branchmissing", "branch", branch), "the branch %s was found neither in the project nor on origin", branch)
 	}
-	parent := reviewsession.ReviewTreesDir(r.env.DataDir, req.Dir)
+	parent := reviewsession.ReviewTreesDir(r.env.DataDir, dir)
 	if err := os.MkdirAll(parent, 0700); err != nil {
 		return "", err
 	}
-	name := releaseTreePre + unsafeNameRe.ReplaceAllString(req.Tag, "-")
 	tree := filepath.Join(parent, name)
 	for i := 2; pathExists(tree); i++ {
 		tree = filepath.Join(parent, name+"-"+strconv.Itoa(i))
 	}
-	if _, err := r.git(ctx, req.Dir, "worktree", "add", "--quiet", "--detach", tree, start); err != nil {
-		return "", uimsg.Errorf(uimsg.Make("review.worktreecreate", "branch", req.Trunk, "detail", uimsg.Detail(err)),
-			"a worktree on %s could not be created: %w", req.Trunk, err)
+	if _, err := r.git(ctx, dir, "worktree", "add", "--quiet", "--detach", tree, start); err != nil {
+		return "", uimsg.Errorf(uimsg.Make("review.worktreecreate", "branch", branch, "detail", uimsg.Detail(err)),
+			"a worktree on %s could not be created: %w", branch, err)
 	}
 	return tree, nil
 }
@@ -444,6 +449,10 @@ func (r *Restarter) notifyRelease(ctx context.Context, f agentFollow, kind strin
 // removeReleaseTree: the agent's terminal is gone; its copy goes when nothing is left in it (no change, no commit
 // that is not on origin), else it stays for the developer.
 func (r *Restarter) removeReleaseTree(ctx context.Context, f agentFollow) {
+	r.removeCopy(ctx, f, "release "+f.origin.Tag)
+}
+
+func (r *Restarter) removeCopy(ctx context.Context, f agentFollow, what string) {
 	if !f.created || !pathExists(f.tree) {
 		return
 	}
@@ -452,7 +461,7 @@ func (r *Restarter) removeReleaseTree(ctx context.Context, f agentFollow) {
 		return
 	}
 	if _, err := r.git(ctx, f.req.Dir, "worktree", "remove", f.tree); err != nil {
-		log.Printf("%s release %s: the worktree %s is kept: %v\n", logPrefix, f.origin.Tag, f.tree, err)
+		log.Printf("%s %s: the worktree %s is kept: %v\n", logPrefix, what, f.tree, err)
 		return
 	}
 	os.RemoveAll(f.tree)

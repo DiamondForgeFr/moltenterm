@@ -33,6 +33,12 @@ trunk) and where it was read: `.molten/project.json` or `.saasfoundry.json` (`wo
 them declares it, else git itself (origin's default branch, or a branch with a usual trunk name). Never assume a
 name: run `molten project show`.
 
+**A ticket of a frozen milestone** is built from its release line, not from the working branch (FR-REL-008). Run
+`molten release line --ticket <N>` first: it prints `base` (the branch to start the worktree from, `origin/rc-X.Y.Z`
+for a ticket whose milestone is the frozen version, else the working branch) and `target` (the branch the pull request
+goes into). Use both in place of `<working branch>` above and of the pull request's base. When the fix merges into the
+line, MoltenTerm carries it to the trunk by a pull request of its own: do not open that one by hand.
+
 ```
 molten worktree link [folder]   # the worktree holding the folder (default: the terminal's folder)
 molten worktree show            # the terminal's link and the tree of its folder

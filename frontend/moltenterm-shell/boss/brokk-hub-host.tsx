@@ -22,6 +22,8 @@ import { BrainstormStateAtom } from "../brainstorm/brainstorm-boot";
 import { BrainstormLayer } from "../brainstorm/brainstorm-layer";
 import { prefersReducedMotion } from "../molten-motion";
 import { NotificationHost } from "../notification-center";
+import { startExplanationAheadWhenUp } from "../review/explanation-ahead-boot";
+import { followProjectReviews } from "../reviews/reviews-followed";
 import { BossBubbleModel } from "./boss-store";
 import { BrokkAvatar } from "./brokk-avatar";
 import { hangingRightPx, Rect as ScreenRect } from "./brokk-avatar-model";
@@ -190,6 +192,11 @@ function BrokkHostLayer({ show }: { show: boolean }) {
     useEffect(() => boss.attach(document), [boss]);
     // The feeds run whatever the switch: off, the hub raises nothing but keeps the rail's badge keys current (#2218).
     useEffect(() => hubModel.start(), [hubModel]);
+    // His pull request cards cover every project of every workspace, not the ones this window happened to open (FR-BOSS-013).
+    useEffect(() => followProjectReviews(), []);
+    // The explanations of the pull requests ready to merge are written before any window opens on them, whether or not the
+    // panel is open (FR-REV-039, #3140): the same projects, the answers the rail already reads, no read of its own.
+    useEffect(() => startExplanationAheadWhenUp(), []);
     // The usage block of his group loads once the window is up, outside the JavaScript it loads up front, so that it is
     // there when the group opens (#2341).
     useEffect(() => {

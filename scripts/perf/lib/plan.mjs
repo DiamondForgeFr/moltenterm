@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { executableOf } from "./packaged.mjs";
+import { parseWindowStates } from "./window-os.mjs";
 
 // The scenario that reads a checkout's dist/frontend: a packaged build has no such folder to read.
 const CheckoutOnly = ["bundle"];
@@ -39,7 +40,10 @@ export function planRun(opts, { Profiles, Runners }) {
       "a packaged run is gated against another packaged run (--baseline <report.json>), never against the dev build's stored baseline"
     );
   }
-  return { profileName, profile, scenarios, executable: packaged ? resolveExecutable(opts.executable) : null };
+  // The window states scenario's own options (#2857): which states, and whether a packaged build's window may be
+  // minimised through the Accessibility API.
+  const options = { windowStates: parseWindowStates(opts["window-states"]), axMinimise: opts["ax-minimise"] === true };
+  return { profileName, profile, scenarios, executable: packaged ? resolveExecutable(opts.executable) : null, options };
 }
 
 // The executable of a packaged app, which must exist: the path of an app folder (macOS) or of the program itself.

@@ -51,14 +51,19 @@ export function edgeLineOn(brokkShown: boolean): boolean {
 // and stays half open while a visit is due or held back (AC46).
 export type EdgeShape = "rest" | "peek" | "ajar";
 
-export function edgeShapeOf(place: SidebarPlace, view: { visit: boolean; cue: boolean; telling?: boolean }): EdgeShape {
+// A tip (FR-BOSS-015, #2941) brings the strip out with his face and keeps it out while its bubble is up: the peek, with
+// no bounce, since a tip is not news. A visit or a cue still wins with the half-open state, and no tip shows then.
+export function edgeShapeOf(
+    place: SidebarPlace,
+    view: { visit: boolean; cue: boolean; telling?: boolean; tip?: boolean }
+): EdgeShape {
     if (place !== "edge") {
         return null;
     }
     if (view.visit || view.cue) {
         return "ajar";
     }
-    return view.telling ? "peek" : "rest";
+    return view.telling || view.tip ? "peek" : "rest";
 }
 
 // How far the face is moved from its place in the title row to stand in the strip: its right edge is the row's, 12 px

@@ -322,6 +322,8 @@ func onPremiseSteps(f Facts, o Options, channel string, sources map[string]Sourc
 		for _, wf := range o.CiWorkflows {
 			run += " --workflow " + shellArg(wf)
 		}
+		// The tag lets a version frozen on its release line promote the line, never the trunk (FR-REL-007, #2911).
+		run += " --tag {tag}"
 		steps = append(steps, molten.PipelineStep{Id: "promote", Title: fmt.Sprintf("Promote %s onto %s once its CI is green", trunk, release),
 			Phase: "prepare", PipelineCommand: molten.PipelineCommand{Run: run}})
 		src := branchSource

@@ -21,6 +21,35 @@ func TestIsOwnSessionReadsTheMarkOfABlockOrATab(t *testing.T) {
 	}
 }
 
+// #3108 (second review, N1): a terminal given back to the developer is an ordinary terminal in every list and view, and its
+// agent's requests are still the developer's alone to answer: a coffee and an autonomous mode never approve them. The mark
+// that says so is not Brokk's own (it shows in no list as his), and a terminal cannot set it.
+func TestAGivenBackTerminalStillAsksTheDeveloper(t *testing.T) {
+	own := waveobj.MetaMapType{OwnSessionMetaKey: true}
+	released := waveobj.MetaMapType{ReleasedSessionMetaKey: true}
+	for name, tc := range map[string]struct {
+		meta waveobj.MetaMapType
+		asks bool
+	}{
+		"his own session":           {own, true},
+		"a terminal given back":     {released, true},
+		"an ordinary terminal":      {waveobj.MetaMapType{}, false},
+		"a mark set to false":       {waveobj.MetaMapType{OwnSessionMetaKey: false, ReleasedSessionMetaKey: false}, false},
+		"a mark that is not a bool": {waveobj.MetaMapType{ReleasedSessionMetaKey: "true"}, false},
+		"no meta at all":            {nil, false},
+	} {
+		if got := AsksTheDeveloper(tc.meta); got != tc.asks {
+			t.Errorf("%s: AsksTheDeveloper = %v, want %v", name, got, tc.asks)
+		}
+	}
+	if IsOwnSession(released) {
+		t.Error("a terminal given back is still taken for Brokk's own session: it would stay out of every list")
+	}
+	if !IsReleasedSession(released) || IsReleasedSession(own) {
+		t.Error("IsReleasedSession reads the mark of a terminal given back, and only it")
+	}
+}
+
 // FR-BOSS-009, AC26 (#2033): his tab never stays among the views. The developer may be shown it on purpose (Open his
 // terminal), which reveals it like any hidden tab; once he leaves it, it is hidden again.
 func TestHideLeftOwnTabHidesItAgainOnceTheDeveloperLeavesIt(t *testing.T) {

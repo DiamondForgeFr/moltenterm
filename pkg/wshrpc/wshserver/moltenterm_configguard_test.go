@@ -41,6 +41,11 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 		{wconfig.ConfigKey_ReviewSecurityFix: true},
 		{wconfig.ConfigKey_ReviewSecurityFix: false},
 		{"term:fontsize": 12, wconfig.ConfigKey_ReviewSecurityFix: nil},
+		// #3129, #3140: sending a pull request's text and changed lines to the agent without a click is on until the developer
+		// turns it off, and the choice is his: an agent can neither turn it on over his off nor off to hide what it spent.
+		{wconfig.ConfigKey_ReviewExplainPr: true},
+		{wconfig.ConfigKey_ReviewExplainPr: false},
+		{"term:fontsize": 12, wconfig.ConfigKey_ReviewExplainPr: nil},
 		// #2687: the accounts name the folders an agent signs in to; an agent cannot add one, repoint one or drop one to
 		// start its own next terminal on another account.
 		{wconfig.ConfigKey_AgentAccounts: []any{map[string]any{"id": "p8w1zd", "agent": "claude", "name": "Pro", "folder": "/tmp/pro"}}},
@@ -49,6 +54,11 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 		{wconfig.ConfigKey_MoltenResourcesSlots: 8, wconfig.ConfigKey_MoltenResourcesAgents: 32},
 		{wconfig.ConfigKey_MoltenResourcesReserveCores: 1, wconfig.ConfigKey_MoltenResourcesReserveMem: 1},
 		{wconfig.ConfigKey_MoltenResourcesSlots: nil},
+		// #3063: freeing an idle slot by itself is the developer's; an agent cannot switch it on to take a run's slot, nor
+		// off to keep its own.
+		{wconfig.ConfigKey_MoltenResourcesFreeIdle: true},
+		{wconfig.ConfigKey_MoltenResourcesFreeIdle: false},
+		{wconfig.ConfigKey_MoltenResourcesFreeIdle: nil},
 	}
 	for _, from := range []routetest.From{e.Window(), e.Electron()} {
 		for _, meta := range consent {
@@ -80,6 +90,7 @@ func mustRefuseConsentConfig(t *testing.T, name string, err error) {
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set boss:autoapprove") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set companion:ticketsummaries") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:securityfix") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:explainpr") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set agent:accounts") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set molten:resources:")) {
 		t.Errorf("%s: %v, want a refusal", name, err)

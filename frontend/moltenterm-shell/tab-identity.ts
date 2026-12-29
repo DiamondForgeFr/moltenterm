@@ -14,6 +14,7 @@ import { isPageView, pageUrlOfMeta } from "./favicon/site";
 import { t } from "./i18n/i18n";
 import { MoltentermLineMapView } from "./mission/line-map-model";
 import { MoltentermPipelineView, PipelineTabIcon } from "./mission/pipeline-tab-model";
+import { MoltentermRunnerGuideView, RunnerGuideIcon } from "./mission/runner-guide-model";
 import { MoltentermMorphDesignView, MorphDesignTabIcon } from "./morph-design/morph-design-model";
 import { LegacyTimelineView, MoltentermProjectView } from "./project/project-model";
 import { readReviewDoneMeta, ReviewDoneMeta, ReviewDoneMetaKey } from "./review/review-done";
@@ -47,6 +48,7 @@ const Views: Record<string, ViewFacts> = {
     [ReviewsView]: { icon: "code-pull-request", title: "tabs.views.reviews" },
     [ReviewView]: { icon: "code-compare", title: "tabs.views.review" },
     [MoltentermPipelineView]: { icon: PipelineTabIcon, title: "tabs.views.pipeline" },
+    [MoltentermRunnerGuideView]: { icon: RunnerGuideIcon, title: "tabs.views.runnerGuide" },
     [MoltentermMorphDesignView]: { icon: MorphDesignTabIcon, title: "tabs.views.morphDesign" },
     [MoltentermCompanionView]: { icon: "book-open", title: "tabs.views.companion" },
     sysinfo: { icon: "chart-line", title: "tabs.views.system" },

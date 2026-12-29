@@ -478,8 +478,9 @@ func (claudeAdapter) Plan(ctx LaunchContext) (LaunchPlan, error) {
 	hooks := planClaudeHooks(managed, sources, isReviewSession(ctx), &plan)
 	ownSessionHookBudget(ctx, hooks)
 	statusLine := planClaudeStatusLine(managed, sources, &plan)
-	if len(hooks) > 0 || statusLine != nil {
-		data, err := claudeSettingsJSON(flag, hooks, statusLine)
+	readRule := planClaudePictures(ctx, managed, &plan)
+	if len(hooks) > 0 || statusLine != nil || readRule != "" {
+		data, err := claudeSettingsJSON(flag, hooks, statusLine, readRule)
 		if err != nil {
 			return plan, err
 		}
@@ -530,11 +531,19 @@ func claudeFinalArgs(args claudeArgs, files []PlannedFile, paths []string) []str
 }
 
 // claudeSettingsJSON writes the generated settings: the user's --settings keys, then the hooks appended to theirs
-// per event and the status line.
-func claudeSettingsJSON(flag map[string]json.RawMessage, hooks []plannedHook, statusLine map[string]any) ([]byte, error) {
+// per event, the status line, and the permission rule that lets the agent read its pictures (claudepictures.go), added
+// to the rules they allow.
+func claudeSettingsJSON(flag map[string]json.RawMessage, hooks []plannedHook, statusLine map[string]any, allowRule string) ([]byte, error) {
 	doc := map[string]any{}
 	for k, v := range flag {
 		doc[k] = v
+	}
+	if allowRule != "" {
+		permissions, err := claudePermissionsWith(flag["permissions"], allowRule)
+		if err != nil {
+			return nil, err
+		}
+		doc["permissions"] = permissions
 	}
 	if len(hooks) > 0 {
 		events := map[string][]any{}

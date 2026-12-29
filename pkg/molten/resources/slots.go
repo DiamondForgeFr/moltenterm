@@ -95,6 +95,12 @@ type Holder struct {
 	Kind     string `json:"kind,omitempty"`
 	// Wide: the command keeps its own width (`--wide`), so its run time says nothing of the width a place gives (#2773).
 	Wide bool `json:"wide,omitempty"`
+	// Dir is the project's main checkout the run belongs to, "" when it belongs to none MoltenTerm knows: the priorities
+	// name projects, so the place goes by it (#2986, FR-MC-055). A terminal says it from its folder and wavesrv cleans it.
+	Dir string `json:"dir,omitempty"`
+	// Finishing: the run finishes work started before (the local CI of a branch with an open pull request, an agent's own
+	// tests), so it goes before a new agent of its priority. Only wavesrv sets it: a terminal's request has it cleared.
+	Finishing bool `json:"finishing,omitempty"`
 }
 
 // SlotRequest is what `molten slot run` and `molten slot acquire` ask wavesrv, and ask again while they wait or hold a
@@ -159,6 +165,12 @@ type SlotReleaseRequest struct {
 // SlotReleased says whether the place was held (or the request queued).
 type SlotReleased struct {
 	Released bool `json:"released"`
+}
+
+// SlotFreeRequest asks to free the place of an idle command (#3063): the developer's, from a window. The answer is a
+// FreeResult.
+type SlotFreeRequest struct {
+	Id string `json:"id"`
 }
 
 func slotStamp(state string, position int) string {
@@ -234,7 +246,7 @@ func WaitLine(st SlotStatus) string {
 		turn = fmt.Sprintf("%d ahead of you", st.Position-1)
 	}
 	if !st.Open {
-		return fmt.Sprintf("waiting for a heavy-work slot: this computer is busy, so nothing new starts until it calms down%s, %s", held, turn)
+		return fmt.Sprintf("waiting for a heavy-work slot: this computer is busy, so no heavy run starts beside another until it calms down%s, %s", held, turn)
 	}
 	return fmt.Sprintf("waiting for a heavy-work slot: %d of %d in use%s, %s", st.InUse, max(st.Ceiling, 1), held, turn)
 }
@@ -250,7 +262,7 @@ func BusyLine(st SlotStatus) string {
 		held = " (" + strings.Join(places, ", ") + ")"
 	}
 	if !st.Open {
-		return "no heavy-work slot now: this computer is busy, so nothing new starts until it calms down" + held
+		return "no heavy-work slot now: this computer is busy, so no heavy run starts beside another until it calms down" + held
 	}
 	return fmt.Sprintf("no heavy-work slot is free: %d of %d in use%s", st.InUse, max(st.Ceiling, 1), held)
 }
@@ -278,7 +290,11 @@ func slotRows(s Slots) []string {
 		lines = append(lines, fmt.Sprintf("waits: %s, place %d", RunWords(run), run.Position))
 	}
 	for _, run := range s.Outside {
-		lines = append(lines, "outside the queue: "+RunWords(run))
+		words := RunWords(run)
+		if run.Freed {
+			words += ", its slot was freed while it runs"
+		}
+		lines = append(lines, "outside the queue: "+words)
 	}
 	if s.OutsideUnavailable {
 		lines = append(lines, "outside the queue: not looked for, this system gives no process table")
@@ -296,6 +312,9 @@ func heldWords(run HeavyRun) string {
 	}
 	if run.Over {
 		words += ", over the ceiling"
+	}
+	if run.IdleSince > 0 {
+		words += ", idle since " + time.UnixMilli(run.IdleSince).UTC().Format(time.RFC3339)
 	}
 	return words
 }

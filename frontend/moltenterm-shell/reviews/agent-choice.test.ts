@@ -128,6 +128,29 @@ describe("the origin line (#758)", () => {
         expect(originText({ ...origin, auto: true }, fr, "fr-FR")).toContain("avec votre accord");
     });
 
+    // #2985: the terminal of a queued launch says whether the queue or the developer's "start now" started it.
+    it("says that the agent queue started an agent, or the developer did", () => {
+        const origin = readOrigin({
+            kind: "queue",
+            repo: "",
+            number: 0,
+            branch: "feature/42-queue",
+            base: "develop",
+            ticket: 42,
+            launch: "q0123456789",
+            mode: "background",
+            auto: true,
+            at,
+        });
+        expect(origin?.launch).toBe("q0123456789");
+        expect(originText(origin, en, "en-GB")).toBe(
+            "Started by MoltenTerm at 11:21 from the agent queue, once this computer had room, to work on ticket #42"
+        );
+        expect(originText({ ...origin, auto: false }, fr, "fr-FR")).toBe(
+            "Lancé par vous à 11:21 depuis la file d'agents, pour travailler sur le ticket #42"
+        );
+    });
+
     it("ignores what is not an origin", () => {
         expect(readOrigin(null)).toBeNull();
         expect(readOrigin({ kind: "review", number: 1, at: 1 })).toBeNull();
@@ -216,6 +239,41 @@ describe("the choice before an agent starts (#758)", () => {
         globalStore.get(AgentChoiceModel.getInstance().pendingAtom).answer("together");
         await outcome;
         expect(setActiveTab).toHaveBeenCalledWith("t2");
+    });
+
+    // #3141: the window a row's click opened is drawn over the whole window, so one that stays open would stay over the agent's tab.
+    describe("the window of the row an ask comes from", () => {
+        const model = ReviewsModel.getInstance();
+        const open = () =>
+            globalStore.set(model.explainSheetAtom, { dir: "/p", repo: "acme/app", number: 737 } as never);
+
+        it("closes when the ask took the developer to the agent's tab", async () => {
+            vi.mocked(askReviewRebase)
+                .mockResolvedValueOnce({ status: "offer" })
+                .mockResolvedValueOnce({ status: "started", tabid: "t2", hidden: false });
+            open();
+            const outcome = model.askRebase("/p", pr(), "acme/app");
+            await vi.waitFor(() => expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).not.toBeNull());
+            expect(globalStore.get(model.explainSheetAtom)).not.toBeNull();
+            globalStore.get(AgentChoiceModel.getInstance().pendingAtom).answer("together");
+            await outcome;
+            expect(setActiveTab).toHaveBeenCalledWith("t2");
+            expect(globalStore.get(model.explainSheetAtom)).toBeNull();
+        });
+
+        it("stays open when the agent started out of sight and nothing moved", async () => {
+            vi.mocked(askReviewRebase)
+                .mockResolvedValueOnce({ status: "offer" })
+                .mockResolvedValueOnce({ status: "started", tabid: "t3", hidden: true });
+            open();
+            const outcome = model.askRebase("/p", pr(), "acme/app");
+            await vi.waitFor(() => expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).not.toBeNull());
+            globalStore.get(AgentChoiceModel.getInstance().pendingAtom).answer("background");
+            await outcome;
+            expect(setActiveTab).not.toHaveBeenCalled();
+            expect(globalStore.get(model.explainSheetAtom)).not.toBeNull();
+            model.closeExplanation();
+        });
     });
 
     it("cancelled, nothing starts", async () => {

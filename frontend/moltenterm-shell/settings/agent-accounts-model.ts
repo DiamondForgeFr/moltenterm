@@ -19,9 +19,11 @@ export const AccountBindCommand = "agentaccountbind";
 export const AccountResolveCommand = "agentaccountresolve";
 export const AccountSignInCommand = "agentaccountsignin";
 export const AccountSignInDoneCommand = "agentaccountsignindone";
+export const AccountSignInCancelCommand = "agentaccountsignincancel";
 export const AccountTerminalCommand = "agentaccountterminal";
 export const AccountReopenCommand = "agentaccountreopen";
 export const AccountPaneCommand = "agentaccountpane";
+export const AccountIdentityCommand = "agentaccountidentity";
 
 // The setting that holds the list, the metas that bind it, and the two words the wire uses for "the agent's own folder"
 // and "back to like the parent".
@@ -70,6 +72,11 @@ export type AccountInfo = {
     var: string;
     // The account is the agent's own folder, named.
     defaultfolder: boolean;
+    // The identity of the account (FR-ACCT-015, #2906): a key of the palette ("1" to "8"), 1 to 3 characters and, when set,
+    // an icon that replaces them. wavesrv always sends the effective values (a default is resolved there).
+    color: string;
+    label: string;
+    icon?: string;
     createdat?: number;
     state: AccountState;
     problem?: AccountProblem;
@@ -103,7 +110,17 @@ export type AccountAddRequest = {
     // Names the agent's own folder in the same step when the agent has no account yet.
     defaultname?: string;
     restrict?: boolean;
+    // The identity the developer chose in the add form (empty parts mean the defaults), and the one the agent's own folder
+    // takes when it is named in the same step.
+    color?: string;
+    label?: string;
+    icon?: string;
+    defaultcolor?: string;
+    defaultlabel?: string;
+    defaulticon?: string;
 };
+
+export type AccountIdentityRequest = { id: string; color: string; label: string; icon?: string };
 
 export type AccountAddResult = { account: AccountInfo; default?: AccountInfo };
 
@@ -124,7 +141,20 @@ export type AccountEffective = {
     missing?: boolean;
 };
 
-export type AccountSignInResult = { meta: Record<string, any> };
+// How the agent signs in, from wavesrv's catalog (#2904): the sign-in sheet adapts to it. kind: "command" (a shell command
+// signs in, then ends), "slash" (the agent starts and the developer types `slash` in it) or "firstrun"; opens: "browser",
+// "device" (a code to enter in a page), "key" or "browserorkey".
+export type AccountSignInProcedure = { kind?: string; opens?: string; slash?: string; command?: string };
+
+export type AccountSignInResult = { meta: Record<string, any>; procedure?: AccountSignInProcedure };
+
+// The window marks the sign-in terminal of an account's sheet with the block of the sheet's browser pane: the pages that
+// terminal opens go to that pane. A terminal cannot set the key (pkg/molten/metaguard), and no other terminal can write
+// into the pane. must match SignInPaneMetaKey in pkg/molten/browser.go
+export const SignInPaneMetaKey = "molten:agentsigninpane";
+// The marker of an account's sign-in terminal, with the account's id. must match SignInMetaKey in
+// pkg/molten/agentaccounts/catalog.go
+export const SignInAccountMetaKey = "molten:agentsigninaccount";
 
 export type AccountSignInDone = {
     ended: boolean;
@@ -244,6 +274,19 @@ export function accountFolder(list: AccountsList, account: AccountInfo): string 
         list,
         account.defaultfolder ? (agentOf(list, account.agent)?.defaultfolder ?? "") : account.folder
     );
+}
+
+// What a surface hands to AccountTag for an account: its identity and the tag's accessible name ("Account: Work").
+export function accountTagProps(
+    account: AccountInfo,
+    t: TFunction
+): { color: string; label: string; icon: string; "aria-label": string } {
+    return {
+        color: account.color,
+        label: account.label,
+        icon: account.icon,
+        "aria-label": t("accounts.tag.label", { name: account.name }),
+    };
 }
 
 export function accountNeedsSignIn(account: AccountInfo): boolean {
@@ -525,8 +568,20 @@ export type PaneAccountView = {
     // The account its workspace names (its context's, else the agent's own folder): an id, or AccountDefault.
     spaceAccountId: string;
     spaceName: string;
+    // The accounts themselves, for their tags (FR-ACCT-015): undefined for a folder that matches none, and for the agent's
+    // own folder when no account names it.
+    account: AccountInfo;
+    spaceAccount: AccountInfo;
     title: string;
 };
+
+// The account an id or AccountDefault names, for an agent: undefined when none does.
+export function accountById(list: AccountsList, agentId: string, accountId: string): AccountInfo {
+    if (accountId === AccountDefault) {
+        return defaultAccountOf(list, agentId);
+    }
+    return accountsOf(list, agentId).find((a) => a.id === accountId);
+}
 
 function baseName(path: string): string {
     const trimmed = (path ?? "").replace(/[/\\]+$/, "");
@@ -590,6 +645,8 @@ export function paneAccountView(input: PaneAccountInput): PaneAccountView {
         framed,
         spaceAccountId: spaceValue,
         spaceName,
+        account: unknownDir ? undefined : accountById(list, agentId, accountId),
+        spaceAccount: accountById(list, agentId, spaceValue),
         title: framed
             ? t("accounts.header.other", { name, agent: agentName, space: spaceName })
             : t("accounts.header.account", { name, agent: agentName }),

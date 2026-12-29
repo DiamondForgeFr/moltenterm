@@ -224,6 +224,65 @@ func TestVisibleFromNamesAnUntitledBookmarkByItsAddressOrItsHost(t *testing.T) {
 	}
 }
 
+// FR-BRW-027: a file of this computer is listed as local, with its path; its address is file:/// and the path alone.
+func TestVisibleFromListsAFileOfThisComputerAsLocal(t *testing.T) {
+	t.Parallel()
+	meta := clientMeta(t, `{"records": [
+	  {"id": "a", "url": "file:///home/dev/project/docs/spec.html?token=abc#access_token=xyz", "title": "The spec", "description": "Read first.", "places": [{"level": "app"}]},
+	  {"id": "b", "url": "file://localhost/home/dev/my%20notes.pdf", "places": [{"level": "app"}]},
+	  {"id": "c", "url": "https://example.com/", "title": "Web", "places": [{"level": "app"}]}
+	]}`)
+	got := VisibleFrom(ReadStore(meta), Here{}, Names{})
+	if len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	byTitle := map[string]molten.Bookmark{}
+	for _, b := range got {
+		byTitle[b.Title] = b
+	}
+	spec := byTitle["The spec"]
+	if !spec.Local || spec.Path != "/home/dev/project/docs/spec.html" || spec.Url != "file:///home/dev/project/docs/spec.html" || spec.Withheld {
+		t.Errorf("a local file keeps its path and drops the query and the fragment: %+v", spec)
+	}
+	notes := byTitle["my notes.pdf"]
+	if !notes.Local || notes.Path != "/home/dev/my notes.pdf" || notes.Url != "file:///home/dev/my%20notes.pdf" {
+		t.Errorf("an untitled local file is named by its file name: %+v", notes)
+	}
+	if web := byTitle["Web"]; web.Local || web.Path != "" {
+		t.Errorf("a web page is not local: %+v", web)
+	}
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"token=abc", "access_token", "xyz"} {
+		if strings.Contains(string(data), leak) {
+			t.Errorf("%q reached the terminal: %s", leak, data)
+		}
+	}
+}
+
+// A file of another computer, a path that is not the one written and a path an agent could be led out of its folder by
+// never reach a terminal, whoever wrote the meta.
+func TestVisibleFromNeverListsWhatIsNotAFileOfThisComputer(t *testing.T) {
+	t.Parallel()
+	meta := clientMeta(t, `{"records": [
+	  {"id": "ok", "url": "file:///home/dev/ok.html", "title": "Ok", "places": [{"level": "app"}]},
+	  {"id": "share", "url": "file://server/share/secret.html", "title": "Share", "places": [{"level": "app"}]},
+	  {"id": "unc", "url": "file:////server/share/secret.html", "title": "Unc", "places": [{"level": "app"}]},
+	  {"id": "climb", "url": "file:///home/dev/../../etc/passwd", "title": "Climb", "places": [{"level": "app"}]},
+	  {"id": "encoded", "url": "file:///home/dev/%2e%2e/%2e%2e/etc/passwd", "title": "Encoded", "places": [{"level": "app"}]},
+	  {"id": "slash", "url": "file:///home/dev%2f..%2f..%2fetc/passwd", "title": "Slash", "places": [{"level": "app"}]},
+	  {"id": "user", "url": "file://user:pw@localhost/home/dev/x.html", "title": "User", "places": [{"level": "app"}]},
+	  {"id": "bare", "url": "/etc/passwd", "title": "Bare", "places": [{"level": "app"}]},
+	  {"id": "bidi", "url": "file:///home/dev/` + string(rune(0x202e)) + `ml.egap", "title": "Bidi", "places": [{"level": "app"}]}
+	]}`)
+	got := titles(VisibleFrom(ReadStore(meta), Here{}, Names{}))
+	if !reflect.DeepEqual(got, []string{"Ok"}) {
+		t.Fatalf("a terminal sees %v, want only Ok", got)
+	}
+}
+
 func TestVisibleFromRemovesControlCharactersFromTheTexts(t *testing.T) {
 	t.Parallel()
 	meta := clientMeta(t, `{"records": [
