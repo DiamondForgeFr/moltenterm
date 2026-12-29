@@ -5071,6 +5071,7 @@
                 "queued": "{name} est occupé : votre message part tout seul dès qu'il est libre.",
                 "unknownPrompt": "L'invite de {name} contient peut-être encore un texte d'avant le redémarrage de MoltenTerm, donc rien n'est parti. L'effacer le supprime définitivement.",
                 "shellMode": "L'invite de {name} est peut-être dans son mode shell (!), où votre message serait exécuté comme une commande, donc rien n'est parti. Effacer son invite quitte ce mode.",
+                "clearUnsafe": "MoltenTerm ne sait pas si l'invite de {name} est vide, et la touche qui l'efface ferme son agent quand elle l'est, donc rien n'est parti. Effacez-la dans son terminal, appuyez-y sur Entrée, puis réessayez.",
                 "clearAndSend": "Effacer son invite et envoyer",
                 "permission": {
                     "kind": {
@@ -13419,6 +13420,7 @@
                 "noagent": "{agent} ne tourne plus dans ce terminal : rien n'a été tapé.",
                 "noagentany": "L'agent ne tourne plus dans ce terminal : rien n'a été tapé.",
                 "gone": "{agent} n'est plus le programme au premier plan : rien n'a été tapé.",
+                "leftmidway": "{agent} a quitté le premier plan pendant que MoltenTerm tapait : le reste n'a pas été tapé.",
                 "nottaken": "Le terminal n'a pas accepté la saisie : {detail}",
                 "terminalgone": "Le terminal de l'agent est fermé ou son shell s'est terminé : rien n'a été tapé.",
                 "waiting": "{agent} attend votre réponse : répondez-lui d'abord.",
@@ -13453,6 +13455,7 @@
                 "unsettled": "L'état de {agent} n'est pas encore connu : rien n'a été tapé.",
                 "unknownprompt": "L'invite de {agent} contient peut-être un texte que MoltenTerm n'a pas vu : rien n'a été tapé.",
                 "shellmode": "L'invite de {agent} est dans son mode shell (!), où le texte serait exécuté comme une commande : rien n'a été tapé. Appuyez sur Ctrl+C dans le terminal de {agent} pour le quitter, ou effacez l'invite depuis MoltenTerm.",
+                "clearunsafe": "MoltenTerm ne sait pas si l'invite de {agent} est vide, et la touche qui l'efface ferme {agent} quand elle l'est : rien n'a été tapé. Effacez l'invite dans le terminal de {agent}, appuyez-y sur Entrée, puis réessayez.",
                 "typedshell": "Tapé dans l'invite de {agent} sans Entrée : MoltenTerm ne sait pas si elle est dans son mode shell (!). Vérifiez-le, puis appuyez sur Entrée.",
                 "shelltext": "Le texte commence par « ! », que {agent} exécuterait comme une commande shell : rien n'a été tapé.",
                 "typeddraft": "Tapé dans l'invite de {agent} sans Entrée : vous y avez peut-être un message non envoyé.",

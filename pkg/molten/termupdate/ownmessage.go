@@ -43,7 +43,7 @@ const (
 	InputReasonUnknownPrompt = "unknownprompt"
 
 	// Ctrl+C empties the whole input of Claude Code and Codex, a multi-line paste included, and does nothing else while
-	// they wait at their prompt with text in it.
+	// they wait at their prompt with text in it. On an empty one it quits Codex (codexClearKeys).
 	keyClearInput = "\x03"
 )
 
@@ -60,9 +60,10 @@ type OwnPromptFacts struct {
 	ClearConfirmed bool
 }
 
-// clearInputKey is the key that empties the agent's whole input; Ctrl+U (one line) for the agents whose Ctrl+C is not known.
+// clearInputKey is the key that empties the agent's whole input; Ctrl+U (one line) for the agents whose Ctrl+C is not
+// known. Codex has no such key: clearLineKeys.
 func clearInputKey(agent string) string {
-	if agent == molten.AgentIdClaude || agent == molten.AgentIdCodex {
+	if agent == molten.AgentIdClaude {
 		return keyClearInput
 	}
 	return keyClearLine
@@ -226,12 +227,24 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 		return AgentInputResult{}
 	}
 	if clear {
-		// Asked again right before the key: Ctrl+C would interrupt a turn that started meanwhile.
-		if r := atRest(); r.Result != "" {
-			return r
+		keys := []string{clearInputKey(agent)}
+		if agent == molten.AgentIdCodex {
+			// Ctrl+C on an empty composer quits Codex, whatever the developer chose (#3152).
+			prompt := in
+			prompt.Known = in.Known || (facts.Fresh && !facts.HumanTyped)
+			var ok bool
+			if keys, ok = clearLineKeys(agent, prompt, true); !ok {
+				return base(refusedClear(name, true))
+			}
 		}
-		if r := send(clearInputKey(agent)); r.Result != "" {
-			return r
+		for _, key := range keys {
+			// Asked again right before the key: Ctrl+C would interrupt a turn that started meanwhile.
+			if r := atRest(); r.Result != "" {
+				return r
+			}
+			if r := send(key); r.Result != "" {
+				return r
+			}
 		}
 	}
 	// The prompt is empty now, but Claude Code's Ctrl+C keeps the shell mode a "!" opened (#3094): read again after the

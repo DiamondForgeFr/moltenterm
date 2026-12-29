@@ -71,6 +71,15 @@ var (
 	ErrTerminalGone = errors.New("the terminal is closed or its shell ended")
 )
 
+// agentLeftError: the agent left the foreground between two steps: the rest was not typed.
+type agentLeftError struct {
+	name string
+}
+
+func (e agentLeftError) Error() string {
+	return fmt.Sprintf("%s left the foreground while MoltenTerm was typing: the rest was not typed.", e.name)
+}
+
 // Full-screen programs an agent starts in its own process group (its editor on Ctrl+G, a !vim or !less): the agent is
 // still in the foreground group, but these read the keys. Nothing is typed while one runs under the agent.
 var terminalPrograms = []string{
@@ -142,6 +151,8 @@ type AgentInputState struct {
 	// since a key that settles it, so a shell mode it did not see open is ruled out (#3094, shellmode.go).
 	Shell      bool
 	ShellKnown bool
+	// Holds: the watch saw text go into the prompt and no key since that could have taken it all out (#3152).
+	Holds bool
 }
 
 // AgentInputInfo is what the panel shows before a command: the mode and whether a draft may be cleared.
@@ -283,7 +294,7 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 		// A command typed into the shell mode, or after a line Ctrl+U left, would run as a shell command (#3094).
 		clear, ok := clearLineKeys(agent, in, in.Precise)
 		if !ok {
-			return base(refusedShellMode(name))
+			return base(refusedClear(name, in.Precise))
 		}
 		steps = append(clear, text, "\r")
 	case cmd.Kind == agentcontinuity.CommandInterrupt:
@@ -438,7 +449,9 @@ func (u *Updater) unreadable(blockId string, out *Outcome) AgentInputResult {
 
 // sendToForegroundAgent types steps into the terminal only while the agent process is still the shell's foreground
 // program; false: it is not, and nothing was typed. Shared by StopAgent and moltenagentinput, so both keep the same
-// guarantee. Claude Code takes text followed at once by Enter for a paste: each step goes on its own.
+// guarantee. Claude Code takes text followed at once by Enter for a paste: each step goes on its own, and the
+// foreground is read again before each: an agent may leave between two (#3152), and what follows would reach its
+// shell. agentLeftError: it left after the first step.
 func (u *Updater) sendToForegroundAgent(blockId string, agent molten.AgentProcess, shellPid int32, steps []string) (bool, error) {
 	return u.sendSteps(blockId, agent, shellPid, steps, false)
 }
@@ -457,7 +470,10 @@ func (u *Updater) sendSteps(blockId string, agent molten.AgentProcess, shellPid 
 	if u.foregroundBlocker(agent, shellPid) != "" {
 		return false, nil
 	}
-	for _, step := range steps {
+	for i, step := range steps {
+		if i > 0 && u.foregroundBlocker(agent, shellPid) != "" {
+			return true, agentLeftError{name: molten.AgentDisplayName(agent.Agent)}
+		}
 		data := []byte(step)
 		takeBack := func() {}
 		if own && u.env.ExpectOwn != nil {

@@ -111,6 +111,9 @@ type promptScan struct {
 	chars   int
 	// lines: the draft holds a new line, so Ctrl+U, which empties one line, does not empty the prompt.
 	lines bool
+	// holds: text went in and no key seen since could have taken it all out: the proof Codex's Ctrl+C needs (#3152).
+	// draft is weaker: it also stands for what the watch cannot tell.
+	holds bool
 }
 
 // hasShellMode: the agents whose shell mode the watch follows; another agent's keys never change the two flags.
@@ -118,11 +121,22 @@ func hasShellMode(agent string) bool {
 	return agent == molten.AgentIdClaude || agent == molten.AgentIdCodex || agent == molten.AgentIdKimi
 }
 
-func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
+func scanPrompt(data []byte, s promptScan, ctx scanContext) (rtn promptScan) {
 	shellAgent := hasShellMode(ctx.agent)
 	s.recalled = false
+	if onlyTerminalReplies(data) {
+		// The focus leaving the terminal, as the developer goes to the command panel, takes nothing out of the line.
+		held := s.holds
+		defer func() { rtn.holds = held }()
+	}
 	emptied := func() {
-		s.draft, s.lines, s.counted, s.chars = false, false, true, 0
+		s.draft, s.lines, s.counted, s.chars, s.holds = false, false, true, 0, false
+	}
+	// unseen: a key put something in the line, or nothing, and the watch cannot tell. On Codex it may be several lines:
+	// Ctrl+U then proves nothing, since text typed after it would go with what is left (#3152).
+	unseen := func() {
+		s.draft, s.recalled, s.shellKnown, s.counted, s.holds = true, true, false, false, false
+		s.lines = s.lines || ctx.agent == molten.AgentIdCodex
 	}
 	printable := func(c byte) {
 		opens := c == '!' && ((!s.inPaste && !s.draft) || (s.inPaste && s.first))
@@ -139,7 +153,7 @@ func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 		if s.inPaste {
 			s.counted = false
 		}
-		s.draft = true
+		s.draft, s.holds = true, true
 	}
 	for i := 0; i < len(data); i++ {
 		c := data[i]
@@ -156,7 +170,7 @@ func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 			}
 			if next != '[' && next != 'O' {
 				// Alt with a key: a word move or deletion the watch does not follow.
-				s.counted = false
+				s.counted, s.holds = false, false
 				i++
 				continue
 			}
@@ -175,11 +189,14 @@ func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 					s.inPaste = false
 				case !s.inPaste && params == "" && (data[j] == 'A' || data[j] == 'B'):
 					// A recalled "!…" line may also bring its shell mode back.
-					s.draft, s.recalled, s.shellKnown, s.counted = true, true, false, false
+					unseen()
 				case data[j] == 'Z' || data[j] == 'A' || data[j] == 'B':
 					// Shift+Tab and the modified arrows (effort keys) leave the line as it is.
-				default:
+				case data[j] == 'C' || data[j] == 'D' || data[j] == 'H' || data[j] == 'F':
+					// Left, Right, Home and End move the cursor in the text.
 					s.counted = false
+				default:
+					s.counted, s.holds = false, false
 				}
 			}
 			i = j
@@ -199,7 +216,7 @@ func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 		case c == 0x15:
 			if s.lines {
 				// One line of several is gone: the others stay, and where the cursor is is not known.
-				s.counted = false
+				s.counted, s.holds = false, false
 				continue
 			}
 			emptied()
@@ -216,10 +233,13 @@ func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 			if c != 0x0c && c != 0x0f {
 				s.counted = false
 			}
+			if c == 0x04 || c == 0x0b || c == 0x17 {
+				s.holds = false
+			}
 		default:
 			// A control key the watch does not follow (Ctrl+Y, Ctrl+P, Ctrl+N, Ctrl+R, Ctrl+G, Tab...) may put text, or
 			// a line of the history and its mode, in the prompt.
-			s.draft, s.recalled, s.shellKnown, s.counted = true, true, false, false
+			unseen()
 		}
 	}
 	return s
@@ -236,12 +256,15 @@ func backspace(s promptScan, ctx scanContext, shellAgent bool) promptScan {
 		s.chars--
 		if s.chars == 0 {
 			// Back to the line as it was right after the "!", or to an empty one.
-			s.draft, s.lines = s.shell, false
+			s.draft, s.lines, s.holds = s.shell, false, s.shell
 		}
-	case s.counted && shellAgent && s.shell:
-		s.shell, s.shellKnown, s.draft = false, true, false
+	case s.counted && shellAgent && (s.shell || ctx.agent == molten.AgentIdCodex):
+		// Codex's Ctrl+C may not go on an empty line, so this Backspace is what settles a mode the watch did not follow.
+		s.shell, s.shellKnown, s.draft, s.holds = false, true, false, false
 	case !s.counted && !s.draft && ctx.known && shellAgent:
-		s.shell, s.shellKnown = false, true
+		s.shell, s.shellKnown, s.holds = false, true, false
+	case !s.counted:
+		s.holds = false
 	}
 	return s
 }
@@ -278,8 +301,12 @@ type paneInput struct {
 	counted bool
 	chars   int
 	lines   bool
-	mode    string
-	modes   []string
+	// holds: see promptScan.
+	holds bool
+	// sentInTurn: an Enter was typed while the agent worked (Codex, #3152).
+	sentInTurn bool
+	mode       string
+	modes      []string
 	// foreign: some of the draft was typed by someone other than MoltenTerm.
 	foreign bool
 	// known: the watch saw this prompt emptied.
@@ -560,7 +587,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	p := w.paneLocked(blockId, run)
 	s := scanPrompt(data, promptScan{
 		draft: p.draft, inPaste: p.inPaste, first: p.pasteFirst, shell: p.shell, shellKnown: p.shellKnown,
-		counted: p.counted && p.known, chars: p.chars, lines: p.lines,
+		counted: p.counted && p.known, chars: p.chars, lines: p.lines, holds: p.holds,
 	}, scanContext{agent: run.Agent, atPrompt: run.State != molten.AgentStateWorking, known: p.known})
 	p.inPaste, p.pasteFirst = s.inPaste, s.first
 	// Keys typed while the agent waits answer its own question ("1", "y" pick a choice without Enter): they leave the
@@ -568,9 +595,13 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	if run.State == molten.AgentStateWaiting {
 		return nil, false
 	}
+	if p.stopsQueueLocked(run, data, s) {
+		s = promptScan{draft: true, recalled: true, lines: true}
+		p.known = false
+	}
 	draft := s.draft
 	p.draft, p.shell, p.shellKnown = draft, s.shell, s.shellKnown
-	p.counted, p.chars, p.lines = s.counted, s.chars, s.lines
+	p.counted, p.chars, p.lines, p.holds = s.counted, s.chars, s.lines, s.holds
 	was := p.foreign
 	emptied := false
 	switch {
@@ -594,6 +625,24 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		return tell, false
 	}
 	return nil, false
+}
+
+// stopsQueueLocked: the key interrupts a turn of Codex during which a message was sent. Codex then puts that message
+// back in its composer, or sends it by itself (rust-v0.180.0, chatwidget/input_restore.rs), and the watch cannot tell
+// which (#3152).
+func (p *paneInput) stopsQueueLocked(run molten.AgentRunInfo, data []byte, s promptScan) bool {
+	if run.Agent != molten.AgentIdCodex || run.State != molten.AgentStateWorking {
+		p.sentInTurn = false
+		return false
+	}
+	if key := string(data); p.sentInTurn && (key == keyEscape || key == keyClearInput) {
+		p.sentInTurn = false
+		return true
+	}
+	if !s.draft && bytes.ContainsRune(data, '\r') {
+		p.sentInTurn = true
+	}
+	return false
 }
 
 func (w *inputWatch) output(blockId string, data []byte) {
@@ -658,5 +707,6 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 		Precise:    precise,
 		Shell:      p.shell,
 		ShellKnown: p.shellKnown,
+		Holds:      p.holds,
 	}
 }

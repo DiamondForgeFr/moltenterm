@@ -343,7 +343,8 @@ func TestATextStartingWithABangStaysAMessage(t *testing.T) {
 
 // #3094 AC-5: Codex's shell mode. Its Ctrl+C leaves it, so a prompt a human emptied with Ctrl+C takes the message; its
 // Ctrl+U keeps it, and no key MoltenTerm may send before a paste is documented to leave it: nothing is typed, and the
-// refusal names a key that does. A command MoltenTerm types after its own clear gets Ctrl+C, at rest only.
+// refusal names a key that does. A command MoltenTerm types on that emptied line gets a Backspace first, at rest only:
+// Ctrl+C could quit Codex there (#3152).
 func TestCodexShellMode(t *testing.T) {
 	for _, path := range submitPaths {
 		st := makeShellTerm(t, molten.AgentIdCodex)
@@ -370,7 +371,7 @@ func TestCodexShellMode(t *testing.T) {
 	st := makeShellTerm(t, molten.AgentIdCodex)
 	st.human("\x03!ls\x15")
 	r := st.u.AgentInput(context.Background(), AgentInputRequest{BlockId: "b1", Agent: "codex", Action: agentcontinuity.ActionNew})
-	if got := st.lastSubmitted(t); r.Result != InputSent || got.shell || got.text != "/new" || st.f.input[0] != keyClearInput {
+	if got := st.lastSubmitted(t); r.Result != InputSent || got.shell || got.text != "/new" || strings.Join(st.f.input[:2], "|") != keyBackspace+"|"+keyClearLine {
 		t.Fatalf("a slash command: %+v, submitted %+v, typed %q", r, got, st.f.input)
 	}
 	// Without the agent's states, Ctrl+C could cut a turn: a mode not ruled out refuses.
@@ -634,10 +635,13 @@ func TestControlKeysTheWatchDoesNotFollowMarkADraft(t *testing.T) {
 	}
 }
 
-// #3094 review, finding 6: StopAgent never submits its exit command into Codex's shell mode: Escape, then Ctrl+C,
-// which leaves it, then /exit.
+// #3094 review, finding 6: StopAgent never submits its exit command into Codex's shell mode: Escape, then what leaves
+// it, then /exit. Ctrl+C goes only over a line that holds something (#3152).
 func TestStopAgentLeavesCodexsShellMode(t *testing.T) {
-	for _, keys := range []string{"\x03!ls\x15", "!ls"} {
+	for keys, clear := range map[string]string{
+		"\x03!ls\x15": keyBackspace + "|" + keyClearLine,
+		"!ls":         pasteStart + " " + pasteEnd + "|" + keyClearInput,
+	} {
 		st := makeShellTerm(t, molten.AgentIdCodex)
 		st.human(keys)
 		agent := molten.AgentProcess{Agent: "codex", Pid: 200, StartMs: 4000}
@@ -645,8 +649,8 @@ func TestStopAgentLeavesCodexsShellMode(t *testing.T) {
 		if got := st.lastSubmitted(t); got.shell || got.text != "/exit" {
 			t.Fatalf("%q: submitted %+v, typed %q", keys, got, st.f.input)
 		}
-		if strings.Join(st.f.input[:2], "|") != keyEscape+"|"+keyClearInput {
-			t.Fatalf("%q: not Escape then Ctrl+C: %q", keys, st.f.input)
+		if strings.Join(st.f.input[:3], "|") != keyEscape+"|"+clear {
+			t.Fatalf("%q: not Escape then the clear: %q", keys, st.f.input)
 		}
 	}
 }

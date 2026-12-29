@@ -257,6 +257,7 @@ const FailedNoteKeys = new Map<string, string>([
     ["humandraft", "boss.panel.talk.humanDraft"],
     ["unknownprompt", "boss.panel.talk.unknownPrompt"],
     ["shellmode", "boss.panel.talk.shellMode"],
+    ["clearunsafe", "boss.panel.talk.clearUnsafe"],
     ["noagent", "boss.panel.talk.agentStopped"],
     ["agentended", "boss.panel.talk.agentEnded"],
     ["terminalwaits", "boss.panel.talk.terminalWaits"],

@@ -85,6 +85,9 @@ const (
 	// ReasonShellMode: his prompt may be in its shell mode (!), where the message would run as a command; nothing was
 	// typed, and emptying the prompt (Request.ClearPrompt) leaves the mode (#3094).
 	ReasonShellMode = "shellmode"
+	// ReasonClearUnsafe: his prompt may be empty, and the key that would empty it closes his agent then (Codex): nothing
+	// was typed, and Request.ClearPrompt changes nothing (#3152).
+	ReasonClearUnsafe = "clearunsafe"
 	// ReasonUnsettled: his agent did not come to rest at its prompt (its turn or a call never ended) (#2257).
 	ReasonUnsettled = "unsettled"
 	// ReasonAgentEnded: the agent MoltenTerm just started for the message did not stay (it ended at once, or never
@@ -296,6 +299,8 @@ type TypeOutcome struct {
 	// ShellMode: the prompt may be in its shell mode (!), where the message would run as a command: nothing was typed
 	// (#3094).
 	ShellMode bool
+	// ClearUnsafe: emptying the prompt could close the agent (#3152): nothing was typed.
+	ClearUnsafe bool
 	// Unsettled: with Retry, the agent is not known to be at rest (a turn or a call whose end never came).
 	Unsettled bool
 	Message   string
@@ -1201,6 +1206,9 @@ func (s *Service) deliver(ctx context.Context, req Request, blockId string, text
 		}
 		if out.ShellMode {
 			return delivery{Status: StatusFailed, Reason: ReasonShellMode, Message: out.Message}
+		}
+		if out.ClearUnsafe {
+			return delivery{Status: StatusFailed, Reason: ReasonClearUnsafe, Message: out.Message}
 		}
 		// The agent just started shows in the terminal a moment after its command; one that was there and ended does not
 		// come back: the caller starts it again (#3106).

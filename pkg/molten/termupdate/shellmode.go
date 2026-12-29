@@ -20,8 +20,8 @@ import (
 //     measured on Claude Code 2.1.358), and it is never sent where the line may hold someone's text;
 //   - Codex: no key MoltenTerm may send before a paste is documented to leave its mode. A mode the watch saw open
 //     refuses; a mode it did not follow (the process ran before the watch) gets the text without Enter. Its Ctrl+C
-//     resets the composer and its mode (rust-v0.180.0, chat_composer.rs: clear_for_ctrl_c), so where MoltenTerm
-//     empties the prompt anyway it does it with Ctrl+C;
+//     resets the composer and its mode (rust-v0.180.0, chat_composer.rs: clear_for_ctrl_c), but only a composer that
+//     holds something: on an empty one it quits Codex (codexClearKeys, #3152);
 //   - Kimi Code opens the same mode with "!" (its documentation) and is treated as Claude Code: the watch follows the
 //     mode and a Backspace goes first. That key is not measured on Kimi Code (#2899, review of the file panel's give);
 //   - a text that itself starts with "!" never opens the mode (promptText);
@@ -39,6 +39,9 @@ const (
 	InputReasonShellMode = "shellmode"
 	// InputReasonShellText: the text starts with "!", which this agent would run as a shell command: nothing was typed.
 	InputReasonShellText = "shelltext"
+	// InputReasonClearUnsafe: nothing proves whether the prompt is empty, and the key that would empty it closes this
+	// agent when it is (Codex, #3152): nothing was typed.
+	InputReasonClearUnsafe = "clearunsafe"
 )
 
 // shellExit is how a prompt believed empty leaves its shell mode before text goes in.
@@ -109,30 +112,56 @@ func makePromptEntry(agent string, name string, text string, empty bool, in Agen
 }
 
 // clearLineKeys returns the keys that empty the prompt before a command MoltenTerm types with Enter, the shell mode
-// included. Ctrl+U empties one line and keeps the mode, so Claude Code and Codex get Ctrl+C, which empties the whole
-// input, wherever the prompt may hold more than one line (a draft, a prompt not seen emptied) or Codex may be in its
-// mode; Claude Code then gets what leaves the mode, which its Ctrl+C keeps. atRest: the agent is known to be at its
-// prompt, so Ctrl+C cannot interrupt a turn; without it Ctrl+U goes instead, and a Codex prompt whose mode is not
-// ruled out refuses (ok false).
+// included; ok false: no key is safe, and nothing may be typed. Ctrl+U empties one line and keeps the mode, so Claude
+// Code gets Ctrl+C, which empties the whole input, wherever the prompt may hold more than one line (a draft, a prompt
+// not seen emptied), then what leaves the mode, which its Ctrl+C keeps. atRest: the agent is known to be at its prompt,
+// so Ctrl+C cannot interrupt a turn; without it Ctrl+U goes instead.
 func clearLineKeys(agent string, in AgentInputState, atRest bool) ([]string, bool) {
-	ruledOut := in.ShellKnown && !in.Shell
-	whole := in.Own || in.Foreign || !in.Known
 	switch agent {
 	case molten.AgentIdClaude:
 		clear := keyClearLine
-		if whole && atRest {
+		if atRest && (in.Own || in.Foreign || !in.Known) {
 			clear = keyClearInput
 		}
 		return append([]string{clear}, leaveShellMode(agent, in).keys...), true
 	case molten.AgentIdCodex:
-		switch {
-		case (whole || !ruledOut) && atRest:
-			return []string{keyClearInput}, true
-		case !ruledOut:
-			return nil, false
-		}
+		return codexClearKeys(in, atRest)
 	}
 	return []string{keyClearLine}, true
+}
+
+// codexClearKeys is clearLineKeys for Codex, whose Ctrl+C quits it when its composer is empty (rust-v0.180.0,
+// chatwidget/interaction.rs: on_ctrl_c; #3152). It empties the composer, text, attachments and mode, only when that
+// holds something, so Ctrl+C goes only where the watch saw text go in and stay. Read in its source, not played on a
+// real Codex:
+//   - a composer seen emptied gets Ctrl+U, after a Backspace when its shell mode may be open: on an empty composer
+//     Backspace leaves that mode, or changes nothing;
+//   - a composer that holds text gets a pasted space, then Ctrl+C. The space is for a text the watch counted and Codex
+//     put elsewhere (a digit a menu took, the "?" of its shortcuts): Ctrl+C never finds the composer empty;
+//   - any other one is refused.
+func codexClearKeys(in AgentInputState, atRest bool) ([]string, bool) {
+	ruledOut := in.ShellKnown && !in.Shell
+	empty := in.Known && !in.Own && !in.Foreign
+	switch {
+	case ruledOut && (empty || !atRest):
+		return []string{keyClearLine}, true
+	case !atRest:
+		return nil, false
+	case empty:
+		return []string{keyBackspace, keyClearLine}, true
+	case in.Holds:
+		return []string{pasteStart + " " + pasteEnd, keyClearInput}, true
+	}
+	return nil, false
+}
+
+// refusedClear is the refusal of clearLineKeys: atRest tells which of its two reasons it was.
+func refusedClear(name string, atRest bool) AgentInputResult {
+	if !atRest {
+		return refusedShellMode(name)
+	}
+	return refused(InputReasonClearUnsafe, uimsg.Make("termupdate.line.clearunsafe", "agent", name),
+		fmt.Sprintf("MoltenTerm cannot tell whether %s's prompt is empty, and the key that clears it closes %s when it is: nothing was typed. Clear the prompt in %s's terminal, press Enter there, then try again.", name, name, name))
 }
 
 func refusedShellMode(name string) AgentInputResult {

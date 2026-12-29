@@ -71,11 +71,13 @@ func TestRestartRefusesAModeItCannotPass(t *testing.T) {
 	}
 }
 
+// codexTerm has no input watch: nothing tells what its composer holds, so it gets Ctrl+D rather than Ctrl+C and /exit
+// (#3152).
 func codexTerm() *fakeTerm {
 	return &fakeTerm{
 		procs:  []proctree.Proc{shellAt(false), {Pid: 200, Ppid: 100, Pgid: 200, Tpgid: 200, Name: "codex", StartMs: 4000}},
 		run:    molten.AgentRunInfo{BlockId: "b1", Agent: "codex", Running: true, State: molten.AgentStateIdle},
-		exitOn: "\x1b\x03/exit\r",
+		exitOn: "\x1b" + strings.Repeat("\x05", 64) + "\x04",
 	}
 }
 

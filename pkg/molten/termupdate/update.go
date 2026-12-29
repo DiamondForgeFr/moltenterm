@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -494,17 +495,19 @@ const (
 // Escape, which answers No to a question the agent may be asking (an agent without hooks looks idle while it asks),
 // clears an unsent draft, and types the exit command. Shared with FR-CONT-010.
 func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter, agent molten.AgentProcess, shellPid int32) string {
-	exit := adapter.Exit()
-	// Typed into the shell mode, the exit command would run as a shell command (#3094): the clear takes the prompt out
-	// of it. Escape already stops a turn the agent may be in, so its Ctrl+C interrupts nothing more.
-	clear, _ := clearLineKeys(agent.Agent, u.inputState(blockId), true)
-	keys := append([]string{keyEscape}, clear...)
 	// MoltenTerm's own keys (#3108): a restart or an update of a terminal of Brokk's session never reads as a human's.
-	sent, err := u.sendSteps(blockId, agent, shellPid, append(keys, exit.Command, "\r"), true)
+	sent, err := u.sendSteps(blockId, agent, shellPid, exitSteps(agent.Agent, adapter.Exit().Command, u.inputState(blockId)), true)
 	if !sent {
 		return StopChanged
 	}
-	if err != nil {
+	var left agentLeftError
+	if errors.As(err, &left) {
+		// It may have left because it ended, which is what was asked: the wait below tells. Else another program is in
+		// front of it now.
+		if table, terr := u.env.ReadTable(); terr != nil || table.Same(agent.Pid, agent.StartMs) {
+			return StopChanged
+		}
+	} else if err != nil {
 		return StopNoInput
 	}
 	deadline := u.env.Now().Add(AgentExitTimeout)
@@ -527,6 +530,29 @@ func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter
 		}
 		u.env.Sleep(pollInterval)
 	}
+}
+
+const (
+	keyLineEnd     = "\x05"
+	keyExitIfEmpty = "\x04"
+	// maxDraftLines: Codex's Ctrl+E goes to the end of the line, then to the end of the next one.
+	maxDraftLines = 64
+)
+
+// exitSteps are the keys that ask an agent at rest to exit. Typed into the shell mode, the exit command would run as a
+// shell command (#3094): the clear takes the prompt out of it. Escape already stops a turn the agent may be in, so
+// Ctrl+C interrupts nothing more.
+//
+// When nothing tells what Codex's composer holds (#3152), it is neither cleared nor typed into: Ctrl+D quits Codex when
+// its composer is empty, as /exit does, and otherwise deletes the character after the cursor, so the cursor goes to the
+// end first and a person's text stays whole, with Codex still running (rust-v0.180.0, chatwidget/interaction.rs:
+// on_ctrl_d, and bottom_pane/textarea.rs: read, not played on a real Codex).
+func exitSteps(agent string, command string, in AgentInputState) []string {
+	clear, ok := clearLineKeys(agent, in, true)
+	if !ok {
+		return []string{keyEscape, strings.Repeat(keyLineEnd, maxDraftLines), keyExitIfEmpty}
+	}
+	return append(append([]string{keyEscape}, clear...), command, "\r")
 }
 
 func inForeground(table *proctree.Table, shellPid int32, pid int32) bool {
