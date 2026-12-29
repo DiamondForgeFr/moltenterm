@@ -13,6 +13,14 @@ import (
 // #3104: the dialogs of a Codex pane (the model at the top of codexdialogs.go). Two properties: no state a typer accepts
 // while a dialog may be open, and an answered dialog stops waiting by itself.
 
+// The notifications of Codex 0.167.0 (tui/src/chatwidget: tool_requests.rs, turn_runtime.rs, notifications.rs): a question
+// is announced with the plan's own words, then its header or how many there are.
+const (
+	codexOneQuestion  = "\x1b]9;Plan mode prompt: Database\x07"
+	codexTwoQuestions = "\x1b]9;Plan mode prompt: 2 questions requested\x07"
+	codexPlanPrompt   = "\x1b]9;Plan mode prompt: Implement this plan?\x07"
+)
+
 func codexSubWait(id string) molten.AgentStateRequest {
 	return molten.AgentStateRequest{State: molten.AgentStateWaiting, WaitFor: id, TurnId: "turn-1", Message: "Approve " + id}
 }
@@ -104,7 +112,7 @@ func TestCodexOneKeyAnswersOneDialog(t *testing.T) {
 	t.Run("an approval no hook reports, and a question, are dialogs of their own", func(t *testing.T) {
 		h, _ := codexSubPane(t, "sub-1")
 		h.out("b1", "\x1b]9;Approval requested: ls\x07")
-		h.out("b1", "\x1b]9;Question requested: which file?\x07")
+		h.out("b1", codexOneQuestion)
 		h.key("\r")
 		wantCodexState(t, h, molten.AgentStateWaiting, "the hook's request and its notification are one, the question is another")
 		h.key("\r")
@@ -157,6 +165,84 @@ func TestCodexTypingGoesOnBeforeTheDialogIsDrawn(t *testing.T) {
 	h.clock = h.clock.Add(time.Second)
 	h.key("\r")
 	wantCodexState(t, h, molten.AgentStateWaiting, "Enter sent the message typed a second before")
+}
+
+// Codex counts the keys that correct a prompt as typing too.
+func TestCodexCorrectingThePromptHoldsTheDialogBack(t *testing.T) {
+	for _, key := range []string{"\x7f", "\b", "\t", "\x1b[3~"} {
+		h, _ := codexSubPane(t)
+		h.key("run the tets")
+		codexReport(t, h, codexSubWait("sub-1"))
+		h.clock = h.clock.Add(time.Second)
+		h.key(key)
+		h.clock = h.clock.Add(time.Second)
+		h.key("\r")
+		wantCodexState(t, h, molten.AgentStateWaiting, "Enter sent the message corrected a second before")
+	}
+}
+
+// A question is a dialog of the main session: its turn's work or end closes it, and it is no plan's dialog.
+func TestCodexQuestion(t *testing.T) {
+	asked := func(t *testing.T, text string) (*agentHarness, *codexRollout) {
+		t.Helper()
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		h.out("b1", text)
+		wantCodexState(t, h, molten.AgentStateWaiting, "it asks")
+		if msg := planMessage(h); msg == rolloutPlanMessage {
+			t.Fatal("it is no plan's dialog")
+		}
+		return h, r
+	}
+	for _, text := range []string{codexOneQuestion, codexTwoQuestions, "\x1b]9;Plan mode prompt: Question requested\x07"} {
+		t.Run("the turn works on "+text, func(t *testing.T) {
+			h, _ := asked(t, text)
+			codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+			settleFor(h, 2*dialogCharGrace)
+			wantCodexState(t, h, molten.AgentStateWorking, "answered")
+		})
+	}
+	for _, key := range []string{"\r", "1"} {
+		t.Run("answered, the turn ends, key "+key, func(t *testing.T) {
+			h, r := asked(t, codexOneQuestion)
+			h.key(key)
+			settleFor(h, 2*dialogCharGrace)
+			wantCodexState(t, h, molten.AgentStateWorking, "answered: its turn goes on")
+			codexReport(t, h, codexDone("turn-1"))
+			codexTurnEnded(h, r, "turn-1")
+			wantRest(t, h, "and ends")
+		})
+		t.Run("answered, then the same turn completes a plan, key "+key, func(t *testing.T) {
+			h, r := asked(t, codexOneQuestion)
+			h.key(key)
+			settleFor(h, 2*dialogCharGrace)
+			h.states.flush()
+			from := len(h.published)
+			r.write(codexPlanItem(h.clock, "turn-1"))
+			codexReport(t, h, codexDone("turn-1"))
+			h.states.flush()
+			h.out("b1", codexPlanPrompt)
+			codexTurnEnded(h, r, "turn-1")
+			wantCodexState(t, h, molten.AgentStateWaiting, "the plan's dialog is open")
+			if msg := planMessage(h); msg != rolloutPlanMessage {
+				t.Fatalf("message %q", msg)
+			}
+			noRest(t, published(h, from))
+			h.key("\x1b")
+			wantRest(t, h, "it was one dialog")
+		})
+	}
+	t.Run("two questions, a digit on each", func(t *testing.T) {
+		h, _ := asked(t, codexTwoQuestions)
+		h.key("1")
+		h.settle(time.Second)
+		h.key("2")
+		wantCodexState(t, h, molten.AgentStateWorking, "the second digit is an answer too")
+		h.settle(time.Second)
+		h.key("1")
+		codexReport(t, h, codexMainWait())
+		wantCodexState(t, h, molten.AgentStateWaiting, "three digits are one dialog's: the next request waits")
+	})
 }
 
 // A sub-agent's dialog answered while the main session works stops waiting, however it was answered.
@@ -215,6 +301,12 @@ func TestCodexShortcut(t *testing.T) {
 		settleFor(h, dialogCharGrace+time.Second)
 		wantCodexState(t, h, molten.AgentStateWaiting, "and time does not confirm it")
 	})
+	t.Run("a second one with no dialog left takes it back", func(t *testing.T) {
+		h, _ := codexSubPane(t, "sub-1")
+		h.key("a", "n")
+		settleFor(h, dialogCharGrace+time.Second)
+		wantCodexState(t, h, molten.AgentStateWaiting, "it was the start of a text")
+	})
 	t.Run("an arrow is no text", func(t *testing.T) {
 		h, _ := codexSubPane(t, "sub-1")
 		h.key("y", "\x1b[A")
@@ -240,7 +332,7 @@ func TestCodexShortcut(t *testing.T) {
 	t.Run("a digit then Enter is one answer", func(t *testing.T) {
 		h, _ := codexSubPane(t, "sub-1", "sub-2")
 		h.key("2", "\r")
-		wantCodexState(t, h, molten.AgentStateWaiting, "the digit may only have moved the selection")
+		wantCodexState(t, h, molten.AgentStateWaiting, "the digit and Enter may have been for the same dialog")
 	})
 	t.Run("the main session's dialog", func(t *testing.T) {
 		h, r := codexPane(t)
@@ -555,6 +647,27 @@ func TestCodexDialogSources(t *testing.T) {
 		h.key("y")
 		settleFor(h, dialogCharGrace+time.Second)
 		wantRest(t, h, "answered")
+	})
+	t.Run("no rollout linked, the plan refused with Enter", func(t *testing.T) {
+		h := makeAgentHarness()
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+		codexReport(t, h, codexDone("turn-1"))
+		h.out("b1", codexPlanPrompt)
+		h.key("\x1b[B", "\x1b[B", "\r")
+		wantCodexState(t, h, molten.AgentStateWorking, "Enter most often accepts the plan")
+		settleFor(h, time.Minute)
+		wantRest(t, h, "no turn began: the output's quiet ends the work")
+	})
+	t.Run("the plan refused with Enter, then another rollout linked", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexPlanItem(h.clock, "turn-1"))
+		codexTurnEnded(h, r, "turn-1")
+		h.key("\r")
+		rec := h.states.records["b1"]
+		h.states.setRollout("b1", molten.AgentIdCodex, rec.pid, rec.pidStart, makeCodexRollout(t).path)
+		settleFor(h, time.Minute)
+		wantRest(t, h, "no rollout tells of a turn: the output's quiet ends the work")
 	})
 	t.Run("no rollout linked, the main session's done", func(t *testing.T) {
 		h := makeAgentHarness()
