@@ -924,7 +924,7 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 			// below is read with it now.
 			p.pid, p.pidStart = run.Pid, run.PidStartMs
 			if w.followedSince(blockId, run, true) {
-				p.known, p.shellKnown = true, true
+				p.known, p.shellKnown = !w.typedAheadLocked(blockId), true
 			} else if codex && p.sentAt <= run.PidStartMs {
 				// An Enter typed ahead of the process emptied no composer: Codex reads that line once it runs.
 				p.known, p.shellKnown, p.counted = false, false, false
@@ -943,7 +943,7 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 	next := &paneInput{run: run.Started, pid: run.Pid, pidStart: run.PidStartMs}
 	// A process the watch saw start had every key followed: its prompt started empty and in the normal mode (#3094).
 	followed := w.followedSince(blockId, run, p != nil)
-	next.known, next.shellKnown = followed, followed
+	next.known, next.shellKnown = followed && !w.typedAheadLocked(blockId), followed
 	if codex && !followed {
 		// Its mode alone keeps the rule of #3094.
 		next.shellKnown = run.PidStartMs > w.since && run.PidStartMs > w.blind[blockId]
@@ -999,6 +999,12 @@ func (w *inputWatch) followedSince(blockId string, run molten.AgentRunInfo, othe
 	}
 	return run.PidStartMs > 0 && run.PidStartMs > w.since && run.PidStartMs > w.blind[blockId] &&
 		(!other || w.heard[blockId] < run.PidStartMs)
+}
+
+// typedAheadLocked: something was typed after the last Enter of the terminal, so a process that starts now may read it into
+// its prompt, which is then not known to be empty.
+func (w *inputWatch) typedAheadLocked(blockId string) bool {
+	return len(w.line[blockId]) > 0
 }
 
 // forget drops what the watch knew of a terminal where no agent runs; the key it took there is one it could not
