@@ -272,6 +272,16 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 		}
 	}
 	in := u.inputState(req.BlockId)
+	// A command typed into the shell mode, or after a line Ctrl+U left, would run as a shell command (#3094). Asked before
+	// the confirmation: the user never agrees to a clear that cannot be done (#3152).
+	clear, ok := clearLineKeys(agent, in, in.Precise)
+	if cmd.Kind == agentcontinuity.CommandSlash && !ok {
+		// Its Escape could stop a turn where no hook says the agent is at rest.
+		if cmd.Action == agentcontinuity.ActionQuit && in.Precise {
+			return base(u.quitIfEmpty(req.BlockId, st, name))
+		}
+		return base(refusedClear(name, in.Precise))
+	}
 	if cmd.ClearsLine() && !req.ConfirmedDraft && in.Draft {
 		return base(refused(InputReasonDraft, uimsg.Make("termupdate.input.draft", "agent", name),
 			fmt.Sprintf("An unsent message in %s will be cleared.", name)))
@@ -291,11 +301,6 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 			text = st.adapter.Exit().Command
 			shown = text
 		}
-		// A command typed into the shell mode, or after a line Ctrl+U left, would run as a shell command (#3094).
-		clear, ok := clearLineKeys(agent, in, in.Precise)
-		if !ok {
-			return base(refusedClear(name, in.Precise))
-		}
 		steps = append(clear, text, "\r")
 	case cmd.Kind == agentcontinuity.CommandInterrupt:
 		shown, interrupt = "the interrupt key", true
@@ -311,6 +316,20 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 		return base(sentResult(uimsg.Make("termupdate.input.sentinterrupt", "agent", name), fmt.Sprintf("Sent %s to %s.", shown, name)))
 	}
 	return base(sentResult(uimsg.Make("termupdate.input.sent", "agent", name, "text", shown), fmt.Sprintf("Sent %s to %s.", shown, name)))
+}
+
+// quitIfEmpty is Quit where the prompt cannot be cleared safely: the way out of a restart (exitIfEmptySteps). It takes
+// nothing out of the prompt, so it asks no confirmation.
+func (u *Updater) quitIfEmpty(blockId string, st shellState, name string) AgentInputResult {
+	sent, err := u.sendToForegroundAgent(blockId, st.agent, st.shell.Pid, exitIfEmptySteps())
+	if err != nil {
+		return refusedNotTaken(err)
+	}
+	if !sent {
+		return refusedGone(name)
+	}
+	return sentResult(uimsg.Make("termupdate.input.askedquit", "agent", name),
+		fmt.Sprintf("Asked %s to quit. If it stays open, its prompt holds text that was not sent: send or delete it first.", name))
 }
 
 // stepMode presses Shift+Tab until the agent shows the requested mode. Each press waits for the agent to draw its

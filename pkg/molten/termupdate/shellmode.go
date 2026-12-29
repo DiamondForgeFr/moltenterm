@@ -161,7 +161,7 @@ func refusedClear(name string, atRest bool) AgentInputResult {
 		return refusedShellMode(name)
 	}
 	return refused(InputReasonClearUnsafe, uimsg.Make("termupdate.line.clearunsafe", "agent", name),
-		fmt.Sprintf("MoltenTerm cannot tell whether %s's prompt is empty, and the key that clears it closes %s when it is: nothing was typed. Clear the prompt in %s's terminal, press Enter there, then try again.", name, name, name))
+		fmt.Sprintf("MoltenTerm cannot tell whether %s's prompt is empty: nothing was typed. In %s's terminal, if the prompt is empty, press Enter; if it holds text, send it, or delete it and press Enter. Then try again. Do not press Ctrl+C there: on an empty prompt it closes %s.", name, name, name))
 }
 
 func refusedShellMode(name string) AgentInputResult {

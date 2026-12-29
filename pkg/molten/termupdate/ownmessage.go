@@ -201,6 +201,17 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 	in := u.inputState(blockId)
 	// Known: the watch saw the prompt emptied since; a session MoltenTerm just started has an empty prompt too.
 	known := in.Known || facts.Fresh
+	keys := []string{clearInputKey(agent)}
+	if agent == molten.AgentIdCodex {
+		// Ctrl+C on an empty composer quits Codex, whatever the developer chooses (#3152): refused at once, rather than
+		// after a clear offered to him that can only fail.
+		prompt := in
+		prompt.Known = in.Known || (facts.Fresh && !facts.HumanTyped)
+		var ok bool
+		if keys, ok = clearLineKeys(agent, prompt, true); !ok {
+			return base(refusedClear(name, true))
+		}
+	}
 	clear := false
 	switch {
 	case facts.ClearConfirmed:
@@ -227,16 +238,6 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 		return AgentInputResult{}
 	}
 	if clear {
-		keys := []string{clearInputKey(agent)}
-		if agent == molten.AgentIdCodex {
-			// Ctrl+C on an empty composer quits Codex, whatever the developer chose (#3152).
-			prompt := in
-			prompt.Known = in.Known || (facts.Fresh && !facts.HumanTyped)
-			var ok bool
-			if keys, ok = clearLineKeys(agent, prompt, true); !ok {
-				return base(refusedClear(name, true))
-			}
-		}
 		for _, key := range keys {
 			// Asked again right before the key: Ctrl+C would interrupt a turn that started meanwhile.
 			if r := atRest(); r.Result != "" {
