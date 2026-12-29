@@ -253,7 +253,7 @@ func TestStopAgentEndsCodexWithoutCtrlCOnAnEmptyComposer(t *testing.T) {
 		before := len(q.sim.submitted)
 		want := StopExited
 		if tc.holds != "" {
-			want = StopStuck
+			want = StopHeld
 		}
 		if got := q.stop(); got != want || q.gone != (want == StopExited) {
 			t.Errorf("%s: %q, want %q, typed %q", tc.name, got, want, q.f.input)

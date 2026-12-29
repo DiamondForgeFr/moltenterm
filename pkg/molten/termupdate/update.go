@@ -385,6 +385,12 @@ func (u *Updater) restartAgent(ctx context.Context, blockId string, st shellStat
 		base.MessageText = texts.pick(uimsg.Make("termupdate.update.agentstuck", "agent", name, "seconds", seconds),
 			uimsg.Make("termupdate.restart.agentstuck", "agent", name, "seconds", seconds))
 		return base
+	case StopHeld:
+		base.Status = StatusAgentStuck
+		base.Message = fmt.Sprintf("%s is still running: its prompt holds text that was not sent, and MoltenTerm left it there. Send or delete it, then %s.", name, texts.againLower)
+		base.MessageText = texts.pick(uimsg.Make("termupdate.update.agentheld", "agent", name),
+			uimsg.Make("termupdate.restart.agentheld", "agent", name))
+		return base
 	case StopNoInput:
 		base.Status = StatusFailed
 		base.Message = fmt.Sprintf("MoltenTerm could not type in this terminal, so %s kept running. Show its pane once, then %s.", name, texts.againLower)
@@ -485,6 +491,8 @@ const (
 	StopExited  = "exited"
 	StopChanged = "changed"
 	StopStuck   = "stuck"
+	// StopHeld: Codex was asked to exit only if its prompt was empty, and still runs: its prompt holds text (#3152).
+	StopHeld = "held"
 	// StopNoInput: the terminal took no input (its pane was not opened since MoltenTerm started, so no controller
 	// runs for it): the agent was never asked to exit.
 	StopNoInput = "noinput"
@@ -496,7 +504,8 @@ const (
 // clears an unsent draft, and types the exit command. Shared with FR-CONT-010.
 func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter, agent molten.AgentProcess, shellPid int32) string {
 	// MoltenTerm's own keys (#3108): a restart or an update of a terminal of Brokk's session never reads as a human's.
-	sent, err := u.sendSteps(blockId, agent, shellPid, exitSteps(agent.Agent, adapter.Exit().Command, u.inputState(blockId)), true)
+	steps, ifEmpty := exitSteps(agent.Agent, adapter.Exit().Command, u.inputState(blockId))
+	sent, err := u.sendSteps(blockId, agent, shellPid, steps, true)
 	if !sent {
 		return StopChanged
 	}
@@ -517,6 +526,9 @@ func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter
 			break
 		}
 		if !u.env.Now().Before(deadline) {
+			if ifEmpty {
+				return StopHeld
+			}
 			return StopStuck
 		}
 		u.env.Sleep(pollInterval)
@@ -541,18 +553,21 @@ const (
 
 // exitSteps are the keys that ask an agent at rest to exit. Typed into the shell mode, the exit command would run as a
 // shell command (#3094): the clear takes the prompt out of it. Escape already stops a turn the agent may be in, so
-// Ctrl+C interrupts nothing more.
-//
-// When nothing tells what Codex's composer holds (#3152), it is neither cleared nor typed into: Ctrl+D quits Codex when
-// its composer is empty, as /exit does, and otherwise deletes the character after the cursor, so the cursor goes to the
-// end first and a person's text stays whole, with Codex still running (rust-v0.180.0, chatwidget/interaction.rs:
-// on_ctrl_d, and bottom_pane/textarea.rs: read, not played on a real Codex).
-func exitSteps(agent string, command string, in AgentInputState) []string {
+// Ctrl+C interrupts nothing more. ifEmpty: the prompt cannot be cleared safely, so the agent exits only if it is empty.
+func exitSteps(agent string, command string, in AgentInputState) (steps []string, ifEmpty bool) {
 	clear, ok := clearLineKeys(agent, in, true)
 	if !ok {
-		return []string{keyEscape, strings.Repeat(keyLineEnd, maxDraftLines), keyExitIfEmpty}
+		return exitIfEmptySteps(), true
 	}
-	return append(append([]string{keyEscape}, clear...), command, "\r")
+	return append(append([]string{keyEscape}, clear...), command, "\r"), false
+}
+
+// exitIfEmptySteps close a Codex when nothing tells what its composer holds (#3152), which is neither cleared nor typed
+// into: Ctrl+D quits Codex when its composer is empty, as /exit does, and otherwise deletes the character after the
+// cursor, so the cursor goes to the end first and a person's text stays whole, with Codex still running (rust-v0.180.0,
+// chatwidget/interaction.rs: on_ctrl_d, and bottom_pane/textarea.rs: read, not played on a real Codex).
+func exitIfEmptySteps() []string {
+	return []string{keyEscape, strings.Repeat(keyLineEnd, maxDraftLines), keyExitIfEmpty}
 }
 
 func inForeground(table *proctree.Table, shellPid int32, pid int32) bool {

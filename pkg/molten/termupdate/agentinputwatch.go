@@ -121,14 +121,9 @@ func hasShellMode(agent string) bool {
 	return agent == molten.AgentIdClaude || agent == molten.AgentIdCodex || agent == molten.AgentIdKimi
 }
 
-func scanPrompt(data []byte, s promptScan, ctx scanContext) (rtn promptScan) {
+func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 	shellAgent := hasShellMode(ctx.agent)
 	s.recalled = false
-	if onlyTerminalReplies(data) {
-		// The focus leaving the terminal, as the developer goes to the command panel, takes nothing out of the line.
-		held := s.holds
-		defer func() { rtn.holds = held }()
-	}
 	emptied := func() {
 		s.draft, s.lines, s.counted, s.chars, s.holds = false, false, true, 0, false
 	}
@@ -334,6 +329,12 @@ type inputWatch struct {
 	// state there: the proof that nothing of a human is in a terminal is that it is not in this set while the watch
 	// covered the terminal's whole life (noHumanInput).
 	human map[string]bool
+	// touched: when each terminal last took a key or a paste, whatever ran there (Unix ms), the terminal's own answers
+	// left out: Codex asks for them as it starts (followsCodexLocked).
+	touched map[string]int64
+	// ahead: the terminals whose last such input did not end with Enter: typed before the agent read anything, it goes
+	// into its composer once it does.
+	ahead map[string]bool
 	now   func() time.Time
 }
 
@@ -347,6 +348,8 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		since:    time.Now().UnixMilli(),
 		blind:    map[string]int64{},
 		human:    map[string]bool{},
+		touched:  map[string]int64{},
+		ahead:    map[string]bool{},
 		now:      time.Now,
 	}
 }
@@ -447,11 +450,26 @@ func writesText(data []byte) bool {
 
 func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneInput {
 	p := w.panes[blockId]
+	codex := run.Agent == molten.AgentIdCodex
 	if p != nil && p.run == run.Started {
+		if codex && p.pid == 0 && run.Pid != 0 {
+			// The process tree finds the process a moment after the record of its command.
+			p.pid, p.pidStart = run.Pid, run.PidStartMs
+			if w.followsCodexLocked(blockId, run) {
+				p.known, p.shellKnown = true, true
+			}
+		}
+		return p
+	}
+	if codex && p != nil && run.Pid != 0 && p.pid == run.Pid && p.pidStart == run.PidStartMs {
+		// A new run record of the same process (a new session in it): its composer is the one the watch followed.
+		p.run = run.Started
 		return p
 	}
 	next := &paneInput{run: run.Started, pid: run.Pid, pidStart: run.PidStartMs}
 	switch {
+	case codex && w.followsCodexLocked(blockId, run):
+		next.known, next.shellKnown = true, true
 	case p != nil && run.Pid != 0 && p.pid == run.Pid && p.pidStart == run.PidStartMs:
 		// A new run record of the same process: its prompt keeps its mode.
 		next.shell, next.shellKnown = p.shell, p.shellKnown
@@ -461,6 +479,24 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 	}
 	w.panes[blockId] = next
 	return next
+}
+
+// followsCodexLocked: the watch was running when this Codex process started, and no key it could not tie to the process
+// came since: its composer started empty, which is what a command needs to go through (#3152).
+func (w *inputWatch) followsCodexLocked(blockId string, run molten.AgentRunInfo) bool {
+	return run.PidStartMs > w.since && run.PidStartMs > w.touched[blockId] && !w.ahead[blockId]
+}
+
+// touch notes a key once it was read, so that the first key after a process started does not break the proof it is read
+// with.
+func (w *inputWatch) touch(blockId string, data []byte) {
+	if onlyTerminalReplies(data) {
+		return
+	}
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	w.touched[blockId] = w.now().UnixMilli()
+	w.ahead[blockId] = !bytes.HasSuffix(data, []byte("\r"))
 }
 
 // forget drops what the watch knew of a terminal where no agent runs; the key it took there is one it could not
@@ -473,6 +509,7 @@ func (w *inputWatch) forget(blockId string) {
 }
 
 func (w *inputWatch) input(blockId string, data []byte) {
+	defer w.touch(blockId, data)
 	own := w.noteInput(blockId, data)
 	run, ok := w.runOf(blockId)
 	if !ok || !run.Running {
@@ -585,6 +622,11 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
+	if run.Agent == molten.AgentIdCodex && !p.inPaste && onlyTerminalReplies(data) {
+		// Codex asks for the terminal's colours each time the focus comes back: read as text, the answer would refuse the
+		// next command, and the focus leaving for the command panel would drop the proof of a draft (#3152).
+		return nil, false
+	}
 	s := scanPrompt(data, promptScan{
 		draft: p.draft, inPaste: p.inPaste, first: p.pasteFirst, shell: p.shell, shellKnown: p.shellKnown,
 		counted: p.counted && p.known, chars: p.chars, lines: p.lines, holds: p.holds,
