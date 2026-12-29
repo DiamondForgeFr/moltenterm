@@ -45,7 +45,7 @@ func (u *Updater) typeEffortCommand(req AgentInputRequest, st shellState, cmd ag
 	in := u.inputState(req.BlockId)
 	clear, ok := clearLineKeys(st.agent.Agent, in, in.Precise)
 	if !ok {
-		return refusedClear(name, in.Precise)
+		return refusedClear(name, in, in.Precise)
 	}
 	sent, err := u.sendToForegroundAgent(req.BlockId, st.agent, st.shell.Pid, append(clear, text, "\r"))
 	if err != nil {

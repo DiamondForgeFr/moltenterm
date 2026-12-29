@@ -13454,6 +13454,7 @@
                 "unknownprompt": "{agent}'s prompt may hold text MoltenTerm did not see: nothing was typed.",
                 "shellmode": "{agent}'s prompt is in its shell mode (!), where the text would run as a command: nothing was typed. Press Ctrl+C in {agent}'s terminal to leave it, or empty the prompt from MoltenTerm.",
                 "clearunsafe": "MoltenTerm cannot tell whether {agent}'s prompt is empty: nothing was typed. In {agent}'s terminal, if the prompt is empty, press Enter; if it holds text, send it, or delete it and press Enter. Then try again. Do not press Ctrl+C there: on an empty prompt it closes {agent}.",
+                "mayask": "{agent} has not started a turn that MoltenTerm knows of: it may still be asking whether to trust the folder or to update, and Enter would say yes. Nothing was typed. Answer it in its terminal and send it a first message, or type the command there.",
                 "typedshell": "Typed in {agent}'s prompt without Enter: MoltenTerm cannot tell whether it is in its shell mode (!). Check it, then press Enter.",
                 "typedwaiting": "Typed in {agent}'s prompt without Enter: it asked for an answer while the message was on its way. Check it, then press Enter.",
                 "typedworking": "Typed in {agent}'s prompt without Enter: it started a turn while the message was on its way. Check it, then press Enter.",

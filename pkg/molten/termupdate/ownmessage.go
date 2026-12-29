@@ -209,7 +209,7 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 		prompt.Known = in.Known || (facts.Fresh && !facts.HumanTyped)
 		var ok bool
 		if keys, ok = clearLineKeys(agent, prompt, true); !ok {
-			return base(refusedClear(name, true))
+			return base(refusedClear(name, in, true))
 		}
 	}
 	clear := false

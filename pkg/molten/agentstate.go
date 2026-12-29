@@ -511,4 +511,7 @@ type AgentRunInfo struct {
 	// SignedOut: the run's state is an error its agent's own hook named a refused sign-in (AgentStateRequest.SignedOut).
 	// It goes with that state: any other state clears it.
 	SignedOut bool
+	// HookedAt: when a hook, or Codex's notify program, last reported in this run, in Unix milliseconds (0: never). A
+	// terminal's states stay precise from one run to the next, this does not (#3152).
+	HookedAt int64
 }

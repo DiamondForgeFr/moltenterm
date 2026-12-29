@@ -5,7 +5,10 @@ package termupdate
 
 import (
 	"bytes"
+	"regexp"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -114,6 +117,8 @@ type promptScan struct {
 	// holds: text went in and no key seen since could have taken it all out: the proof Codex's Ctrl+C needs (#3152).
 	// draft is weaker: it also stands for what the watch cannot tell.
 	holds bool
+	// escaped: the last chunk ended with a lone Escape, which may be the start of a sequence cut there.
+	escaped bool
 }
 
 // hasShellMode: the agents whose shell mode the watch follows; another agent's keys never change the two flags.
@@ -127,6 +132,17 @@ func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 	emptied := func() {
 		s.draft, s.lines, s.counted, s.chars, s.holds = false, false, true, 0, false
 	}
+	codex := ctx.agent == molten.AgentIdCodex
+	// moved: the cursor of a draft may be anywhere: no key after it proves the line empty, Ctrl+U included, which leaves
+	// what follows the cursor.
+	moved := func() {
+		s.counted, s.lines = false, s.lines || s.draft
+	}
+	if codex && s.escaped && bytes.HasPrefix(data, []byte("[")) {
+		// The rest of a sequence cut after its Escape, a click maybe: what follows reads as text.
+		moved()
+	}
+	s.escaped = bytes.HasSuffix(data, []byte("\x1b"))
 	// unseen: a key put something in the line, or nothing, and the watch cannot tell. On Codex it may be several lines:
 	// Ctrl+U then proves nothing, since text typed after it would go with what is left (#3152).
 	unseen := func() {
@@ -173,9 +189,21 @@ func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
 			for j < len(data) && (data[j] < 0x40 || data[j] > 0x7e) {
 				j++
 			}
+			if j >= len(data) && codex {
+				moved()
+			}
 			if j < len(data) {
 				params := string(data[i+2 : j])
 				switch {
+				case codex && next == '[' && (data[j] == 'M' || data[j] == 'm'):
+					s.counted = false
+					button := mouseButton(params)
+					if button != mouseNone {
+						moved()
+					}
+					if button == mousePastes && codexPastesOnClick {
+						unseen()
+					}
 				case next == '[' && data[j] == '~' && params == "200":
 					s.inPaste = true
 					s.first = !s.draft
@@ -298,18 +326,24 @@ type paneInput struct {
 	lines   bool
 	// holds: see promptScan.
 	holds bool
+	// escaped: see promptScan.
+	escaped bool
 	// sentInTurn: an Enter was typed while the agent worked (Codex, #3152).
 	sentInTurn bool
 	mode       string
 	modes      []string
 	// foreign: some of the draft was typed by someone other than MoltenTerm.
 	foreign bool
-	// known: the watch saw this prompt emptied.
-	known bool
+	// known: the watch saw this prompt emptied; sentAt: when Enter or Ctrl+C last did (Unix ms).
+	known  bool
+	sentAt int64
 }
 
 // maxOwnPending bounds the chunks MoltenTerm said it would type into one terminal and that did not come through yet.
 const maxOwnPending = 16
+
+// maxLaunchLine: what is kept of the line being typed, enough to recognise the command that starts an agent.
+const maxLaunchLine = 256
 
 type inputWatch struct {
 	lock    sync.Mutex
@@ -332,10 +366,11 @@ type inputWatch struct {
 	// touched: when each terminal last took a key or a paste, whatever ran there (Unix ms), the terminal's own answers
 	// left out: Codex asks for them as it starts (followsCodexLocked).
 	touched map[string]int64
-	// ahead: the terminals whose last such input did not end with Enter: typed before the agent read anything, it goes
-	// into its composer once it does.
-	ahead map[string]bool
-	now   func() time.Time
+	// launched: the terminals where the last such input is the Enter of a command line that starts Codex, so nothing was
+	// typed ahead of it, which it would read once it runs. line: the start of the line typed there since the last Enter.
+	launched map[string]bool
+	line     map[string][]byte
+	now      func() time.Time
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -349,7 +384,8 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		blind:    map[string]int64{},
 		human:    map[string]bool{},
 		touched:  map[string]int64{},
-		ahead:    map[string]bool{},
+		launched: map[string]bool{},
+		line:     map[string][]byte{},
 		now:      time.Now,
 	}
 }
@@ -457,6 +493,9 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 			p.pid, p.pidStart = run.Pid, run.PidStartMs
 			if w.followsCodexLocked(blockId, run) {
 				p.known, p.shellKnown = true, true
+			} else if p.sentAt <= run.PidStartMs {
+				// An Enter typed ahead of the process emptied no composer: Codex reads that line once it runs.
+				p.known, p.shellKnown, p.counted = false, false, false
 			}
 		}
 		return p
@@ -481,10 +520,22 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 	return next
 }
 
-// followsCodexLocked: the watch was running when this Codex process started, and no key it could not tie to the process
-// came since: its composer started empty, which is what a command needs to go through (#3152).
+// followsCodexLocked: the watch was running when this Codex process started, and the last thing typed before it was the
+// command that started it: its composer started empty, which is what a command needs to go through (#3152). The state
+// counts that only once a hook of the run reported (codexMayAskLocked).
 func (w *inputWatch) followsCodexLocked(blockId string, run molten.AgentRunInfo) bool {
-	return run.PidStartMs > w.since && run.PidStartMs > w.touched[blockId] && !w.ahead[blockId]
+	return run.PidStartMs > w.since && run.PidStartMs > w.touched[blockId] && w.launched[blockId]
+}
+
+// codexMayAskLocked: this Codex started under the watch and nothing of its own reported since, so it may still show the
+// questions it asks before its session ("update now?", "trust this folder?"), where Enter says yes. Its first hook runs in
+// its first turn, after them (rust-v0.180.0, tui/src/lib.rs, core/src/session/turn.rs: read, not run).
+func (w *inputWatch) codexMayAskLocked(run molten.AgentRunInfo) bool {
+	started := run.PidStartMs
+	if started == 0 {
+		started = run.Started
+	}
+	return run.Agent == molten.AgentIdCodex && started > w.since && run.HookedAt < started
 }
 
 // touch notes a key once it was read, so that the first key after a process started does not break the proof it is read
@@ -496,7 +547,13 @@ func (w *inputWatch) touch(blockId string, data []byte) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	w.touched[blockId] = w.now().UnixMilli()
-	w.ahead[blockId] = !bytes.HasSuffix(data, []byte("\r"))
+	line := append(w.line[blockId], data...)
+	sent, rest := []byte(nil), line
+	if end := bytes.LastIndexByte(line, '\r'); end >= 0 {
+		sent, rest = line[bytes.LastIndexByte(line[:end], '\r')+1:end], line[end+1:]
+	}
+	w.launched[blockId] = sent != nil && len(rest) == 0 && molten.MatchAgentCommand(string(sent)) == molten.AgentIdCodex
+	w.line[blockId] = append([]byte(nil), rest[:min(len(rest), maxLaunchLine)]...)
 }
 
 // forget drops what the watch knew of a terminal where no agent runs; the key it took there is one it could not
@@ -608,6 +665,47 @@ func onlyTerminalReplies(data []byte) bool {
 	return true
 }
 
+// promptNeutral: the replies of a terminal that cannot move the cursor of a prompt nor change its text: focus, cursor
+// position, status and device attributes, modes, colours, and the capabilities it reports (DCS).
+var promptNeutral = regexp.MustCompile(`^(\x1b\[([IO]|\??[0-9]+(;[0-9]+)*R|\??[0-9;]*n|[?>=][0-9;]*c|\??[0-9;]*\$y)` +
+	`|\x1b\](4|1[0-9]);[^\x07\x1b]*(\x07|\x1b\\)|\x1bP[^\x07\x1b]*\x1b\\)+$`)
+
+// leavesPrompt tells whether data is made only of such replies. Unlike onlyTerminalReplies, a mouse report is not one: a
+// click moves the cursor or pastes. Neither is a clipboard reply (OSC 52), a paste or a key report.
+func leavesPrompt(data []byte) bool {
+	return len(data) == 0 || promptNeutral.Match(data)
+}
+
+const (
+	// mouseNone: the pointer moved with no button, or the wheel turned: Codex's composer never sees it.
+	mouseNone = "none"
+	// mouseMoves: a press, a drag or a release, which places the cursor or selects.
+	mouseMoves = "moves"
+	// mousePastes: a press of the right or the middle button.
+	mousePastes = "pastes"
+)
+
+// codexPastesOnClick: Codex pastes the clipboard by itself on a right or a middle press, everywhere but on macOS
+// (rust-v0.180.0, app/right_click_paste.rs, platform_default).
+var codexPastesOnClick = runtime.GOOS != "darwin"
+
+// mouseButton reads the parameters of a mouse report, "<button;x;y" in SGR, the encoding Codex asks for. The others (X10,
+// urxvt) are read as a press.
+func mouseButton(params string) string {
+	sgr, isSgr := strings.CutPrefix(params, "<")
+	button, _, _ := strings.Cut(sgr, ";")
+	code, err := strconv.Atoi(button)
+	switch {
+	case !isSgr || err != nil:
+		return mouseMoves
+	case code&0x40 != 0 || code&0x23 == 0x23:
+		return mouseNone
+	case code&0x20 == 0 && (code&3 == 1 || code&3 == 2):
+		return mousePastes
+	}
+	return mouseMoves
+}
+
 func isDigitsAndSemicolons(s string) bool {
 	for _, c := range s {
 		if (c < '0' || c > '9') && c != ';' && c != '?' {
@@ -622,7 +720,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
-	if run.Agent == molten.AgentIdCodex && !p.inPaste && onlyTerminalReplies(data) {
+	if run.Agent == molten.AgentIdCodex && !p.inPaste && leavesPrompt(data) {
 		// Codex asks for the terminal's colours each time the focus comes back: read as text, the answer would refuse the
 		// next command, and the focus leaving for the command panel would drop the proof of a draft (#3152).
 		return nil, false
@@ -630,8 +728,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	s := scanPrompt(data, promptScan{
 		draft: p.draft, inPaste: p.inPaste, first: p.pasteFirst, shell: p.shell, shellKnown: p.shellKnown,
 		counted: p.counted && p.known, chars: p.chars, lines: p.lines, holds: p.holds,
+		escaped: p.escaped,
 	}, scanContext{agent: run.Agent, atPrompt: run.State != molten.AgentStateWorking, known: p.known})
-	p.inPaste, p.pasteFirst = s.inPaste, s.first
+	p.inPaste, p.pasteFirst, p.escaped = s.inPaste, s.first, s.escaped
 	// Keys typed while the agent waits answer its own question ("1", "y" pick a choice without Enter): they leave the
 	// prompt as it was, so a handoff to an empty prompt is still sent with Enter (#790).
 	if run.State == molten.AgentStateWaiting {
@@ -654,6 +753,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		if bytes.ContainsAny(data, "\r\x03") || p.known && bytes.ContainsRune(data, 0x15) {
 			p.known = true
 			emptied = true
+		}
+		if bytes.ContainsAny(data, "\r\x03") {
+			p.sentAt = w.now().UnixMilli()
 		}
 	case !own && (s.recalled || writesText(data)):
 		p.foreign = true
@@ -739,16 +841,19 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
+	// Keys given to the questions of a starting Codex prove nothing of its composer.
+	mayAsk := w.codexMayAskLocked(run)
 	return AgentInputState{
 		Mode:       p.mode,
 		Modes:      append([]string(nil), p.modes...),
 		Draft:      p.draft || !precise,
 		Foreign:    p.draft && p.foreign,
 		Own:        p.draft && !p.foreign,
-		Known:      p.known,
+		Known:      p.known && !mayAsk,
 		Precise:    precise,
 		Shell:      p.shell,
-		ShellKnown: p.shellKnown,
-		Holds:      p.holds,
+		ShellKnown: p.shellKnown && !mayAsk,
+		Holds:      p.holds && !mayAsk,
+		MayAsk:     mayAsk,
 	}
 }
