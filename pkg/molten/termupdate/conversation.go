@@ -384,7 +384,8 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	}
 	// The keys that empty the prompt, read once with the facts they rest on. Only Codex has a prompt that no key empties
 	// safely: its Ctrl+C closes it when the prompt is empty (#3152).
-	clearKeys, clearable := clearLineKeys(agent, in, !working)
+	restored, restoredForeign := u.restoredText(blockId, in)
+	clearKeys, clearable := clearLineKeys(agent, in, restored, !working)
 	shellMaybe := agent == molten.AgentIdCodex && (in.Shell || !in.ShellKnown)
 	clear := false
 	shellRefusal := func(r AgentInputResult) ConversationResult {
@@ -393,7 +394,6 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		}
 		return convRefusal(base(r), false)
 	}
-	restored, restoredForeign := u.restoredText(blockId, in)
 	switch {
 	case !clearable && !(working && in.Foreign):
 		// Refused at once, and with no clear offered, as for every other caller: the clear could only be refused. It comes
@@ -616,6 +616,14 @@ func (u *Updater) restoredText(blockId string, in AgentInputState) (holds bool, 
 		return false, false
 	}
 	return true, in.RestoredForeign
+}
+
+// holdsDraft tells whether the prompt may hold a text not sent yet: a draft, or the message the agent was stopped on
+// (restoredText). A line goes after such a text without Enter, and no key that could change it goes first.
+func (u *Updater) holdsDraft(blockId string) bool {
+	in := u.inputState(blockId)
+	restored, _ := u.restoredText(blockId, in)
+	return in.Draft || restored
 }
 
 // freshRun tells whether the prompt of a run that has just started may be taken as empty without the watch ever having seen

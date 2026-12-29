@@ -231,7 +231,7 @@ func (u *Updater) imageMissing(t imageTyping, watch PasteWatch, slow bool) *Conv
 	keys, clearable := []string{clearInputKey(t.agent)}, true
 	if t.agent == molten.AgentIdCodex {
 		// Its Ctrl+C alone could close it, and its Ctrl+U empties one line (#3152).
-		keys, clearable = clearLineKeys(t.agent, in, true)
+		keys, clearable = clearLineKeys(t.agent, in, false, true)
 	}
 	if !in.Own || !clearable || !watch.Landed() {
 		words := uimsg.Make("termupdate.conversation.image.missingleft", "agent", t.name)

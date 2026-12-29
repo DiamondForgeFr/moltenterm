@@ -165,7 +165,7 @@ func TestCodexKeysNeedAPromptThatHoldsSomething(t *testing.T) {
 		{Precise: true, Draft: true, Own: true},
 		{Precise: true, Draft: true, Foreign: true, Known: true, ShellKnown: true},
 	} {
-		if keys, ok := clearLineKeys(molten.AgentIdCodex, in, true); ok || len(keys) != 0 {
+		if keys, ok := clearLineKeys(molten.AgentIdCodex, in, false, true); ok || len(keys) != 0 {
 			t.Errorf("%+v: %q", in, keys)
 		}
 	}

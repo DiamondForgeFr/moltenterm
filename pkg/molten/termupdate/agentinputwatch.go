@@ -1229,6 +1229,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	// A line submitted while the agent works is queued by it, and stopping it may put the queue back in the prompt, so that
 	// what the watch followed of the prompt no longer holds (S4 of the review of #3088).
 	stopping := false
+	putsBack := stopPutsTurnBack(run.Agent)
 	switch {
 	case run.State != molten.AgentStateWorking:
 		p.queued, p.queuedForeign = 0, false
@@ -1236,9 +1237,17 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		if isStopKey(data) && p.turnLine {
 			// Stopped before the agent's hook said it works (D of the third round): the line may have started a turn all the
 			// same, and the agent may put it back; the transcript decides (restoredText).
-			p.restored, p.restoredForeign = true, p.turnForeign
 			p.turnLine = false
-			stopping = true
+			if putsBack {
+				p.restored, p.restoredForeign = true, p.turnForeign
+				stopping = true
+				if data[0] == 0x1b {
+					// The message comes back with no key the watch followed (#3094). A Ctrl+C at the prompt may only have emptied
+					// a line the watch followed: it keeps the mode, and clearLineKeys does not trust it while the message may be
+					// there.
+					p.shellKnown, p.counted = false, false
+				}
+			}
 		}
 		if len(submitted) > 0 && bytes.ContainsAny(data, "\r\n") {
 			// A command known to open a menu starts no turn: the key that closes the menu puts nothing back (point 10 of the
@@ -1257,7 +1266,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		// prompt is counts that message too (point 2 of the review of #3102), so a person's is never cleared.
 		draft = true
 		p.draft, p.known, p.foreign = true, false, p.queuedForeign || (p.turnLine && p.turnForeign)
-		if p.turnLine {
+		if p.turnLine && putsBack {
 			p.restored, p.restoredForeign = true, p.turnForeign
 			stopping = true
 		}
@@ -1266,7 +1275,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		// (#3094), and nothing proves that the prompt holds text (#3152).
 		p.shellKnown, p.counted, p.holds = false, false, false
 		p.turnLine = false
-	case isStopKey(data) && p.turnLine:
+	case isStopKey(data) && p.turnLine && putsBack:
 		// The draft and what the watch knows of it stay: the prompt is as it was unless the agent put the stopped message back,
 		// which only its transcript tells (conversation.go, restoredText), whether its hook said the turn started or not yet (D
 		// of the third round). The Ctrl+C that stops proves no empty prompt then.
@@ -1324,6 +1333,15 @@ func (p *paneInput) stopsQueueLocked(run molten.AgentRunInfo, data []byte, s pro
 		p.sentInTurn = true
 	}
 	return false
+}
+
+// stopPutsTurnBack tells whether an agent stopped before it answered may put the turn's own message back in its prompt.
+// Claude Code does (#3097). Codex does not (rust-v0.180.0, tui/src/chatwidget/input_restore.rs, recover_interrupted_input):
+// it puts back only what was queued or steered during the turn, so after a stop its composer is empty, where a Ctrl+C meant
+// to clear a message would quit it. Kimi Code is not known, so its message is taken as put back until its transcript says
+// otherwise (restoredText).
+func stopPutsTurnBack(agent string) bool {
+	return agent != molten.AgentIdCodex
 }
 
 // turnEnded: the agent's hook said, after the line was submitted, that the turn of that line ended, and a stop after this is
