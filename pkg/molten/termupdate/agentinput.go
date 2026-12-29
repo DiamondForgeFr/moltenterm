@@ -153,6 +153,8 @@ type AgentInputState struct {
 	ShellKnown bool
 	// Holds: the watch saw text go into the prompt and no key since that could have taken it all out (#3152).
 	Holds bool
+	// MayAsk: a Codex that just started and reported nothing yet may still ask to trust the folder or to update (#3152).
+	MayAsk bool
 }
 
 // AgentInputInfo is what the panel shows before a command: the mode and whether a draft may be cleared.
@@ -280,7 +282,7 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 		if cmd.Action == agentcontinuity.ActionQuit && in.Precise {
 			return base(u.quitIfEmpty(req.BlockId, st, name))
 		}
-		return base(refusedClear(name, in.Precise))
+		return base(refusedClear(name, in, in.Precise))
 	}
 	if cmd.ClearsLine() && !req.ConfirmedDraft && in.Draft {
 		return base(refused(InputReasonDraft, uimsg.Make("termupdate.input.draft", "agent", name),

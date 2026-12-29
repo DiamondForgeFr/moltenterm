@@ -210,6 +210,8 @@ type agentRecord struct {
 	// sessionId: the id of the main session the run's own hooks last reported (sessionlink.go), which
 	// names the session that runs now (#2474); a new record starts without.
 	sessionId string
+	// hookedAt: when the run last reported (AgentRunInfo.HookedAt); a new record starts without.
+	hookedAt int64
 }
 
 type noticeMark struct {
@@ -644,6 +646,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		}
 	}
 	a.providerLocked(req, rec)
+	rec.hookedAt = a.now().UnixMilli()
 	if !req.TurnEnd {
 		a.hookedLocked(req.BlockId, rec.agent)
 		if req.State == molten.AgentStateDone && req.Subagent == "" {
@@ -1127,7 +1130,7 @@ func (a *agentStates) runOf(blockId string) (molten.AgentRunInfo, bool) {
 
 func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunInfo {
 	subagents, _ := a.subagentWorkOf(blockId, rec)
-	return molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId, SignedOut: rec.signedOut}
+	return molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId, SignedOut: rec.signedOut, HookedAt: rec.hookedAt}
 }
 
 // workChanged republishes a terminal's agent when what its sub-agents work on changed (#2502): the registry tells it

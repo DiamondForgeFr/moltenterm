@@ -493,6 +493,27 @@ func TestSessionStartAndRedundantTurnEnd(t *testing.T) {
 	}
 }
 
+// #3152: a terminal's states stay precise for the next run, what its hooks reported does not.
+func TestAHookIsTheReportOfItsOwnRun(t *testing.T) {
+	h := makeAgentHarness()
+	hookedAt := func() int64 {
+		run, _ := h.states.runOf("b1")
+		return run.HookedAt
+	}
+	h.out("b1", cmdMark("codex"))
+	if at := hookedAt(); at != 0 {
+		t.Fatalf("before any hook: %d", at)
+	}
+	h.report("b1", molten.AgentStateIdle, "codex")
+	if at := hookedAt(); at != h.clock.UnixMilli() {
+		t.Fatalf("after a hook: %d", at)
+	}
+	h.out("b1", cmdMark("codex"))
+	if at := hookedAt(); at != 0 || !h.states.precise("b1") {
+		t.Fatalf("a new run: %d, precise %v", at, h.states.precise("b1"))
+	}
+}
+
 func TestHookedKimiCompletionBell(t *testing.T) {
 	t.Parallel()
 	for _, stopFirst := range []bool{false, true} {

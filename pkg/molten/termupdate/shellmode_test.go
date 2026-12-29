@@ -535,7 +535,7 @@ func TestACodexShellModeTheWatchDidNotSeeIsNeverSubmitted(t *testing.T) {
 func TestTheWatchKnowsTheModeOfAProcessItSawStart(t *testing.T) {
 	now := int64(10_000)
 	known := true
-	run := molten.AgentRunInfo{BlockId: "b1", Agent: "codex", Running: true, Started: 1, State: molten.AgentStateIdle, Pid: 7}
+	run := molten.AgentRunInfo{BlockId: "b1", Agent: "codex", Running: true, Started: 1, State: molten.AgentStateIdle, Pid: 7, HookedAt: 20_000}
 	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, known }, func(string) bool { return true })
 	w.since = now
 	w.now = func() time.Time { return time.UnixMilli(now) }

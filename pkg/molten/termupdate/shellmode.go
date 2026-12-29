@@ -155,8 +155,12 @@ func codexClearKeys(in AgentInputState, atRest bool) ([]string, bool) {
 	return nil, false
 }
 
-// refusedClear is the refusal of clearLineKeys: atRest tells which of its two reasons it was.
-func refusedClear(name string, atRest bool) AgentInputResult {
+// refusedClear is the refusal of clearLineKeys: in and atRest tell which of its reasons it was.
+func refusedClear(name string, in AgentInputState, atRest bool) AgentInputResult {
+	if in.MayAsk {
+		return refused(InputReasonClearUnsafe, uimsg.Make("termupdate.line.mayask", "agent", name),
+			fmt.Sprintf("%s has not started a turn that MoltenTerm knows of: it may still be asking whether to trust the folder or to update, and Enter would say yes. Nothing was typed. Answer it in its terminal and send it a first message, or type the command there.", name))
+	}
 	if !atRest {
 		return refusedShellMode(name)
 	}
