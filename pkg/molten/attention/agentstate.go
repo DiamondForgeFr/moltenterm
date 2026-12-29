@@ -771,8 +771,15 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		return nil, "", nil
 	}
 	if a.dialogReportLocked(req.BlockId, rec, req) {
+		if !req.TurnEnd {
+			// The state stays the open dialog's, but the main session's hook did report (#3152). Its end is not noted: EndedAt
+			// says that no request is left on the screen.
+			rec.hookedAt = a.now().UnixMilli()
+		}
 		return nil, "", nil
 	}
+	// The question of a sub-agent of Codex shows in the pane's state and is no report of the main session's own.
+	ofSubagent := rec.agent == molten.AgentIdCodex && req.WaitFor != ""
 	guessed := rec.fromActivity && previous == molten.AgentStateWorking
 	// A start that finds a turn its hooks reported (a resume racing the first prompt) has had its turn; any other
 	// report is a turn's.
@@ -784,7 +791,9 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	}
 	rec.fromActivity = false
 	rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = false, "", 0
-	a.noteHookLocked(rec, req)
+	if !ofSubagent {
+		a.noteHookLocked(rec, req)
+	}
 	if req.Start || subagentsTurnEnd(req.State) {
 		a.forgetSubagentsLocked(req.BlockId, rec)
 	}
@@ -823,7 +832,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	rec.signedOut = req.State == molten.AgentStateError && req.SignedOut
 	a.waitedLocked(rec, req, waitSize, entered)
 	if !req.TurnEnd {
-		rec.byHook, rec.answered = true, false
+		rec.byHook, rec.answered = !ofSubagent, false
 	}
 	a.rolloutReportedLocked(rec, req)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {

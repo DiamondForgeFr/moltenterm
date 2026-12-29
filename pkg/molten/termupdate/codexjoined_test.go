@@ -11,6 +11,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
+	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 )
 
@@ -227,6 +228,39 @@ func TestTheConversationAfterAStoppedTurn(t *testing.T) {
 		if out.Reason != tc.reason || q.emptyCtrlC || (tc.reason != "" && (len(q.f.input) != 0 || q.sim.text != "fix the title")) {
 			t.Errorf("%s: %+v, typed %q", tc.agent, out, q.f.input)
 		}
+	}
+}
+
+// The real states and the real watch (#3104): in a Codex just started, a sub-agent's reports prove nothing of the main session's
+// composer; the main session's hook does, even while the sub-agent's dialog holds the pane's state.
+func TestASubagentsDialogProvesNothingOfAStartingCodex(t *testing.T) {
+	r := attention.MakeStatesReplay(time.UnixMilli(1_700_000_000_000))
+	w := makeInputWatch(r.Run, r.Precise)
+	w.now, w.since = r.Now, r.Now().UnixMilli()
+	report := func(req molten.AgentStateRequest) {
+		t.Helper()
+		r.Advance(20 * time.Millisecond)
+		req.BlockId, req.Agent = "b1", molten.AgentIdCodex
+		if err := r.Report(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Advance(20 * time.Millisecond)
+	r.Input("b1", []byte("codex\r"))
+	w.input("b1", []byte("codex\r"))
+	r.Advance(20 * time.Millisecond)
+	r.Process("b1", molten.AgentProcess{Agent: molten.AgentIdCodex, Pid: joinedPid, StartMs: r.Now().UnixMilli()})
+	report(molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
+	report(molten.AgentStateRequest{State: molten.AgentStateWaiting, WaitFor: "sub-1", TurnId: "turn-1", Message: "Approve sub-1"})
+	if s := w.state("b1"); s.Known || s.ShellKnown {
+		t.Fatalf("only a sub-agent reported: %+v", s)
+	}
+	report(molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1"})
+	if s := w.state("b1"); !s.Known || !s.ShellKnown {
+		t.Fatalf("the main session's Stop reported: %+v", s)
+	}
+	if run, _ := r.Run("b1"); run.State != molten.AgentStateWaiting {
+		t.Fatalf("the dialog is still open: %+v", run)
 	}
 }
 
