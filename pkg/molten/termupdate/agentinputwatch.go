@@ -888,6 +888,10 @@ func writesText(data []byte) bool {
 	for i := 0; i < len(data); i++ {
 		c := data[i]
 		if c == 0x1b {
+			if bytes.HasPrefix(data[i:], []byte(pasteStart)) && !bytes.HasPrefix(data[i+len(pasteStart):], []byte(pasteEnd)) {
+				// Whatever a paste holds is text, what looks like a string of the terminal's included.
+				return true
+			}
 			if end := skipString(data, i); end > i {
 				i = end
 				continue
@@ -1175,8 +1179,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	// A string of the terminal's cut between two chunks is no text either: its end is taken off this chunk, and a chunk that
 	// ends inside one leaves it for the next.
 	data = p.stringTail(data)
-	content, esc, open := openString(data)
-	if open {
+	if content, esc, open := openString(data); open {
 		p.strOpen, p.strEsc, p.str, p.strLater = true, esc, content, false
 	}
 	// Codex asks for the terminal's colours each time the focus comes back: read as text, the answer would refuse the
@@ -1192,8 +1195,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	switch {
 	case clipboard:
 		s.draft, s.recalled, s.lines, s.shellKnown, s.counted, s.holds = true, true, true, false, false, false
-	case codex && open:
-		// What starts like a string may be Alt+], a key the watch does not follow.
+	case p.strOpen:
+		// What starts like a string may be Alt+], and the text typed until Ctrl+G is then never counted: Backspaces after it
+		// must not prove the prompt empty.
 		s.counted, s.holds = false, false
 	}
 	p.inPaste, p.pasteFirst, p.escaped = s.inPaste, s.first, s.escaped
