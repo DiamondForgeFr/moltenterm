@@ -635,6 +635,65 @@ func TestCodexDialogsGoWithTheirRun(t *testing.T) {
 	})
 }
 
+// What the input watch reads to know that this Codex is past the questions it asks as it starts (#3152): the main session's
+// own hooks (HookedAt) and the notify (NotifiedAt), never a sub-agent's report, whatever the dialogs do of the state.
+func TestCodexDialogsAndTheRunsOwnReports(t *testing.T) {
+	facts := func(t *testing.T, h *agentHarness) molten.AgentRunInfo {
+		t.Helper()
+		run, ok := h.states.runOf("b1")
+		if !ok {
+			t.Fatal("no run")
+		}
+		return run
+	}
+	asked := func(t *testing.T) (*agentHarness, *codexRollout) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
+		codexReport(t, h, codexSubWait("sub-1"))
+		if run := facts(t, h); run.HookedAt != 0 || run.NotifiedAt != 0 || run.StateByHook || run.State != molten.AgentStateWaiting {
+			t.Fatalf("a sub-agent's reports are not the main session's: %+v", run)
+		}
+		h.clock = h.clock.Add(time.Second)
+		return h, r
+	}
+	t.Run("the main session's Stop under a sub-agent's dialog", func(t *testing.T) {
+		h, _ := asked(t)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1"})
+		run := facts(t, h)
+		if run.HookedAt != h.clock.UnixMilli() || run.State != molten.AgentStateWaiting {
+			t.Fatalf("its hook reported, and the dialog is open: %+v", run)
+		}
+		if run.EndedAt != 0 || run.Answered != 0 {
+			t.Fatalf("an end would say that no request is left on the screen: %+v", run)
+		}
+	})
+	t.Run("the notify under a sub-agent's dialog", func(t *testing.T) {
+		h, _ := asked(t)
+		codexReport(t, h, codexDone("turn-1"))
+		run := facts(t, h)
+		if run.NotifiedAt != h.clock.UnixMilli() || run.HookedAt != 0 || run.State != molten.AgentStateWaiting {
+			t.Fatalf("the notify is no hook, and the dialog is open: %+v", run)
+		}
+	})
+	t.Run("the main session's own request", func(t *testing.T) {
+		h, _ := asked(t)
+		codexReport(t, h, codexMainWait())
+		if run := facts(t, h); run.HookedAt != h.clock.UnixMilli() || !run.StateByHook {
+			t.Fatalf("its hook reported: %+v", run)
+		}
+	})
+	t.Run("the notify of a plan's turn", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexPlanItem(h.clock, "turn-1"))
+		codexReport(t, h, codexDone("turn-1"))
+		if run := facts(t, h); run.NotifiedAt != h.clock.UnixMilli() || run.HookedAt != 0 || run.State != molten.AgentStateWaiting {
+			t.Fatalf("it reported, and the plan's dialog is open: %+v", run)
+		}
+	})
+}
+
 // A dialog is held with no rollout linked, and a notification's own words decide what it is.
 func TestCodexDialogSources(t *testing.T) {
 	t.Run("no rollout linked", func(t *testing.T) {
