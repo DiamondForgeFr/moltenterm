@@ -114,13 +114,18 @@ func makePromptEntry(agent string, name string, text string, empty bool, in Agen
 // clearLineKeys returns the keys that empty the prompt before a command MoltenTerm types with Enter, the shell mode
 // included; ok false: no key is safe, and nothing may be typed. Ctrl+U empties one line and keeps the mode, so Claude
 // Code gets Ctrl+C, which empties the whole input, wherever the prompt may hold more than one line (a draft, a prompt
-// not seen emptied), then what leaves the mode, which its Ctrl+C keeps. atRest: the agent is known to be at its prompt,
-// so Ctrl+C cannot interrupt a turn; without it Ctrl+U goes instead.
-func clearLineKeys(agent string, in AgentInputState, atRest bool) ([]string, bool) {
+// not seen emptied, a message the agent may have put back when it was stopped, #3097), then what leaves the mode, which
+// its Ctrl+C keeps. restored: the prompt may hold that message now (restoredText, never the raw in.Restored, which a
+// transcript may have ruled out: Ctrl+C on an empty prompt arms the agent's exit); its shell mode is then not known.
+// atRest: the agent is known to be at its prompt, so Ctrl+C cannot interrupt a turn; without it Ctrl+U goes instead.
+func clearLineKeys(agent string, in AgentInputState, restored bool, atRest bool) ([]string, bool) {
+	if restored {
+		in.ShellKnown = false
+	}
 	switch agent {
 	case molten.AgentIdClaude:
 		clear := keyClearLine
-		if atRest && (in.Own || in.Foreign || !in.Known || in.Restored) {
+		if atRest && (in.Own || in.Foreign || !in.Known || restored) {
 			clear = keyClearInput
 		}
 		return append([]string{clear}, leaveShellMode(agent, in).keys...), true

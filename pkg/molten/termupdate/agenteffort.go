@@ -43,7 +43,8 @@ func (u *Updater) setEffort(req AgentInputRequest, st shellState, cmd agentconti
 func (u *Updater) typeEffortCommand(req AgentInputRequest, st shellState, cmd agentcontinuity.AgentCommand, name string, target string) AgentInputResult {
 	text := cmd.Text + " " + target
 	in := u.inputState(req.BlockId)
-	clear, ok := clearLineKeys(st.agent.Agent, in, in.Precise)
+	restored, _ := u.restoredText(req.BlockId, in)
+	clear, ok := clearLineKeys(st.agent.Agent, in, restored, in.Precise)
 	if !ok {
 		return refusedClear(name, in, in.Precise)
 	}

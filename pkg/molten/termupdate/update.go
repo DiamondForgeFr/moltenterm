@@ -540,7 +540,9 @@ const (
 // clears an unsent draft, and types the exit command. Shared with FR-CONT-010.
 func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter, agent molten.AgentProcess, shellPid int32) string {
 	// MoltenTerm's own keys (#3108): a restart or an update of a terminal of Brokk's session never reads as a human's.
-	steps, ifEmpty := exitSteps(agent.Agent, adapter.Exit().Command, u.inputState(blockId))
+	in := u.inputState(blockId)
+	restored, _ := u.restoredText(blockId, in)
+	steps, ifEmpty := exitSteps(agent.Agent, adapter.Exit().Command, in, restored)
 	sent, err := u.sendSteps(context.Background(), blockId, agent, shellPid, steps, true)
 	if !sent {
 		return StopChanged
@@ -590,8 +592,8 @@ const (
 // exitSteps are the keys that ask an agent at rest to exit. Typed into the shell mode, the exit command would run as a
 // shell command (#3094): the clear takes the prompt out of it. Escape already stops a turn the agent may be in, so
 // Ctrl+C interrupts nothing more. ifEmpty: the prompt cannot be cleared safely, so the agent exits only if it is empty.
-func exitSteps(agent string, command string, in AgentInputState) (steps []string, ifEmpty bool) {
-	clear, ok := clearLineKeys(agent, in, true)
+func exitSteps(agent string, command string, in AgentInputState, restored bool) (steps []string, ifEmpty bool) {
+	clear, ok := clearLineKeys(agent, in, restored, true)
 	if !ok {
 		return exitIfEmptySteps(), true
 	}

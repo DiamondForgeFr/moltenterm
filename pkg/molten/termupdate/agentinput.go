@@ -208,8 +208,7 @@ func (u *Updater) AgentInputInfo(blockId string) AgentInputInfo {
 		return rtn
 	}
 	in := u.inputState(blockId)
-	restored, _ := u.restoredText(blockId, in)
-	rtn.Agent, rtn.Mode, rtn.Modes, rtn.Draft = run.Agent, in.Mode, in.Modes, in.Draft || restored
+	rtn.Agent, rtn.Mode, rtn.Modes, rtn.Draft = run.Agent, in.Mode, in.Modes, u.holdsDraft(blockId)
 	rtn.Effort = run.Settings.Effort
 	rtn.Efforts = u.offeredEfforts(run)
 	rtn.Models = agentcontinuity.ModelAliases(run.Agent)
@@ -305,7 +304,7 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 	restored, _ := u.restoredText(req.BlockId, in)
 	// A command typed into the shell mode, or after a line Ctrl+U left, would run as a shell command (#3094). Asked before
 	// the confirmation: the user never agrees to a clear that cannot be done (#3152).
-	clear, ok := clearLineKeys(agent, in, in.Precise)
+	clear, ok := clearLineKeys(agent, in, restored, in.Precise)
 	if cmd.Kind == agentcontinuity.CommandSlash && !ok {
 		// Its Escape could stop a turn where no hook says the agent is at rest.
 		if cmd.Action == agentcontinuity.ActionQuit && in.Precise {

@@ -114,7 +114,7 @@ func AgentTakesLine(blockId string) bool {
 	if u == nil {
 		return false
 	}
-	return !u.inputState(blockId).Draft
+	return !u.holdsDraft(blockId)
 }
 
 // cleanTypedLine keeps one printable line: no control character can end the paste, add a newline or press a key.
@@ -222,8 +222,8 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 	}
 	in := u.inputState(blockId)
 	// A prompt believed empty may still be in the shell mode (#3094): what leaves it goes first, never where a draft
-	// may be, whose last character it would delete.
-	entry, r := makePromptEntry(agent, name, line, !in.Draft, in)
+	// may be, whose last character it would delete, nor where the agent may have put a stopped message back (#3097).
+	entry, r := makePromptEntry(agent, name, line, !u.holdsDraft(blockId), in)
 	if r.Result != "" {
 		return base(r)
 	}
@@ -236,7 +236,7 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 			return base(refusedGone(name))
 		}
 	}
-	empty := !u.inputState(blockId).Draft
+	empty := !u.holdsDraft(blockId)
 	enter := submit && empty && entry.enter
 	sent, err := u.sendToForegroundAgent(blockId, st.agent, st.shell.Pid, []string{entry.paste})
 	if err != nil {

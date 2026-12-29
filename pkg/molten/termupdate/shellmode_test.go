@@ -12,6 +12,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 )
 
 // promptSim is an agent's prompt as #3094 measured it on Claude Code 2.1.358 and read it in Codex rust-v0.180.0: "!"
@@ -27,6 +28,10 @@ type promptSim struct {
 	inPaste    bool
 	pasteFirst bool
 	submitted  []simLine
+	// quitsOnCtrlC: Ctrl+C on an empty input quits the agent, as Codex does at rest (chatwidget/interaction.rs); quit: it did,
+	// and the shell reads what comes next.
+	quitsOnCtrlC bool
+	quit         bool
 }
 
 type simLine struct {
@@ -60,6 +65,9 @@ func (p *promptSim) feed(data []byte) {
 		case c == 0x15:
 			p.text = p.text[:strings.LastIndex(p.text, "\n")+1]
 		case c == 0x03:
+			if p.quitsOnCtrlC && p.text == "" && !p.shell {
+				p.quit = true
+			}
 			p.text = ""
 			if p.agent == molten.AgentIdCodex {
 				p.shell = false
@@ -186,18 +194,28 @@ func TestAShellModeTheWatchDidNotSeeIsLeftToo(t *testing.T) {
 		if got := st.lastSubmitted(t); out.Result != InputSent || got.shell {
 			t.Errorf("%s: %+v, submitted %+v", path.name, out, got)
 		}
-		st = makeShellTerm(t, molten.AgentIdClaude)
-		st.human("!ls\r")
-		// The hook said the line's turn ended: the Ctrl+C below stops nothing, which MoltenTerm's own message needs (#3097,
-		// TestBrokksMessageAfterAStopBeforeAnyAnswer).
-		st.run.EndedAt = st.run.HookedAt + 1
-		// A recalled "!ls", emptied: the recall wrote nothing the watch could read.
-		st.human("\x1b[A")
-		st.sim.text, st.sim.shell = "ls", true
-		st.human("\x03")
+		recalled := func(rest string) *shellTerm {
+			st := makeShellTerm(t, molten.AgentIdClaude)
+			st.u.env.ConversationRest = restOf(rest)
+			st.human("!ls\r")
+			// A recalled "!ls", emptied: the recall wrote nothing the watch could read.
+			st.human("\x1b[A")
+			st.sim.text, st.sim.shell = "ls", true
+			st.human("\x03")
+			return st
+		}
+		st = recalled(companion.RestAtRest)
 		out = path.send(st, "hello")
 		if got := st.lastSubmitted(t); out.Result != InputSent || got.shell || got.text != "hello" {
 			t.Errorf("%s, recalled: %+v, submitted %+v, typed %q", path.name, out, got, st.f.input)
+		}
+		// Without a transcript that shows the command over, nothing tells a finished "!ls" from one the Ctrl+C stopped, which
+		// Claude Code may put back (#3097): nothing is submitted, and MoltenTerm's own message is refused as over a person's
+		// draft. Before #3097 this sequence was sent without that proof.
+		st = recalled(companion.RestUnknown)
+		before := len(st.sim.submitted)
+		if out := path.send(st, "hello"); out.Submitted || len(st.sim.submitted) != before || (path.name == "own message" && out.Reason != InputReasonHumanDraft) {
+			t.Errorf("%s, recalled, no proof the command ended: %+v, typed %q", path.name, out, st.f.input)
 		}
 	}
 }
