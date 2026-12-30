@@ -163,6 +163,19 @@ npm 10.9.2 does not move the hoisted copy when the override changes: it adds a n
 (`npm install` and `npm update` alike). The three lock entries were set to the registry's versions and integrity, and
 npm settles the result without a change.
 
+The glob override moved to 14.0.9 (#3180: GHSA-hp5p-9wvv-f553, fixed in 14.0.8, and GHSA-c2rc-mfgr-7g6v, fixed in
+14.0.9). It is the latest release of the 14 line, with the same exports and dependencies, and asks for
+`minimatch ^11.0.8`, which the minimatch override meets. 14.0.6 and 14.0.9 gave the same result to 315 searches: 15
+patterns, the options the consumers pass (`cwd`, `ignore`, `nocase`, `mark`), over `docs/`, `security/` and a tree of
+directories named with glob characters. On both advisories' cases, 14.0.6 returned the ignored file and 14.0.9 did not.
+glob 15 also fixes GHSA-ph72-6qx5-m2gq, but it is another major, on path-scurry 4; `TRIAGE.md` reviews that advisory.
+
+js-yaml moved to 4.3.3 and ws to 8.23.2 and 7.5.15 in the lockfile alone (#3180), the first fixed release of each line.
+js-yaml 4.3.2 and 4.3.3 gave the same `loadAll` and `dump` results on the repository's 119 YAML documents and front
+matters; a 120 KB document of the advisory's shape gave 160 MB of keys on 4.3.2 and 1 KB on 4.3.3. Compressed and
+fragmented messages echo unchanged on both ws lines; the advisory's timed frames stopped a server on 8.23.0 with a
+`TypeError` and not on 8.23.2. They did not stop 7.5.14 in that check, so 7.5.15 rests on the advisory's own range.
+
 semver 7 moved to 7.8.6 for GHSA-rfgr-cjwv-66j6 (#2991). Two consumers hold it back: electron-updater 6.8.9 and
 app-builder-lib 26.17.0 ask for `~7.7.3`, as their newest stable releases on 2026-12-16 do (6.8.12 and 26.18.1), and
 the 7.7 line has no fix. An override scoped to each moves its `>=7.0.0 <8.0.0` requests to `^7.8.6`; the semver 5 and 6

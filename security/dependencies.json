@@ -1946,6 +1946,27 @@
             "owner": "AGachet",
             "action": "Move to domutils >=4.1.0 when html-webpack-plugin or pretty-error drops renderkid 3; reassess if any package or script starts calling getFeed or parseFeed.",
             "reviewBy": "2027-02-03"
+        },
+        {
+            "ecosystem": "npm",
+            "id": "GHSA-ph72-6qx5-m2gq",
+            "package": "glob",
+            "version": "14.0.9",
+            "occurrence": "node_modules/glob",
+            "affectedRange": ">=10.4.0 <=15.0.4",
+            "surface": "docs-only",
+            "reachability": "locked",
+            "severity": "moderate",
+            "advisoryFingerprint": "5214de8d8c362a7c95cc2f3166c9132f54739927053698ac95fa7c4d033d64ad",
+            "targets": ["npm"],
+            "applicability": "not-applicable",
+            "impact": "low",
+            "input": "glob's includeChildMatches option set to false, over a tree with a directory whose name holds glob characters. Three packages load this copy, all under the docs' eslint-plugin-mdx and remark-cli. unified-engine 11.2.2 calls hasMagic(file) and glob(file, { cwd }) (lib/finder.js); @npmcli/package-json 5.2.1 calls glob with cwd, and with nocase and mark for the readme (lib/normalize.js); @npmcli/map-workspaces 3.0.6 spreads its own options and adds ignore (lib/index.js), and its one caller, @npmcli/config 8.3.4, gives it { cwd, pkg }.",
+            "reason": "Only includeChildMatches: false builds the unescaped ignore pattern, and the option defaults to true. In the installed tree the name appears in glob's own files alone, and no repository file uses it or imports glob, so no search builds that pattern. The 14 line has no fix (14.0.9 is its latest release on 2026-12-31); the fix is 15.0.5, another major, built on path-scurry 4, which no consumer asks for.",
+            "evidence": ["security/TRIAGE.md", "https://github.com/advisories/GHSA-ph72-6qx5-m2gq", "https://github.com/DiamondForgeFr/moltenterm/issues/3180"],
+            "owner": "AGachet",
+            "action": "Move the override to a fixed 14.x release if one ships, or to glob >=15.0.5 once qualified with its consumers; reassess if any package or script starts passing includeChildMatches.",
+            "reviewBy": "2027-02-03"
         }
     ],
     "exceptions": []
