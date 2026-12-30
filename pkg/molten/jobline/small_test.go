@@ -66,19 +66,21 @@ func TestSmallRunsNameOneOrTwoTestFiles(t *testing.T) {
 		"npx vitest run frontend/a.test.ts --silent",
 		"npx vitest run frontend/a.test.ts -t name --bail 1 --no-color",
 		"npx vitest run " + filepath.Join(world.Dir, "frontend/a.test.ts"),
-		"go test ./pkg/x -run TestX",
-		"go test -run ^TestX$ ./pkg/x/",
-		"go test -count=1 -v -run=TestX|TestY/sub ./pkg/x",
-		"go test -count 1 -timeout 60s --run TestX ./pkg/x",
-		"go test -run ^(TestX|TestY)$ ./pkg/x",
-		"go test -run TestX/[a-z]+ ./pkg/x",
+		"go test ./pkg/x -run TestRun",
+		"go test -run ^TestRun$ ./pkg/x/",
+		"go test -count=1 -v -run=TestRun|TestTwo/sub ./pkg/x",
+		"go test -count 1 -timeout 60s --run TestRun ./pkg/x",
+		"go test -run ^(TestRun|TestTwo)$ ./pkg/x",
+		"go test -run TestRun/[a-z]+ ./pkg/x",
+		"go test -run Test(Run|Stop) ./pkg/x", "go test -run Queue ./pkg/x", "go test -run stop ./pkg/x",
+		"go test -run TestAaa|TestBbb|TestCcc|TestDdd|TestEee|TestFff|TestGgg|TestHhh ./pkg/x",
 	} {
 		if !SmallTest(strings.Fields(line), world) {
 			t.Errorf("%q is not small", line)
 		}
 	}
 	inPackage := SmallWorld{Dir: filepath.Join(world.Dir, "pkg/x"), Getenv: world.Getenv}
-	for _, line := range []string{"go test -run TestX", "go test -run TestX .", "go test -run TestX ../y"} {
+	for _, line := range []string{"go test -run TestRun", "go test -run TestRun .", "go test -run TestRun ../y"} {
 		if !SmallTest(strings.Fields(line), inPackage) {
 			t.Errorf("%q in a package is not small", line)
 		}
@@ -105,21 +107,25 @@ var fullRuns = []string{
 	"npx --yes vitest run frontend/a.test.ts", "npx -p x vitest run frontend/a.test.ts", "npx jest frontend/a.test.ts",
 	"npx playwright test a.spec.ts", "playwright test frontend/b.spec.tsx",
 	"npm test", "npm test frontend/a.test.ts", "npm run test:unit", "pnpm test", "task test", "task build:server", "make test",
-	"node x.js", "sh -c true", "env go test -run TestX ./pkg/x",
-	"go test", "go test ./...", "go test -run TestX ./...", "go test -run TestX ./pkg/...", "go test ./pkg/x", "go test .",
-	"go test -run TestX ./pkg/x ./pkg/y", "go test -run TestX ./pkg/none", "go test -run TestX ./pkg/missing", "go test -run TestX",
-	"go test -run TestX all", "go test -run TestX std", "go test -run TestX example.com/pkg/x", "go test -run TestX pkg/x",
+	"node x.js", "sh -c true", "env go test -run TestRun ./pkg/x",
+	"go test", "go test ./...", "go test -run TestRun ./...", "go test -run TestRun ./pkg/...", "go test ./pkg/x", "go test .",
+	"go test -run TestRun ./pkg/x ./pkg/y", "go test -run TestRun ./pkg/none", "go test -run TestRun ./pkg/missing", "go test -run TestRun",
+	"go test -run TestRun all", "go test -run TestRun std", "go test -run TestRun example.com/pkg/x", "go test -run TestRun pkg/x",
 	"go test -run . ./pkg/x", "go test -run .* ./pkg/x", "go test -run= ./pkg/x", "go test -run ^ ./pkg/x", "go test -run Test ./pkg/x",
-	"go test -run ^Test ./pkg/x", "go test -run ^Test.*$ ./pkg/x", "go test -run TestX| ./pkg/x", "go test -run TestX|Test ./pkg/x",
-	"go test -run T ./pkg/x", "go test -run a ./pkg/x", "go test -run [A-Z] ./pkg/x", "go test -run (TestX)? ./pkg/x", "go test -run /sub ./pkg/x",
-	"go test -run TestX/a|Test ./pkg/x", "go test -run (TestX/a)? ./pkg/x", "go test -run (TestX|TestY)* ./pkg/x", "npx vitest run a.test.ts",
-	"go test -run (?i)test ./pkg/x", "go test -run \\w+ ./pkg/x", "go test -run TestX{0} ./pkg/x", "go test -run TestX -run Test ./pkg/x",
-	"go test -count=50 -run TestX ./pkg/x", "go test -count 2 -run TestX ./pkg/x", "go test -count= -run TestX ./pkg/x",
-	"go test -race -run TestX ./pkg/x", "go test -cover -run TestX ./pkg/x", "go test -coverprofile=c -run TestX ./pkg/x",
-	"go test -bench . -run TestX ./pkg/x", "go test -fuzz FuzzX -run TestX ./pkg/x", "go test -cpu 1,2 -run TestX ./pkg/x",
-	"go test -exec x -run TestX ./pkg/x", "go test -C pkg -run TestX ./x", "go test -p 8 -run TestX ./pkg/x",
-	"go test -parallel 64 -run TestX ./pkg/x", "go test -run TestX ./pkg/x -args all", "go test -c -run TestX ./pkg/x",
-	"go test -v=true -run TestX ./pkg/x", "go vet ./pkg/x", "go build ./...", "go run ./pkg/x", "gotestsum -run TestX ./pkg/x",
+	"go test -run ^Test ./pkg/x", "go test -run ^Test.*$ ./pkg/x", "go test -run TestRun| ./pkg/x", "go test -run TestRun|Test ./pkg/x",
+	"go test -run T ./pkg/x", "go test -run a ./pkg/x", "go test -run [A-Z] ./pkg/x", "go test -run (TestRun)? ./pkg/x", "go test -run /sub ./pkg/x",
+	"go test -run TestRun/a|Test ./pkg/x", "go test -run (TestRun/a)? ./pkg/x", "go test -run (TestRun|TestTwo)* ./pkg/x", "npx vitest run a.test.ts",
+	"go test -run TestR ./pkg/x", "go test -run TestS ./pkg/x", "go test -run ^TestRu ./pkg/x", "go test -run Test_1234 ./pkg/x",
+	"go test -run stR ./pkg/x", "go test -run estRu ./pkg/x", "go test -run Test(R|S) ./pkg/x", "go test -run TestRun|TestS ./pkg/x",
+	"go test -run TestA|TestB|TestC|TestD|TestE|TestF|TestG|TestH|TestI|TestJ|TestK|TestL|TestM|TestN|TestO|TestP|TestQ|TestR|TestS|TestT|TestU|TestV|TestW|TestX|TestY|TestZ ./pkg/x",
+	"go test -run TestAaa|TestBbb|TestCcc|TestDdd|TestEee|TestFff|TestGgg|TestHhh|TestIii ./pkg/x",
+	"go test -run (?i)test ./pkg/x", "go test -run \\w+ ./pkg/x", "go test -run TestRun{0} ./pkg/x", "go test -run TestRun -run Test ./pkg/x",
+	"go test -count=50 -run TestRun ./pkg/x", "go test -count 2 -run TestRun ./pkg/x", "go test -count= -run TestRun ./pkg/x",
+	"go test -race -run TestRun ./pkg/x", "go test -cover -run TestRun ./pkg/x", "go test -coverprofile=c -run TestRun ./pkg/x",
+	"go test -bench . -run TestRun ./pkg/x", "go test -fuzz FuzzX -run TestRun ./pkg/x", "go test -cpu 1,2 -run TestRun ./pkg/x",
+	"go test -exec x -run TestRun ./pkg/x", "go test -C pkg -run TestRun ./x", "go test -p 8 -run TestRun ./pkg/x",
+	"go test -parallel 64 -run TestRun ./pkg/x", "go test -run TestRun ./pkg/x -args all", "go test -c -run TestRun ./pkg/x",
+	"go test -v=true -run TestRun ./pkg/x", "go vet ./pkg/x", "go build ./...", "go run ./pkg/x", "gotestsum -run TestRun ./pkg/x",
 }
 
 func TestAFullRunNeverCountsAsSmall(t *testing.T) {
@@ -197,7 +203,7 @@ func TestGoFlagsOfTheEnvironmentAreRead(t *testing.T) {
 	t.Parallel()
 	world := smallTree(t)
 	file := world.env("GOENV")
-	line := strings.Fields("go test -run TestX ./pkg/x")
+	line := strings.Fields("go test -run TestRun ./pkg/x")
 	for flags, want := range map[string]bool{"": true, "-mod=mod -trimpath": true, "-race": false, "-count=50": false, "-mod=mod --race": false, "-p=8": false} {
 		typed := SmallWorld{Dir: world.Dir, Getenv: func(name string) string {
 			return map[string]string{"GOFLAGS": flags, "GOENV": "off"}[name]
@@ -230,26 +236,26 @@ func TestAProcessIsReadAsTheCommandItRuns(t *testing.T) {
 func TestHeavyCallsMarkTheWordsTheShellExpands(t *testing.T) {
 	t.Parallel()
 	for line, want := range map[string]bool{
-		"npx vitest run a.test.ts":                   false,
-		"npx vitest run 'a b.test.ts' \"c.test.ts\"": false,
-		"npx vitest run a.test.ts 2>&1 | tail -5":    false,
-		"npx vitest run $FILE":                       true,
-		"npx vitest run \"$FILE\"":                   true,
-		"npx vitest run ${FILE}":                     true,
-		"npx vitest run $(ls)":                       true,
-		"npx vitest run `ls`":                        true,
-		"npx vitest run *.test.ts":                   true,
-		"npx vitest run a?.test.ts":                  true,
-		"npx vitest run {a,b}.test.ts":               true,
-		"npx vitest run [ab].test.ts":                true,
-		"npx vitest run ~/a.test.ts":                 true,
-		"npx vitest run '*.test.ts' \\*.test.ts":     false,
-		"go test -run ^TestX$ ./pkg/x":               false,
-		"go test -run '^TestX$' ./pkg/x":             false,
-		"go test -run \"^TestX$|^TestY$\" ./pkg/x":   false,
-		"go test -run Test* ./pkg/x":                 true,
-		"task test $X":                               false,
-		"npx playwright test $X":                     false,
+		"npx vitest run a.test.ts":                     false,
+		"npx vitest run 'a b.test.ts' \"c.test.ts\"":   false,
+		"npx vitest run a.test.ts 2>&1 | tail -5":      false,
+		"npx vitest run $FILE":                         true,
+		"npx vitest run \"$FILE\"":                     true,
+		"npx vitest run ${FILE}":                       true,
+		"npx vitest run $(ls)":                         true,
+		"npx vitest run `ls`":                          true,
+		"npx vitest run *.test.ts":                     true,
+		"npx vitest run a?.test.ts":                    true,
+		"npx vitest run {a,b}.test.ts":                 true,
+		"npx vitest run [ab].test.ts":                  true,
+		"npx vitest run ~/a.test.ts":                   true,
+		"npx vitest run '*.test.ts' \\*.test.ts":       false,
+		"go test -run ^TestRun$ ./pkg/x":               false,
+		"go test -run '^TestRun$' ./pkg/x":             false,
+		"go test -run \"^TestRun$|^TestTwo$\" ./pkg/x": false,
+		"go test -run Test* ./pkg/x":                   true,
+		"task test $X":                                 false,
+		"npx playwright test $X":                       false,
 	} {
 		calls := HeavyCalls(line)
 		if len(calls) != 1 || calls[0].Expands != want {

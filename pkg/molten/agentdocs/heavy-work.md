@@ -52,7 +52,7 @@ test files exactly, `vitest run <file.test.ts>` (with or without `npx`) or `go t
 priority and two threads wide, with the command's own exit code. Two small runs go at once on the whole computer; one more
 waits for one of them to end, never behind the full suites, and none starts beside heavy work while the memory is at a
 critical level. Everything else keeps the queue: a full suite, a folder, a part of a name, a variable, a glob, `./...`,
-several packages, `-count` above 1, `-race`, coverage, a watch, a build, a browser test, and any flag or file that is not
+several packages, a `-run` such as `TestR` or of more than 8 names, `-count` above 1, `-race`, coverage, a watch, a build, a browser test, and any flag or file that is not
 read with certainty (put the files before a flag such as `--silent`, which takes the next word as its value). `--queue`
 gives a small run a slot of the queue all the same. `slots.small` of `molten resources --json` and `molten slot status`
 list the small runs, which take no slot.
