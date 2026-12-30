@@ -83,6 +83,12 @@ export const HeavySources = [
     "moltenterm-shell/conversation/conversation-starts.tsx",
     "moltenterm-shell/conversation/conversation-step.tsx",
     "moltenterm-shell/conversation/conversation-turn.tsx",
+    // The lava that pours when the look changes (#3171): loaded at a quiet moment once a conversation has shown
+    // (conversation/look-pour.ts).
+    "moltenterm-shell/conversation/pour/pour-colours.ts",
+    "moltenterm-shell/conversation/pour/pour-draw.ts",
+    "moltenterm-shell/conversation/pour/pour-geometry.ts",
+    "moltenterm-shell/conversation/pour/pour-play.ts",
     // The mark of an image in a message (#3159), drawn by the conversation and by its message field.
     "moltenterm-shell/conversation/image-mark.tsx",
     // The model and effort menu of an agent's bar (#3159): opened by a click on the bar.

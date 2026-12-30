@@ -14,6 +14,7 @@ import { getBlockComponentModel } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { getLayoutModelForStaticTab } from "@/layout/index";
 import { Look } from "./look-model";
+import { LookPours } from "./look-pour";
 import { LookStore } from "./look-store";
 
 export type ConversationSide = {
@@ -103,6 +104,7 @@ export function showTerminalOf(blockId: string) {
     if (!conversationInFront(blockId)) {
         return;
     }
+    LookPours.getInstance().forgetAsk(blockId);
     void LookStore.getInstance().choose(blockId, "terminal");
     focusLook(blockId, "terminal");
 }
