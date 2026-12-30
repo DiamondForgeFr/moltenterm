@@ -41,7 +41,9 @@ export type ReconnectOutcome = {
     agentName: string;
     outcome: "shared" | "failed" | "asks";
     guessed?: boolean;
+    // asks: what the restart would lose, in words, and the losses these words tell.
     question?: string;
+    losses?: string[];
     failure?: ReconnectFailure;
 };
 
@@ -86,8 +88,7 @@ type Run = {
     input: StartRequest;
     view: ReconnectRequestView;
     targets: Map<string, ShareTarget>;
-    // What the restart said it would lose, and what the developer agreed to of it.
-    losses?: string[];
+    // The losses the developer agreed to.
     accepted?: string[];
     cancels: (() => void)[];
     // Bumped by each stage: an answer that arrives after a later stage began, or after the run ended, is dropped.
@@ -161,13 +162,14 @@ export class ReconnectCoordinator {
         void this.execute(run);
     }
 
-    // "Restart anyway": the restart goes on with what its question told, and asks again about anything more.
-    accept(blockId: string): void {
+    // "Restart anyway": the restart goes on with the losses of the question that was read, and asks again about anything
+    // more. The question may be an older one than the request's: a toast stays while another one comes.
+    accept(blockId: string, losses: string[]): void {
         const run = this.runs.get(blockId);
         if (run == null || run.view.state !== "asks") {
             return;
         }
-        run.accepted = run.losses;
+        run.accepted = losses;
         this.runWhenIdle(run);
     }
 
@@ -251,7 +253,7 @@ export class ReconnectCoordinator {
         this.stopStage(run);
         const stage = run.stage;
         const { blockId, agentId, plan, linkKey } = run.input;
-        run.view = { ...run.view, busy: undefined, failure: undefined, question: undefined };
+        run.view = { ...run.view, busy: undefined, failure: undefined, question: undefined, losses: undefined };
         this.setState(run, plan === "restart" ? "restarting" : "reconnecting");
         let result: ActionResult;
         try {
@@ -292,10 +294,10 @@ export class ReconnectCoordinator {
 
     ask(run: Run, question: string, losses: string[]): void {
         this.stopStage(run);
-        run.losses = losses;
-        run.view = { ...run.view, question };
+        run.view = { ...run.view, question, losses };
         this.setState(run, "asks");
-        this.deps.notify({ blockId: run.input.blockId, agentName: run.input.agentName, outcome: "asks", question });
+        const { blockId, agentName } = run.input;
+        this.deps.notify({ blockId, agentName, outcome: "asks", question, losses });
     }
 
     // The action answered: the agent's session shows up in the registry's event, in a slow poll, or not at all.

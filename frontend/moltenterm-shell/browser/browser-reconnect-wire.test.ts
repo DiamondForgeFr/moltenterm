@@ -231,6 +231,43 @@ describe("a request through the window's coordinator", () => {
         expect(web.share).toHaveBeenCalledWith(agent, "s-new", false);
     });
 
+    it("answers each question's toast for what that toast told, also when a later one is there", async () => {
+        const run = "run:200:4000";
+        const more = [run, "option:--strict-mcp-config", "option:--disallowedTools"];
+        let losses = more.slice(0, 2);
+        calls.answers.moltenagentinputinfo = { blockid: "term-a", draft: false };
+        // As wavesrv does: it goes on only when every loss of now was agreed to.
+        calls.answers.moltenagentrestart = (req: any) =>
+            losses.every((loss) => req.accepted?.includes(loss))
+                ? { status: "restarted", message: "" }
+                : { status: "needconfirm", message: `It loses ${losses.slice(1).join(" and ")}.`, losses };
+        const web = panel();
+        const actions = reconnectActionsFor(web);
+        actions.start(agent, "restart");
+        await settle();
+        // The agent was started again meanwhile, with one more limit: the answer given on the menu's row brings a second toast.
+        losses = more;
+        actions.accept(agent, globalStore.get(actions.live("term-a")).request.losses);
+        await settle();
+        expect(calls.toasts.map((toast) => toast.message)).toEqual([
+            "It loses option:--strict-mcp-config.",
+            "It loses option:--strict-mcp-config and option:--disallowedTools.",
+        ]);
+        expect(calls.toasts[0].id).toBe(calls.toasts[1].id);
+        const restarts = () => calls.rpc.filter((c) => c.command === "moltenagentrestart").map((c) => c.data.accepted);
+
+        calls.toasts[0].actions[0].run();
+        await settle();
+        expect(restarts().at(-1)).toEqual(more.slice(0, 2));
+        expect(web.share).not.toHaveBeenCalled();
+        expect(calls.toasts).toHaveLength(3);
+
+        calls.toasts[1].actions[0].run();
+        await settle();
+        expect(restarts().at(-1)).toEqual(more);
+        expect(web.share).toHaveBeenCalledTimes(1);
+    });
+
     it("says a failure in a toast with Try again, which runs the request once more", async () => {
         calls.answers.moltenagentinputinfo = { blockid: "term-a", draft: true };
         const web = panel();

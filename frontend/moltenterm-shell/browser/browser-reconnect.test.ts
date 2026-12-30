@@ -171,7 +171,7 @@ describe("the agent's row, in each state of its request", () => {
     const handlers = {
         start: () => calls.push("start"),
         cancel: () => calls.push("cancel"),
-        accept: () => calls.push("accept"),
+        accept: (losses) => calls.push(`accept ${losses.join(" ")}`),
     };
     const view = (over: Partial<ReconnectRequestView>): ReconnectRequestView => ({
         blockId: "term-a",
@@ -279,14 +279,14 @@ describe("the agent's row, in each state of its request", () => {
     it("asks what the restart would lose in its own words, and goes on only from its own button", () => {
         const question =
             "--strict-mcp-config can limit what Claude Code may do: once restarted, it may do more than now.";
-        const item = row({ state: "asks", question });
+        const item = row({ state: "asks", question, losses: ["run:1:2", "option:--strict-mcp-config"] });
         expect(item).toMatchObject({
             sublabel: question,
             action: { label: "Restart anyway", kind: "primary" },
             stays: true,
         });
         item.click();
-        expect(calls.splice(0)).toEqual(["accept"]);
+        expect(calls.splice(0)).toEqual(["accept run:1:2 option:--strict-mcp-config"]);
         expect(reconnectInFlight("asks")).toBe(false);
     });
 

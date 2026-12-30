@@ -122,8 +122,8 @@ export type ReconnectLive = { request?: ReconnectRequestView; agentState?: strin
 export type ReconnectActions = {
     start: (agent: ShareAgent, plan: ReconnectPlan) => void;
     cancel: (agent: ShareAgent) => void;
-    // "Restart anyway": the developer agreed to what the restart said it would lose (#3041).
-    accept: (agent: ShareAgent) => void;
+    // "Restart anyway": the developer agreed to these losses, the ones of the question he read (#3041).
+    accept: (agent: ShareAgent, losses: string[]) => void;
     // "Share and tell" once the tab is shared with the agent's new session.
     tell: (agent: ShareAgent, sessionId: string) => void;
     live: (blockId: string) => Atom<ReconnectLive>;
@@ -382,7 +382,7 @@ function reconnectEntries(agent: ShareAgent, plan: ReconnectPlan, reconnect: Rec
     const handlers = {
         start: () => reconnect.start(agent, plan),
         cancel: () => reconnect.cancel(agent),
-        accept: () => reconnect.accept(agent),
+        accept: (losses: string[]) => reconnect.accept(agent, losses),
     };
     const row = (live: ReconnectLive) => reconnectRow(facts, live?.request, handlers);
     const tellLabel = t("browser.share.andTell", { name: agent.agentName });

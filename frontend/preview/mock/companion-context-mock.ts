@@ -60,13 +60,19 @@ const Questions: Record<string, ServerText> = {
         code: "termupdate.restart.both",
         parts: {
             first: {
-                code: "termupdate.restart.options",
-                vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
+                code: "termupdate.restart.both",
+                parts: {
+                    first: {
+                        code: "termupdate.restart.options",
+                        vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
+                    },
+                    then: {
+                        code: "termupdate.restart.limits",
+                        vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
+                    },
+                },
             },
-            then: {
-                code: "termupdate.restart.limits",
-                vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
-            },
+            then: { code: "termupdate.restart.optionsonly", vars: { agent: "Claude Code" } },
         },
     },
 };

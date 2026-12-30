@@ -47,6 +47,7 @@ var restarts = map[string]func(env Env, accepted ...string) Outcome{
 
 func carefulCodexTerm() (*inputTerm, Env) {
 	f := &inputTerm{fakeTerm: codexTerm(), state: AgentInputState{ShellKnown: true, Known: true, Precise: true}}
+	f.run.HookedAt = f.run.Started + 5000
 	f.session = companion.ResumeSession{Path: "/h/.codex/sessions/2026/01/01/rollout-2026-01-01T00-00-00-" + sessionId + ".jsonl", LinkedBy: companion.LinkHook, Sure: true}
 	env := currentShellEnv(f.fakeTerm)
 	env.InputState = func(string) AgentInputState { return f.state }
@@ -63,21 +64,21 @@ func TestARestartAsksBeforeItDropsTheAgentsOptions(t *testing.T) {
 		told  []string
 	}{
 		{"tools refused", false, []string{"claude", "--disallowedTools", "Bash(rm:*)", startSecret},
-			"restart.options restart.limits", []string{"option:--disallowedTools"}, []string{"--disallowedTools", "can limit what Claude Code may do"}},
+			"restart.options restart.limits restart.optionsonly", []string{"option:--disallowedTools"}, []string{"--disallowedTools", "can limit what Claude Code may do", "only checks Claude Code's options"}},
 		{"plan mode and its own settings", false, []string{"claude", "--permission-mode", "plan", "--settings", `{"env":{"K":"` + startSecret + `"}}`},
-			"restart.options restart.limits", []string{"option:--permission-mode", "option:--settings"}, []string{"--permission-mode, --settings can limit"}},
+			"restart.options restart.limits restart.optionsonly", []string{"option:--permission-mode", "option:--settings"}, []string{"--permission-mode, --settings can limit"}},
 		{"only its servers", false, []string{"claude", "--strict-mcp-config", "--mcp-config", startSecret},
-			"restart.options restart.limits", []string{"option:--strict-mcp-config", "option:--mcp-config"}, []string{"--strict-mcp-config can limit"}},
-		{"a model", false, []string{"claude", "--model", startSecret}, "restart.options", []string{"option:--model"}, []string{"--model"}},
-		{"unknown ones", false, []string{"claude", "--fence", startSecret, "--model", "opus"}, "restart.optionsmore",
+			"restart.options restart.limits restart.optionsonly", []string{"option:--strict-mcp-config", "option:--mcp-config"}, []string{"--strict-mcp-config can limit"}},
+		{"a model", false, []string{"claude", "--model", startSecret}, "restart.options restart.optionsonly", []string{"option:--model"}, []string{"--model"}},
+		{"unknown ones", false, []string{"claude", "--fence", startSecret, "--model", "opus"}, "restart.optionsmore restart.optionsonly",
 			[]string{"option:--model", "unknownoptions:1"}, []string{"may limit what Claude Code may do"}},
-		{"only unknown ones", false, []string{"claude", "--fence=" + startSecret}, "restart.optionsunknown", []string{"unknownoptions:1"}, []string{"may limit"}},
+		{"only unknown ones", false, []string{"claude", "--fence=" + startSecret}, "restart.optionsunknown restart.optionsonly", []string{"unknownoptions:1"}, []string{"may limit"}},
 		{"unreadable", false, []string{}, "restart.optionsunread", []string{"unreadoptions"}, []string{"cannot read", "may do more than now"}},
 		{"written over", false, []string{"claude", "", ""}, "restart.optionsunread", []string{"unreadoptions"}, []string{"cannot read"}},
 		{"Codex's sandbox and approvals", true, []string{"codex", "--sandbox", "read-only", "--ask-for-approval", "untrusted"},
-			"restart.options restart.limits", []string{"option:--sandbox", "option:--ask-for-approval"}, []string{"can limit what Codex may do"}},
+			"restart.options restart.limits restart.optionsonly", []string{"option:--sandbox", "option:--ask-for-approval"}, []string{"can limit what Codex may do"}},
 		{"Codex's configuration", true, []string{"codex", "-c", `mcp_servers.x.env={K="` + startSecret + `"}`},
-			"restart.options restart.limits", []string{"option:-c"}, []string{"-c can limit"}},
+			"restart.options restart.limits restart.optionsonly", []string{"option:-c"}, []string{"-c can limit"}},
 	} {
 		for way, restart := range restarts {
 			if way == "careful" && tc.codex {
@@ -133,7 +134,7 @@ func TestUpdateTerminalChecksTheAgentsOptions(t *testing.T) {
 		"check":       MakeUpdater(env).Check(context.Background(), Request{BlockId: "b1"}),
 		"unconfirmed": MakeUpdater(env).Run(context.Background(), Request{BlockId: "b1"}),
 	} {
-		if out.Status != StatusNeedConfirm || !reflect.DeepEqual(out.Losses, []string{agentRunKey, "option:--tools"}) || codesOf(out.MessageText) != "restart.options restart.limits" {
+		if out.Status != StatusNeedConfirm || !reflect.DeepEqual(out.Losses, []string{agentRunKey, "option:--tools"}) || codesOf(out.MessageText) != "restart.options restart.limits restart.optionsonly" {
 			t.Errorf("%s: %+v", name, out)
 		}
 	}
@@ -195,7 +196,7 @@ func TestAnAnswerCoversOnlyWhatWasShown(t *testing.T) {
 		f, env := carefulTerm()
 		shown(f, &env)
 		first := restartCarefully(env)
-		if first.Status != StatusNeedConfirm || codesOf(first.MessageText) != "restart.services restart.options" {
+		if first.Status != StatusNeedConfirm || codesOf(first.MessageText) != "restart.services restart.options restart.optionsonly" {
 			t.Fatalf("%s: %+v", tc.name, first)
 		}
 		tc.change(f, &env)

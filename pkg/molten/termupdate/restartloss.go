@@ -87,7 +87,12 @@ func (u *Updater) optionLosses(blockId string, st shellState, repeated []string)
 			english: fmt.Sprintf("%s can limit what %s may do: once restarted, it may do more than now.", limits, name),
 		})
 	}
-	return rtn
+	// The question never reads as the whole of what the restart changes: a variable set before the command, or a program
+	// that runs the agent in a sandbox, is not repeated either and is in none of its arguments.
+	return append(rtn, restartLoss{
+		text:    uimsg.Make("termupdate.restart.optionsonly", "agent", name),
+		english: fmt.Sprintf("MoltenTerm only checks %s's options: a limit set by its environment, or by a sandbox around it, is not seen here.", name),
+	})
 }
 
 // leftLosses is what a careful restart stops or clears: the services the agent left running, and a text that may be in its
