@@ -22,6 +22,7 @@ import { ComposerDeps, ComposerFacts, ComposerModel, NoGate } from "./composer/c
 import { MaxMessageChars } from "./composer/composer-types";
 import { composerOf, resetComposers, setComposerDeps, windowComposerDeps } from "./composer/composer-window";
 import { fillDraft, hasDraftField, holdDraftField, sentCountOf } from "./conversation-draft";
+import { listFoldOf } from "./conversation-folds";
 import { ConversationHostView } from "./conversation-host";
 import { draftOf, forgetKept, keep, keptOf } from "./conversation-kept";
 import { ConversationState, ConvItem, EarlierHeld, emptyConversation, NoEarlier } from "./conversation-model";
@@ -94,8 +95,8 @@ function said(kind: ConvItem["kind"], text: string, at: number): ConvItem {
     return { key: `j${itemSequence}`, rev: itemSequence, kind, text, at };
 }
 
-// A command that has not finished: the turn says what the agent does, so the state line under the list is the agent's own
-// (a turn that holds only text says "Working" itself, and the line leaves it there: conversation-working.test.tsx).
+// A command that has not finished. Its step says the agent works, and the line under the list leaves it there, but for a
+// list of steps the developer folded in one line (conversation-working.test.tsx).
 function runningCall(at: number): ConvItem {
     itemSequence += 1;
     return {
@@ -453,8 +454,14 @@ describe("one state line", () => {
         started: 1,
     });
 
-    // The host over a terminal whose agent is in this state, with a message of the writer waiting to show in the session.
-    function drawHost(f: ReturnType<typeof fixture>, state: AgentStateInfo["state"], waitingFor?: string) {
+    // The host over a terminal whose agent is in this state, with a message of the writer waiting to show in the session. The
+    // steps are folded in one line, so that the line under the list is the one that says the state.
+    function drawHost(
+        f: ReturnType<typeof fixture>,
+        state: AgentStateInfo["state"],
+        waitingFor?: string,
+        folded = true
+    ) {
         setComposerDeps(() => f.deps);
         globalStore.set(AgentStates.getInstance().dataAtom, {
             states: { [f.blockId]: agent(state, f.blockId) },
@@ -473,12 +480,13 @@ describe("one state line", () => {
                 },
             ]);
         }
+        const running = runningCall(2);
+        if (folded) {
+            keep(f.blockId, { folds: { [listFoldOf(`work:${running.key}`)]: false } });
+        }
         return renderToStaticMarkup(
             <Provider store={globalStore}>
-                <ConversationHostView
-                    blockId={f.blockId}
-                    state={conversation(said("user", "Hello", 1), runningCall(2))}
-                />
+                <ConversationHostView blockId={f.blockId} state={conversation(said("user", "Hello", 1), running)} />
             </Provider>
         );
     }
@@ -493,6 +501,15 @@ describe("one state line", () => {
         expect(loaders(html)).toBe(1);
         const field = html.slice(html.indexOf('data-testid="conversation-composer"'));
         expect(loaders(field)).toBe(0);
+    });
+
+    // #3159: the step in progress has the loader, in the list (which draws no row in a unit run); nothing under it has another.
+    it("is left to the step in progress while the steps are listed, with no other loader under the list", () => {
+        const f = fixture({ working: true, lineLoads: true });
+        const html = drawHost(f, "working", "Check the invoice too", false);
+        expect(html).not.toContain('data-testid="conversation-strip"');
+        expect(html).toContain('data-testid="composer-sent"');
+        expect(loaders(html)).toBe(0);
     });
 
     it("is the message's own note while the agent's line draws none", () => {

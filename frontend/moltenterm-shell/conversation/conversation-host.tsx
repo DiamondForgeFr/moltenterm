@@ -10,6 +10,7 @@
 import { openLink } from "@/app/store/global";
 import { useCallback, useEffect, useMemo } from "react";
 import { useSharedAgent } from "../agent-state-reads";
+import type { ImageLoader } from "../companion/companion-tips";
 import { ConversationComposer, useCardInSlot } from "./composer/composer";
 import { fillDraft, useDraftField, useSentCount } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
@@ -32,12 +33,15 @@ export function ConversationHostView({
     earlier = NoEarlier,
     onLoadEarlier,
     requestReader,
+    loadImage,
 }: {
     blockId: string;
     state: ConversationState;
     earlier?: EarlierHeld;
     onLoadEarlier?: () => void;
     requestReader?: RequestReader;
+    // How an image of the session is read, wavesrv's by default (the preview gives its own).
+    loadImage?: ImageLoader;
 }) {
     const agent = useSharedAgent(blockId);
     const hasField = useDraftField(blockId);
@@ -60,6 +64,7 @@ export function ConversationHostView({
                 onShowTerminal={onShowTerminal}
                 onLoadEarlier={onLoadEarlier}
                 requestReader={requestReader}
+                loadImage={loadImage}
                 onStart={hasField ? onStart : undefined}
                 toEndSignal={sent}
                 asking={asking}

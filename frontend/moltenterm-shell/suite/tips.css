@@ -51,6 +51,13 @@
         padding: 6px;
     }
 
+    /* A picture that fills its tip to the edge, over its caption (#3159). */
+    .df-tip[data-kind="picture"] {
+        padding: 0;
+        overflow: hidden;
+        white-space: normal;
+    }
+
     /* A live tip holds blocks of its own (a sentence, a date, a link): they stack, and their line breaks are theirs. */
     .df-tip[data-kind="live"] {
         display: flex;

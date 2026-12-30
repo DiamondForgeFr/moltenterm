@@ -15,6 +15,11 @@ export type FoldStore = {
     subscribe: (listener: () => void) => () => void;
 };
 
+// The fold of a block's list of steps, which is open until the developer folds it in one line.
+export function listFoldOf(workKey: string): string {
+    return `${workKey}:list`;
+}
+
 export function makeFoldStore(initial: Folds = {}, onChange?: (folds: Folds) => void): FoldStore {
     let folds = initial;
     const listeners = new Set<() => void>();

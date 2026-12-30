@@ -1,0 +1,111 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* An image at its place in a message's text (FR-CONV-003, #3159), after the validated mockup of #3159: 20 px high in the line,
+   the picture fills the end of the mark and its number follows. */
+
+.mt-image-mark {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    margin: 0 1px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--mt-radius-control);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--mt-veil) 11%, transparent);
+    color: var(--mt-text-1);
+    line-height: 20px;
+    white-space: nowrap;
+    vertical-align: -5px;
+    cursor: pointer;
+    transition: background-color var(--mt-duration-fast) var(--mt-ease);
+}
+
+.mt-image-mark:hover {
+    background: color-mix(in srgb, var(--mt-veil) 18%, transparent);
+}
+
+.mt-image-mark:focus-visible,
+.mt-image-mark[data-picked] {
+    outline: 2px solid var(--mt-focus-ring);
+    outline-offset: 1px;
+}
+
+.mt-image-mark[data-gone] {
+    color: var(--mt-text-3);
+    cursor: default;
+}
+
+.mt-image-mark img,
+.mt-image-mark-blank {
+    flex: none;
+    width: 28px;
+    height: 20px;
+}
+
+.mt-image-mark img {
+    display: block;
+    object-fit: cover;
+    object-position: 0 0;
+}
+
+.mt-image-mark-blank {
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
+}
+
+/* The edge of the picture, over it: a white page on a white field would have none. */
+.mt-image-mark::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 28px;
+    border: 1px solid color-mix(in srgb, var(--mt-text-1) 18%, transparent);
+    border-right: 0;
+    border-radius: var(--mt-radius-control) 0 0 var(--mt-radius-control);
+}
+
+.mt-image-mark-n {
+    padding: 0 6px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-image-preview {
+    display: block;
+    width: 318px;
+    max-width: 100%;
+}
+
+.mt-image-preview img {
+    display: block;
+    width: 100%;
+    max-height: 60vh;
+    object-fit: cover;
+    object-position: 0 0;
+}
+
+.mt-image-preview-note {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+.mt-image-preview-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-image-preview-note > :last-child {
+    flex: none;
+}

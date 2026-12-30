@@ -60,7 +60,7 @@ function candidatesOf(turns: ConvTurn[], since: number, claimed: ReadonlySet<str
             }
             const text = item.text ?? "";
             const images = (item.images?.length ?? 0) > 0 || /\[Image #\d+\]/.test(text);
-            const norm = echoText(text.replace(Placeholder, " "));
+            const norm = echoText(text.replace(Placeholder, ""));
             if (norm !== "" || images) {
                 found.push({ key: item.key, at: item.at, norm, cut: item.cut === true, images });
             }
@@ -77,7 +77,7 @@ function sameWords(candidate: Candidate, wanted: EchoWanted): boolean {
         return false;
     }
     // Both sides lose their placeholders: a message whose own words read like one is compared as the record is.
-    const norm = echoText(wanted.norm.replace(Placeholder, " "));
+    const norm = echoText(wanted.norm.replace(Placeholder, ""));
     // The timeline shortens a very long message to its cap: what it kept is the start of what was sent.
     return candidate.cut ? norm.startsWith(candidate.norm) : candidate.norm === norm;
 }

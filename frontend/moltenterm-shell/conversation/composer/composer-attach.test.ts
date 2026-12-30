@@ -7,9 +7,22 @@
 // The images are invented: a few bytes under a declared type.
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AttachDeps, AttachHost, AttachModel, AttachSaid, NoAttach, PageCapture, visibleOf } from "./composer-attach";
-import { FilesResult, MaxImageBytes, MaxImages, SlashResult, StageResult } from "./composer-types";
+import {
+    AttachDeps,
+    AttachHost,
+    AttachModel,
+    AttachSaid,
+    DraftImage,
+    FieldEditor,
+    NoAttach,
+    PageCapture,
+    PickerEntry,
+    visibleOf,
+} from "./composer-attach";
+import { MarkLength, markOf, marksOf, withoutMarks } from "./composer-marks";
+import { FilesResult, MaxHeldImages, MaxImageBytes, MaxImages, SlashResult, StageResult } from "./composer-types";
 
 const Png = [137, 80, 78, 71, 13, 10, 26, 10];
 const png = (type = "image/png") => new Blob([new Uint8Array(Png)], { type });
@@ -25,6 +38,9 @@ function deferred<T>(): Deferred<T> {
     return rtn;
 }
 
+const nameOf = (entry: PickerEntry): string =>
+    "path" in entry ? entry.path : "add" in entry ? `+${entry.add}` : entry.name;
+
 const staged = (n: number): StageResult => ({
     result: "staged",
     id: `img${n}`,
@@ -35,7 +51,10 @@ const staged = (n: number): StageResult => ({
 });
 
 function makeFixture(over: Partial<AttachDeps> = {}) {
-    let draft = "";
+    const draftAtom = atom("") as PrimitiveAtom<string>;
+    const setDraft = (text: string) => globalStore.set(draftAtom, text);
+    const draft = () => globalStore.get(draftAtom);
+    const elsewhere: DraftImage[] = [];
     const said: AttachSaid[] = [];
     const sent: string[] = [];
     const dropped: string[][] = [];
@@ -66,13 +85,12 @@ function makeFixture(over: Partial<AttachDeps> = {}) {
     };
     const host: AttachHost = {
         deps,
-        readDraft: () => draft,
-        writeDraft: (text) => {
-            draft = text;
-        },
+        draftAtom,
+        writeDraft: setDraft,
         say: (s) => {
             said.push(s);
         },
+        elsewhere: () => elsewhere,
     };
     const model = new AttachModel(host);
     return {
@@ -81,13 +99,19 @@ function makeFixture(over: Partial<AttachDeps> = {}) {
         sent,
         dropped,
         fileAsks,
+        elsewhere,
         commandAsks: () => commandAsks,
-        draft: () => draft,
-        setDraft: (text: string) => {
-            draft = text;
-        },
+        draft,
+        setDraft,
         images: () => globalStore.get(model.imagesAtom),
-        staging: () => globalStore.get(model.stagingAtom),
+        // Those whose copy is made, once they all are.
+        kept: async (count: number) => {
+            await vi.waitFor(() => {
+                expect(globalStore.get(model.imagesAtom)).toHaveLength(count);
+                expect(model.keeping()).toBe(false);
+            });
+            return globalStore.get(model.imagesAtom);
+        },
         picker: () => globalStore.get(model.pickerAtom),
         caret: () => globalStore.get(model.caretAtom),
         viewer: () => globalStore.get(model.viewerAtom),
@@ -116,28 +140,82 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+// A field on the screen: it writes in the draft as the browser does, and its caret follows.
+function fakeEditor(fx: { draft: () => string; setDraft: (text: string) => void }) {
+    const field = { start: fx.draft().length, end: fx.draft().length, keyboard: true, writes: 0 };
+    const editor: FieldEditor = {
+        selection: () => ({ start: field.start, end: field.end }),
+        holdsKeyboard: () => field.keyboard,
+        splice: (from, to, text) => {
+            field.writes += 1;
+            field.keyboard = true;
+            fx.setDraft(fx.draft().slice(0, from) + text + fx.draft().slice(to));
+            field.start = field.end = from + text.length;
+            return true;
+        },
+    };
+    return { field, editor };
+}
+
 describe("the images of the draft", () => {
-    it("sends wavesrv the bytes of a pasted image, and keeps its id with a thumbnail made from them", async () => {
+    it("sends wavesrv the bytes of a pasted image, and keeps its id with a picture made from them", async () => {
         const fx = makeFixture();
         fx.model.addImagesFromGesture([png()]);
         expect(fx.model.keeping()).toBe(true);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
+        const [image] = await fx.kept(1);
         expect(fx.sent).toEqual([base64Of(Png)]);
-        const [image] = fx.images();
         expect(image).toMatchObject({ id: "img1", mime: "image/png", bytes: 8, width: 2, height: 2 });
         expect(image.url.startsWith("blob:")).toBe(true);
-        expect(fx.model.keeping()).toBe(false);
         expect(fx.said).toEqual([]);
     });
 
-    it("holds nothing but the id, the type, the size and the thumbnail of an image: no path, no name", async () => {
+    it("is a mark of the text at once, where the caret is, with a space after it to go on with a word", () => {
         const fx = makeFixture();
-        fx.model.addImagesFromGesture([new File([new Uint8Array(Png)], "secret-name.png", { type: "image/png" })]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
-        expect(Object.keys(fx.images()[0]).sort()).toEqual(["bytes", "height", "id", "mime", "url", "width"]);
+        fx.setDraft("The total is wrong.");
+        const { field, editor } = fakeEditor(fx);
+        field.start = field.end = "The total".length;
+        fx.model.holdEditor(editor);
+        fx.model.addImagesFromGesture([png(), png()]);
+        const [first, second] = fx.images().map((image) => image.mark);
+        // The text goes on with a space already: none is added.
+        expect(fx.draft()).toBe(`The total${first} ${second} is wrong.`);
+        expect(fx.images().map((image) => image.id)).toEqual(["", ""]);
     });
 
-    it("keeps the images in the order they were added, whichever copy wavesrv finishes first", async () => {
+    it("takes the place of what is selected, as a paste does", () => {
+        const fx = makeFixture();
+        fx.setDraft("see HERE");
+        const { field, editor } = fakeEditor(fx);
+        field.start = 4;
+        fx.model.holdEditor(editor);
+        fx.model.addImagesFromGesture([png()]);
+        expect(fx.draft()).toBe(`see ${fx.images()[0].mark} `);
+    });
+
+    it("is at the end of the text, with the caret after it, when the field is not on the screen", () => {
+        const fx = makeFixture();
+        fx.setDraft("look");
+        fx.model.addImagesFromGesture([png()]);
+        const text = `look${fx.images()[0].mark} `;
+        expect(fx.draft()).toBe(text);
+        expect(fx.caret()).toEqual({ pos: text.length, text });
+    });
+
+    it("holds a file's name for the window alone: wavesrv is given the bytes, and no path is known", async () => {
+        const fx = makeFixture();
+        fx.model.addImagesFromGesture([
+            new File([new Uint8Array(Png)], "secret-name.png", { type: "image/png" }),
+            new File([new Uint8Array(Png)], "image.png", { type: "image/png" }),
+        ]);
+        const [named, pasted] = await fx.kept(2);
+        expect(named.name).toBe("secret-name.png");
+        // The name a browser gives a pasted picture says nothing.
+        expect(pasted.name).toBeUndefined();
+        expect(Object.keys(pasted).sort()).toEqual(["bytes", "height", "id", "mark", "mime", "url", "width"]);
+        expect(fx.sent).toEqual([base64Of(Png), base64Of(Png)]);
+    });
+
+    it("keeps the images in the order of the text, whichever copy wavesrv finishes first", async () => {
         const slow = deferred<StageResult>();
         let call = 0;
         const fx = makeFixture({
@@ -148,13 +226,15 @@ describe("the images of the draft", () => {
         });
         fx.model.addImagesFromGesture([png(), png()]);
         await vi.waitFor(() => expect(call).toBe(1));
-        expect(fx.staging()).toHaveLength(2);
+        expect(fx.images()).toHaveLength(2);
         slow.resolve(staged(1));
-        await vi.waitFor(() => expect(fx.images().map((i) => i.id)).toEqual(["img1", "img2"]));
-        expect(fx.staging()).toEqual([]);
+        expect((await fx.kept(2)).map((i) => i.id)).toEqual(["img1", "img2"]);
+        const [first, second] = marksOf(fx.draft());
+        fx.setDraft(`${second} before ${first}`);
+        expect(fx.images().map((i) => i.id)).toEqual(["img2", "img1"]);
     });
 
-    it("says why wavesrv refused an image, in its words, and adds nothing", async () => {
+    it("says why wavesrv refused an image, in its words, and takes its mark out with the space it came with", async () => {
         const fx = makeFixture({
             stage: async () => ({
                 result: "refused",
@@ -162,11 +242,32 @@ describe("the images of the draft", () => {
                 message: "This is not a picture the agent can read.",
             }),
         });
+        fx.setDraft("see ");
+        const { field, editor } = fakeEditor(fx);
+        fx.model.holdEditor(editor);
         fx.model.addImagesFromGesture([png()]);
+        editor.splice(field.end, field.end, "it");
         await vi.waitFor(() => expect(fx.said).toHaveLength(1));
         expect(fx.said[0]).toMatchObject({ reason: "notimage", message: "This is not a picture the agent can read." });
         expect(fx.images()).toEqual([]);
         expect(fx.model.keeping()).toBe(false);
+        expect(fx.draft()).toBe("see it");
+        expect(fx.caret()).toEqual({ pos: 6, text: "see it" });
+    });
+
+    it("never takes the keyboard back for an image that is refused after the writer went elsewhere", async () => {
+        const answer = deferred<StageResult>();
+        const fx = makeFixture({ stage: () => answer.promise });
+        const { field, editor } = fakeEditor(fx);
+        fx.model.holdEditor(editor);
+        fx.model.addImagesFromGesture([png()]);
+        field.keyboard = false;
+        const writes = field.writes;
+        answer.resolve({ result: "refused", reason: "notimage", message: "no" });
+        await vi.waitFor(() => expect(fx.draft()).toBe(""));
+        expect(field.writes).toBe(writes);
+        expect(field.keyboard).toBe(false);
+        expect(fx.caret()).toBeNull();
     });
 
     it("says it could not reach wavesrv when the call fails", async () => {
@@ -179,25 +280,26 @@ describe("the images of the draft", () => {
         await vi.waitFor(() => expect(fx.said).toHaveLength(1));
         expect(fx.said[0].localKey).toBe("conversation.composer.unreachable");
         expect(fx.images()).toEqual([]);
+        expect(fx.draft()).toBe("");
     });
 
-    it("refuses an image over the size limit at once, with no call", () => {
+    it("refuses an image over the size limit at once, with no call and no mark", () => {
         const fx = makeFixture();
         fx.model.addImagesFromGesture([new Blob([new Uint8Array(MaxImageBytes + 1)], { type: "image/png" })]);
         expect(fx.said.map((s) => s.reason)).toEqual(["toolarge"]);
-        expect(fx.staging()).toEqual([]);
+        expect(fx.draft()).toBe("");
         expect(fx.sent).toEqual([]);
     });
 
     it("takes no more images than a message holds, counting those still being kept, and says so", async () => {
         const fx = makeFixture();
         fx.model.addImagesFromGesture(Array.from({ length: MaxImages + 2 }, () => png()));
-        expect(fx.staging()).toHaveLength(MaxImages);
+        expect(fx.images()).toHaveLength(MaxImages);
         expect(fx.said.map((s) => s.reason)).toEqual(["imagetoomany"]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(MaxImages));
+        await fx.kept(MaxImages);
         fx.model.addImagesFromGesture([png()]);
         expect(fx.said.map((s) => s.reason)).toEqual(["imagetoomany", "imagetoomany"]);
-        expect(fx.staging()).toEqual([]);
+        expect(marksOf(fx.draft())).toHaveLength(MaxImages);
         expect(fx.sent).toHaveLength(MaxImages);
     });
 
@@ -207,72 +309,114 @@ describe("the images of the draft", () => {
         expect(fx.said.map((s) => s.reason)).toEqual(["imageonly"]);
         expect(fx.sent).toEqual([]);
         fx.model.addImagesFromGesture([png(""), new Blob(["x"], { type: "application/pdf" })]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
+        await fx.kept(1);
         expect(fx.said.map((s) => s.reason)).toEqual(["imageonly", "imageonly"]);
         expect(fx.sent).toHaveLength(1);
     });
 
-    it("takes an image out of the draft: its copy is dropped once, its thumbnail forgotten, its viewer closed", async () => {
-        const revoke = vi.spyOn(URL, "revokeObjectURL");
+    it("leaves the message with its mark, and comes back with it: an undo needs no second copy", async () => {
         const fx = makeFixture();
         fx.model.addImagesFromGesture([png(), png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(2));
-        const [first, second] = fx.images();
-        fx.model.openViewer(first.id);
-        expect(fx.viewer()).toBe(first.id);
-        fx.model.removeImage(first.id);
-        fx.model.removeImage(first.id);
+        const [first, second] = await fx.kept(2);
+        const whole = fx.draft();
+        fx.setDraft(whole.replace(first.mark, ""));
         expect(fx.images()).toEqual([second]);
-        expect(fx.viewer()).toBe("");
-        expect(fx.dropped).toEqual([[first.id]]);
-        expect(revoke).toHaveBeenCalledWith(first.url);
+        expect(fx.dropped).toEqual([]);
+        fx.setDraft(whole);
+        expect(fx.images()).toEqual([first, second]);
+        expect(fx.sent).toHaveLength(2);
     });
 
-    it("opens the viewer only for an image of the draft", async () => {
+    it("gives the room of an image that was taken out to the ones that come, the oldest first", async () => {
+        const revoke = vi.spyOn(URL, "revokeObjectURL");
         const fx = makeFixture();
-        fx.model.openViewer("nope");
+        fx.model.addImagesFromGesture(Array.from({ length: MaxImages }, () => png()));
+        const [first] = await fx.kept(MaxImages);
+        for (let added = MaxImages; added < MaxHeldImages; added++) {
+            fx.setDraft(marksOf(fx.draft()).slice(1).join(""));
+            fx.model.addImagesFromGesture([png()]);
+            await fx.kept(MaxImages);
+        }
+        expect(fx.dropped).toEqual([]);
+        fx.setDraft(marksOf(fx.draft()).slice(1).join(""));
+        fx.model.addImagesFromGesture([png()]);
+        await fx.kept(MaxImages);
+        expect(fx.dropped).toEqual([[first.id]]);
+        expect(revoke).toHaveBeenCalledWith(first.url);
+        // Its copy is gone: an undo that brings its mark back brings nothing.
+        expect(fx.model.known(`a${first.mark}b`)).toBe("ab");
+    });
+
+    it("knows a mark once, and none that came from another field", async () => {
+        const fx = makeFixture();
+        fx.model.addImagesFromGesture([png()]);
+        const [{ mark }] = await fx.kept(1);
+        const strange = markOf(200);
+        expect(fx.model.known(`${mark} and ${mark} and ${strange}`)).toBe(`${mark} and  and `);
+    });
+
+    it("never gives a mark that a message on its way still holds: a refusal gives it back", () => {
+        const fx = makeFixture();
+        fx.elsewhere.push({ mark: markOf(0), id: "img0", mime: "image/png", bytes: 8, url: "" });
+        fx.model.addImagesFromGesture([png()]);
+        expect(fx.images()[0].mark).not.toBe(markOf(0));
+    });
+
+    it("opens the viewer only for an image of the draft whose picture is there", async () => {
+        const slow = deferred<StageResult>();
+        const fx = makeFixture({ stage: () => slow.promise });
+        fx.model.openViewer(markOf(9));
         expect(fx.viewer()).toBe("");
         fx.model.addImagesFromGesture([png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
-        fx.model.openViewer(fx.images()[0].id);
-        expect(fx.viewer()).toBe(fx.images()[0].id);
+        const { mark } = fx.images()[0];
+        fx.model.openViewer(mark);
+        expect(fx.viewer()).toBe("");
+        slow.resolve(staged(1));
+        await fx.kept(1);
+        fx.model.openViewer(mark);
+        expect(fx.viewer()).toBe(mark);
         fx.model.closeViewer();
         expect(fx.viewer()).toBe("");
     });
 
-    it("gives a message's images up with it, and back before the ones added meanwhile when it is refused", async () => {
+    it("gives a message's images up with it, and knows them again when it is refused", async () => {
         const fx = makeFixture();
         fx.model.addImagesFromGesture([png(), png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(2));
+        await fx.kept(2);
+        const text = fx.draft();
         const taken = fx.model.takeImages();
-        expect(fx.images()).toEqual([]);
+        fx.setDraft("");
+        expect(fx.model.known(text)).toBe(withoutMarks(text));
         expect(fx.dropped).toEqual([]);
         fx.model.addImagesFromGesture([png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
-        const later = fx.images()[0];
+        const [later] = await fx.kept(1);
         fx.model.restoreImages(taken);
+        fx.setDraft(text + fx.draft());
         expect(fx.images().map((i) => i.id)).toEqual([...taken.map((i) => i.id), later.id]);
         expect(fx.dropped).toEqual([]);
     });
 
-    it("drops the copies of the images the cap cuts off when they are given back", async () => {
+    it("drops the copy of an image that was taken out of the message when the message leaves", async () => {
         const fx = makeFixture();
-        fx.model.addImagesFromGesture(Array.from({ length: MaxImages }, () => png()));
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(MaxImages));
-        const taken = fx.model.takeImages();
-        fx.model.addImagesFromGesture([png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
-        fx.model.restoreImages(taken);
-        expect(fx.images()).toHaveLength(MaxImages);
-        expect(fx.dropped).toHaveLength(1);
-        expect(fx.dropped[0]).toHaveLength(1);
+        fx.model.addImagesFromGesture([png(), png()]);
+        const [first, second] = await fx.kept(2);
+        fx.setDraft(second.mark);
+        expect(fx.model.takeImages()).toEqual([second]);
+        expect(fx.dropped).toEqual([[first.id]]);
     });
 
-    it("releases images: their copies are dropped in one call and their thumbnails forgotten", async () => {
+    it("keeps the first images of a text that comes back with more than a message holds", () => {
+        const fx = makeFixture();
+        const marks = Array.from({ length: MaxImages + 2 }, (_, i) => markOf(i));
+        expect(fx.model.withinLimit(`a ${marks.join("")} b`)).toBe(`a ${marks.slice(0, MaxImages).join("")} b`);
+        expect(fx.model.withinLimit("no image")).toBe("no image");
+    });
+
+    it("releases images: their copies are dropped in one call and their pictures forgotten", async () => {
         const revoke = vi.spyOn(URL, "revokeObjectURL");
         const fx = makeFixture();
         fx.model.addImagesFromGesture([png(), png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(2));
+        await fx.kept(2);
         const taken = fx.model.takeImages();
         fx.model.release(taken);
         expect(fx.dropped).toEqual([taken.map((i) => i.id)]);
@@ -291,7 +435,7 @@ describe("the images of the draft", () => {
             },
         });
         fx.model.addImagesFromGesture([png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
+        await fx.kept(1);
         fx.model.addImagesFromGesture([png()]);
         await vi.waitFor(() => expect(call).toBe(2));
         fx.model.dispose();
@@ -309,8 +453,8 @@ describe("the images of the draft", () => {
             },
         });
         fx.model.addImagesFromGesture([png()]);
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
-        fx.model.removeImage(fx.images()[0].id);
+        await fx.kept(1);
+        fx.model.release(fx.model.takeImages());
         expect(fx.images()).toEqual([]);
     });
 });
@@ -319,7 +463,7 @@ describe("a page of the browser panel", () => {
     it("is kept as an image, as a pasted one is", async () => {
         const fx = makeFixture();
         await fx.model.capturePageFromGesture();
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
+        await fx.kept(1);
         expect(fx.sent).toHaveLength(1);
         expect(fx.images()[0].page).toBeUndefined();
     });
@@ -327,7 +471,7 @@ describe("a page of the browser panel", () => {
     it("keeps the name of the page it is the picture of, for the thumbnail, and sends wavesrv the bytes alone", async () => {
         const fx = makeFixture({ capturePage: async () => ({ blob: png(), name: "Staging dashboard" }) });
         await fx.model.capturePageFromGesture();
-        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
+        await fx.kept(1);
         expect(fx.images()[0].page).toBe("Staging dashboard");
         expect(fx.sent).toHaveLength(1);
         expect(typeof fx.sent[0]).toBe("string");
@@ -388,7 +532,7 @@ describe("the list of the project's files", () => {
         expect(fx.picker()).toMatchObject({ kind: "files", status: "loading" });
         await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
         expect(fx.fileAsks).toEqual(["app"]);
-        expect(visibleOf(fx.picker()).map((e) => ("path" in e ? e.path : e.name))).toEqual(["src/app.ts"]);
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["src/app.ts"]);
     });
 
     it("never sends a character a search reads as a pattern, nor more than the last part of the path", async () => {
@@ -499,7 +643,7 @@ describe("the list of the project's files", () => {
         fx.setDraft("look at @sr");
         fx.model.followCaretFromGesture("look at @sr", 11);
         await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
-        expect(fx.model.chooseFromPicker(0)).toBe(true);
+        expect(fx.model.chooseFromPicker(0)).toBe("word");
         expect(fx.draft()).toBe("look at @src/app.ts ");
         expect(fx.caret()).toEqual({ pos: 20, text: "look at @src/app.ts " });
         expect(fx.picker()).toBeNull();
@@ -529,8 +673,8 @@ describe("the list of the project's files", () => {
         fx.model.followCaretFromGesture("@", 1);
         await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
         expect(visibleOf(fx.picker())).toHaveLength(2);
-        expect(fx.model.chooseFromPicker(0)).toBe(false);
-        expect(fx.model.chooseFromPicker(1)).toBe(false);
+        expect(fx.model.chooseFromPicker(0)).toBe("");
+        expect(fx.model.chooseFromPicker(1)).toBe("");
         expect(fx.model.pickerTakesEnter()).toBe(false);
         expect(fx.model.pickerTakesTab()).toBe(false);
         expect(fx.draft()).toBe("@");
@@ -543,7 +687,7 @@ describe("the list of the project's files", () => {
         fx.model.followCaretFromGesture("@a", 2);
         await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
         fx.setDraft("changed");
-        expect(fx.model.chooseFromPicker(0)).toBe(false);
+        expect(fx.model.chooseFromPicker(0)).toBe("");
         expect(fx.draft()).toBe("changed");
         expect(fx.picker()).toBeNull();
     });
@@ -562,15 +706,6 @@ describe("the list of the project's files", () => {
         expect(fx.picker()?.index).toBe(1);
         fx.model.pointPicker(9);
         expect(fx.picker()?.index).toBe(1);
-    });
-
-    it("opens from the menu's Project file: an @ after what is written, with a space when there is none", () => {
-        const fx = makeFixture();
-        fx.setDraft("look at");
-        fx.model.openFilesFromGesture();
-        expect(fx.draft()).toBe("look at @");
-        expect(fx.caret()).toEqual({ pos: 9, text: "look at @" });
-        expect(fx.picker()).toMatchObject({ kind: "files", status: "loading" });
     });
 
     it("ignores an answer that arrives after the model is disposed", async () => {
@@ -615,10 +750,12 @@ describe("the list of the agent's commands", () => {
         });
         fx.setDraft("/");
         fx.model.followCaretFromGesture("/", 1);
+        // What can be added to the message is there before the agent's commands are.
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["+image", "+page"]);
         await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
-        expect(visibleOf(fx.picker())).toHaveLength(3);
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["+image", "+page", "/clear", "/model", "/deploy"]);
         fx.model.followCaretFromGesture("/dep", 4);
-        expect(visibleOf(fx.picker()).map((e) => ("name" in e ? e.name : ""))).toEqual(["/deploy"]);
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["/deploy"]);
         expect(asks).toBe(1);
         expect(fx.fileAsks).toEqual([]);
     });
@@ -628,7 +765,7 @@ describe("the list of the agent's commands", () => {
         fx.setDraft("/de");
         fx.model.followCaretFromGesture("/de", 3);
         await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
-        expect(fx.model.chooseFromPicker()).toBe(true);
+        expect(fx.model.chooseFromPicker()).toBe("word");
         expect(fx.draft()).toBe("/deploy ");
         expect(fx.caret()).toEqual({ pos: 8, text: "/deploy " });
     });
@@ -662,6 +799,68 @@ describe("the list of the agent's commands", () => {
         expect(fx.picker()?.problem?.message).toBe("Claude Code no longer runs here.");
         fx.model.followCaretFromGesture("", 0);
         expect(fx.picker()).toBeNull();
+    });
+});
+
+describe("what a slash adds to the message", () => {
+    const commands: SlashResult = {
+        result: "ok",
+        commands: [
+            { name: "/clear", source: "builtin" },
+            { name: "/imagine", source: "command" },
+        ],
+    };
+
+    it("asks the view for an image or a page, takes the word away and leaves the caret there", () => {
+        const fx = makeFixture();
+        const { field, editor } = fakeEditor(fx);
+        fx.model.holdEditor(editor);
+        editor.splice(0, 0, "see /pag now");
+        field.start = field.end = 8;
+        fx.model.followCaretFromGesture(fx.draft(), 8);
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["+page"]);
+        expect(fx.model.chooseFromPicker()).toBe("page");
+        expect(fx.draft()).toBe("see  now");
+        expect(field.start).toBe(4);
+        expect(fx.picker()).toBeNull();
+        // The view opens the files or the capture: the model alone stages nothing.
+        expect(fx.sent).toEqual([]);
+    });
+
+    it("offers it inside a message only while the word names it, and never asks for the commands there", () => {
+        const fx = makeFixture();
+        fx.model.followCaretFromGesture("the /", 5);
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["+image", "+page"]);
+        expect(fx.picker().status).toBe("ready");
+        fx.model.followCaretFromGesture("the /usr", 8);
+        expect(fx.picker()).toBeNull();
+        fx.model.followCaretFromGesture("the /im", 7);
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["+image"]);
+        expect(fx.commandAsks()).toBe(0);
+    });
+
+    it("opens on the command whose name is typed, not on what can be added, unless the writer moved", async () => {
+        const fx = makeFixture({ listCommands: async () => commands });
+        fx.model.followCaretFromGesture("/im", 3);
+        expect(fx.picker().index).toBe(0);
+        await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
+        expect(visibleOf(fx.picker()).map(nameOf)).toEqual(["+image", "/imagine"]);
+        expect(fx.picker().index).toBe(1);
+
+        const answer = deferred<SlashResult>();
+        const moved = makeFixture({ listCommands: () => answer.promise });
+        moved.model.followCaretFromGesture("/im", 3);
+        moved.model.pointPicker(0);
+        answer.resolve(commands);
+        await vi.waitFor(() => expect(moved.picker()?.status).toBe("ready"));
+        expect(moved.picker().index).toBe(0);
+    });
+
+    it("counts a mark as the end of a word: a slash after an image starts one", () => {
+        const fx = makeFixture();
+        const text = `${markOf(0)}/`;
+        fx.model.followCaretFromGesture(text, MarkLength + 1);
+        expect(fx.picker()).toMatchObject({ kind: "slash", token: { from: MarkLength } });
     });
 });
 

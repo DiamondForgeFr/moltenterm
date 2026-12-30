@@ -1,32 +1,41 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What the message field adds to a message besides its words (FR-CONV-003, AC-7 to AC-9, #3070): the images of the draft, the
-// project's files an "@" names, and the agent's commands a "/" names. It lives in the window's memory with the field's model, so
-// that a switch to the terminal, a question, a permission request and an unmounted view lose none of it.
+// What the message field adds to a message besides its words (FR-CONV-003, #3070, #3159): the images of the draft, each one a
+// mark in its text (composer-marks.ts), the project's files an "@" names, and what a "/" gives: an image, a captured page, the
+// agent's commands. It lives in the window's memory with the field's model, so that a switch to the terminal, a question, a
+// permission request and an unmounted view lose none of it.
 //
 // An image goes to wavesrv as bytes, which tells the type from them and keeps a copy in MoltenTerm's own cache folder; the window
-// holds only the id it gets back and a thumbnail made from the bytes it already has, never a path. A copy is taken away when the
-// image leaves the draft, when the session shows the message that held it, and when the terminal closes (wavesrv does the last
-// itself). The lists of files and of commands are read from wavesrv for the agent's own folder. What reads, stages or captures
-// is called from a key, a paste, a drop or a click of the writer (composer-guard.test.ts): the methods named ...FromGesture.
+// holds only the id it gets back and a picture made from the bytes it already has, never a path. The text says which images the
+// message holds and in what order: a mark that is deleted takes its image out, and one that comes back (undo, or a cut and a
+// paste in the field) brings it back, since its copy stays until the message leaves or the room is needed. A copy is taken away
+// then, when the session shows the message that held it, and when the terminal closes (wavesrv does the last itself). The lists
+// of files and of commands are read from wavesrv for the agent's own folder. What reads, stages or captures is called from a
+// key, a paste, a drop or a click of the writer (composer-guard.test.ts): the methods named ...FromGesture.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { arrayToBase64 } from "@/util/util";
-import { atom, PrimitiveAtom } from "jotai";
+import { Atom, atom, PrimitiveAtom } from "jotai";
+import { t } from "../../i18n/i18n";
 import type { ServerText } from "../../i18n/server-text";
+import { keepMarks, MarkCount, markOf, marksOf, marksToInsert, placeOfMark } from "./composer-marks";
 import {
-    completeToken,
+    AddEntry,
     PickerKind,
+    replacementOf,
     serverQueryOf,
+    startIndexOf,
     Token,
     tokenAt,
+    visibleAdds,
     visibleCommands,
     visibleFiles,
-    withMentionSign,
+    wordEnd,
 } from "./composer-picker";
 import {
     FilesResult,
+    MaxHeldImages,
     MaxImageBytes,
     MaxImages,
     MentionFile,
@@ -35,20 +44,21 @@ import {
     StageResult,
 } from "./composer-types";
 
-// An image of the draft: wavesrv's id of its copy, the type it told from the bytes, and a thumbnail URL made here from them.
+// An image of the draft: the mark that stands for it in the text, wavesrv's id of its copy ("" while the copy is being made),
+// the type it told from the bytes, and the address of the picture made here from them ("" until then).
 export type DraftImage = {
+    mark: string;
     id: string;
     mime: string;
     bytes: number;
     width?: number;
     height?: number;
     url: string;
-    // The page it is the picture of, for an image the writer captured: said in the thumbnail, never sent anywhere.
+    // The page it is the picture of, for an image the writer captured, and the name of the file they chose or dropped: said in
+    // the preview, never sent anywhere.
     page?: string;
+    name?: string;
 };
-
-// An image whose copy is being made.
-export type StagingImage = { key: string };
 
 export type PageCapture = { blob: Blob; name?: string } | { reason: "nopage" | "failed" };
 
@@ -80,6 +90,8 @@ export type AttachSaid = {
     localKey?: string;
 };
 
+export type PickerEntry = MentionFile | SlashCommandInfo | AddEntry;
+
 export type PickerState = {
     kind: PickerKind;
     token: Token;
@@ -88,42 +100,70 @@ export type PickerState = {
     commands: SlashCommandInfo[];
     truncated: boolean;
     index: number;
+    // The writer moved the highlight: a list that is filled meanwhile leaves it where it is.
+    moved?: boolean;
     problem?: { message: string; messagetext?: ServerText };
 };
+
+// What a choice in a list asks of the view, which holds the gesture: the word was written, or the writer wants an image or a
+// captured page.
+export type Chosen = "" | "word" | AddEntry["add"];
 
 // Where the caret goes once the field shows the text a choice made.
 export type CaretRequest = { pos: number; text: string };
 
-export type AttachHost = {
-    deps: AttachDeps;
-    readDraft: () => string;
-    writeDraft: (text: string) => void;
-    say: (said: AttachSaid) => void;
+// The field on the screen, which writes as typing does, so that its undo has every step.
+export type FieldEditor = {
+    selection: () => { start: number; end: number };
+    holdsKeyboard: () => boolean;
+    // Takes the keyboard. False when it could not write: the draft is written instead.
+    splice: (from: number, to: number, text: string) => boolean;
 };
 
-export function visibleOf(picker: PickerState): (MentionFile | SlashCommandInfo)[] {
+export type AttachHost = {
+    deps: AttachDeps;
+    draftAtom: Atom<string>;
+    writeDraft: (text: string) => void;
+    say: (said: AttachSaid) => void;
+    // The images of the messages on their way: their copies are still kept, and their marks may come back with a refusal.
+    elsewhere: () => DraftImage[];
+};
+
+export function visibleOf(picker: PickerState): PickerEntry[] {
     if (picker == null) {
         return [];
     }
-    return picker.kind === "files"
-        ? visibleFiles(picker.files, picker.token.query)
-        : visibleCommands(picker.commands, picker.token.query);
+    if (picker.kind === "files") {
+        return visibleFiles(picker.files, picker.token.query);
+    }
+    return [...visibleAdds(picker.token.query, t), ...visibleCommands(picker.commands, picker.token.query)];
 }
 
-export function choosable(entry: MentionFile | SlashCommandInfo): boolean {
+export function choosable(entry: PickerEntry): boolean {
     return "path" in entry ? !entry.reason : true;
+}
+
+// The name a browser gives a picture that never was a file: it says nothing to the writer.
+const PastedName = "image.png";
+
+function nameOf(file: Blob): string {
+    const name = "name" in file ? (file as File).name : "";
+    return name === PastedName ? "" : name;
 }
 
 export class AttachModel {
     host: AttachHost;
-    imagesAtom = atom([] as DraftImage[]) as PrimitiveAtom<DraftImage[]>;
-    stagingAtom = atom([] as StagingImage[]) as PrimitiveAtom<StagingImage[]>;
-    // The id of the image shown full size, "" for none.
+    // Every image the field knows, in the order they were added: those of the text, and those taken out of it that may come back.
+    heldAtom = atom([] as DraftImage[]) as PrimitiveAtom<DraftImage[]>;
+    // The images of the message, in the order of their marks.
+    imagesAtom: Atom<DraftImage[]>;
+    // The mark of the image shown full size, "" for none.
     viewerAtom = atom("") as PrimitiveAtom<string>;
     pickerAtom = atom(null as PickerState) as PrimitiveAtom<PickerState>;
     caretAtom = atom(null as CaretRequest) as PrimitiveAtom<CaretRequest>;
+    private editor: FieldEditor = null;
     private sequence = 0;
-    // Images are kept one after the other, so that they stay in the order they were added in.
+    // Copies are made one after the other, so that a refusal is said for the image it is about.
     private chain: Promise<void> = Promise.resolve();
     private disposed = false;
     // The word whose list the writer closed with Escape: it does not open again until they are in another word.
@@ -135,9 +175,15 @@ export class AttachModel {
 
     constructor(host: AttachHost) {
         this.host = host;
+        this.imagesAtom = atom((get) => {
+            const held = get(this.heldAtom);
+            return marksOf(get(host.draftAtom))
+                .map((mark) => held.find((image) => image.mark === mark))
+                .filter((image) => image != null);
+        });
     }
 
-    private read<T>(a: PrimitiveAtom<T>): T {
+    private read<T>(a: Atom<T>): T {
         return globalStore.get(a);
     }
 
@@ -147,38 +193,83 @@ export class AttachModel {
         }
     }
 
+    private draft(): string {
+        return this.read(this.host.draftAtom);
+    }
+
+    // The field is on the screen until the returned function is called.
+    holdEditor(editor: FieldEditor): () => void {
+        this.editor = editor;
+        return () => {
+            if (this.editor === editor) {
+                this.editor = null;
+            }
+        };
+    }
+
     images(): DraftImage[] {
         return this.read(this.imagesAtom);
     }
 
     // An image is still being kept: the message waits for it, since it would leave without it.
     keeping(): boolean {
-        return this.read(this.stagingAtom).length > 0;
+        return this.images().some((image) => image.id === "");
+    }
+
+    // A text as the field may show it: with the marks of the images it knows, once each.
+    known(text: string): string {
+        const held = new Set(this.read(this.heldAtom).map((image) => image.mark));
+        return keepMarks(text, (mark) => held.has(mark));
+    }
+
+    // Writes in the draft, by the field when it is on the screen. late: the answer to a gesture that is over, which never takes
+    // the keyboard back from where the writer went meanwhile.
+    private splice(from: number, to: number, text: string, late = false) {
+        if ((!late || this.editor?.holdsKeyboard()) && this.editor?.splice(from, to, text)) {
+            return;
+        }
+        const draft = this.draft();
+        const next = draft.slice(0, from) + text + draft.slice(to);
+        this.host.writeDraft(next);
+        if (!late) {
+            this.write(this.caretAtom, { pos: from + text.length, text: next });
+        }
+    }
+
+    private nextMark(): string {
+        const used = new Set([...this.read(this.heldAtom), ...this.host.elsewhere()].map((image) => image.mark));
+        for (let i = 0; i < MarkCount; i++) {
+            const mark = markOf(this.sequence++);
+            if (!used.has(mark)) {
+                return mark;
+            }
+        }
+        return markOf(this.sequence++);
     }
 
     private room(): number {
-        return MaxImages - this.images().length - this.read(this.stagingAtom).length;
+        return Math.max(0, MaxImages - this.images().length);
     }
 
-    // How many of count images may be added; says so when some may not.
-    private reserve(count: number): number {
-        const allowed = Math.max(0, Math.min(count, this.room()));
-        if (allowed < count) {
-            this.host.say({
-                reason: "imagetoomany",
-                message: `A message holds ${MaxImages} images at most.`,
-                localKey: "conversation.composer.imageTooMany",
-            });
-        }
-        return allowed;
+    private sayTooMany() {
+        this.host.say({
+            reason: "imagetoomany",
+            message: `A message holds ${MaxImages} images at most.`,
+            localKey: "conversation.composer.imageTooMany",
+        });
     }
 
-    // The writer pasted, dropped or chose images: wavesrv keeps a copy of each and gives its id.
+    // The writer pasted, dropped or chose images: each one is a mark where they are writing, and wavesrv keeps a copy of it and
+    // gives its id.
     addImagesFromGesture(files: Blob[]) {
         // Only what says it is another kind is turned away here, so that a file with no type is judged by its bytes by wavesrv,
         // which tells the type from them whatever the name or the declared type says.
         const given = files.filter((f) => f != null);
         const wanted = given.filter((f) => f.type === "" || f.type.startsWith("image/"));
+        const small = wanted.filter((f) => f.size <= MaxImageBytes);
+        const allowed = small.slice(0, this.room());
+        // Written before anything is said: what is said about the last try goes when the text changes.
+        this.addMarks(allowed.map((file) => ({ file, name: nameOf(file) })));
         if (wanted.length < given.length) {
             this.host.say({
                 reason: "imageonly",
@@ -186,23 +277,22 @@ export class AttachModel {
                 localKey: "conversation.composer.imageOnly",
             });
         }
-        const allowed = this.reserve(wanted.length);
-        for (const file of wanted.slice(0, allowed)) {
-            if (file.size > MaxImageBytes) {
-                this.host.say({
-                    reason: "toolarge",
-                    message: "This image is larger than 6 MB: choose a smaller one.",
-                    localKey: "conversation.composer.imageTooLarge",
-                });
-                continue;
-            }
-            this.queueImage(file);
+        if (small.length < wanted.length) {
+            this.host.say({
+                reason: "toolarge",
+                message: "This image is larger than 6 MB: choose a smaller one.",
+                localKey: "conversation.composer.imageTooLarge",
+            });
+        }
+        if (allowed.length < small.length) {
+            this.sayTooMany();
         }
     }
 
     // The writer chose "Capture a page": the browser panel's page, as an image.
     async capturePageFromGesture() {
-        if (this.reserve(1) === 0) {
+        if (this.room() === 0) {
+            this.sayTooMany();
             return;
         }
         let got: PageCapture = null;
@@ -211,8 +301,15 @@ export class AttachModel {
         } catch (e) {
             console.error("conversation capture", e);
         }
+        if (this.disposed) {
+            return;
+        }
         if (got != null && "blob" in got) {
-            this.queueImage(got.blob, got.name);
+            if (this.room() === 0) {
+                this.sayTooMany();
+                return;
+            }
+            this.addMarks([{ file: got.blob, page: got.name }], true);
             return;
         }
         const none = got != null && "reason" in got && got.reason === "nopage";
@@ -223,47 +320,108 @@ export class AttachModel {
         });
     }
 
-    private queueImage(file: Blob, name?: string) {
-        this.sequence++;
-        const key = `s${this.sequence}`;
-        this.write(this.stagingAtom, [...this.read(this.stagingAtom), { key }]);
-        this.chain = this.chain.then(() => this.keepImage(key, file, name));
+    private addMarks(added: { file: Blob; name?: string; page?: string }[], late = false) {
+        if (added.length === 0) {
+            return;
+        }
+        const images = added.map(({ file, name, page }) => {
+            const image: DraftImage = {
+                mark: this.nextMark(),
+                id: "",
+                mime: file.type,
+                bytes: file.size,
+                url: "",
+                ...(page ? { page } : {}),
+                ...(name ? { name } : {}),
+            };
+            this.write(this.heldAtom, [...this.read(this.heldAtom), image]);
+            return image;
+        });
+        const draft = this.draft();
+        const { start, end } = this.editor?.selection() ?? { start: draft.length, end: draft.length };
+        const marks = images.map((image) => image.mark);
+        this.splice(start, end, marksToInsert(marks, draft.slice(end)), late);
+        images.forEach((image, i) => {
+            this.chain = this.chain.then(() => this.keepImage(image.mark, added[i].file));
+        });
     }
 
-    private async keepImage(key: string, file: Blob, name?: string) {
+    // wavesrv keeps a few copies for a terminal: the images that were taken out of the text give their room first, the oldest
+    // before.
+    private makeRoom() {
+        for (;;) {
+            const held = this.read(this.heldAtom).filter((image) => image.id !== "");
+            if (held.length + this.host.elsewhere().length < MaxHeldImages) {
+                return;
+            }
+            const inText = new Set(marksOf(this.draft()));
+            const out = held.find((image) => !inText.has(image.mark));
+            if (out == null) {
+                return;
+            }
+            this.forget(out.mark);
+            this.release([out]);
+        }
+    }
+
+    private forget(mark: string) {
+        this.write(
+            this.heldAtom,
+            this.read(this.heldAtom).filter((image) => image.mark !== mark)
+        );
+        if (this.read(this.viewerAtom) === mark) {
+            this.write(this.viewerAtom, "");
+        }
+    }
+
+    private async keepImage(mark: string, file: Blob) {
         let bytes: ArrayBuffer = null;
         let result: StageResult = null;
+        this.makeRoom();
         try {
             bytes = await file.arrayBuffer();
             result = await this.host.deps.stage(arrayToBase64(new Uint8Array(bytes)));
         } catch (e) {
             console.error("conversation image", e);
         }
-        this.write(
-            this.stagingAtom,
-            this.read(this.stagingAtom).filter((s) => s.key !== key)
-        );
         if (result == null || result.result !== "staged" || !result.id) {
-            this.sayStageRefusal(result);
+            if (!this.disposed) {
+                this.takeMarkOut(mark);
+                this.sayStageRefusal(result);
+            }
             return;
         }
-        if (this.disposed) {
+        if (this.disposed || !this.read(this.heldAtom).some((image) => image.mark === mark)) {
             void this.host.deps.drop([result.id]).catch(() => {});
             return;
         }
         const url = URL.createObjectURL(new Blob([bytes], { type: result.mime }));
-        this.write(this.imagesAtom, [
-            ...this.images(),
-            {
-                id: result.id,
-                mime: result.mime ?? "",
-                bytes: result.bytes ?? file.size,
-                width: result.width,
-                height: result.height,
-                url,
-                ...(name ? { page: name } : {}),
-            },
-        ]);
+        const kept: Partial<DraftImage> = {
+            id: result.id,
+            mime: result.mime ?? "",
+            bytes: result.bytes ?? file.size,
+            width: result.width,
+            height: result.height,
+            url,
+        };
+        this.write(
+            this.heldAtom,
+            this.read(this.heldAtom).map((image) => (image.mark === mark ? { ...image, ...kept } : image))
+        );
+    }
+
+    // The image was refused: its mark goes, with the space that was typed after it, and the caret stays with the words it was in.
+    private takeMarkOut(mark: string) {
+        const at = placeOfMark(this.draft(), mark);
+        if (at != null) {
+            const caret = this.editor?.holdsKeyboard() ? this.editor.selection().end : null;
+            this.splice(at.from, at.to, "", true);
+            if (caret != null) {
+                const pos = caret >= at.to ? caret - (at.to - at.from) : Math.min(caret, at.from);
+                this.write(this.caretAtom, { pos, text: this.draft() });
+            }
+        }
+        this.forget(mark);
     }
 
     private sayStageRefusal(result: StageResult) {
@@ -282,24 +440,9 @@ export class AttachModel {
         });
     }
 
-    removeImage(id: string) {
-        const found = this.images().find((i) => i.id === id);
-        if (found == null) {
-            return;
-        }
-        this.write(
-            this.imagesAtom,
-            this.images().filter((i) => i.id !== id)
-        );
-        if (this.read(this.viewerAtom) === id) {
-            this.write(this.viewerAtom, "");
-        }
-        this.release([found]);
-    }
-
-    openViewer(id: string) {
-        if (this.images().some((i) => i.id === id)) {
-            this.write(this.viewerAtom, id);
+    openViewer(mark: string) {
+        if (this.images().some((image) => image.mark === mark && image.id !== "")) {
+            this.write(this.viewerAtom, mark);
         }
     }
 
@@ -307,29 +450,38 @@ export class AttachModel {
         this.write(this.viewerAtom, "");
     }
 
-    // The images leave the draft with the message that holds them: the copies and thumbnails stay until the message is settled.
+    // The images leave the draft with the message that holds them: the copies and pictures stay until the message is settled.
+    // Those that were taken out of the text have nothing to come back to.
     takeImages(): DraftImage[] {
         const taken = this.images();
-        this.write(this.imagesAtom, []);
+        const left = this.read(this.heldAtom).filter((image) => !taken.includes(image));
+        this.write(this.heldAtom, []);
+        this.write(this.viewerAtom, "");
+        this.release(left);
         return taken;
     }
 
-    // A message that was refused gives its images back, before the ones added meanwhile.
+    // A message that was refused gives its images back: its text, which comes next, holds their marks.
     restoreImages(images: DraftImage[]) {
-        const merged = [...images, ...this.images()];
-        this.write(this.imagesAtom, merged.slice(0, MaxImages));
-        this.release(merged.slice(MaxImages));
+        this.write(this.heldAtom, [...images, ...this.read(this.heldAtom)]);
     }
 
-    // The copies of these images are no longer needed: the session shows them, or the writer took them out.
+    // The text that comes back, before the one begun meanwhile, with the images a message may hold.
+    withinLimit(text: string): string {
+        const over = new Set(marksOf(text).slice(MaxImages));
+        return over.size === 0 ? text : keepMarks(text, (mark) => !over.has(mark));
+    }
+
+    // The copies of these images are no longer needed: the session shows them, or the message left without them.
     release(images: DraftImage[]) {
-        if (images.length === 0) {
+        const kept = images.filter((image) => image.id !== "");
+        if (kept.length === 0) {
             return;
         }
-        for (const image of images) {
+        for (const image of kept) {
             URL.revokeObjectURL(image.url);
         }
-        void this.host.deps.drop(images.map((i) => i.id)).catch(() => {});
+        void this.host.deps.drop(kept.map((i) => i.id)).catch(() => {});
     }
 
     private closeWord(): void {
@@ -351,9 +503,17 @@ export class AttachModel {
             return;
         }
         this.closedWord = null;
+        // Inside a message a "/" gives what can be added to it, and nothing else: a word that names none of it is a word.
+        if (token.kind === "slash" && token.from > 0 && visibleAdds(token.query, t).length === 0) {
+            if (picker != null) {
+                this.closeWord();
+            }
+            return;
+        }
         if (picker != null && picker.kind === token.kind && picker.token.from === token.from) {
             const same = picker.token.query === token.query;
-            this.write(this.pickerAtom, { ...picker, token, index: same ? picker.index : 0 });
+            const next = { ...picker, token };
+            this.write(this.pickerAtom, same ? next : { ...next, moved: false, index: this.startIndex(next) });
             if (token.kind === "files") {
                 this.askFiles(serverQueryOf(token.query));
             }
@@ -362,20 +522,16 @@ export class AttachModel {
         this.openList(token);
     }
 
-    // The menu's "Project file": an "@" after what is written, and the list of files for it.
-    openFilesFromGesture() {
-        const done = withMentionSign(this.host.readDraft());
-        this.host.writeDraft(done.text);
-        this.write(this.caretAtom, { pos: done.text.length, text: done.text });
-        this.closedWord = null;
-        this.openList(done.token);
+    private startIndex(picker: PickerState): number {
+        return picker.kind === "files" ? 0 : startIndexOf(visibleOf(picker), picker.token.query);
     }
 
     private openList(token: Token) {
+        const alone = token.kind === "slash" && token.from > 0;
         this.write(this.pickerAtom, {
             kind: token.kind,
             token,
-            status: "loading",
+            status: alone ? "ready" : "loading",
             files: [],
             commands: [],
             truncated: false,
@@ -386,7 +542,9 @@ export class AttachModel {
             this.askFiles(serverQueryOf(token.query));
             return;
         }
-        void this.askCommands();
+        if (!alone) {
+            void this.askCommands();
+        }
     }
 
     // One question is out at a time, and the newest wins: a list never shows the answer to a word the writer has left.
@@ -454,7 +612,7 @@ export class AttachModel {
             console.error("conversation commands", e);
         }
         const picker = this.read(this.pickerAtom);
-        if (picker == null || picker.kind !== "slash") {
+        if (picker == null || picker.kind !== "slash" || picker.token.from > 0) {
             return;
         }
         if (result == null || result.result !== "ok") {
@@ -466,7 +624,8 @@ export class AttachModel {
             });
             return;
         }
-        this.write(this.pickerAtom, { ...picker, status: "ready", commands: result.commands ?? [] });
+        const next: PickerState = { ...picker, status: "ready", commands: result.commands ?? [] };
+        this.write(this.pickerAtom, picker.moved === true ? next : { ...next, index: this.startIndex(next) });
     }
 
     movePicker(delta: number) {
@@ -475,13 +634,13 @@ export class AttachModel {
         if (picker == null || count === 0) {
             return;
         }
-        this.write(this.pickerAtom, { ...picker, index: (picker.index + delta + count) % count });
+        this.write(this.pickerAtom, { ...picker, moved: true, index: (picker.index + delta + count) % count });
     }
 
     pointPicker(index: number) {
         const picker = this.read(this.pickerAtom);
         if (picker != null && index >= 0 && index < visibleOf(picker).length) {
-            this.write(this.pickerAtom, { ...picker, index });
+            this.write(this.pickerAtom, { ...picker, moved: true, index });
         }
     }
 
@@ -509,7 +668,7 @@ export class AttachModel {
         if (picker == null || entry == null || !choosable(entry)) {
             return false;
         }
-        return !(picker.kind === "slash" && "name" in entry && entry.name === `/${picker.token.query}`);
+        return !("source" in entry && entry.name === `/${picker.token.query}`);
     }
 
     pickerTakesTab(): boolean {
@@ -518,34 +677,36 @@ export class AttachModel {
         return picker != null && entry != null && choosable(entry);
     }
 
-    // The writer chose an entry: its word replaces the one being typed, with a space after it.
-    chooseFromPicker(index?: number): boolean {
+    // The writer chose an entry: a file or a command replaces the word being typed, with a space after it; an image or a page
+    // takes the word away, and the view asks for it.
+    chooseFromPicker(index?: number): Chosen {
         const picker = this.read(this.pickerAtom);
         const entry = visibleOf(picker)[index ?? picker?.index ?? 0];
         if (picker == null || entry == null || !choosable(entry)) {
-            return false;
+            return "";
         }
-        const text = this.host.readDraft();
+        const text = this.draft();
+        const from = picker.token.from;
         const sign = picker.kind === "files" ? "@" : "/";
-        if (text.slice(picker.token.from, picker.token.from + 1) !== sign) {
+        if (text.slice(from, from + 1) !== sign) {
             this.closeWord();
-            return false;
+            return "";
         }
-        const word = "path" in entry ? `@${entry.path}` : entry.name;
-        const done = completeToken(text, { ...picker.token, to: this.wordEnd(text, picker.token.from) }, word);
         this.closedWord = null;
-        this.host.writeDraft(done.text);
-        this.write(this.caretAtom, { pos: done.caret, text: done.text });
+        if ("add" in entry) {
+            this.splice(from, wordEnd(text, from), "");
+            this.closeWord();
+            return entry.add;
+        }
+        const done = replacementOf(text, from, "path" in entry ? `@${entry.path}` : entry.name);
+        this.splice(from, done.to, done.text);
         this.closeWord();
-        return true;
+        return "word";
     }
 
-    private wordEnd(text: string, from: number): number {
-        let to = from;
-        while (to < text.length && !/\s/.test(text[to])) {
-            to++;
-        }
-        return to;
+    // The field shows another text than the one typed into it (a mark was taken out): the caret keeps its place in the words.
+    putCaret(pos: number) {
+        this.write(this.caretAtom, { pos, text: this.draft() });
     }
 
     clearCaret() {
@@ -553,18 +714,12 @@ export class AttachModel {
     }
 
     dispose() {
-        const images = this.images();
-        globalStore.set(this.imagesAtom, []);
-        globalStore.set(this.stagingAtom, []);
+        const held = this.read(this.heldAtom);
+        globalStore.set(this.heldAtom, []);
         globalStore.set(this.viewerAtom, "");
         globalStore.set(this.pickerAtom, null);
         globalStore.set(this.caretAtom, null);
         this.disposed = true;
-        for (const image of images) {
-            URL.revokeObjectURL(image.url);
-        }
-        if (images.length > 0) {
-            void this.host.deps.drop(images.map((i) => i.id)).catch(() => {});
-        }
+        this.release(held);
     }
 }

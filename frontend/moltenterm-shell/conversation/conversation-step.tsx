@@ -14,6 +14,7 @@ import { StatusDot } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { duration } from "../time-format";
 import { useFold } from "./conversation-env";
+import { listFoldOf } from "./conversation-folds";
 import { askedLines, ConvItem } from "./conversation-model";
 import { AgentText, ToolDetail } from "./conversation-parts";
 import { detailOf, splitToCome, Step, WorkBlock } from "./conversation-steps";
@@ -212,7 +213,7 @@ export const StepView = memo(function StepView({
 export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlock; open: boolean }) {
     const t = useT();
     const tc = useTCount();
-    const [listed, setListed] = useFold(`${block.key}:list`, true);
+    const [listed, setListed] = useFold(listFoldOf(block.key), true);
     const [comeShown, setComeShown] = useFold(`${block.key}:come`, false);
     const { folded } = splitToCome(block.steps);
     const first = folded[0];

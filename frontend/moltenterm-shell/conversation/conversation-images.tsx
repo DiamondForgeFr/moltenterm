@@ -1,8 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The images of a session in the conversation (FR-CONV-002, #3069, AC-6): an image the developer pasted shows as a
-// picture at its place, never as a link or as "[Image #1]", and a click shows it full size. The image is read by wavesrv
+// The images of a session in the conversation (FR-CONV-002, #3069, AC-6): an image the developer pasted shows as a mark with
+// its picture at its place in the text (image-mark.tsx, #3159), never as a link or as "[Image #1]", and a click shows it full
+// size. Its number is the session's, which the agent and the companion call it by. The image is read by wavesrv
 // from the session's transcript by its number and the time of its message, never by a path or an address, and held in the
 // same bounded cache the companion's chips use; an image that cannot be read says so.
 
@@ -10,9 +11,8 @@ import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState
 import { ImageAccess, ImageAccessContext, useChipImage } from "../companion/companion-image-access";
 import { ImageLoader, readCompanionImage } from "../companion/companion-tips";
 import { CompanionImage, ImageCache, imageSource } from "../companion/companion-tips-model";
-import { useT } from "../i18n/i18n";
-import { DominoLoader } from "../suite/suite";
 import { ConvImage } from "./conversation-model";
+import { ImageMark } from "./image-mark";
 
 const ImageDialog = lazy(() => import("../companion/companion-image-dialog").then((m) => ({ default: m.ImageDialog })));
 
@@ -55,66 +55,71 @@ export function ConversationImages({
     );
 }
 
-// The room of a picture that is being read, so that the list does not move when it arrives.
-const PendingHeightPx = 96;
-
-function Gone({ n }: { n: number }) {
-    const t = useT();
+// The mark of an image as it stands: found is undefined while it is being read, null when it cannot be found.
+export function RecordedMark({ n, found, onOpen }: { n: number; found: CompanionImage; onOpen?: () => void }) {
     return (
-        <div className="mt-conv-note" data-testid="conversation-image-gone">
-            {t("conversation.image.gone", { n: Math.max(n, 0) })}
-        </div>
+        <ImageMark
+            n={Math.max(n, 0)}
+            src={found != null ? imageSource(found) : ""}
+            gone={found === null}
+            onOpen={onOpen}
+        />
     );
 }
 
-// An image with no usable number is unreadable at once, with no question to wavesrv.
-function Thumb({ image, fallbackAt }: { image: ConvImage; fallbackAt?: number }) {
-    return image.n > 0 ? <ReadThumb image={image} fallbackAt={fallbackAt} /> : <Gone n={image.n} />;
-}
-
-// The picture as it stands: found is undefined while it is being read, null when it cannot be found.
-export function ThumbView({ n, found, onOpen }: { n: number; found: CompanionImage; onOpen?: () => void }) {
-    const t = useT();
-    if (found === null) {
-        return <Gone n={n} />;
-    }
-    if (found === undefined) {
-        return (
-            <div className="mt-conv-thumb" data-pending="" style={{ height: PendingHeightPx }}>
-                <DominoLoader label={t("conversation.image.loading", { n })} />
-            </div>
-        );
-    }
-    return (
-        <button
-            type="button"
-            className="mt-conv-thumb"
-            aria-label={t("conversation.image.open", { n })}
-            data-tip={t("conversation.image.open", { n })}
-            data-testid="conversation-image"
-            onClick={onOpen}
-        >
-            <img src={imageSource(found)} alt={t("conversation.image.alt", { n })} draggable={false} />
-        </button>
-    );
-}
-
-function ReadThumb({ image, fallbackAt }: { image: ConvImage; fallbackAt?: number }) {
+function ReadMark({ image, fallbackAt }: { image: ConvImage; fallbackAt?: number }) {
     const open = useContext(OpenImageContext);
     const at = image.at ?? fallbackAt ?? 0;
     const found = useChipImage(image.n, at);
-    return <ThumbView n={image.n} found={found} onOpen={() => open?.(image.n, at)} />;
+    return <RecordedMark n={image.n} found={found} onOpen={() => open?.(image.n, at)} />;
 }
 
-export function MessageImages({ images, at }: { images: ConvImage[]; at?: number }) {
+type Piece = { text: string } | { image: ConvImage };
+
+// A message's text with its images where the developer put them. The record keeps no space at the ends of a text: an image that
+// opens or closes one is parted from its words here.
+export function placedImages(text: string, images: ConvImage[]): Piece[] {
+    const end = text.length;
+    const placed = images
+        .map((image) => ({ image, pos: Math.min(Math.max(image.pos ?? 0, 0), end) }))
+        .sort((a, b) => a.pos - b.pos);
+    const opens = end > 0 && placed.some(({ pos }) => pos === 0) ? " " : "";
+    const closes = end > 0 && placed.some(({ pos }) => pos === end) ? " " : "";
+    const whole = opens + text + closes;
+    const pieces: Piece[] = [];
+    let from = 0;
+    const writeTo = (to: number) => {
+        if (to > from) {
+            pieces.push({ text: whole.slice(from, to) });
+            from = to;
+        }
+    };
+    for (const { image, pos } of placed) {
+        writeTo(pos === 0 ? 0 : pos === end ? whole.length : pos + opens.length);
+        pieces.push({ image });
+    }
+    writeTo(whole.length);
+    return pieces;
+}
+
+// An image with no usable number is unreadable at once, with no question to wavesrv.
+export function MessageText({ text, images, at }: { text: string; images: ConvImage[]; at?: number }) {
     if ((images?.length ?? 0) === 0) {
-        return null;
+        return <>{text}</>;
     }
     return (
-        <div className="mt-conv-thumbs" data-testid="conversation-images">
-            {images.map((image) => (
-                <Thumb key={`${image.n}:${image.at ?? at}`} image={image} fallbackAt={at} />
-            ))}
-        </div>
+        <>
+            {placedImages(text ?? "", images).map((piece, i) => {
+                if ("text" in piece) {
+                    return piece.text;
+                }
+                const { image } = piece;
+                return image.n > 0 ? (
+                    <ReadMark key={`${i}:${image.n}`} image={image} fallbackAt={at} />
+                ) : (
+                    <RecordedMark key={`${i}:${image.n}`} n={image.n} found={null} />
+                );
+            })}
+        </>
     );
 }

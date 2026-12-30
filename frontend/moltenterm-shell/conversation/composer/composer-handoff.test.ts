@@ -58,7 +58,9 @@ describe("the view's wiring of the hand-off", () => {
     it("records whether the field had the keyboard when it leaves, from the field's own element", () => {
         expect(view).toContain("handoff.current.fieldLeft(el != null && el === el.ownerDocument.activeElement);");
         expect(view).toContain("handoff.current.fieldShown();");
-        expect(view).toMatch(/<textarea\s+ref=\{fieldRef\}/);
+        expect(view).toMatch(/<FieldText\s+fieldRef=\{fieldRef\}/);
+        const field = readFileSync(new URL("./composer-field.tsx", import.meta.url), "utf8");
+        expect(field).toMatch(/<textarea \{\.\.\.field\} ref=\{fieldRef\}/);
     });
 
     it("gives the keyboard to the card's own element, in a layout effect that follows the card, and nowhere else", () => {

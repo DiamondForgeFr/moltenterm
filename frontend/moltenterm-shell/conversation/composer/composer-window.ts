@@ -11,7 +11,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import * as WOS from "@/app/store/wos";
 import { base64ToArray } from "@/util/util";
 import { atom } from "jotai";
-import { agentCallName, agentModelPart, agentPromptState, AgentStateInfo } from "../../agent-state-model";
+import { agentCallName, agentPromptState, AgentStateInfo, agentToolName } from "../../agent-state-model";
 import { AgentStates } from "../../agent-state-store";
 import { MoltentermBrowserView } from "../../browser/browser-model";
 import { askOfBlock } from "../../companion/companion-permit-model";
@@ -44,7 +44,7 @@ export function factsOf(info: AgentStateInfo): ComposerFacts {
         run: runKey({ agent: info.agent, started: info.started, hooked: info.hooked }),
         started: info.started ?? 0,
         lineLoads: info.state === "working",
-        model: agentModelPart(info),
+        tool: agentToolName(info),
         readonly: !writesConversation(info.agent),
     };
 }
@@ -183,6 +183,8 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         },
         // The switch's own choice, loaded when it is first needed: it holds the terminal's focus routines.
         gotoTerminal: () => void import("../look-switch").then((m) => m.chooseOnSwitch(blockId, "terminal", false)),
+        // The companion of this terminal, where what fills the context is shown (#3041). Loaded with the click.
+        showContext: () => void import("../../companion/companion-open").then((m) => m.showCompanion(blockId)),
         // The gate's copy of this window, read from the windows-only route (companion-permit-store.ts).
         request: atom((get) => askOfBlock(get(PermitModel.getInstance().stateAtom), blockId)),
         answer: (request, decision, picks) => PermitModel.getInstance().answer(request, decision, picks),

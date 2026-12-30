@@ -1,19 +1,21 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What the message field draws (FR-CONV-003, #3070), in its states: empty, with a text, with the agent at work (the round
-// control stops it), with messages on their way or not seen, with a refusal and the way out of it, and with the line that
-// stands in the field's place when the agent asks for something in its terminal. The tests run in a plain Node
-// environment, on invented models and a store of their own.
+// What the message field draws (FR-CONV-003, #3070, #3159), in its states: empty, with a text, with images in the text, with
+// the agent at work (the stop control stays in view), with messages on their way or not seen, with a refusal and the way out
+// of it, and with the line that stands in the field's place when the agent asks for something in its terminal. The tests run
+// in a plain Node environment, on invented models and a store of their own.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { I18nModel } from "../../i18n/i18n";
+import { I18nModel, t } from "../../i18n/i18n";
 import { ConversationState, emptyConversation } from "../conversation-model";
-import type { PickerState } from "./composer-attach";
+import type { DraftImage, PickerState } from "./composer-attach";
+import { pickedWords } from "./composer-field";
 import { PickerRows } from "./composer-lists";
+import { markOf, marksOf } from "./composer-marks";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, NoGate } from "./composer-model";
 import { ComposerView } from "./composer-view";
 
@@ -71,11 +73,9 @@ describe("the field", () => {
         const html = draw(model);
         expect(html).toContain('data-testid="composer-field"');
         expect(html).toContain('aria-label="Message to Jules"');
-        expect(html).toContain('placeholder="Ask Jules something"');
+        expect(html).toContain('placeholder="Write to Jules. @ for a file, / for a command"');
         expect(html).toContain('data-conv-input=""');
-        expect(html).toContain('data-testid="composer-send"');
-        expect(html).toContain("data-hidden");
-        expect(html).toContain("disabled");
+        expect(html).not.toContain('data-testid="composer-send"');
         expect(html).not.toContain('data-testid="composer-stop"');
     });
 
@@ -84,11 +84,11 @@ describe("the field", () => {
         model.edit("Add a test\nfor the cart");
         const html = draw(model);
         expect(html).toContain("Add a test\nfor the cart</textarea>");
-        expect(html).not.toContain("data-hidden");
         expect(html).toContain('aria-label="Send"');
+        expect(html).not.toContain('data-testid="composer-stop"');
     });
 
-    it("speaks of adding a detail while the agent works, and its round control stops it", () => {
+    it("speaks of adding a detail while the agent works, and its control stops it", () => {
         const { model } = makeModel({ working: true });
         const html = draw(model);
         expect(html).toContain('placeholder="Add a detail, Jules will read it"');
@@ -121,12 +121,13 @@ describe("the field", () => {
         expect(html).toContain('aria-label="Stop Jules: the messages waiting for it are sent at once"');
     });
 
-    it("turns the round control into send as soon as there is a text, even while the agent works", () => {
+    it("keeps the stop in view beside the send while the agent works and the field holds a text (#3159)", () => {
         const { model } = makeModel({ working: true });
         model.edit("one more detail");
         const html = draw(model);
-        expect(html).toContain('data-testid="composer-send"');
-        expect(html).not.toContain('data-testid="composer-stop"');
+        expect(html).toContain('aria-label="Add to its request"');
+        expect(html).toContain('aria-label="Stop Jules"');
+        expect(html.indexOf('data-testid="composer-stop"')).toBeLessThan(html.indexOf('data-testid="composer-send"'));
     });
 
     it("draws no native title, and no word that names the machine", () => {
@@ -369,13 +370,11 @@ describe("the field of an agent whose terminal takes nothing from here (FR-CONV-
         expect(html).not.toContain('data-testid="composer-add"');
     });
 
-    it("keeps the model and the share of the context the session says in its foot", () => {
-        const { model } = makeModel({ ...Codex, model: "gpt-5.5" });
+    it("keeps the share of the context the session says in its foot", () => {
+        const { model } = makeModel(Codex);
         const html = drawWith(model, { ...emptyConversation("ready"), context: { percent: 42 } });
-        expect(html).toContain("gpt-5.5");
         expect(html).toContain('data-testid="composer-context"');
         expect(html).toContain('data-percent="42"');
-        expect(html).toContain('data-testid="composer-model"');
     });
 
     it("says the same while the agent works, and gives way to the line of the terminal while it asks", () => {
@@ -519,172 +518,157 @@ const Shown = (patch: Partial<ConversationState> = {}): ConversationState => ({
     ...patch,
 });
 
-function thumbnails(model: ComposerModel, count: number) {
+const Look = `Look ${markOf(0)} and ${markOf(1)}.`;
+
+// A draft that holds invented images, each at its mark.
+function withPictures(model: ComposerModel, text = Look, patch: Partial<DraftImage> = {}) {
     model.attach.restoreImages(
-        Array.from({ length: count }, (_, i) => ({
+        marksOf(text).map((mark, i) => ({
+            mark,
             id: `img${i + 1}`,
             mime: "image/png",
             bytes: 2048,
             width: 4,
             height: 3,
             url: `blob:invented-${i + 1}`,
+            ...patch,
         }))
     );
+    model.edit(text);
 }
 
-describe("the foot of the field: the plus, the model and the context (AC-7, AC-10)", () => {
-    it("draws the plus that adds to the message, and the hidden choice of image files", () => {
-        const { model } = makeModel();
-        const html = draw(model);
-        expect(html).toContain('data-testid="composer-add"');
-        expect(html).toContain('aria-label="Add to the message"');
-        expect(html).toContain('aria-haspopup="menu"');
+const fieldOf = (html: string) => /<textarea[^>]*>([^<]*)<\/textarea>/.exec(html)?.[1];
+const marksDrawn = (html: string) => html.match(/<button[^>]*data-testid="image-mark"[^>]*>/g) ?? [];
+
+describe("the foot of the field: the context at the left, the controls at the right (AC-10, #3159)", () => {
+    it("draws no plus, no model and no microphone: only what works, and the hidden choice of image files", () => {
+        const { model } = makeModel({ tool: "Claude Code" });
+        const html = drawWith(model, Shown({ session: { model: "claude-opus-5-6" }, context: { percent: 38 } }));
         expect(html).toContain('data-testid="composer-image-input"');
         expect(html).toContain('accept="image/*"');
         expect(html).toContain("multiple");
-        expect(html).not.toContain('role="menu"');
+        const foot = html.slice(html.indexOf('class="mt-composer-tools"'));
+        expect(foot.match(/<button/g)).toHaveLength(1);
+        expect(html).not.toContain("claude-opus-5-6");
+        expect(html).not.toContain('aria-haspopup="menu"');
     });
 
-    it("draws no model and no context when the agent gave neither: nothing is guessed", () => {
+    it("draws the share of the context as a button that says it opens the companion", () => {
         const { model } = makeModel();
-        const html = draw(model);
-        expect(html).not.toContain('data-testid="composer-model"');
-        expect(html).not.toContain('data-testid="composer-context"');
+        const html = drawWith(model, Shown({ context: { percent: 38 } }));
+        const button = /<button[^>]*data-testid="composer-context"[^>]*>/.exec(html)?.[0] ?? "";
+        expect(button).toContain('aria-label="Context used: 38 %. Opens the companion."');
+        expect(button).toContain('data-tip="How much of its context the agent uses. Opens the companion."');
+        expect(button).toContain('data-percent="38"');
+        expect(html).toContain("Context </span>38 %</span>");
+        expect(html.indexOf('data-testid="composer-context"')).toBeLessThan(html.indexOf("mt-composer-spacer"));
     });
 
-    it("draws the model the agent says it runs, as a control that opens the terminal, never as a menu of its own", () => {
-        const { model } = makeModel({ model: "Opus 5.6" });
-        const html = draw(model);
-        expect(html).toContain('data-testid="composer-model"');
-        expect(html).toContain(">Opus 5.6<");
-        expect(html).toContain("Model: Opus 5.6. Opens the terminal, where you change it.");
-        expect(html).toContain('data-tip="Opus 5.6: change it in the terminal"');
-        expect(html).not.toContain('aria-haspopup="listbox"');
-    });
-
-    it("falls back on the model the session names, and draws none when neither does", () => {
+    it("warns as the context fills, and draws nothing when the agent gave no share, or none that is one", () => {
         const { model } = makeModel();
-        const html = drawWith(model, Shown({ session: { model: "claude-opus-5-6" } }));
-        expect(html).toContain(">claude-opus-5-6<");
-        expect(drawWith(makeModel().model, Shown({ session: {} }))).not.toContain("composer-model");
-    });
-
-    it("draws the share of the context the agent says the session uses, in a tone that warns as it fills", () => {
-        const { model } = makeModel();
-        const tone = (percent: number) =>
-            /data-testid="composer-context"[^>]*/.exec(drawWith(model, Shown({ context: { percent } })))?.[0] ?? "";
-        expect(drawWith(model, Shown({ context: { percent: 38 } }))).toContain(">38 %<");
-        expect(drawWith(model, Shown({ context: { percent: 38 } }))).toContain("Context used: 38 %");
         const html = (percent: number) => drawWith(model, Shown({ context: { percent } }));
         expect(html(38)).toContain('data-tone="neutral"');
         expect(html(80)).toContain('data-tone="warning"');
         expect(html(95)).toContain('data-tone="danger"');
-        expect(tone(38)).toContain('data-percent="38"');
-    });
-
-    it("draws no gauge without a share, or with one that is no share", () => {
-        const { model } = makeModel();
-        expect(drawWith(model, Shown())).not.toContain("composer-context");
-        expect(drawWith(model, Shown({ context: { percent: -1 } }))).not.toContain("composer-context");
-        expect(drawWith(model, Shown({ context: { percent: 120 } }))).not.toContain("composer-context");
+        expect(draw(model)).not.toContain("composer-context");
+        expect(html(-1)).not.toContain("composer-context");
+        expect(html(120)).not.toContain("composer-context");
     });
 });
 
-describe("the images of the message (AC-7)", () => {
-    it("draws a thumbnail for each image, enlarged by a click and taken out by its own control, numbered", () => {
+describe("the images in the text (AC-7, #3159)", () => {
+    it("holds one character for each in the field, and draws its picture and its number over it", () => {
         const { model } = makeModel();
-        thumbnails(model, 2);
+        withPictures(model);
         const html = draw(model);
-        expect(html).toContain('data-testid="composer-images"');
-        expect(html.match(/data-testid="composer-image-open"/g)).toHaveLength(2);
-        expect(html).toContain('aria-label="Enlarge image 1"');
-        expect(html).toContain('aria-label="Remove image 2"');
+        expect(fieldOf(html)).toBe(Look);
+        const marks = marksDrawn(html);
+        expect(marks).toHaveLength(2);
+        expect(marks[0]).toContain('aria-label="Image 1"');
+        expect(marks[1]).toContain('data-n="2"');
         expect(html).toContain('src="blob:invented-1"');
-        expect(html.indexOf('data-testid="composer-images"')).toBeLessThan(
-            html.indexOf('data-testid="composer-field"')
-        );
+        // The copy that carries the pictures holds the same text, unseen: the pictures stand where the characters are.
+        const copy = html.slice(html.indexOf('data-testid="composer-marks"'));
+        expect(copy.startsWith('data-testid="composer-marks">Look <span>')).toBe(true);
+        expect(copy).toContain("</span> and <span>");
     });
 
-    it("draws no row of images for a message with none", () => {
-        expect(draw(makeModel().model)).not.toContain("composer-images");
-    });
-
-    it("draws a tile with the domino for an image that is still being kept", () => {
+    it("keeps the pictures out of the way of the keyboard and of what a screen reader reads: the field says them", () => {
         const { model } = makeModel();
-        globalStore.set(model.attach.stagingAtom, [{ key: "s1" }]);
+        withPictures(model);
         const html = draw(model);
-        expect(html).toContain('data-testid="composer-image-staging"');
+        expect(html).toContain('<div class="mt-composer-marks" aria-hidden="true"');
+        for (const mark of marksDrawn(html)) {
+            expect(mark).toContain('tabindex="-1"');
+        }
+        expect(html).toContain('<span class="sr-only" role="status" data-testid="composer-picked"></span>');
+    });
+
+    it("draws no copy of the text for a message with no image", () => {
+        const { model } = makeModel();
+        model.edit("just words");
+        expect(draw(model)).not.toContain("composer-marks");
+    });
+
+    it("numbers the images by their place in the text, not by the order they came in", () => {
+        const { model } = makeModel();
+        withPictures(model);
+        model.edit(`${markOf(1)} before ${markOf(0)}`);
+        const html = draw(model);
+        expect(html.indexOf("blob:invented-2")).toBeLessThan(html.indexOf("blob:invented-1"));
+        expect(marksDrawn(html).map((mark) => /data-n="(\d)"/.exec(mark)[1])).toEqual(["1", "2"]);
+    });
+
+    it("draws the domino in the mark of an image that is still being kept, and holds the send", () => {
+        const { model } = makeModel();
+        withPictures(model, `Look ${markOf(0)}`, { id: "", url: "" });
+        const html = draw(model);
+        expect(marksDrawn(html)[0]).toContain('aria-busy="true"');
         expect(html).toContain("df-domino-loader");
-        expect(html).toContain("Preparing the image");
+        expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="composer-send"/);
     });
 
-    it("lets an image alone be sent, and holds the send while one is being kept", () => {
+    it("lets an image alone be sent", () => {
         const { model } = makeModel();
-        thumbnails(model, 1);
-        expect(draw(model)).not.toContain("data-hidden");
-        globalStore.set(model.attach.stagingAtom, [{ key: "s1" }]);
-        expect(draw(model)).toMatch(/data-testid="composer-send"/);
-        expect(globalStore.get(model.controlAtom)).toEqual({ kind: "send", disabled: true });
+        withPictures(model, markOf(0));
+        expect(globalStore.get(model.controlAtom)).toEqual({ send: { disabled: false }, stop: null });
+        expect(draw(model)).toContain('data-testid="composer-send"');
     });
 
-    it("shows the images of a message on its way with it, and no empty bubble for a message of images alone", () => {
+    it("names the file or the page an image is the picture of", () => {
         const { model } = makeModel();
-        thumbnails(model, 1);
+        withPictures(model, markOf(0), { page: "Staging dashboard" });
+        expect(marksDrawn(draw(model))[0]).toContain('aria-label="Image 1, Staging dashboard"');
+        const other = makeModel().model;
+        withPictures(other, markOf(0), { name: "cart.png" });
+        expect(marksDrawn(draw(other))[0]).toContain('aria-label="Image 1, cart.png"');
+    });
+
+    it("says a mark the arrows stopped on, and how it goes", () => {
+        expect(pickedWords(t, 2, "")).toBe("Image 2. Delete takes it out of the message.");
+        expect(pickedWords(t, 2, "cart.png")).toBe("Image 2, cart.png. Delete takes it out of the message.");
+    });
+
+    it("draws the images of a message on its way at their place in its words, reached by the keyboard", () => {
+        const { model } = makeModel();
+        withPictures(model);
         const images = model.attach.takeImages();
         globalStore.set(model.pendingAtom, [
-            { id: "m1", text: "", norm: "", phase: "waiting", sentAt: 1, run: Idle.run, kind: "", images },
+            { id: "m1", text: Look, norm: "", phase: "waiting", sentAt: 1, run: Idle.run, kind: "", images },
         ]);
+        model.edit("");
         const html = draw(model);
-        expect(html).toContain('data-testid="composer-sent-images"');
-        expect(html).toContain('alt="Image 1 of the message"');
-        expect(html).not.toContain("mt-composer-sent-text");
-    });
-
-    it("shows that the images of a message still being typed are on their way, and only then", () => {
-        const { model } = makeModel();
-        thumbnails(model, 2);
-        const images = model.attach.takeImages();
-        const base = { id: "m1", text: "Look", norm: "look", sentAt: 0, run: Idle.run, kind: "" as const, images };
-        globalStore.set(model.pendingAtom, [{ ...base, phase: "sending" as const }]);
-        const sending = draw(model);
-        expect(sending.match(/data-testid="composer-sent-image"/g)).toHaveLength(2);
-        expect(sending.match(/data-waiting=""/g)).toHaveLength(2);
-        expect(sending.match(/class="df-domino-loader"[^>]*aria-label="The agent is taking the image"/g)).toHaveLength(
-            2
-        );
-        globalStore.set(model.pendingAtom, [{ ...base, phase: "waiting" as const, sentAt: 1 }]);
-        const waiting = draw(model);
-        expect(waiting).toContain('data-testid="composer-sent-image"');
-        expect(waiting).not.toContain("data-waiting");
-        expect(waiting).not.toContain("The agent is taking the image");
-    });
-
-    it("names the page an image is the picture of, in its thumbnail's label and tip, and says nothing for another image", () => {
-        const { model } = makeModel();
-        thumbnails(model, 2);
-        const [first, second] = model.attach.images();
-        globalStore.set(model.attach.imagesAtom, [{ ...first, page: "Staging dashboard" }, second]);
-        const html = draw(model);
-        expect(html).toContain('aria-label="Enlarge image 1, the page Staging dashboard"');
-        expect(html).toContain('data-tip="Enlarge image 1, the page Staging dashboard"');
-        expect(html).toContain('aria-label="Enlarge image 2"');
-    });
-
-    it("draws the share of the context as bare text with its ring, never in a frame", () => {
-        const { model } = makeModel();
-        for (const percent of [38, 80, 95]) {
-            const html = drawWith(model, Shown({ context: { percent } }));
-            const chip = /<span[^>]*data-testid="composer-context"[^>]*>/.exec(html)?.[0] ?? "";
-            expect(chip).not.toBe("");
-            expect(chip).not.toContain("df-tag");
-            expect(html).not.toContain("df-tag");
-            expect(chip).toContain('class="mt-composer-context"');
-        }
+        const bubble = html.slice(html.indexOf('class="mt-composer-sent-text"'), html.indexOf("mt-composer-sent-note"));
+        expect(bubble).toContain('mt-composer-sent-text">Look <span>');
+        expect(marksDrawn(bubble)).toHaveLength(2);
+        expect(bubble).not.toContain("tabindex");
+        // The private character is the field's alone: a bubble draws the picture in its place.
+        expect(bubble).not.toContain(markOf(0));
     });
 
     it("draws the drop hint nowhere until a file is dragged over, and no native title or machine name anywhere", () => {
-        const { model } = makeModel({ model: "Opus 5.6" });
-        thumbnails(model, 1);
+        const { model } = makeModel();
+        withPictures(model);
         const html = drawWith(model, Shown({ context: { percent: 50 } }));
         expect(html).not.toContain("composer-drop");
         expect(html).not.toMatch(/ title=/);
@@ -692,11 +676,11 @@ describe("the images of the message (AC-7)", () => {
     });
 });
 
-describe("the lists of files and commands (AC-9)", () => {
-    const render = (picker: PickerState) =>
+describe("the lists of files and of commands (AC-9)", () => {
+    const render = (picker: PickerState, tool = "Claude Code") =>
         renderToStaticMarkup(
             <Provider store={globalStore}>
-                <PickerRows picker={picker} listId="list1" onChoose={() => {}} onPoint={() => {}} />
+                <PickerRows picker={picker} listId="list1" tool={tool} onChoose={() => {}} onPoint={() => {}} />
             </Provider>
         );
     const base: PickerState = {
@@ -708,21 +692,20 @@ describe("the lists of files and commands (AC-9)", () => {
         truncated: false,
         index: 0,
     };
+    const words = (html: string) => html.replace(/<[^>]*>/g, "");
 
-    it("draws the files with their folder in a lighter tone, the folder's slash kept, and the highlighted one marked", () => {
+    it("draws the files with their whole path, the letters that were typed told apart, and the highlighted one", () => {
         const html = render({
             ...base,
+            token: { kind: "files", from: 0, to: 4, query: "src" },
             files: [{ path: "src/app.ts" }, { path: "src/lib/", isdir: true }],
             index: 1,
         });
         expect(html.match(/role="option"/g)).toHaveLength(2);
-        expect(html).toContain('id="list1-1"');
         expect(html).toMatch(/id="list1-1"[^>]*aria-selected="true"/);
         expect(html).toMatch(/id="list1-0"[^>]*aria-selected="false"/);
-        expect(html).toContain(
-            '<span class="mt-composer-option-dir">src/</span><span class="mt-composer-option-name">app.ts</span>'
-        );
-        expect(html).toContain('<span class="mt-composer-option-name">lib/</span>');
+        expect(html).toContain('<span class="mt-composer-option-match">src</span>/app.ts');
+        expect(html).toMatch(/role="group" aria-label="Project files"/);
     });
 
     it("shows a file the agent cannot take in a mention disabled, with the reason, and a link with its own", () => {
@@ -755,51 +738,74 @@ describe("the lists of files and commands (AC-9)", () => {
         expect(render({ ...base, status: "refused" })).toContain("The list could not be read.");
     });
 
+    const slash: PickerState = {
+        ...base,
+        kind: "slash",
+        token: { kind: "slash", from: 0, to: 1, query: "" },
+        commands: [
+            { name: "/model", source: "builtin", opens: "menu" },
+            { name: "/deploy", source: "command", scope: "project", description: "Ship the build" },
+            { name: "/design:critique", source: "skill", plugin: "design", description: "Critique a design" },
+            { name: "/notes", source: "command", scope: "user" },
+        ],
+    };
+
+    it("puts what a slash adds first, then the agent's commands under its name", () => {
+        const html = render(slash);
+        expect(html.match(/role="option"/g)).toHaveLength(6);
+        expect(html.match(/role="group" aria-label="([^"]*)"/g)).toEqual([
+            'role="group" aria-label="Add"',
+            'role="group" aria-label="Commands of Claude Code"',
+        ]);
+        expect(html.indexOf("Capture a page")).toBeLessThan(html.indexOf("/model"));
+        expect(render(slash, "")).toContain('aria-label="Commands"');
+    });
+
     it("draws the commands with their name, the menu tag, the scope and the description", () => {
-        const html = render({
-            ...base,
-            kind: "slash",
-            token: { kind: "slash", from: 0, to: 1, query: "" },
-            commands: [
-                { name: "/model", source: "builtin", opens: "menu" },
-                { name: "/deploy", source: "command", scope: "project", description: "Ship the build" },
-                { name: "/design:critique", source: "skill", plugin: "design", description: "Critique a design" },
-                { name: "/notes", source: "command", scope: "user" },
-            ],
-        });
-        expect(html.match(/role="option"/g)).toHaveLength(4);
-        expect(html).toContain(">/model<");
-        expect(html).toContain(">Menu<");
-        expect(html).toContain(">Project<");
-        expect(html).toContain(">Yours<");
-        expect(html).toContain(">design<");
-        expect(html).toContain("Ship the build");
+        const text = words(render(slash));
+        expect(text).toContain("/modelMenu");
+        expect(text).toContain("/deployShip the buildProject");
+        expect(text).toContain("/design:critiqueCritique a designdesign");
+        expect(text).toContain("/notesYours");
+    });
+
+    it("keeps to what can be added inside a message, and never says that a command is missing there", () => {
+        const html = render({ ...slash, commands: [], token: { kind: "slash", from: 9, to: 10, query: "" } });
+        expect(html.match(/role="option"/g)).toHaveLength(2);
+        expect(html).not.toContain("composer-list-empty");
+    });
+
+    it("says nothing matches when the word is no command and nothing that can be added", () => {
+        const none = { ...slash, commands: [], token: { ...slash.token, query: "zz" } };
+        expect(render(none)).toContain("Nothing matches what you typed.");
     });
 });
 
 describe("in French", () => {
-    it("words the plus, the model, the context and the lists", async () => {
+    it("words the context, the images and the lists", async () => {
         I18nModel.getInstance().setLanguageSetting("fr");
         await I18nModel.getInstance().whenReady();
-        const { model } = makeModel({ model: "Opus 5.6" });
-        thumbnails(model, 1);
+        const { model } = makeModel();
+        withPictures(model);
         const html = drawWith(model, Shown({ context: { percent: 38 } }));
-        expect(html).toContain('aria-label="Ajouter au message"');
-        expect(html).toContain('aria-label="Agrandir l&#x27;image 1"');
-        expect(html).toContain("Modèle\u00a0: Opus 5.6.");
-        expect(html).toContain("Contexte utilisé\u00a0: 38\u00a0%");
-        expect(html).toContain(">38\u00a0%<");
+        expect(html).toContain('aria-label="Contexte utilisé\u00a0: 38\u00a0%. Ouvre le compagnon."');
+        expect(html).toContain("Contexte </span>38\u00a0%</span>");
+        expect(html).toContain('aria-label="Image 1"');
     });
 
-    it("words the field, the control and the line that stands in its place", async () => {
+    it("words the field, the controls and the line that stands in its place", async () => {
         I18nModel.getInstance().setLanguageSetting("fr");
         await I18nModel.getInstance().whenReady();
-        const idle = makeModel({ working: true });
-        const html = draw(idle.model);
+        const working = makeModel({ working: true });
+        working.model.edit("et la facture");
+        const html = draw(working.model);
         expect(html).toContain('aria-label="Message à Jules"');
         expect(html).toContain('placeholder="Ajoutez une précision, Jules la lira"');
-        expect(draw(makeModel().model)).toContain('placeholder="Demandez quelque chose à Jules"');
+        expect(draw(makeModel().model)).toContain(
+            'placeholder="Écrivez à Jules. @ pour un fichier, / pour une commande"'
+        );
         expect(html).toContain('aria-label="Arrêter Jules"');
+        expect(html).toContain('aria-label="Ajouter à sa demande"');
         const waiting = draw(makeModel({ waiting: true }).model);
         expect(waiting).toContain("Affiché dans le terminal");
         expect(waiting).toContain("Aller au terminal");

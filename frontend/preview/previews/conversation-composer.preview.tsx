@@ -9,21 +9,23 @@
 // questions and permission requests (step 5a) take the field's place: one question, two with the way back, several
 // choices, the developer's own words, a permission request, one shown cut, one sent back to the terminal and one that came
 // too late; and, once answered, the question and its answer in the conversation at their place in the turn (one, two, and one
-// declined), read from the call's own result. The images, the files and the commands of a message (step 5b): images in the
-// field (one being kept, one enlarged), an image the agent's terminal did not take, the add menu (click the plus), the lists of
-// an @ and of a slash, and the model and the context in the foot, with and without. There is no backend: the agent's state, the
-// gate's request, the messages on their way and the invented images, files and commands are set by hand, and nothing is typed
-// anywhere.
+// declined), read from the call's own result. The images, the files and the commands of a message (step 5b, #3159): images as
+// marks in the text (one being kept, one enlarged), in a message on its way and in a recorded one, an image the agent's
+// terminal did not take, the lists of an @ and of a slash (alone, and inside a message, where it only adds), and the context in
+// the foot. There is no backend: the agent's state, the gate's request, the messages on their way and the invented images,
+// files and commands are set by hand, and nothing is typed anywhere.
 // ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
-// narrow one) and ?height=N the height. The add menu opens with a click on the plus, as the real one does.
+// narrow one) and ?height=N the height.
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { stringToBase64 } from "@/util/util";
 import { atom, Provider } from "jotai";
 import { useCallback, useState } from "react";
 import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import type { PermitPick, PermitRequest } from "../../moltenterm-shell/companion/companion-permit-model";
 import type { AttachDeps, DraftImage, PickerState } from "../../moltenterm-shell/conversation/composer/composer-attach";
+import { markOf } from "../../moltenterm-shell/conversation/composer/composer-marks";
 import {
     ComposerDeps,
     ComposerModel,
@@ -417,12 +419,18 @@ const Arts = [
     art("#33402b", "#e8e0a0", "#9ad98f"),
 ];
 const draftImage = (n: number): DraftImage => ({
+    mark: markOf(n - 1),
     id: `preview-img-${n}`,
     mime: "image/png",
     bytes: 184_320 + n * 4096,
     width: 1280,
     height: 960,
     url: Arts[(n - 1) % Arts.length],
+});
+
+const inventedImage = async (n: number) => ({
+    mime: "image/svg+xml",
+    data: stringToBase64(decodeURIComponent(Arts[(n - 1) % Arts.length].split(",").slice(1).join(","))),
 });
 
 // What the agent's own list holds, invented: the project's files with a folder, one with a space in its name (which cannot be
@@ -459,7 +467,7 @@ const Commands = (): PickerState["commands"] => [
     },
 ];
 
-// The calls of the real window answered by invented data, so that the plus, the lists and the images can be tried in the page.
+// The calls of the real window answered by invented data, so that the lists and the images can be tried in the page.
 function previewAttach(): AttachDeps {
     let count = 0;
     return {
@@ -526,7 +534,28 @@ const withContext = (state: ConversationState, percent: number): ConversationSta
     ...state,
     context: { percent },
 });
-const lookAt = say("What is wrong with these two screens?", "Qu'est-ce qui ne va pas sur ces deux écrans ?");
+const marked = say(
+    `The total is wrong here ${markOf(0)} and not on the invoice ${markOf(1)}. Can you look?`,
+    `Le total est faux ici ${markOf(0)} et pas sur la facture ${markOf(1)}. Tu peux regarder ?`
+);
+// The same message as the session records it: its text without a mark, and each image's place in it.
+const [beforeFirst, afterFirst, afterSecond] = marked.split(/[\u{10F000}\u{10F001}]/u);
+const recordedWithImages = ready([
+    turn(
+        [
+            item("user", {
+                text: beforeFirst + afterFirst + afterSecond,
+                at: sec(0),
+                images: [
+                    { n: 1, pos: beforeFirst.length },
+                    { n: 2, pos: beforeFirst.length + afterFirst.length },
+                ],
+            }),
+            reply(),
+        ],
+        { ended: true, end: sec(31) }
+    ),
+]);
 
 const onItsWay = (run: string, phase: PendingMessage["phase"], text: string): PendingMessage => ({
     id: `p-${phase}`,
@@ -725,7 +754,7 @@ const frames: Frame[] = [
         model: "Opus 5.6",
         setup: (m) => {
             m.attach.restoreImages([draftImage(1), draftImage(2)]);
-            m.edit(lookAt);
+            m.edit(marked);
         },
     },
     {
@@ -733,19 +762,19 @@ const frames: Frame[] = [
         state: withContext(atRest, 38),
         model: "Opus 5.6",
         setup: (m) => {
-            m.attach.restoreImages([draftImage(1), draftImage(2)]);
-            globalStore.set(m.attach.stagingAtom, [{ key: "preview-staging" }]);
-            m.edit(lookAt);
+            m.attach.restoreImages([draftImage(1), { ...draftImage(2), id: "", url: "" }]);
+            m.edit(marked);
         },
     },
+    { name: "image-recorded", state: withContext(recordedWithImages, 38), model: "Opus 5.6" },
     {
         name: "image-open",
         state: withContext(atRest, 38),
         model: "Opus 5.6",
         setup: (m) => {
             m.attach.restoreImages([draftImage(1), draftImage(2)]);
-            m.edit(lookAt);
-            globalStore.set(m.attach.viewerAtom, draftImage(1).id);
+            m.edit(marked);
+            globalStore.set(m.attach.viewerAtom, draftImage(1).mark);
         },
     },
     {
@@ -753,7 +782,7 @@ const frames: Frame[] = [
         state: atRest,
         setup: (m, run) =>
             globalStore.set(m.pendingAtom, [
-                { ...onItsWay(run, "waiting", lookAt), images: [draftImage(1), draftImage(2)] },
+                { ...onItsWay(run, "waiting", marked), images: [draftImage(1), draftImage(2)] },
             ]),
     },
     {
@@ -761,7 +790,7 @@ const frames: Frame[] = [
         state: atRest,
         setup: (m, run) =>
             globalStore.set(m.pendingAtom, [
-                { ...onItsWay(run, "sending", lookAt), images: [draftImage(1), draftImage(2)] },
+                { ...onItsWay(run, "sending", marked), images: [draftImage(1), draftImage(2)] },
             ]),
     },
     {
@@ -770,8 +799,8 @@ const frames: Frame[] = [
         model: "Opus 5.6",
         setup: (m) => {
             m.attach.restoreImages([{ ...draftImage(1), page: "Staging dashboard" }, draftImage(2)]);
-            m.edit(lookAt);
-            globalStore.set(m.attach.viewerAtom, draftImage(1).id);
+            m.edit(marked);
+            globalStore.set(m.attach.viewerAtom, draftImage(1).mark);
         },
     },
     {
@@ -780,7 +809,7 @@ const frames: Frame[] = [
         model: "Opus 5.6",
         setup: (m) => {
             m.attach.restoreImages([draftImage(1), draftImage(2)]);
-            m.edit(lookAt);
+            m.edit(marked);
             globalStore.set(m.noticeAtom, {
                 id: 1,
                 reason: "imagemissing",
@@ -799,7 +828,7 @@ const frames: Frame[] = [
         model: "Opus 5.6",
         setup: (m) => {
             m.attach.restoreImages([draftImage(1), draftImage(2)]);
-            m.edit(lookAt);
+            m.edit(marked);
             globalStore.set(m.noticeAtom, {
                 id: 1,
                 reason: "requestpending",
@@ -818,7 +847,7 @@ const frames: Frame[] = [
         model: "Opus 5.6",
         setup: (m) => {
             m.attach.restoreImages([draftImage(1), draftImage(2)]);
-            m.edit(lookAt);
+            m.edit(marked);
             globalStore.set(m.noticeAtom, {
                 id: 1,
                 reason: "requestpending",
@@ -837,7 +866,7 @@ const frames: Frame[] = [
         model: "Opus 5.6",
         setup: (m) => {
             m.attach.restoreImages([draftImage(1), draftImage(2)]);
-            m.edit(lookAt);
+            m.edit(marked);
             globalStore.set(m.noticeAtom, {
                 id: 1,
                 reason: "imagemissing",
@@ -878,10 +907,24 @@ const frames: Frame[] = [
             globalStore.set(m.attach.pickerAtom, listOf("slash", "/", { index: 3 }));
         },
     },
-    { name: "add-menu", state: withContext(atRest, 38), model: "Opus 5.6" },
-    { name: "chips", state: withContext(atRest, 38), model: "Opus 5.6" },
-    { name: "chips-model", state: atRest, model: "Opus 5.6" },
-    { name: "chips-high", state: withContext(atRest, 92), model: "Opus 5.6" },
+    {
+        name: "slash-inside",
+        state: withContext(atRest, 38),
+        setup: (m) => {
+            const text = say("The total is wrong /", "Le total est faux /");
+            m.edit(text);
+            const at = text.length;
+            globalStore.set(
+                m.attach.pickerAtom,
+                listOf("slash", text, {
+                    token: { kind: "slash", from: at - 1, to: at, query: "" },
+                    commands: [],
+                })
+            );
+        },
+    },
+    { name: "context", state: withContext(atRest, 38) },
+    { name: "context-high", state: withContext(atRest, 92) },
     { name: "earlier", state: atRest, earlier: earlierHeld },
     { name: "empty", state: ready([]) },
     { name: "long", state: longState, earlier: longEarlier(3), pageable: true },
@@ -936,6 +979,7 @@ function HostOf({ frame, blockId }: { frame: Frame; blockId: string }) {
             state={frame.state}
             earlier={earlier}
             onLoadEarlier={frame.pageable ? onLoadEarlier : undefined}
+            loadImage={inventedImage}
         />
     );
 }

@@ -1,11 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The two facts the message field's foot tells about the session (FR-CONV-003, AC-10, #3070): the model the agent says it runs,
-// and the share of its context window the session uses. Each one is drawn only when the agent gave it: no model name and no gauge
-// is ever guessed. The model is a control that goes to the terminal, where the agent's own menu changes it; it types nothing.
+// The share of its context window the session uses, at the left of the message field's foot (FR-CONV-003, AC-10, #3070, #3159). It
+// is drawn only when the agent gave it: no share is ever guessed. A click opens the companion, where what fills the context is
+// shown; it types nothing. The model and its effort are in the panel's bar (header/agent-bar.tsx).
 
-import { ChevronDown } from "lucide-react";
 import { useT } from "../../i18n/i18n";
 import { MoltenButton } from "../../suite/button";
 
@@ -20,9 +19,10 @@ export function contextTone(percent: number): "neutral" | "warning" | "danger" {
     return percent >= ContextWarnPercent ? "warning" : "neutral";
 }
 
-export function ModelChip({ model, onClick }: { model: string; onClick: () => void }) {
+// A ring that fills with the share, its word and its figure: bare text with its ring, no frame (the tone is the colour of both).
+export function ContextButton({ percent, onClick }: { percent: number; onClick: () => void }) {
     const t = useT();
-    if (model === "") {
+    if (percent == null || !(percent >= 0 && percent <= 100)) {
         return null;
     }
     return (
@@ -30,47 +30,29 @@ export function ModelChip({ model, onClick }: { model: string; onClick: () => vo
             type="button"
             variant="ghost"
             size="sm"
-            className="mt-composer-model"
-            aria-label={t("conversation.composer.modelLabel", { model })}
-            data-tip={t("conversation.composer.modelOpen", { model })}
-            onClick={onClick}
-            data-testid="composer-model"
-        >
-            <span className="mt-composer-model-name">{model}</span>
-            <ChevronDown size={12} aria-hidden />
-        </MoltenButton>
-    );
-}
-
-// A ring that fills with the share, and its figure: bare text with its ring, no frame (the tone is the colour of both).
-export function ContextChip({ percent }: { percent: number }) {
-    const t = useT();
-    if (percent == null || !(percent >= 0 && percent <= 100)) {
-        return null;
-    }
-    const tone = contextTone(percent);
-    return (
-        <span
             className="mt-composer-context"
-            data-tone={tone}
-            role="img"
+            data-tone={contextTone(percent)}
             aria-label={t("conversation.composer.contextLabel", { percent })}
-            data-tip={t("conversation.composer.contextUsed", { percent })}
+            data-tip={t("conversation.composer.contextOpen")}
+            onClick={onClick}
             data-testid="composer-context"
             data-percent={percent}
         >
-            <svg className="mt-composer-ring" viewBox="0 0 16 16" aria-hidden>
-                <circle className="mt-composer-ring-track" cx="8" cy="8" r="6" pathLength="100" />
+            <svg className="mt-composer-ring" viewBox="0 0 24 24" aria-hidden>
+                <circle className="mt-composer-ring-track" cx="12" cy="12" r="9" pathLength="100" />
                 <circle
                     className="mt-composer-ring-fill"
-                    cx="8"
-                    cy="8"
-                    r="6"
+                    cx="12"
+                    cy="12"
+                    r="9"
                     pathLength="100"
                     strokeDasharray={`${percent} 100`}
                 />
             </svg>
-            {t("conversation.composer.contextFigure", { percent })}
-        </span>
+            <span>
+                <span className="mt-composer-context-word">{t("conversation.composer.contextWord")} </span>
+                {t("conversation.composer.contextFigure", { percent })}
+            </span>
+        </MoltenButton>
     );
 }

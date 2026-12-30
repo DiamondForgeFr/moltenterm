@@ -5,13 +5,16 @@
 // text, so these tests hold no window and no clock.
 
 import { describe, expect, it } from "vitest";
+import { markOf } from "./composer-marks";
 import {
-    completeToken,
+    matchedPart,
+    replacementOf,
     serverQueryOf,
+    startIndexOf,
     tokenAt,
+    visibleAdds,
     visibleCommands,
     visibleFiles,
-    withMentionSign,
 } from "./composer-picker";
 import type { MentionFile, SlashCommandInfo } from "./composer-types";
 
@@ -22,10 +25,22 @@ describe("tokenAt: the word the writer is completing", () => {
         expect(tokenAt("/review 12", 3)).toEqual({ kind: "slash", from: 0, to: 7, query: "re" });
     });
 
-    it("completes no command once the caret leaves the first word, or when the slash does not start the draft", () => {
+    it("completes nothing once the caret leaves the word, or before its slash", () => {
         expect(tokenAt("/review 12", 9)).toBeNull();
-        expect(tokenAt("please /review", 14)).toBeNull();
         expect(tokenAt("/review", 0)).toBeNull();
+    });
+
+    it("reads a slash inside a message, for what it adds, but never in a path", () => {
+        expect(tokenAt("see /im", 7)).toEqual({ kind: "slash", from: 4, to: 7, query: "im" });
+        expect(tokenAt("see /usr/bin", 12)).toBeNull();
+        expect(tokenAt("see src/app", 11)).toBeNull();
+    });
+
+    it("ends a word at the mark of an image, on both sides", () => {
+        const mark = markOf(7);
+        expect(tokenAt(`${mark}@src`, 6)).toEqual({ kind: "files", from: 2, to: 6, query: "src" });
+        expect(tokenAt(`@src${mark}`, 4)).toEqual({ kind: "files", from: 0, to: 4, query: "src" });
+        expect(tokenAt(`@src${mark}`, 6)).toBeNull();
     });
 
     it("opens a file list for an @ at the start of a word", () => {
@@ -109,41 +124,86 @@ describe("visibleFiles and visibleCommands", () => {
     });
 });
 
-describe("completeToken: what a choice writes", () => {
-    it("replaces the word with the choice and a space, and puts the caret after them", () => {
-        const text = "look at @sr and more";
-        const token = tokenAt(text, 11);
-        expect(completeToken(text, token, "@src/app.ts")).toEqual({ text: "look at @src/app.ts and more", caret: 20 });
+// What the interface calls the two things a slash adds, invented here in the words of a reader.
+const Words: Record<string, string> = {
+    "conversation.composer.addImage": "Une image",
+    "conversation.composer.addImageHint": "ou la coller",
+    "conversation.composer.addCapture": "Page capturée",
+    "conversation.composer.addCaptureHint": "l'image de la page ouverte",
+};
+const words = (key: string) => Words[key];
+
+describe("visibleAdds: what a slash adds to the message", () => {
+    it("offers the image and the page, in the interface's words, and keeps those whose name holds what is typed", () => {
+        expect(visibleAdds("", words).map((e) => [e.add, e.label])).toEqual([
+            ["image", "Une image"],
+            ["page", "Page capturée"],
+        ]);
+        expect(visibleAdds("ima", words).map((e) => e.add)).toEqual(["image"]);
+        expect(visibleAdds("zzz", words)).toEqual([]);
     });
 
-    it("adds a space when the word ends the draft, so that a mention never ends a message", () => {
-        const token = tokenAt("see @sr", 7);
-        expect(completeToken("see @sr", token, "@src/app.ts")).toEqual({ text: "see @src/app.ts ", caret: 16 });
-    });
-
-    it("never doubles a space that is there already", () => {
-        const text = "see @sr tomorrow";
-        expect(completeToken(text, tokenAt(text, 7), "@src/app.ts").text).toBe("see @src/app.ts tomorrow");
-    });
-
-    it("completes a command with the space the arguments start after", () => {
-        expect(completeToken("/de", tokenAt("/de", 3), "/deploy")).toEqual({ text: "/deploy ", caret: 8 });
+    it("finds a name without its accents or its capitals", () => {
+        expect(visibleAdds("CAPTUREE", words).map((e) => e.add)).toEqual(["page"]);
+        expect(visibleAdds("capturée", words).map((e) => e.add)).toEqual(["page"]);
     });
 });
 
-describe("withMentionSign: the menu's Project file", () => {
-    it("appends an @ to an empty draft", () => {
-        expect(withMentionSign("")).toEqual({
-            text: "@",
-            token: { kind: "files", from: 0, to: 1, query: "" },
+describe("matchedPart: the letters a row shows as found", () => {
+    it("is where the typed word stands in the name, in the name's own letters", () => {
+        expect(matchedPart("/review", "rev")).toEqual(["/", "rev", "iew"]);
+        expect(matchedPart("Page capturée", "turee")).toEqual(["Page cap", "turée", ""]);
+    });
+
+    it("is nothing when the word was found elsewhere, or when nothing is typed", () => {
+        expect(matchedPart("/deploy", "ship")).toEqual(["/deploy", "", ""]);
+        expect(matchedPart("/deploy", "")).toEqual(["/deploy", "", ""]);
+    });
+});
+
+describe("startIndexOf: the row a list opens on", () => {
+    const image = { add: "image" as const, label: "An image", hint: "" };
+    const imagine: SlashCommandInfo = { name: "/imagine", source: "command" };
+
+    it("is the first command whose name starts with the typed word, else the first row", () => {
+        expect(startIndexOf([image, imagine], "im")).toBe(1);
+        expect(startIndexOf([image, imagine], "")).toBe(0);
+        expect(startIndexOf([image, imagine], "image")).toBe(0);
+        expect(startIndexOf([], "im")).toBe(0);
+        expect(startIndexOf([{ path: "src/app.ts" }], "src")).toBe(0);
+    });
+});
+
+describe("replacementOf: what a choice writes", () => {
+    // The text once the word is replaced, and where the caret stands then.
+    const chosen = (text: string, caret: number, choice: string) => {
+        const { from } = tokenAt(text, caret);
+        const next = replacementOf(text, from, choice);
+        return { text: text.slice(0, from) + next.text + text.slice(next.to), caret: from + next.text.length };
+    };
+
+    it("replaces the word with the choice and a space, and puts the caret after them", () => {
+        expect(chosen("look at @sr and more", 11, "@src/app.ts")).toEqual({
+            text: "look at @src/app.ts and more",
+            caret: 20,
         });
     });
 
-    it("keeps what is written and puts a space before the @ when there is none, so that it starts a word", () => {
-        expect(withMentionSign("look at").text).toBe("look at @");
-        expect(withMentionSign("look at ").text).toBe("look at @");
-        expect(withMentionSign("look at\n").text).toBe("look at\n@");
-        const done = withMentionSign("look at");
-        expect(tokenAt(done.text, done.text.length)).toEqual(done.token);
+    it("adds a space when the word ends the draft, so that a mention never ends a message", () => {
+        expect(chosen("see @sr", 7, "@src/app.ts")).toEqual({ text: "see @src/app.ts ", caret: 16 });
+    });
+
+    it("never doubles a space that is there already, and keeps a new line that follows", () => {
+        expect(chosen("see @sr tomorrow", 7, "@src/app.ts").text).toBe("see @src/app.ts tomorrow");
+        expect(chosen("see @sr\ntomorrow", 7, "@src/app.ts").text).toBe("see @src/app.ts\ntomorrow");
+    });
+
+    it("completes a command with the space the arguments start after", () => {
+        expect(chosen("/de", 3, "/deploy")).toEqual({ text: "/deploy ", caret: 8 });
+    });
+
+    it("never writes over the mark of an image that touches the word", () => {
+        const mark = markOf(3);
+        expect(chosen(`see @sr${mark}`, 7, "@src/app.ts").text).toBe(`see @src/app.ts ${mark}`);
     });
 });
