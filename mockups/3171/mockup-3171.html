@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coulée et liens de la conversation</title>
+<style>
+:root {
+    --s0: #141210; --s1: #1a1815; --s2: #23201c; --s3: #2b2723; --term: #100e0c;
+    --t1: #f2ede6; --t2: #c3bbb1; --t3: #a0968b;
+    --veil: 255 255 255; --line: rgb(255 255 255 / .1);
+    --action: #ff7c0d; --action-text: #ff9a45; --ok: #4cc38a; --warn: #f0b429; --merged: #b69cff;
+    --ui: "IBM Plex Sans", "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    color-scheme: dark;
+}
+:root.light {
+    --s0: #efeae3; --s1: #f8f5f0; --s2: #fff; --s3: #fff; --term: #fbf9f5;
+    --t1: #1f1a15; --t2: #4d453d; --t3: #6b6158;
+    --veil: 40 25 10; --line: rgb(40 25 10 / .14);
+    --action-text: #a84a00; --ok: #1f7a4d; --warn: #8a5a00; --merged: #6241c4;
+    color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--s0); color: var(--t1); font: 14px/1.55 var(--ui); }
+main { max-width: 900px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 40px 0 4px; }
+p { margin: 0 0 14px; color: var(--t2); max-width: 70ch; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+
+.tools { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; padding: 2px; gap: 2px; }
+.seg button { padding: 3px 11px; border-radius: 4px; color: var(--t3); font-size: 13px; }
+.seg button[aria-pressed="true"] { background: rgb(var(--veil) / .09); color: var(--t1); box-shadow: inset 0 -2px 0 var(--action); }
+
+.panel { border: 1px solid color-mix(in srgb, var(--action) 55%, transparent); border-radius: 6px; overflow: hidden; background: var(--s1); }
+.bar { height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--line); font-size: 12px; background: var(--s1); }
+.bar b { font-weight: 600; } .bar .model { color: var(--t3); } .bar .seg { margin-left: auto; padding: 1px; }
+.bar .seg button { font-size: 12px; padding: 1px 9px; display: inline-flex; gap: 6px; align-items: center; }
+.bar svg { width: 13px; height: 13px; }
+.stage { position: relative; height: 470px; }
+.layer { position: absolute; inset: 0; }
+#term { background: var(--term); font: 12.5px/1.45 var(--mono); padding: 8px 10px; color: var(--t2); white-space: pre-wrap; overflow: hidden; }
+#conv { background: var(--s1); padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; font-size: 14px; }
+#glow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bubble { align-self: flex-end; background: rgb(var(--veil) / .08); border-radius: 6px; padding: 9px 14px; }
+.step { background: color-mix(in srgb, var(--action) 13%, transparent); border-radius: 4px; padding: 6px 10px; font-weight: 600; font-size: 13px; }
+.answer { color: var(--t1); } .answer ul { margin: 6px 0; padding-left: 20px; } .answer li { margin: 5px 0; }
+.field { margin-top: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--s2); padding: 12px 14px; color: var(--t3); }
+
+
+/* Liens */
+.pill { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; height: 21px; padding: 0 7px 0 5px; border-radius: 4px; border: 1px solid var(--line); background: rgb(var(--veil) / .06); color: var(--t1); font-size: 12.5px; font-weight: 500; text-decoration: none; cursor: pointer; max-width: 100%; }
+.pill:hover { background: rgb(var(--veil) / .12); }
+.pill svg { width: 13px; height: 13px; flex: none; }
+.ready svg { color: var(--ok); } .merged svg { color: var(--merged); } .open svg { color: var(--t3); }
+.ext { color: var(--action-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.site { color: var(--t3); font-size: 12px; white-space: nowrap; }
+.site svg { width: 10px; height: 10px; margin-left: 2px; }
+.warn { color: var(--warn); font-size: 12.5px; } .warn svg { width: 13px; height: 13px; vertical-align: -2px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th { text-align: left; color: var(--t3); font-weight: 500; } th, td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.scroll { overflow-x: auto; }
+#tip { position: fixed; z-index: 9; max-width: 340px; background: var(--s3); border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; font-size: 12.5px; color: var(--t2); box-shadow: 0 8px 24px rgb(0 0 0 / .35); pointer-events: none; white-space: pre-line; overflow-wrap: anywhere; }
+#tip[hidden] { display: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<g id="i-pr" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/></g>
+<g id="i-merge" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></g>
+<g id="i-ticket" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></g>
+<g id="i-file" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h6"/></g>
+<g id="i-page" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M6 4v5"/></g>
+<g id="i-out" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10M7 17 17 7"/></g>
+<g id="i-warn" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3M12 9v4M12 17h.01"/></g>
+<g id="i-term" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></g>
+<g id="i-conv" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></g>
+</defs></svg>
+<main>
+<h1>Passer du terminal à la conversation</h1>
+<p>Cliquez sur Terminal ou Conversation dans la barre du panneau. La lave coule toujours du haut vers le bas, dans les deux sens, et l'autre affichage apparaît quand elle refroidit, dans la vapeur qui monte.</p>
+<div class="tools">
+    <span class="seg" id="speed" role="group" aria-label="Vitesse">
+        <button data-v="1200" aria-pressed="false">1,2 s</button><button data-v="1500" aria-pressed="true">1,5 s</button><button data-v="1800" aria-pressed="false">1,8 s</button>
+        <button data-v="5000" aria-pressed="false">Au ralenti</button>
+    </span>
+    <span class="seg" id="theme" role="group" aria-label="Thème">
+        <button data-v="dark" aria-pressed="true">Sombre</button>
+        <button data-v="light" aria-pressed="false">Clair</button>
+    </span>
+</div>
+<div class="panel">
+    <div class="bar"><b>Jules</b><span class="model">Opus 5.6 · élevé</span>
+        <span class="seg" id="look" role="group" aria-label="Affichage">
+            <button data-v="term" aria-pressed="true"><svg viewBox="0 0 24 24"><use href="#i-term"/></svg>Terminal</button>
+            <button data-v="conv" aria-pressed="false"><svg viewBox="0 0 24 24"><use href="#i-conv"/></svg>Conversation</button>
+        </span>
+    </div>
+    <div class="stage" id="stage">
+        <div class="layer" id="term">● Read(src/cart/total.ts)
+● Edit(src/cart/total.ts)
+  ⎿ Updated src/cart/total.ts with 2 additions and 3 removals
+● Edit(src/cart/total.test.ts)
+  ⎿ Updated src/cart/total.test.ts with 12 additions
+● Bash(npm test -- cart)
+  ⎿ Test Files  4 passed (4)
+     Tests  61 passed (61)
+
+● Le total est corrigé. La pull request est prête :
+  https://github.com/acme/shop/pull/412
+
+  Elle ferme le ticket #398. J'ai suivi la documentation :
+  https://docs.example.org/discounts
+
+> </div>
+        <div class="layer" id="conv">
+            <div class="bubble">Le total du panier est faux avec un code promo. Tu peux corriger ?</div>
+            <div class="step">Le code promo est appliqué avant la livraison, donc le total l'ignore</div>
+            <div class="answer">Le total est corrigé.
+                <ul>
+                    <li><a class="pill ready" tabindex="0" data-tip="Corriger le total avec un code promo&#10;Prête à fusionner · 4 vérifications vertes&#10;github.com/acme/shop/pull/412"><svg viewBox="0 0 24 24"><use href="#i-pr"/></svg>PR #412</a> est prête à fusionner, et ferme <a class="pill open" tabindex="0" data-tip="Le total du panier ignore le code promo&#10;En revue · version 2.4&#10;github.com/acme/shop/issues/398"><svg viewBox="0 0 24 24"><use href="#i-ticket"/></svg>Ticket #398</a>.</li>
+                    <li>Elle suit <a class="pill merged" tabindex="0" data-tip="Séparer la livraison du total&#10;Fusionnée hier&#10;github.com/acme/shop/pull/405"><svg viewBox="0 0 24 24"><use href="#i-merge"/></svg>PR #405</a>, déjà fusionnée.</li>
+                    <li>Le calcul est dans <a class="pill" tabindex="0" data-tip="src/cart/total.ts, ligne 42&#10;S'ouvre dans le panneau de fichiers"><svg viewBox="0 0 24 24"><use href="#i-file"/></svg>total.ts:42</a>, et l'aperçu tourne ici : <a class="pill" tabindex="0" data-tip="http://localhost:5173/cart&#10;S'ouvre dans le navigateur de MoltenTerm"><svg viewBox="0 0 24 24"><use href="#i-page"/></svg>Page locale /cart</a></li>
+                    <li>J'ai suivi <a class="ext" tabindex="0" data-tip="https://docs.example.org/discounts">la documentation des remises</a> <span class="site">docs.example.org<svg viewBox="0 0 24 24"><use href="#i-out"/></svg></span></li>
+                </ul>
+            </div>
+            <div class="field">Écrivez à Jules</div>
+        </div>
+        <canvas id="glow"></canvas>
+    </div>
+</div>
+
+<h2>Ce que montre un lien</h2>
+<p>Un élément du projet est une pastille avec son icône et son état. Un site extérieur reste un lien, avec le nom du site. Survolez-les dans la conversation pour voir l'adresse complète.</p>
+<div class="scroll"><table>
+<tr><th>Lien</th><th>Affichage</th><th>Au clic</th></tr>
+<tr><td>Pull request</td><td><a class="pill open"><svg viewBox="0 0 24 24"><use href="#i-pr"/></svg>PR #412</a> <a class="pill ready"><svg viewBox="0 0 24 24"><use href="#i-pr"/></svg>PR #412</a> <a class="pill merged"><svg viewBox="0 0 24 24"><use href="#i-merge"/></svg>PR #405</a><br><span class="site">en cours, prête, fusionnée</span></td><td>Sa fiche dans MoltenTerm</td></tr>
+<tr><td>Ticket, même écrit « #398 »</td><td><a class="pill open"><svg viewBox="0 0 24 24"><use href="#i-ticket"/></svg>Ticket #398</a></td><td>Sa fiche dans MoltenTerm</td></tr>
+<tr><td>Fichier, page locale</td><td><a class="pill"><svg viewBox="0 0 24 24"><use href="#i-file"/></svg>total.ts:42</a> <a class="pill"><svg viewBox="0 0 24 24"><use href="#i-page"/></svg>Page locale /cart</a></td><td>Le panneau de fichiers ou le navigateur</td></tr>
+<tr><td>Site extérieur</td><td><a class="ext">la documentation des remises</a> <span class="site">docs.example.org<svg viewBox="0 0 24 24"><use href="#i-out"/></svg></span></td><td>Le navigateur de MoltenTerm</td></tr>
+<tr><td>Le texte annonce un autre site</td><td><a class="ext">github.com/acme/shop</a><br><span class="warn"><svg viewBox="0 0 24 24"><use href="#i-warn"/></svg> Ouvre en réalité evil.example.net/acme</span></td><td>Le navigateur de MoltenTerm</td></tr>
+</table></div>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), conv = $("conv"), term = $("term"), canvas = $("glow"), g = canvas.getContext("2d");
+let ms = 1500, look = "term", raf = 0;
+const Tongues = .34, Body = 92, Over = 60;
+// La lave part doucement, puis garde presque la même allure : elle est épaisse, elle ne tombe pas.
+const ease = (t) => (t < .22 ? t * t / .44 : t - .11) / .89;
+
+function size() {
+    const r = stage.getBoundingClientRect(), d = devicePixelRatio || 1;
+    canvas.width = r.width * d; canvas.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0);
+    return { w: r.width, h: r.height };
+}
+// Le retard de chaque colonne sur la plus rapide, de 0 à 1 : des langues larges, arrondies au bout.
+function lag(u) {
+    const wide = .5 + .5 * Math.sin(u * 8.4 + .6), fine = .5 + .5 * Math.sin(u * 19 + 2.1);
+    return Math.pow(wide, 1.5) * .74 + fine * .26;
+}
+// Le bord de la lave : p va de 0 (en haut du panneau) à 1 (sortie par le bas), quel que soit le sens.
+function edge(p, w, h) {
+    const pts = [], full = h + Over * 2 + Body;
+    for (let i = 0; i <= 96; i++) {
+        const u = i / 96, own = p * (1 + Tongues) - Tongues * lag(u) * Math.min(1, p * 4);
+        pts.push([u * w, -Over + Math.max(0, Math.min(1, own)) * full + 4 * Math.sin(u * 23 + p * 6)]);
+    }
+    return pts;
+}
+function settle(to) {
+    const { w, h } = size();
+    g.clearRect(0, 0, w, h);
+    conv.style.clipPath = ""; conv.style.visibility = to === "conv" ? "visible" : "hidden";
+}
+function trace(pts, dy) { g.beginPath(); pts.forEach(([a, b], i) => (i ? g.lineTo(a, b + dy) : g.moveTo(a, b + dy))); }
+const mix = (a, b, k) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
+const Heat = [[255, 226, 150], [255, 158, 45], [238, 84, 10], [150, 30, 6], [60, 14, 6]];
+function heat(k) { const x = k * (Heat.length - 1), i = Math.min(Heat.length - 2, Math.floor(x)); return mix(Heat[i], Heat[i + 1], x - i); }
+
+// L'affichage voulu apparaît dans la lave qui refroidit, l'ancien reste sous son bord.
+function draw(to, p) {
+    const { w, h } = size(), pts = edge(p, w, h);
+    const y = to === "conv" ? -Over * 2 : h + Over * 4, cut = pts.map(([a, b]) => [a, b - 14]);
+    const area = [[0, y], [w, y], ...cut.reverse()];
+    conv.style.visibility = "visible";
+    conv.style.clipPath = "polygon(" + area.map(([a, b]) => a.toFixed(1) + "px " + b.toFixed(1) + "px").join(",") + ")";
+    g.clearRect(0, 0, w, h);
+    g.lineJoin = g.lineCap = "round"; g.globalCompositeOperation = "source-over";
+    // La lueur sur ce que la lave va recouvrir.
+    for (let i = 0; i < 18; i++) { trace(pts, 0); g.lineWidth = 60 - i * 3; g.strokeStyle = "rgba(255,96,10," + (.008 + i * .0022) + ")"; g.stroke(); }
+    // Son corps : du plus froid, en haut, au plus chaud, au bord.
+    for (let d = Body; d >= 0; d -= 1) {
+        const k = d / Body, [r, v, b] = heat(Math.pow(k, .7)), alpha = d < 26 ? 1 : Math.pow(1 - (d - 26) / (Body - 26), 2) * .2;
+        trace(pts, -d); g.lineWidth = 6; g.strokeStyle = "rgba(" + r + "," + v + "," + b + "," + alpha + ")"; g.stroke();
+    }
+    trace(pts, 1); g.lineWidth = 2; g.strokeStyle = "#fff3cf"; g.stroke();
+}
+// La vapeur : la lave refroidit comme sur de l'eau. Chaque bouffée naît où la lave vient de passer, monte, s'étale et
+// disparaît. Tout est tiré d'avance : la même coulée donne la même vapeur.
+const Life = 1250, Rise = 165, Count = 230;
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const puffs = Array.from({ length: Count }, () => ({ u: rnd(), v: rnd(), late: rnd(), size: rnd(), drift: rnd() * 2 - 1, turn: rnd() * 6.28, look: Math.floor(rnd() * 3), life: .7 + rnd() * .5 }));
+const timeOf = (p) => { const x = p * .89; return x < .11 ? Math.sqrt(x * .44) : x + .11; };
+function cloud(colour) {
+    return [0, 1, 2].map(() => {
+        const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = c.height = 128;
+        for (let i = 0; i < 26; i++) {
+            const a = rnd() * 6.28, far = rnd() * 26, r = 16 + rnd() * 22, cx = 64 + Math.cos(a) * far, cy = 64 + Math.sin(a) * far;
+            const s = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+            s.addColorStop(0, "rgba(" + colour + ",.055)"); s.addColorStop(1, "rgba(" + colour + ",0)");
+            x.fillStyle = s; x.fillRect(0, 0, 128, 128);
+        }
+        return c;
+    });
+}
+const Clouds = { dark: cloud("226,219,211"), light: cloud("122,112,104") };
+// at : le temps depuis le début de la coulée ; whole : sa durée ; k : le ralenti.
+function steam(at, whole, k, w, h) {
+    const light = document.documentElement.classList.contains("light"), set = light ? Clouds.light : Clouds.dark;
+    const full = h + Over * 2 + Body;
+    g.globalCompositeOperation = "source-over";
+    for (const s of puffs) {
+        const y0 = s.v * (h + 30), own = (y0 + 20 + Over) / full, p = (own + Tongues * lag(s.u)) / (1 + Tongues);
+        const age = (at - timeOf(p) * whole - s.late * 110 * k) / (Life * s.life * k);
+        if (age <= 0 || age >= 1) continue;
+        const up = 1 - Math.pow(1 - age, 1.7), size = 70 + s.size * 50 + up * (130 + s.size * 110);
+        const x = s.u * w + s.drift * 26 * up + 7 * Math.sin(age * 5 + s.turn), y = y0 - up * Rise * (.7 + s.size * .6);
+        g.save();
+        g.globalAlpha = Math.min(1, age * 7) * Math.pow(1 - age, 1.4) * (light ? .4 : .47);
+        g.translate(x, y); g.rotate(s.drift * (.35 + age * .5)); g.scale(.82, 1.45);
+        g.drawImage(set[s.look], -size / 2, -size / 2, size, size);
+        g.restore();
+    }
+}
+function show(to) {
+    // Un second clic pendant la coulée la termine, et une nouvelle part d'en haut.
+    cancelAnimationFrame(raf); settle(look);
+    look = to;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { settle(to); return; }
+    const start = performance.now(), whole = ms, k = Math.max(1, whole / 1800);
+    const tick = (now) => {
+        const at = Math.max(0, now - start), t = at / whole;
+        if (t < 1) draw(to, ease(t)); else settle(to);
+        if (at >= whole + Life * k) return;
+        const { width, height } = stage.getBoundingClientRect();
+        steam(at, whole, k, width, height);
+        raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+}
+function press(group, v) { for (const b of $(group).children) b.setAttribute("aria-pressed", String(b.dataset.v === v)); }
+function wire(group, fn) { $(group).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { press(group, b.dataset.v); fn(b.dataset.v); } }); }
+wire("look", (v) => { if (v !== look) show(v); });
+wire("speed", (v) => { ms = Number(v); });
+wire("theme", (v) => { document.documentElement.classList.toggle("light", v === "light"); });
+
+const tip = $("tip");
+function tipFor(e) {
+    const el = e.target.closest?.("[data-tip]");
+    if (!el) { tip.hidden = true; return; }
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left)) + "px";
+    tip.style.top = (r.bottom + 6 + t.height > innerHeight ? r.top - t.height - 6 : r.bottom + 6) + "px";
+}
+document.addEventListener("pointerover", tipFor); document.addEventListener("focusin", tipFor);
+
+// ?still=term-0.5 fige une image, pour les captures ; &light pour le thème clair.
+const q = new URLSearchParams(location.search), still = /^(term|conv)-([\d.]+)$/.exec(q.get("still") ?? "");
+if (q.has("light")) { document.documentElement.classList.add("light"); press("theme", "light"); }
+if (still) { const p = Number(still[2]), b = stage.getBoundingClientRect(); look = still[1]; press("look", look); if (p < 1) draw(look, p); else settle(look); steam(p < 1 ? timeOf(p) * 1500 : p * 1500, 1500, 1, b.width, b.height); } else settle("term");
+</script>
+</body>
+</html>
