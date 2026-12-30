@@ -4,62 +4,308 @@
 package companion
 
 import (
+	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"os"
+	"regexp"
+	"sync"
+	"time"
 )
 
 // The highest "[Image #N]" a session has had (FR-CONV-003, #3070, AC-7). The conversation view pastes an image's path and
 // waits for the agent to draw a placeholder; one is new only when its number is above every number the session already used,
 // and the transcript is where those are written (the imagePasteIds of each message of the developer).
+//
+// A transcript has no size limit here (#3157): it is read once, a line at a time, and then only what was appended to it. An
+// answer is given only for a transcript read to its end, so a part that was not read is never taken for "no image there".
 
 const (
-	// imageMaxScanBytes: a transcript longer than this is not read for it; the answer is then "not known", which makes the
-	// message wait rather than guess.
-	imageMaxScanBytes = 512 * 1024 * 1024
+	// imageNumberFiles bounds the transcripts remembered. Each is a few hundred bytes: a number, an offset, and the end of
+	// what was read.
+	imageNumberFiles = 64
+	// imageNumberMark is how much of the end of what was read is kept, to tell a transcript that only grew from one that was
+	// written again under the same name.
+	imageNumberMark = 256
+	// imageNumberCarry is how much of a line too long to hold is kept between two pieces of it: more than the numbers of one
+	// message take.
+	imageNumberCarry = 4 * 1024
+	// A last line with no end is being written, unless it stays as it is for imageTailSettle: the agent was stopped in the
+	// middle of it.
+	imageTailSettle = time.Second
+	imageTailPoll   = 50 * time.Millisecond
 )
+
+// ErrImagesReading: the time ran out before the end of the transcript. What was read is kept, so the next call goes on from
+// there.
+var ErrImagesReading = errors.New("the session's transcript is not read to its end yet")
+
+var errImagesUnknown = errors.New("the session's transcript cannot be read for its images")
 
 var imagePasteIdsMarker = []byte(`"imagePasteIds"`)
 
-// ConversationImageMax is the highest placeholder number the transcript of the agent running in a block holds, and whether it
-// could be told: a transcript that is not Claude Code's, not known for certain, too long or unreadable is not. A transcript
-// the agent has not written yet holds none.
-func ConversationImageMax(blockId string) (int, bool) {
+// imagePasteIdsRaw finds the numbers in a line that is not parsed. The quotes of a text that quotes the key are escaped in a
+// JSON line, so what it matches is a key.
+var imagePasteIdsRaw = regexp.MustCompile(`"imagePasteIds"\s*:\s*\[([0-9,\s]*)`)
+var digitsRegex = regexp.MustCompile(`[0-9]+`)
+
+var sessionPasteNumbers = makePasteNumbers()
+
+// ConversationImageMax is the highest placeholder number the transcript of the agent running in a block holds. It fails when
+// that cannot be told: ErrImagesReading when ctx ended before the whole transcript was read, another error for a transcript
+// that is not Claude Code's, not known for certain or unreadable. A transcript the agent has not written yet holds none.
+func ConversationImageMax(ctx context.Context, blockId string) (int, error) {
 	agent, path, ok := LinkedSession(blockId)
 	if !ok || path == "" {
-		return 0, false
+		return 0, errImagesUnknown
 	}
 	adapter, isClaude := AdapterFor(agent).(*ClaudeAdapter)
 	if !isClaude {
-		return 0, false
+		return 0, errImagesUnknown
 	}
 	resolved, pending, err := ValidateReportedSessionPath(adapter, path)
 	if err != nil {
-		return 0, false
+		return 0, err
 	}
 	if pending {
-		return 0, true
+		return 0, nil
 	}
-	return claudeImageMax(resolved)
+	return sessionPasteNumbers.highest(ctx, resolved)
 }
 
-func claudeImageMax(path string) (int, bool) {
-	info, err := os.Stat(path)
-	if err != nil || info.Size() > imageMaxScanBytes {
-		return 0, false
+// pasteNumbers remembers, for each transcript, the highest number read and how far it was read.
+type pasteNumbers struct {
+	lineMax  int
+	bufSize  int
+	settle   time.Duration
+	maxFiles int
+
+	lock  sync.Mutex
+	files map[string]*imageNumberFile
+	uses  int64
+}
+
+// imageNumberFile is what is known of one transcript up to offset, which is always the start of a line. Its turn is held
+// by the one call that reads it.
+type imageNumberFile struct {
+	turn    chan struct{}
+	used    int64
+	info    os.FileInfo
+	offset  int64
+	highest int
+	mark    []byte
+}
+
+func makePasteNumbers() *pasteNumbers {
+	return &pasteNumbers{
+		lineMax: imageLineMax, bufSize: imageReadBuf, settle: imageTailSettle, maxFiles: imageNumberFiles,
+		files: map[string]*imageNumberFile{},
+	}
+}
+
+func (c *pasteNumbers) file(path string) *imageNumberFile {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	c.uses++
+	f := c.files[path]
+	if f == nil {
+		if len(c.files) >= c.maxFiles {
+			c.dropOldestLocked()
+		}
+		f = &imageNumberFile{turn: make(chan struct{}, 1)}
+		c.files[path] = f
+	}
+	f.used = c.uses
+	return f
+}
+
+func (c *pasteNumbers) dropOldestLocked() {
+	oldest := ""
+	for path, f := range c.files {
+		if oldest == "" || f.used < c.files[oldest].used {
+			oldest = path
+		}
+	}
+	delete(c.files, oldest)
+}
+
+func (c *pasteNumbers) highest(ctx context.Context, path string) (int, error) {
+	f := c.file(path)
+	select {
+	case f.turn <- struct{}{}:
+	case <-ctx.Done():
+		return 0, ErrImagesReading
+	}
+	defer func() { <-f.turn }()
+	end := int64(-1)
+	var since time.Time
+	for {
+		tail, err := c.advance(ctx, path, f)
+		if err != nil {
+			return 0, err
+		}
+		now := f.offset + tail.size
+		if tail.complete || (now == end && time.Since(since) >= c.settle) {
+			return max(f.highest, tail.highest), nil
+		}
+		if now != end {
+			end, since = now, time.Now()
+		}
+		select {
+		case <-time.After(imageTailPoll):
+		case <-ctx.Done():
+			return 0, ErrImagesReading
+		}
+	}
+}
+
+// advance reads the transcript from where it was left to its end, and gives its last line when that has no end yet: it is
+// not counted as read, since the rest of it may still come.
+func (c *pasteNumbers) advance(ctx context.Context, path string, f *imageNumberFile) (numberLine, error) {
+	li, err := os.Lstat(path)
+	if err != nil || !li.Mode().IsRegular() {
+		return numberLine{}, fmt.Errorf("not a regular session transcript")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return numberLine{}, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return numberLine{}, err
+	}
+	if !f.continues(file, info) {
+		f.offset, f.highest, f.mark = 0, 0, nil
+	}
+	f.info = info
+	if _, err := file.Seek(f.offset, io.SeekStart); err != nil {
+		return numberLine{}, err
+	}
+	reader := bufio.NewReaderSize(file, c.bufSize)
+	for {
+		line, err := c.readLine(ctx, reader, f.mark)
+		if err != nil {
+			return numberLine{}, err
+		}
+		if !line.ended {
+			return line, nil
+		}
+		f.offset += line.size
+		f.highest = max(f.highest, line.highest)
+		f.mark = line.mark
+	}
+}
+
+// continues tells whether the file is the one read before, with what was read still in it.
+func (f *imageNumberFile) continues(file *os.File, info os.FileInfo) bool {
+	if f.info == nil || !os.SameFile(f.info, info) || info.Size() < f.offset {
+		return false
+	}
+	now := make([]byte, len(f.mark))
+	if _, err := file.ReadAt(now, f.offset-int64(len(f.mark))); err != nil {
+		return false
+	}
+	return bytes.Equal(now, f.mark)
+}
+
+// numberLine is a line of a transcript: its size, the highest number it holds, whether its line feed was read, and whether
+// it is a whole record (or nothing) without it. mark is the end of the transcript up to it.
+type numberLine struct {
+	size     int64
+	highest  int
+	ended    bool
+	complete bool
+	mark     []byte
+}
+
+// readLine reads one line of any length. One longer than lineMax is not held: its numbers are found piece by piece.
+func (c *pasteNumbers) readLine(ctx context.Context, reader *bufio.Reader, mark []byte) (numberLine, error) {
+	line := numberLine{mark: mark}
+	var held []byte
+	long := false
+	for {
+		if ctx.Err() != nil {
+			return numberLine{}, ErrImagesReading
+		}
+		piece, err := reader.ReadSlice('\n')
+		more := err == bufio.ErrBufferFull
+		if err != nil && !more && err != io.EOF {
+			return numberLine{}, err
+		}
+		line.size += int64(len(piece))
+		line.mark = lastBytes(line.mark, piece, imageNumberMark)
+		if !long && !more && held == nil {
+			held = piece
+		} else {
+			held = append(held, piece...)
+		}
+		if long || len(held) > c.lineMax {
+			long = true
+			line.highest = max(line.highest, rawPasteId(held))
+			held = lastBytes(nil, held, imageNumberCarry)
+		}
+		if more {
+			continue
+		}
+		line.ended = err == nil
+		if long {
+			return line, nil
+		}
+		text := bytes.TrimSpace(held)
+		line.highest = linePasteId(text)
+		line.complete = len(text) == 0 || (!line.ended && json.Valid(text))
+		return line, nil
+	}
+}
+
+// lastBytes is a copy of the last n bytes of a followed by b.
+func lastBytes(a []byte, b []byte, n int) []byte {
+	if len(b) >= n {
+		return append([]byte(nil), b[len(b)-n:]...)
+	}
+	a = a[max(0, len(a)+len(b)-n):]
+	return append(append(make([]byte, 0, len(a)+len(b)), a...), b...)
+}
+
+// linePasteId is the highest number of a line: of a message of the developer in the main conversation. A line that is not a
+// record (one cut by a stop, with the next glued to it) counts for every number it holds, which can only be too many.
+func linePasteId(text []byte) int {
+	if !bytes.Contains(text, imagePasteIdsMarker) {
+		return 0
+	}
+	var rec struct {
+		Type          string    `json:"type"`
+		IsSidechain   bool      `json:"isSidechain"`
+		ImagePasteIds []float64 `json:"imagePasteIds"`
+	}
+	if json.Unmarshal(text, &rec) != nil {
+		return rawPasteId(text)
+	}
+	if rec.Type != "user" || rec.IsSidechain {
+		return 0
 	}
 	highest := 0
-	err = scanTranscript(path, func(line []byte) bool {
-		if !containsAny(line, [][]byte{imagePasteIdsMarker}) {
-			return true
+	for _, n := range rec.ImagePasteIds {
+		if n >= 1 && n <= imageMaxN {
+			highest = max(highest, int(n))
 		}
-		var rec map[string]any
-		if json.Unmarshal(line, &rec) != nil || str(rec, "type") != "user" || boolean(rec, "isSidechain") {
-			return true
+	}
+	return highest
+}
+
+func rawPasteId(text []byte) int {
+	highest := 0
+	for _, m := range imagePasteIdsRaw.FindAllSubmatch(text, -1) {
+		for _, digits := range digitsRegex.FindAll(m[1], -1) {
+			if n := atoiSafe(string(digits)); n <= imageMaxN {
+				highest = max(highest, n)
+			}
 		}
-		for _, n := range claudePasteIds(rec) {
-			highest = max(highest, n)
-		}
-		return true
-	})
-	return highest, err == nil
+	}
+	return highest
 }

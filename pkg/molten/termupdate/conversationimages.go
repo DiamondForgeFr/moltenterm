@@ -5,14 +5,18 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
+
+var errNoImageBase = errors.New("the session's highest image number is not known")
 
 // ModeStartWithSpace is the change that would let a message start with !: it would be typed with a space in front, which the
 // agent may read as plain text where the bare character runs a shell command. It is OFF, since nothing says the agent does:
@@ -90,16 +94,47 @@ func (u *Updater) imageRefusal(blockId string, ids []string) ([]string, *AgentIn
 // can be read, that is the highest number it holds plus the numbers counted for MoltenTerm's own pastes (the transcript may
 // not hold the message just sent yet); a number the agent only printed does not raise it. Only when the transcript cannot be
 // read, the highest number the watch saw drawn stands in, if it heard the run from its start (a number it did not hear may be
-// higher): then no placeholder can be told from an older one.
-func (u *Updater) placeholderBase(blockId string) (int, bool) {
+// higher): then no placeholder can be told from an older one (errNoImageBase). A transcript the time ran out on is neither:
+// companion.ErrImagesReading, and the next send goes on with it.
+func (u *Updater) placeholderBase(ctx context.Context, blockId string) (int, error) {
 	if u.env.Placeholders.Watch == nil || u.env.Placeholders.Floor == nil {
-		return 0, false
+		return 0, errNoImageBase
 	}
-	transcript, readable := 0, false
+	transcript, err := 0, errNoImageBase
 	if u.env.ImageMax != nil {
-		transcript, readable = u.env.ImageMax(blockId)
+		transcript, err = u.env.ImageMax(ctx, blockId)
 	}
-	return u.env.Placeholders.Floor(blockId, transcript, readable)
+	if errors.Is(err, companion.ErrImagesReading) {
+		return 0, err
+	}
+	floor, known := u.env.Placeholders.Floor(blockId, transcript, err == nil)
+	if !known {
+		return 0, errNoImageBase
+	}
+	return floor, nil
+}
+
+// baseContext bounds the read of the session's transcript: imageBaseBudget, and never the time that one image and what
+// follows a refusal need before the route's deadline.
+func baseContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	end := time.Now().Add(imageBaseBudget)
+	if deadline, ok := ctx.Deadline(); ok {
+		if last := deadline.Add(-imagesReserve - placeholderWaitMax); last.Before(end) {
+			end = last
+		}
+	}
+	return context.WithDeadline(ctx, end)
+}
+
+// baseRefusal is the refusal for a base that is not known. Only a transcript still being read is worth sending again for;
+// anything else lasts, so its words give what works now.
+func baseRefusal(name string, err error) AgentInputResult {
+	if errors.Is(err, companion.ErrImagesReading) {
+		return refused(InputReasonImageReading, uimsg.Make("termupdate.conversation.image.reading", "agent", name),
+			fmt.Sprintf("This session of %s is long, and MoltenTerm has not finished reading which images it holds: send the message again, and the reading goes on from where it stopped. Nothing was typed.", name))
+	}
+	return refused(InputReasonImageBase, uimsg.Make("termupdate.conversation.image.base", "agent", name),
+		fmt.Sprintf("MoltenTerm cannot read which images this session of %s already holds, so it cannot add one safely: paste the image in the terminal, or send the message without its images. Nothing was typed.", name))
 }
 
 // imagesEnd is when the images of a message must all be taken: imagesBudget from now, and imagesReserve before the route's
@@ -150,11 +185,11 @@ type imageTyping struct {
 // placeholder for a path it has not yet read. The prompt is then recorded as not known, and a later message needs the writer's
 // "clear and send" before it types anything.
 func (u *Updater) typeImages(t imageTyping) (rtn *ConversationResult) {
-	floor, known := u.placeholderBase(t.blockId)
-	if !known {
-		r := refused(InputReasonImageBase, uimsg.Make("termupdate.conversation.image.base", "agent", t.name),
-			fmt.Sprintf("MoltenTerm cannot tell yet which image %s will draw: send the message again in a moment. Nothing was typed.", t.name))
-		res := convRefusal(t.wrap(r), false)
+	baseCtx, cancel := baseContext(t.ctx)
+	floor, err := u.placeholderBase(baseCtx, t.blockId)
+	cancel()
+	if err != nil {
+		res := convRefusal(t.wrap(baseRefusal(t.name, err)), false)
 		return &res
 	}
 	watch := u.env.Placeholders.Watch(t.blockId, floor)

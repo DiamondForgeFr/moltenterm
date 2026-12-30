@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 )
 
 // FR-CONV-003 (#3070), AC-7: a message with images pastes each copy's path, presses Enter only once the agent drew a new
@@ -53,7 +55,7 @@ func (fx *imageFixture) updater(tweak ...func(env *Env)) *Updater {
 			path, ok := fx.paths[id]
 			return path, ok
 		}
-		env.ImageMax = func(string) (int, bool) { return fx.highest, true }
+		env.ImageMax = func(context.Context, string) (int, error) { return fx.highest, nil }
 		env.Placeholders = Placeholders{Floor: fx.watch.placeholderFloor, Watch: fx.watch.watchPlaceholders, Unknown: fx.watch.promptUnknown}
 	}
 	return convUpdater(fx.f, append([]func(env *Env){base}, tweak...)...)
@@ -477,11 +479,61 @@ func TestWhatIsRefusedWithoutImagesIsRefusedWithThem(t *testing.T) {
 func TestWithoutAKnownBaseNoPlaceholderCanBeToldFromAnOlderOne(t *testing.T) {
 	fx := makeImageFixture()
 	out := imageSend(fx.updater(fx.agentDraws(firstNew), func(env *Env) {
-		env.ImageMax = func(string) (int, bool) { return 0, false }
+		env.ImageMax = func(context.Context, string) (int, error) { return 0, errors.New("not readable") }
 	}), "Look", "img1")
 	// The fixture's run record does not say its start is known: the watch did not hear the run from its start.
 	if out.Reason != InputReasonImageBase || typedKeys(fx.f) != "" {
 		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
+	}
+}
+
+// #3157: only a transcript still being read is worth sending again for. That refusal does not fall back on the numbers the
+// watch saw, even when it heard the run from its start: a resumed session has older ones in the part not read.
+func TestOnlyATranscriptStillBeingReadAsksToSendAgain(t *testing.T) {
+	for _, c := range []struct {
+		err          error
+		reason, code string
+		again        bool
+	}{
+		{companion.ErrImagesReading, InputReasonImageReading, "termupdate.conversation.image.reading", true},
+		{errors.New("not readable"), InputReasonImageBase, "termupdate.conversation.image.base", false},
+	} {
+		fx := makeImageFixture()
+		if c.again {
+			fx.f.setRun(func(run *molten.AgentRunInfo) { run.StartKnown = true; run.Started = fx.watch.since + 1000 })
+		}
+		out := imageSend(fx.updater(fx.agentDraws(firstNew), func(env *Env) {
+			env.ImageMax = func(context.Context, string) (int, error) { return 0, c.err }
+		}), "Look", "img1")
+		if out.Result != InputRefused || out.Reason != c.reason || out.MessageText == nil || out.MessageText.Code != c.code || typedKeys(fx.f) != "" {
+			t.Fatalf("%v: got %+v, typed %q", c.err, out, typedKeys(fx.f))
+		}
+		if strings.Contains(out.Message, "again") != c.again || strings.Contains(out.Message, "moment") {
+			t.Errorf("%v: the words ask for what does not help: %q", c.err, out.Message)
+		}
+	}
+}
+
+// The read of the transcript ends early enough for an image and for what a refusal needs before the route's deadline.
+func TestTheReadOfTheTranscriptLeavesTimeForTheImage(t *testing.T) {
+	routeCtx, cancel := context.WithTimeout(context.Background(), imagesReserve+placeholderWaitMax+imageBaseBudget/2)
+	defer cancel()
+	routeEnd, _ := routeCtx.Deadline()
+	fx := makeImageFixture()
+	var end time.Time
+	var bounded bool
+	u := fx.updater(fx.agentDraws(firstNew), func(env *Env) {
+		env.ImageMax = func(ctx context.Context, _ string) (int, error) {
+			end, bounded = ctx.Deadline()
+			return fx.highest, nil
+		}
+	})
+	out := u.typeConversation(routeCtx, ConversationRequest{BlockId: "b1", Agent: "claude", Text: "Look", Images: []string{"img1"}})
+	if out.Result != InputSent {
+		t.Fatalf("got %+v", out)
+	}
+	if left := routeEnd.Sub(end); !bounded || left < imagesReserve+placeholderWaitMax {
+		t.Fatalf("the read may last until %v before the route's deadline", left)
 	}
 }
 
@@ -491,7 +543,7 @@ func TestTheWatchAloneIsABaseWhenItHeardTheRunFromItsStart(t *testing.T) {
 	fx.f.setRun(func(run *molten.AgentRunInfo) { run.StartKnown = true; run.Started = fx.watch.since + 1000 })
 	fx.watch.output("b1", []byte("[Image #1] [Image #2]"))
 	out := imageSend(fx.updater(fx.agentDraws(3), func(env *Env) {
-		env.ImageMax = func(string) (int, bool) { return 0, false }
+		env.ImageMax = func(context.Context, string) (int, error) { return 0, errors.New("not readable") }
 	}), "Look", "img1")
 	if out.Result != InputSent {
 		t.Fatalf("got %+v", out)
