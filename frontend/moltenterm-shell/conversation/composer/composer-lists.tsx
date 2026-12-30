@@ -1,22 +1,27 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The two lists the message field opens above itself (FR-CONV-003, AC-9, #3070, #3159): the project's files after an "@", and after
-// a "/" what can be added to the message (an image, a captured page), then the agent's commands when it starts the message.
-// They hold no keyboard of their own: the field keeps it, moves the highlighted row with the arrows and chooses with Enter or
-// Tab (composer-view.tsx), and a click on a row chooses it without taking the focus from the field. A file the agent could not take in a
-// mention is shown with the reason, and cannot be chosen. Loaded when the first list opens.
+// The two lists the message field opens above itself (FR-CONV-003, AC-9, #3070, #3159, #842): after an "@" the agents that run,
+// workspace by workspace, the writer's own first, then the project's files, and after a "/" what can be added to the message (an
+// image, a captured page), then the agent's commands when it starts the message. They hold no keyboard of their own: the field
+// keeps it, moves the highlighted row with the arrows and chooses with Enter or Tab (composer-view.tsx), and a click on a row
+// chooses it without taking the focus from the field. A file the agent could not take in a mention is shown with the reason, and
+// cannot be chosen. Loaded when the first list opens.
 
 import type { Placement } from "@floating-ui/react";
 import { File, Folder, Image, Scan, Terminal } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { useT } from "../../i18n/i18n";
+import { type ReactNode, useEffect, useRef } from "react";
+import { agentStateMark } from "../../agent-state-model";
+import { type TFunction, useT } from "../../i18n/i18n";
 import { serverText } from "../../i18n/server-text";
+import { StateMark } from "../../state-mark";
 import { GroupHeader } from "../../suite/group-header";
 import { Tag } from "../../suite/labels";
 import { Popover } from "../../suite/popover";
 import { DominoLoader } from "../../suite/suite";
-import { choosable, type PickerEntry, type PickerState, visibleOf } from "./composer-attach";
+import { AgentLogo, doingWords, placeStyle, stateWords } from "./agent-mark";
+import type { MentionAgent } from "./composer-agents";
+import { choosable, entryKey, type PickerEntry, type PickerState, visibleOf } from "./composer-attach";
 import { optionId } from "./composer-list-id";
 import { type AddEntry, matchedPart } from "./composer-picker";
 import type { MentionFile, SlashCommandInfo } from "./composer-types";
@@ -24,6 +29,7 @@ import type { MentionFile, SlashCommandInfo } from "./composer-types";
 const EdgePadding = 8;
 const ListGap = 8;
 const IconSize = 14;
+const LogoSize = 16;
 const ListPlacement: Placement = "top-start";
 
 // A name with the part the writer typed.
@@ -34,6 +40,37 @@ function Matched({ name, query }: { name: string; query: string }) {
             {before}
             {match !== "" ? <span className="mt-composer-option-match">{match}</span> : null}
             {after}
+        </>
+    );
+}
+
+// An agent: its tool's logo, its first name, what it does and its state. Its project is said when it is what the writer typed.
+function AgentRow({ agent, query }: { agent: MentionAgent; query: string }) {
+    const t = useT();
+    const byProject = matchedPart(agent.name, query)[1] === "" && matchedPart(agent.project, query)[1] !== "";
+    return (
+        <>
+            <span className="mt-composer-option-logo" aria-hidden>
+                <AgentLogo agent={agent.agent} slot={LogoSize} />
+            </span>
+            <span className="mt-composer-option-body">
+                <span className="mt-composer-option-name">
+                    <Matched name={agent.name} query={query} />
+                </span>
+                <span className="mt-composer-option-note">
+                    {byProject ? (
+                        <>
+                            <Matched name={agent.project} query={query} />
+                            {" · "}
+                        </>
+                    ) : null}
+                    {doingWords(t, agent)}
+                </span>
+            </span>
+            <span className="mt-composer-option-state" data-state={agent.state}>
+                <span className="mt-composer-option-state-word">{stateWords(t, agent.state)}</span>
+                <StateMark kind={agentStateMark(agent.state)} />
+            </span>
         </>
     );
 }
@@ -107,6 +144,56 @@ function AddRow({ entry, query }: { entry: AddEntry; query: string }) {
     );
 }
 
+// A group of rows and its head: [from, to) in the entries of the list. label: what the head says, for who does not see it.
+type ListGroup = { key: string; label: string; title: ReactNode; actions?: ReactNode; from: number; to: number };
+
+function agentGroup(t: TFunction, agent: MentionAgent): Omit<ListGroup, "from" | "to"> {
+    const workspace = agent.workspace || t("conversation.composer.listElsewhere");
+    return {
+        key: `agents ${agent.workspaceid}`,
+        label: t(agent.own ? "conversation.composer.listAgentsOwn" : "conversation.composer.listAgentsOf", {
+            workspace,
+        }),
+        title: (
+            <>
+                <span className="mt-composer-list-place" style={placeStyle(agent.colour)} />
+                {workspace}
+            </>
+        ),
+        actions: agent.own ? (
+            <span className="mt-composer-list-own">{t("conversation.composer.listOwn")}</span>
+        ) : undefined,
+    };
+}
+
+// The rows of a list are in the order of their groups: each run of rows of one kind, or of one workspace, is a group.
+function groupsOf(t: TFunction, entries: PickerEntry[], tool: string): ListGroup[] {
+    const groups: ListGroup[] = [];
+    const titled = (key: string, title: string) => ({ key, label: title, title });
+    entries.forEach((entry, i) => {
+        const group =
+            "blockid" in entry
+                ? agentGroup(t, entry)
+                : "path" in entry
+                  ? titled("files", t("conversation.composer.listFiles"))
+                  : "add" in entry
+                    ? titled("adds", t("conversation.composer.listAdd"))
+                    : titled(
+                          "commands",
+                          tool
+                              ? t("conversation.composer.listCommandsOf", { agent: tool })
+                              : t("conversation.composer.listCommands")
+                      );
+        const last = groups[groups.length - 1];
+        if (last?.key === group.key) {
+            last.to = i + 1;
+        } else {
+            groups.push({ ...group, from: i, to: i + 1 });
+        }
+    });
+    return groups;
+}
+
 type RowsProps = {
     picker: PickerState;
     listId: string;
@@ -123,28 +210,22 @@ export function PickerRows({ picker, listId, tool, onChoose, onPoint }: RowsProp
     const entries = visibleOf(picker);
     const files = picker.kind === "files";
     const query = picker.token.query;
-    const adds = entries.filter((entry) => "add" in entry).length;
-    const commandsHead = tool
-        ? t("conversation.composer.listCommandsOf", { agent: tool })
-        : t("conversation.composer.listCommands");
-    const heads = [
-        { key: "adds", title: t("conversation.composer.listAdd"), from: 0, to: adds },
-        {
-            key: files ? "files" : "commands",
-            title: files ? t("conversation.composer.listFiles") : commandsHead,
-            from: adds,
-            to: entries.length,
-        },
-    ];
     // In a message, a "/" gives what can be added and no command: the list of commands is not there to be read or to be empty.
     const alone = !files && picker.token.from > 0;
-    const empty = picker.status === "ready" && entries.length === adds && !alone && (files || adds === 0);
+    // Who runs is the window's own copy, there at once but for its first moment.
+    const loading = picker.status === "loading" || (files && picker.agents?.known === false);
+    const empty = picker.status === "ready" && !loading && entries.length === 0 && !alone;
+    const emptyWords = !files
+        ? t("conversation.composer.listEmpty")
+        : query === ""
+          ? t("conversation.composer.listNobody")
+          : t("conversation.composer.listNoMatch", { query });
     useEffect(() => {
         active.current?.scrollIntoView?.({ block: "nearest" });
     }, [picker.index, entries.length]);
     const row = (entry: PickerEntry, i: number) => (
         <div
-            key={"path" in entry ? entry.path : "add" in entry ? entry.add : entry.name}
+            key={entryKey(entry)}
             id={optionId(listId, i)}
             ref={i === picker.index ? active : undefined}
             role="option"
@@ -153,11 +234,14 @@ export function PickerRows({ picker, listId, tool, onChoose, onPoint }: RowsProp
             className="mt-composer-option"
             data-active={i === picker.index ? "" : undefined}
             data-disabled={choosable(entry) ? undefined : ""}
+            data-entry={"blockid" in entry ? "agent" : undefined}
             onMouseMove={() => (i === picker.index ? undefined : onPoint(i))}
             onClick={() => onChoose(i)}
             data-testid="composer-option"
         >
-            {"path" in entry ? (
+            {"blockid" in entry ? (
+                <AgentRow agent={entry} query={query} />
+            ) : "path" in entry ? (
                 <FileRow file={entry} query={query} />
             ) : "add" in entry ? (
                 <AddRow entry={entry} query={query} />
@@ -168,15 +252,19 @@ export function PickerRows({ picker, listId, tool, onChoose, onPoint }: RowsProp
     );
     return (
         <>
-            {heads
-                .filter((head) => head.to > head.from)
-                .map((head) => (
-                    <div key={head.key} role="group" aria-label={head.title} className="mt-composer-list-group">
-                        <GroupHeader form="band" title={head.title} className="mt-composer-list-head" aria-hidden />
-                        {entries.slice(head.from, head.to).map((entry, i) => row(entry, head.from + i))}
-                    </div>
-                ))}
-            {picker.status === "loading" ? (
+            {groupsOf(t, entries, tool).map((group) => (
+                <div key={group.key} role="group" aria-label={group.label} className="mt-composer-list-group">
+                    <GroupHeader
+                        form="band"
+                        title={group.title}
+                        actions={group.actions}
+                        className="mt-composer-list-head"
+                        aria-hidden
+                    />
+                    {entries.slice(group.from, group.to).map((entry, i) => row(entry, group.from + i))}
+                </div>
+            ))}
+            {loading ? (
                 <div className="mt-composer-list-note" role="status">
                     <DominoLoader label={t("common.loading")} />
                 </div>
@@ -190,7 +278,7 @@ export function PickerRows({ picker, listId, tool, onChoose, onPoint }: RowsProp
             ) : null}
             {empty ? (
                 <div className="mt-composer-list-note" role="status" data-testid="composer-list-empty">
-                    {t("conversation.composer.listEmpty")}
+                    {emptyWords}
                 </div>
             ) : null}
             {files && picker.truncated && picker.status === "ready" ? (
@@ -218,7 +306,9 @@ export function PickerList({ anchor, ...rows }: RowsProps & { anchor: Element })
             id={rows.listId}
             role="listbox"
             aria-label={t(
-                rows.picker.kind === "files" ? "conversation.composer.listFiles" : "conversation.composer.listCommands"
+                rows.picker.kind === "files"
+                    ? "conversation.composer.listAgentsFiles"
+                    : "conversation.composer.listCommands"
             )}
             className="mt-composer-list"
             style={{ width: width > 0 ? width : undefined }}

@@ -182,6 +182,31 @@ func TestConversationSubmitsTextThatEnterWouldNotSubmit(t *testing.T) {
 	}
 }
 
+// #842: a message may end with an agent of MoltenTerm the writer chose, which the window closes with a space. The space is
+// typed, so that Enter submits instead of choosing in the agent's list of files; a mention nobody closed is refused as before.
+func TestConversationTypesTheSpaceThatClosesAMention(t *testing.T) {
+	for _, tc := range []struct{ text, typed string }{
+		{"ask @Zoé ", "ask @Zoé "},
+		{"@Zoé ", "@Zoé "},
+		{"ask @Zoé. ", "ask @Zoé. "},
+		{"ask Zoé ", "ask Zoé"},
+		{"ask @Zoé about it ", "ask @Zoé about it"},
+	} {
+		f := convTerm()
+		out := convSend(convUpdater(f), tc.text)
+		if out.Result != InputSent || typedKeys(f) != pasteStart+tc.typed+pasteEnd+"|\r" {
+			t.Errorf("%q: got %+v, typed %q", tc.text, out, typedKeys(f))
+		}
+	}
+	for _, text := range []string{"ask @Zoé", "ask @Zoé\n", "ask @Zoé\t"} {
+		f := convTerm()
+		out := convSend(convUpdater(f), text)
+		if out.Result != InputRefused || out.Reason != InputReasonMentionEnd || typedKeys(f) != "" {
+			t.Errorf("%q: got %+v, typed %q", text, out, typedKeys(f))
+		}
+	}
+}
+
 // A slash command is never typed while the agent works: it would run at once, or be taken for a message.
 func TestConversationSlashCommandWaitsForTheAgent(t *testing.T) {
 	f := convTerm()

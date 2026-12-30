@@ -1,11 +1,13 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The two lists the message field opens (FR-CONV-003, #3070, #3159): the project's files after an "@", and after a "/" what can
-// be added to the message (an image, a captured page), with the agent's commands when the "/" starts it. Pure: which word of
-// the draft the writer is completing, what the lists show for what they typed, and the text a choice makes. The calls that
-// fill the lists are the model's (composer-attach.ts), made from a key or a click of the writer.
+// The two lists the message field opens (FR-CONV-003, #3070, #3159): the agents that run (composer-agents.ts) and the project's
+// files after an "@", and after a "/" what can be added to the message (an image, a captured page), with the agent's commands
+// when the "/" starts it. Pure: which word of the draft the writer is completing, what the lists show for what they typed, and
+// the text a choice makes. The calls that fill the lists are the model's (composer-attach.ts), made from a key or a click of the
+// writer.
 
+import type { MentionAgent } from "./composer-agents";
 import { blankMarks } from "./composer-marks";
 import type { MentionFile, SlashCommandInfo } from "./composer-types";
 
@@ -36,9 +38,9 @@ export function wordEnd(text: string, from: number): number {
 }
 
 // What the writer is completing at the caret, in the word the caret is in: a command, an image or a page when the word starts
-// with "/", a file when it starts with "@". A "/" word that holds another "/" is a path, unless it starts the message, and an
-// "@" word that holds a second sign ("@a@b") is no mention: they complete nothing, as a caret anywhere else does. A mark of an
-// image ends a word as a space does.
+// with "/", an agent or a file when it starts with "@". A "/" word that holds another "/" is a path, unless it starts the
+// message, and an "@" word that holds a second sign ("@a@b") is no mention: they complete nothing, as a caret anywhere else
+// does. A mark ends a word as a space does.
 export function tokenAt(text: string, caret: number): Token {
     if (text == null || caret < 0 || caret > text.length) {
         return null;
@@ -140,7 +142,10 @@ export function matchedPart(name: string, query: string): [string, string, strin
 
 // The row a list opens on: the first command whose name starts with what was typed, since a command is what a "/" and a name
 // mean, else the first row.
-export function startIndexOf(entries: (MentionFile | SlashCommandInfo | AddEntry)[], query: string): number {
+export function startIndexOf(
+    entries: (MentionFile | SlashCommandInfo | AddEntry | MentionAgent)[],
+    query: string
+): number {
     if (query === "") {
         return 0;
     }

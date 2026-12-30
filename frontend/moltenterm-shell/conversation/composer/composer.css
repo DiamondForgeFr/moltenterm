@@ -8,12 +8,12 @@
    left, what sends and what stops at the right. The radii follow one another: the box has the panels' (6 px), the square
    controls sit 2 px inside its edge with the controls' (4 px). Colour is the theme's. */
 
-/* The blank an image's mark is in the text (composer-marks.ts): its width is known before any picture is, and the same in the
-   field and in what lies over it. Drawn by scripts/moltenterm-mark-font.mjs. */
+/* The blank a mark is in the text (composer-marks.ts), an image's or an agent's: its width is known before any picture is, and
+   the same in the field and in what lies over it. Drawn by scripts/moltenterm-mark-font.mjs. */
 @font-face {
     font-family: "mt-mark";
     src: url("./composer-mark.ttf") format("truetype");
-    unicode-range: U+10F000-10F0FF;
+    unicode-range: U+10F000-10F5FF;
     font-display: block;
 }
 
@@ -199,10 +199,19 @@
     user-select: none;
 }
 
-/* The blank of a mark, 50 px wide (Advance in scripts/moltenterm-mark-font.mjs), and the mark that fills it but for the
-   pixel each side that parts two of them. */
+/* The blank of a mark, 50 px wide for an image and as wide as its name asks for an agent (scripts/moltenterm-mark-font.mjs), and
+   the mark that fills it but for the pixel each side that parts two of them. */
 .mt-composer-slot {
     position: relative;
+}
+
+.mt-composer-slot > .mt-agent-mark {
+    position: absolute;
+    right: 1px;
+    bottom: -1px;
+    left: 1px;
+    margin: 0;
+    pointer-events: auto;
 }
 
 .mt-composer-slot > .mt-image-mark {
@@ -354,7 +363,8 @@
     }
 }
 
-/* The lists an "@" and a "/" open over the field. The rows scroll in them, under the head of their group. */
+/* The lists an "@" and a "/" open over the field. The rows scroll in them, under the head of their group. The rows' box is a
+   container of its own, since the list stands outside the field's. */
 .mt-composer-list {
     display: flex;
     flex-direction: column;
@@ -365,6 +375,7 @@
 }
 
 .mt-composer-list-rows {
+    container: mt-composer-list / inline-size;
     min-height: 0;
     max-height: min(340px, 46vh);
     padding-bottom: 6px;
@@ -474,4 +485,64 @@
     padding: 12px;
     color: var(--mt-text-3);
     font-size: var(--mt-text-12);
+}
+
+/* The head of a workspace's agents: the workspace owns its colour, and the one the writer is in says so at the right. */
+.mt-composer-list-place {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--mt-agent-place, var(--mt-text-3));
+}
+
+.mt-composer-list-own {
+    color: var(--mt-text-3);
+}
+
+.mt-composer-option[data-entry="agent"] {
+    min-height: 38px;
+}
+
+.mt-composer-option-logo {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    color: var(--mt-text-2);
+}
+
+.mt-composer-option-state {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    white-space: nowrap;
+}
+
+.mt-composer-option-state[data-state="working"] {
+    color: var(--mt-state-running);
+}
+
+.mt-composer-option-state[data-state="waiting"] {
+    color: var(--mt-state-waiting);
+}
+
+.mt-composer-option-state[data-state="error"] {
+    color: var(--mt-state-blocked-text);
+}
+
+/* No room for the word: the mark alone is seen, and the word is still said. */
+@container mt-composer-list (max-width: 460px) {
+    .mt-composer-option-state-word {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
 }

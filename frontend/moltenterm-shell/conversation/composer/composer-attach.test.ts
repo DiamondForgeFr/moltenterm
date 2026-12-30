@@ -597,6 +597,16 @@ describe("the list of the project's files", () => {
         await vi.waitFor(() => expect(fx.fileAsks).toEqual(["", "t"]));
     });
 
+    // #842: what is written as a place opens on the first file of it, whatever agents the word names too.
+    it("opens on the first row for a word that says where a file is", async () => {
+        const fx = makeFixture({
+            listFiles: async () => ({ result: "ok", files: [file("a/one.ts"), file("a/a.ts")] }),
+        });
+        fx.model.followCaretFromGesture("@a/", 3);
+        await vi.waitFor(() => expect(fx.picker()?.status).toBe("ready"));
+        expect(fx.picker()?.index).toBe(0);
+    });
+
     it("says why wavesrv refused, and shows no entry", async () => {
         const fx = makeFixture({
             listFiles: async () => ({

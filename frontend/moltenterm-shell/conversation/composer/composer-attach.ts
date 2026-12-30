@@ -1,10 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What the message field adds to a message besides its words (FR-CONV-003, #3070, #3159): the images of the draft, each one a
-// mark in its text (composer-marks.ts), the project's files an "@" names, and what a "/" gives: an image, a captured page, the
-// agent's commands. It lives in the window's memory with the field's model, so that a switch to the terminal, a question, a
-// permission request and an unmounted view lose none of it.
+// What the message field adds to a message besides its words (FR-CONV-003, #3070, #3159, #842): the images of the draft and the
+// agents it names, each one a mark in its text (composer-marks.ts), the project's files an "@" names after the agents, and what
+// a "/" gives: an image, a captured page, the agent's commands. It lives in the window's memory with the field's model, so that
+// a switch to the terminal, a question, a permission request and an unmounted view lose none of it.
 //
 // An image goes to wavesrv as bytes, which tells the type from them and keeps a copy in MoltenTerm's own cache folder; the window
 // holds only the id it gets back and a picture made from the bytes it already has, never a path. The text says which images the
@@ -13,13 +13,38 @@
 // then, when the session shows the message that held it, and when the terminal closes (wavesrv does the last itself). The lists
 // of files and of commands are read from wavesrv for the agent's own folder. What reads, stages or captures is called from a
 // key, a paste, a drop or a click of the writer (composer-guard.test.ts): the methods named ...FromGesture.
+//
+// An agent's mark stands for the agent, not for its name (composer-agents.ts): it is followed as long as the draft names it, so
+// that a change of name reaches the message, and an agent that left is seen before it does.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { arrayToBase64 } from "@/util/util";
 import { Atom, atom, PrimitiveAtom } from "jotai";
 import { t } from "../../i18n/i18n";
 import type { ServerText } from "../../i18n/server-text";
-import { isMark, keepMarks, MarkCount, markOf, marksOf, marksToInsert, placeOfMark } from "./composer-marks";
+import {
+    markForAgent,
+    mentionNow,
+    mentionWords,
+    namedFirst,
+    NoAgents,
+    readsAsPath,
+    visibleAgents,
+    type HeldMention,
+    type Mention,
+    type MentionAgent,
+    type MentionAgents,
+} from "./composer-agents";
+import {
+    agentMarksOf,
+    isMark,
+    keepMarks,
+    MarkCount,
+    markOf,
+    marksOf,
+    marksToInsert,
+    placeOfMark,
+} from "./composer-marks";
 import {
     AddEntry,
     PickerKind,
@@ -69,7 +94,13 @@ export type AttachDeps = {
     listCommands: () => Promise<SlashResult>;
     // The picture of the page the browser panel shows, as an image the writer asked for.
     capturePage: () => Promise<PageCapture>;
+    // The agents that run in MoltenTerm: followed only while a list shows them or the draft names one. None without it.
+    agents?: Atom<MentionAgents>;
+    // How wide the field draws the name of an agent in its mark, 0 when nothing can tell.
+    measure?: (label: string) => number;
 };
+
+const NoAgentsAtom: Atom<MentionAgents> = atom(NoAgents);
 
 const Refused = { result: "refused" as const, reason: "unavailable" };
 
@@ -92,12 +123,14 @@ export type AttachSaid = {
     images?: number;
 };
 
-export type PickerEntry = MentionFile | SlashCommandInfo | AddEntry;
+export type PickerEntry = MentionFile | SlashCommandInfo | AddEntry | MentionAgent;
 
 export type PickerState = {
     kind: PickerKind;
     token: Token;
+    // Of what wavesrv is asked for: the files, or the commands. The agents are the window's own, there at once.
     status: "loading" | "ready" | "refused";
+    agents?: MentionAgents;
     files: MentionFile[];
     commands: SlashCommandInfo[];
     truncated: boolean;
@@ -135,14 +168,28 @@ export function visibleOf(picker: PickerState): PickerEntry[] {
     if (picker == null) {
         return [];
     }
+    const query = picker.token.query;
     if (picker.kind === "files") {
-        return visibleFiles(picker.files, picker.token.query);
+        const agents = visibleAgents(picker.agents?.agents ?? [], query);
+        const files = visibleFiles(picker.files, query);
+        return readsAsPath(query) ? [...files, ...agents] : [...agents, ...files];
     }
-    return [...visibleAdds(picker.token.query, t), ...visibleCommands(picker.commands, picker.token.query)];
+    return [...visibleAdds(query, t), ...visibleCommands(picker.commands, query)];
 }
 
 export function choosable(entry: PickerEntry): boolean {
     return "path" in entry ? !entry.reason : true;
+}
+
+// What tells one row from another, in its list.
+export function entryKey(entry: PickerEntry): string {
+    if ("blockid" in entry) {
+        return `agent:${entry.blockid}`;
+    }
+    if ("path" in entry) {
+        return `file:${entry.path}`;
+    }
+    return "add" in entry ? `add:${entry.add}` : `command:${entry.name}`;
 }
 
 // The name a browser gives a picture that never was a file: it says nothing to the writer.
@@ -159,6 +206,11 @@ export class AttachModel {
     heldAtom = atom([] as DraftImage[]) as PrimitiveAtom<DraftImage[]>;
     // The images of the message, in the order of their marks.
     imagesAtom: Atom<DraftImage[]>;
+    // Every agent the field named since it is there, with its mark: one that was taken out of the text may come back (undo, a
+    // refusal), and a mark never means another agent than the one it was given to.
+    private namedAtom = atom([] as HeldMention[]) as PrimitiveAtom<HeldMention[]>;
+    // The agents the message names, as they are now, in the order of the text.
+    mentionsAtom: Atom<Mention[]>;
     // The mark of the image shown full size, "" for none.
     viewerAtom = atom("") as PrimitiveAtom<string>;
     pickerAtom = atom(null as PickerState) as PrimitiveAtom<PickerState>;
@@ -174,9 +226,24 @@ export class AttachModel {
     private filesWanted: string = null;
     private filesAsking: string = null;
     private filesLoadedFor: string = null;
+    private agentsAtom: Atom<MentionAgents>;
+    private unfollowAgents: () => void = null;
 
     constructor(host: AttachHost) {
         this.host = host;
+        this.agentsAtom = host.deps.agents ?? NoAgentsAtom;
+        this.mentionsAtom = atom((get) => {
+            const marks = [...new Set(agentMarksOf(get(host.draftAtom)))];
+            if (marks.length === 0) {
+                return [];
+            }
+            const now = get(this.agentsAtom);
+            const named = get(this.namedAtom);
+            return marks
+                .map((mark) => named.find((held) => held.mark === mark))
+                .filter((held) => held != null)
+                .map((held) => mentionNow(held, now));
+        });
         this.imagesAtom = atom((get) => {
             const held = get(this.heldAtom);
             return marksOf(get(host.draftAtom))
@@ -218,9 +285,19 @@ export class AttachModel {
         return this.images().some((image) => image.id === "");
     }
 
-    // A text as the field may show it: with the marks of the images it knows, once each.
+    // The agents the message names, as they are now.
+    mentions(): Mention[] {
+        return this.read(this.mentionsAtom);
+    }
+
+    // How a message or a copy of it calls the agent of a mark: by the name it has now.
+    wordsOfAgent(mark: string): string {
+        return mentionWords(this.mentions().find((mention) => mention.mark === mark)?.agent);
+    }
+
+    // A text as the field may show it: with the marks of the images it knows, once each, and of the agents it named.
     known(text: string): string {
-        const held = new Set(this.read(this.heldAtom).map((image) => image.mark));
+        const held = new Set([...this.read(this.heldAtom), ...this.read(this.namedAtom)].map((one) => one.mark));
         return keepMarks(text, (mark) => held.has(mark));
     }
 
@@ -485,7 +562,36 @@ export class AttachModel {
     }
 
     private closeWord(): void {
+        this.leaveAgents();
         this.write(this.pickerAtom, null);
+    }
+
+    private leaveAgents() {
+        this.unfollowAgents?.();
+        this.unfollowAgents = null;
+    }
+
+    // An open list of an "@" shows the agents as they are: one that starts, stops or changes its state does so in it.
+    private followAgents() {
+        this.leaveAgents();
+        this.unfollowAgents = globalStore.sub(this.agentsAtom, () => {
+            const picker = this.read(this.pickerAtom);
+            const agents = this.read(this.agentsAtom);
+            if (picker?.kind === "files" && picker.agents !== agents) {
+                this.refill(picker, { agents });
+            }
+        });
+    }
+
+    // The list holds something else than it did. A highlight the writer moved stays on its entry, wherever that one is now.
+    private refill(picker: PickerState, patch: Partial<PickerState>) {
+        const next = { ...picker, ...patch };
+        const chosen = picker.moved === true ? visibleOf(picker)[picker.index] : null;
+        const at = chosen == null ? -1 : visibleOf(next).findIndex((entry) => entryKey(entry) === entryKey(chosen));
+        this.write(
+            this.pickerAtom,
+            at >= 0 ? { ...next, index: at } : { ...next, moved: false, index: this.startIndex(next) }
+        );
     }
 
     // The writer typed, or moved the caret: the word at the caret opens, narrows or closes the list of its kind.
@@ -522,21 +628,34 @@ export class AttachModel {
         this.openList(token);
     }
 
+    // The row a list opens on: the agent or the command whose name starts with what was typed, else the first row.
     private startIndex(picker: PickerState): number {
-        return picker.kind === "files" ? 0 : startIndexOf(visibleOf(picker), picker.token.query);
+        const query = picker.token.query;
+        if (picker.kind === "slash") {
+            return startIndexOf(visibleOf(picker), query);
+        }
+        return readsAsPath(query)
+            ? 0
+            : Math.max(0, namedFirst(visibleAgents(picker.agents?.agents ?? [], query), query));
     }
 
     private openList(token: Token) {
         const alone = token.kind === "slash" && token.from > 0;
-        this.write(this.pickerAtom, {
+        this.leaveAgents();
+        if (token.kind === "files") {
+            this.followAgents();
+        }
+        const opened: PickerState = {
             kind: token.kind,
             token,
             status: alone ? "ready" : "loading",
+            agents: token.kind === "files" ? this.read(this.agentsAtom) : undefined,
             files: [],
             commands: [],
             truncated: false,
             index: 0,
-        });
+        };
+        this.write(this.pickerAtom, { ...opened, index: token.kind === "files" ? this.startIndex(opened) : 0 });
         if (token.kind === "files") {
             this.filesLoadedFor = null;
             this.askFiles(serverQueryOf(token.query));
@@ -586,8 +705,7 @@ export class AttachModel {
         }
         if (result == null || result.result !== "ok") {
             this.filesLoadedFor = null;
-            this.write(this.pickerAtom, {
-                ...picker,
+            this.refill(picker, {
                 status: "refused",
                 files: [],
                 problem: { message: result?.message ?? "", messagetext: result?.messagetext },
@@ -595,8 +713,7 @@ export class AttachModel {
             return;
         }
         this.filesLoadedFor = query;
-        this.write(this.pickerAtom, {
-            ...picker,
+        this.refill(picker, {
             status: "ready",
             files: result.files ?? [],
             truncated: result.truncated === true,
@@ -683,8 +800,20 @@ export class AttachModel {
         return picker != null && entry != null && choosable(entry);
     }
 
-    // The writer chose an entry: a file or a command replaces the word being typed, with a space after it; an image or a page
-    // takes the word away, and the view asks for it.
+    // What names an agent in the draft: its mark, or its name in plain words when every mark is taken.
+    private nameAgent(agent: MentionAgent): string {
+        const named = this.read(this.namedAtom);
+        const words = mentionWords(agent);
+        const mark = markForAgent(named, agent, this.host.deps.measure?.(words) ?? 0);
+        if (mark === "") {
+            return words;
+        }
+        this.write(this.namedAtom, [...named.filter((held) => held.mark !== mark), { mark, agent }]);
+        return mark;
+    }
+
+    // The writer chose an entry: an agent, a file or a command replaces the word being typed, with a space after it; an image or
+    // a page takes the word away, and the view asks for it.
     chooseFromPicker(index?: number): Chosen {
         const picker = this.read(this.pickerAtom);
         const entry = visibleOf(picker)[index ?? picker?.index ?? 0];
@@ -704,7 +833,8 @@ export class AttachModel {
             this.closeWord();
             return entry.add;
         }
-        const done = replacementOf(text, from, "path" in entry ? `@${entry.path}` : entry.name);
+        const word = "blockid" in entry ? this.nameAgent(entry) : "path" in entry ? `@${entry.path}` : entry.name;
+        const done = replacementOf(text, from, word);
         this.splice(from, done.to, done.text);
         this.closeWord();
         return "word";
@@ -721,7 +851,9 @@ export class AttachModel {
 
     dispose() {
         const held = this.read(this.heldAtom);
+        this.leaveAgents();
         globalStore.set(this.heldAtom, []);
+        globalStore.set(this.namedAtom, []);
         globalStore.set(this.viewerAtom, "");
         globalStore.set(this.pickerAtom, null);
         globalStore.set(this.caretAtom, null);

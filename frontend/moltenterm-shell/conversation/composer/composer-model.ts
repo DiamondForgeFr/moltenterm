@@ -11,8 +11,12 @@
 // conversation (composer-echo.ts). One that never shows is "not seen", and is never sent again by itself, since the first
 // time may only have been late: the writer looks in the terminal and decides.
 //
-// sendFromField, sendFromFieldAfterClearing and stopFromField are the only ways to send, and the guard test (composer-guard.test.ts) fails
-// when anything but a key or click handler of the field calls them: no effect, subscription or timer sends or stops.
+// An agent the message names by an "@" is called by the name it has when the message leaves. One that left, or whose name
+// another agent has too, is told before anything is typed, and the writer decides (#842).
+//
+// sendFromField, sendFromFieldAnyway, sendFromFieldAfterClearing and stopFromField are the only ways to send or stop, and the guard
+// test (composer-guard.test.ts) fails when anything but a key or click handler of the field calls them: no effect, subscription
+// or timer does.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, PrimitiveAtom } from "jotai";
@@ -27,10 +31,11 @@ import type { ServerText } from "../../i18n/server-text";
 import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
+import type { Mention, MentionFate } from "./composer-agents";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
 import { echoText, findEchoes } from "./composer-echo";
-import { marksOf, textToSend, wordsSent } from "./composer-marks";
+import { endsOnAgent, imageMarksOf, textToSend, wordsSent } from "./composer-marks";
 import {
     ConversationKind,
     ConversationSendRequest,
@@ -131,7 +136,7 @@ export type PendingPhase = "sending" | "waiting" | "unseen";
 // unseen: it never showed (see UnseenAfterMs): it stays until it shows, or the writer closes it.
 export type PendingMessage = {
     id: string;
-    // As it was written, with the marks of its images.
+    // As it was written, with the marks of its images and of the agents it names.
     text: string;
     norm: string;
     phase: PendingPhase;
@@ -142,9 +147,11 @@ export type PendingMessage = {
     // The images the message holds: shown with it while it is on its way, given back if it is refused, and their copies taken
     // away once the session shows the message.
     images?: DraftImage[];
+    // The agents it names, as they were when it left: under the names the message calls them by.
+    mentions?: Mention[];
 };
 
-export type NoticeOffer = "" | "clear" | "interrupt" | "goto";
+export type NoticeOffer = "" | "clear" | "interrupt" | "goto" | "anyway";
 
 // Why a message or a stop was refused, in words, with what the writer may do about it.
 export type ComposerNotice = {
@@ -152,8 +159,9 @@ export type ComposerNotice = {
     reason: string;
     message: string;
     messagetext?: ServerText;
-    // A key of the window's own words, for what no server sentence says.
+    // A key of the window's own words, for what no server sentence says, and what goes in them.
     localKey?: string;
+    localVars?: Record<string, string>;
     // How many images the message holds: above what one message may, the notice says how many to take out.
     images?: number;
     offer: NoticeOffer;
@@ -191,6 +199,17 @@ function charCount(text: string): number {
     return Array.from(text).length;
 }
 
+// Why a message that names an agent waits for the writer. None is sent without them: the name would reach nobody, or another.
+const MentionProblems: Record<Exclude<MentionFate, "here">, { message: string; localKey: string }> = {
+    gone: { message: "This agent is no longer running.", localKey: "conversation.composer.agentGone" },
+    taken: { message: "This agent left, and another has its name.", localKey: "conversation.composer.agentTaken" },
+    shared: { message: "Several agents have this name.", localKey: "conversation.composer.agentShared" },
+};
+
+function problemKey(mention: Mention): string {
+    return `${mention.fate} ${mention.mark}`;
+}
+
 export class ComposerModel {
     blockId: string;
     deps: ComposerDeps;
@@ -226,6 +245,10 @@ export class ComposerModel {
     private misses = new Map<string, number>();
     // The items of the session that showed a message: none shows another.
     private claimed = new Set<string>();
+    // What the writer said to send all the same, for the text they said it of and no other ("this agent left"), and the problem
+    // they were told last.
+    private allowed = { text: "", problems: new Set<string>() };
+    private told = "";
     private lastState: ConversationState = null;
     private disposed = false;
 
@@ -299,7 +322,7 @@ export class ComposerModel {
             }
             const busy = get(this.busyAtom) || get(this.stoppingAtom);
             const staging = get(this.attach.imagesAtom).some((image) => image.id === "");
-            const written = textToSend(get(this.draftAtom)).trim() !== "";
+            const written = textToSend(get(this.draftAtom), () => "@").trim() !== "";
             return {
                 send: written || get(this.busyAtom) ? { disabled: busy || staging } : null,
                 stop: facts.working ? { disabled: busy } : null,
@@ -359,11 +382,11 @@ export class ComposerModel {
 
     // The kept draft changed, by the field or from outside (a starting point, a hand-off): the field shows it, and what was
     // said about the last try is no longer about the text in it. A text from outside knows nothing of the images the draft held:
-    // they stay, after it.
+    // they stay, after it. The agents it named were words of the text it replaces.
     private draftChanged() {
         const text = draftOf(this.blockId);
         if (!this.writing) {
-            const lost = marksOf(this.lastDraft).filter((mark) => !text.includes(mark));
+            const lost = imageMarksOf(this.lastDraft).filter((mark) => !text.includes(mark));
             const next = this.attach.known([text, ...lost].filter((part) => part !== "").join(" "));
             if (next !== text) {
                 this.writeDraft(next);
@@ -437,6 +460,24 @@ export class ComposerModel {
         void this.submit(true);
     }
 
+    // The writer read that an agent of the message left, or that its name is another's too, and sends it all the same. It is said
+    // of that agent alone: another problem of the message, there already or come since, is told in turn.
+    sendFromFieldAnyway() {
+        if (this.read(this.shownNoticeAtom)?.offer !== "anyway") {
+            return;
+        }
+        const text = this.text().trim();
+        const before = this.allowed.text === text ? this.allowed.problems : [];
+        this.allowed = { text, problems: new Set([...before, this.told]) };
+        void this.submit(false);
+    }
+
+    // The first agent of the message that left, or whose name is another's too, and that the writer did not say to send.
+    private untoldMention(): Mention {
+        const allowed = this.allowed.text === this.text().trim() ? this.allowed.problems : new Set<string>();
+        return this.attach.mentions().find((m) => m.fate !== "here" && !allowed.has(problemKey(m)));
+    }
+
     stopFromField() {
         void this.interrupt();
     }
@@ -460,8 +501,22 @@ export class ComposerModel {
             return;
         }
         const text = this.read(this.draftAtom).trim();
-        const sent = textToSend(text).trim();
+        const sent = textToSend(text, (mark) => this.attach.wordsOfAgent(mark)).trim();
         if (sent === "") {
+            return;
+        }
+        const untold = this.untoldMention();
+        if (untold != null && untold.fate !== "here") {
+            this.told = problemKey(untold);
+            this.say({
+                reason: `agent${untold.fate}`,
+                ...MentionProblems[untold.fate],
+                localVars: { name: untold.agent.name },
+                offer: "anyway",
+                typed: false,
+                pasted: false,
+                run: facts.run,
+            });
             return;
         }
         if (this.attach.images().length > MaxImages) {
@@ -492,11 +547,12 @@ export class ComposerModel {
         this.sequence++;
         const id = `m${this.sequence}`;
         const held = this.attach.takeImages();
+        const mentions = this.attach.mentions();
         // From what wavesrv is given, not from the draft: the record holds what was typed, without a slot the writer pasted.
         const norm = echoText(wordsSent(sent));
         this.write(this.pendingAtom, [
             ...this.pending(),
-            { id, text, norm, phase: "sending", sentAt: 0, run: facts.run, kind: "", images: held },
+            { id, text, norm, phase: "sending", sentAt: 0, run: facts.run, kind: "", images: held, mentions },
         ]);
         this.writeDraft("");
         this.attach.closePicker();
@@ -508,7 +564,9 @@ export class ComposerModel {
             result = await this.deps.send({
                 blockid: this.blockId,
                 agent: facts.agent,
-                text: sent,
+                // A space closes a mention that ends the message: wavesrv types it, so that Enter sends instead of choosing in
+                // the list of files the agent shows for an "@". must match closesMention in pkg/molten/termupdate/conversation.go
+                text: endsOnAgent(text) ? `${sent} ` : sent,
                 images: held.length > 0 ? held.map((i) => i.id) : undefined,
                 runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,

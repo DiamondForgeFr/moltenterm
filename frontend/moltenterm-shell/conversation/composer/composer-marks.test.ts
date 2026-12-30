@@ -1,19 +1,31 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The marks of the images in the text being written (FR-CONV-003, #3159): one character each, which stays at its place in the
-// draft, in what wavesrv is given and in what another application is given, and which the keyboard passes, picks and deletes
-// as it does a letter. And the blank that carries them: the font file, the copy of the text over the field and the field agree
-// on its width, which no unit run can measure on a screen.
+// The marks of the images and of the agents in the text being written (FR-CONV-003, #3159, #842): one character each, which stays
+// at its place in the draft, in what wavesrv is given and in what another application is given, and which the keyboard passes,
+// picks and deletes as it does a letter. And the blank that carries them: the font file, the copy of the text over the field and
+// the field agree on its width, which no unit run can measure on a screen.
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import postcss from "postcss";
 import { describe, expect, it } from "vitest";
 import {
+    AgentMarkChrome,
+    AgentMarkMin,
+    agentMarkOf,
+    AgentMarkSlots,
+    agentMarksOf,
+    AgentMarkStep,
+    AgentMarkWidths,
     blankMarks,
+    endsOnAgent,
+    FirstAgentMark,
     FirstMark,
+    imageMarksOf,
     ImageSlot,
+    isAgentMark,
+    isImageMark,
     isMark,
     keepMarks,
     markAfter,
@@ -87,6 +99,76 @@ describe("a mark in a text", () => {
         expect(textToCopy(`Look ${A} and ${B}`, (mark) => (mark === A ? "[Image 1]" : "[Image 2]"))).toBe(
             "Look [Image 1] and [Image 2]"
         );
+    });
+});
+
+const Zoe = agentMarkOf(30, 0);
+const Marius = agentMarkOf(52, 0);
+const names = (mark: string) => (mark === Zoe ? "@Zoé" : "@Marius");
+
+describe("the mark of an agent", () => {
+    it("is one character, told from an image's, and from another agent's of the same width", () => {
+        expect(Array.from(Zoe)).toHaveLength(1);
+        expect(Zoe).toHaveLength(MarkLength);
+        expect([isMark(Zoe), isAgentMark(Zoe), isImageMark(Zoe)]).toEqual([true, true, false]);
+        expect([isMark(A), isAgentMark(A), isImageMark(A)]).toEqual([true, false, true]);
+        expect(isAgentMark(String.fromCodePoint(FirstAgentMark + AgentMarkWidths * AgentMarkSlots))).toBe(false);
+        expect(agentMarkOf(30, 1)).not.toBe(Zoe);
+        const text = `${A} ask ${Zoe} and ${B} to ${Marius}`;
+        expect(marksOf(text)).toEqual([A, Zoe, B, Marius]);
+        expect(imageMarksOf(text)).toEqual([A, B]);
+        expect(agentMarksOf(text)).toEqual([Zoe, Marius]);
+        expect(blankMarks(text)).toHaveLength(text.length);
+    });
+
+    it("is as wide as the name asks for, and as wide as a mark can be for a longer one", () => {
+        const widthOf = (mark: string) =>
+            AgentMarkMin + AgentMarkStep * ((mark.codePointAt(0) - FirstAgentMark) % AgentMarkWidths);
+        for (const label of [0, 14, 15.5, 16, 40.2, 171, 172.9, 173]) {
+            const spare = widthOf(agentMarkOf(label, 3)) - (label + AgentMarkChrome);
+            expect(spare, `${label}`).toBeGreaterThanOrEqual(0);
+            expect(spare < AgentMarkStep || label + AgentMarkChrome < AgentMarkMin, `${label}`).toBe(true);
+        }
+        expect(widthOf(agentMarkOf(900, 3))).toBe(AgentMarkMin + AgentMarkStep * (AgentMarkWidths - 1));
+    });
+
+    it("may be in a message as often as the writer names the agent, unlike an image", () => {
+        expect(keepMarks(`${Zoe} ${A} ${Zoe} ${A}`, () => true)).toBe(`${Zoe} ${A} ${Zoe} `);
+        expect(keepMarks(`${Zoe} ${Marius}`, (mark) => mark === Zoe)).toBe(`${Zoe} `);
+    });
+
+    it("is the agent's name in what wavesrv and another application are given", () => {
+        expect(textToSend(`Ask ${Zoe}, then ${Marius}: ${A}`, names)).toBe(`Ask @Zoé, then @Marius: ${ImageSlot}`);
+        expect(textToCopy(`${Zoe} and ${A}`, (mark) => (mark === A ? "[Image 1]" : names(mark)))).toBe(
+            "@Zoé and [Image 1]"
+        );
+    });
+
+    it("is parted from what it touches, which would read as more of the name", () => {
+        expect(textToSend(`${Zoe}${Marius}`, names)).toBe("@Zoé @Marius");
+        expect(textToSend(`avec${Zoe}et ${A}${Zoe}${B}`, names)).toBe(`avec @Zoé et ${ImageSlot} @Zoé ${ImageSlot}`);
+        // What ends a name in words too stays where it is.
+        expect(textToSend(`(${Zoe}), ${Zoe}.\n${Zoe}?`, names)).toBe("(@Zoé), @Zoé.\n@Zoé?");
+    });
+
+    it("tells whether it ends the message, whatever punctuation follows it", () => {
+        for (const text of [Zoe, `Ask ${Zoe}`, `Ask ${Zoe} \n`, `Ask ${Zoe}.`, `${Zoe} or ${Zoe}`]) {
+            expect(endsOnAgent(text), JSON.stringify(text)).toBe(true);
+        }
+        for (const text of ["", "Ask", A, `Ask ${Zoe} now`, `${Zoe} ${A}`, `${Zoe} or ${Zoe} now`]) {
+            expect(endsOnAgent(text), JSON.stringify(text)).toBe(false);
+        }
+    });
+
+    it("leaves Enter to the field when the arrows stopped on it: an agent has nothing to open", () => {
+        const picked: PickedMark = { mark: Zoe, from: 1, to: 3, back: 3 };
+        const onMark = { start: 1, end: 3 };
+        expect(markKeyIntent({ key: "ArrowLeft" }, `a${Zoe}b`, { start: 3, end: 3 }, null)).toEqual({
+            kind: "pick",
+            picked,
+        });
+        expect(markKeyIntent({ key: "Enter" }, `a${Zoe}b`, onMark, picked)).toEqual({ kind: "leave", pos: 3 });
+        expect(markKeyIntent({ key: "Backspace" }, `a${Zoe}b`, onMark, picked)).toEqual({ kind: "none" });
     });
 });
 
@@ -219,17 +301,22 @@ function advanceOf(glyph: number): number {
 }
 
 const Sheet = postcss.parse(readFileSync(join(Here, "composer.css"), "utf8"));
-function valueOf(selector: string, prop: string): string {
+const MarkSheet = postcss.parse(readFileSync(join(Here, "agent-mark.css"), "utf8"));
+function valueIn(sheets: postcss.Root[], selector: string, prop: string): string {
     const found: string[] = [];
-    Sheet.walkRules((rule) => {
-        if (rule.selectors.includes(selector)) {
-            rule.walkDecls(prop, (decl) => {
-                found.push(decl.value);
-            });
-        }
-    });
+    for (const sheet of sheets) {
+        sheet.walkRules((rule) => {
+            if (rule.selectors.includes(selector)) {
+                rule.walkDecls(prop, (decl) => {
+                    found.push(decl.value);
+                });
+            }
+        });
+    }
     return found.join(" / ");
 }
+const valueOf = (selector: string, prop: string) => valueIn([Sheet], selector, prop);
+const AgentSheet = (selector: string, prop: string) => valueIn([Sheet, MarkSheet], selector, prop);
 const Faces: Record<string, string>[] = [];
 Sheet.walkAtRules("font-face", (rule) => {
     Faces.push(Object.fromEntries((rule.nodes ?? []).flatMap((n) => (n.type === "decl" ? [[n.prop, n.value]] : []))));
@@ -247,12 +334,44 @@ describe("the blank that carries a mark", () => {
             expect((advanceOf(glyphOf(code)) / unitsPerEm) * fontSize).toBe(drawn + 2 * beside);
         }
         expect(glyphOf(FirstMark - 1)).toBe(0);
-        expect(glyphOf(FirstMark + MarkCount)).toBe(0);
+    });
+
+    it("is as wide as an agent's mark says, for each of its characters", () => {
+        const fontSize = Number(/--mt-text-15:\s*(\d+)px/.exec(Tokens)?.[1]);
+        const wrong = Array.from({ length: AgentMarkWidths * AgentMarkSlots }, (_, i) => i).filter((i) => {
+            const width = AgentMarkMin + AgentMarkStep * (i % AgentMarkWidths);
+            const glyph = glyphOf(FirstAgentMark + i);
+            return glyph === 0 || advanceOf(glyph) * fontSize !== width * unitsPerEm;
+        });
+        expect(wrong).toEqual([]);
+        expect(glyphOf(FirstAgentMark + AgentMarkWidths * AgentMarkSlots)).toBe(0);
+        expect(FirstAgentMark).toBe(FirstMark + MarkCount);
+    });
+
+    it("leaves an agent's name the room it was measured for", () => {
+        const px = (selector: string, prop: string) =>
+            AgentSheet(selector, prop)
+                .split(" ")
+                .map((value) => parseFloat(value));
+        const [, right, , left] = px(".mt-agent-mark", "padding");
+        const beside = ["left", "right"].map((side) => px(".mt-composer-slot > .mt-agent-mark", side)[0]);
+        const chrome =
+            left +
+            right +
+            px(".mt-agent-mark", "gap")[0] +
+            px(".mt-agent-mark-tile", "width")[0] +
+            beside[0] +
+            beside[1];
+        expect(chrome).toBe(AgentMarkChrome);
+        // The probe that measures the name has the class that draws it, and nothing else sets its font.
+        for (const prop of ["font-family", "font-size", "font-weight", "letter-spacing"]) {
+            expect(AgentSheet(".mt-agent-mark-label", prop), prop).not.toBe("");
+        }
     });
 
     it("is drawn by that font alone, which is held back rather than replaced while it loads", () => {
         expect(Faces).toHaveLength(1);
-        const last = (FirstMark + MarkCount - 1).toString(16).toUpperCase();
+        const last = (FirstAgentMark + AgentMarkWidths * AgentMarkSlots - 1).toString(16).toUpperCase();
         expect(Faces[0]["unicode-range"]).toBe(`U+${FirstMark.toString(16).toUpperCase()}-${last}`);
         expect(Faces[0]["font-display"]).toBe("block");
         expect(valueOf(".mt-composer-field", "font-family")).toMatch(/^"mt-mark", /);

@@ -13,9 +13,18 @@ import { FieldText } from "./composer-field";
 import type { ComposerModel } from "./composer-model";
 import { ComposerView } from "./composer-view";
 
-type Mods = { shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; repeat?: boolean };
+// composing: the key is the input method's, which the browser still tells the field about.
+type Mods = {
+    shiftKey?: boolean;
+    altKey?: boolean;
+    ctrlKey?: boolean;
+    metaKey?: boolean;
+    repeat?: boolean;
+    composing?: boolean;
+};
 
-export type Clip = { files?: File[]; text?: string };
+// copied: what a copy of the field put on the clipboard, by its type.
+export type Clip = { files?: File[]; text?: string; copied?: Record<string, string> };
 
 // The length of the character before or after a place, a mark's two units included.
 function charBefore(text: string, at: number): number {
@@ -103,7 +112,7 @@ export function openField(model: ComposerModel) {
             put(key, "insertText");
         }
     };
-    const press = (key: string, mods: Mods = {}) => {
+    const press = (key: string, { composing = false, ...mods }: Mods = {}) => {
         let prevented = false;
         field().onKeyDown({
             key,
@@ -114,22 +123,32 @@ export function openField(model: ComposerModel) {
             ctrlKey: false,
             metaKey: false,
             ...mods,
-            nativeEvent: { isComposing: false },
+            nativeEvent: { isComposing: composing },
             currentTarget: el,
             preventDefault: () => {
                 prevented = true;
             },
             stopPropagation: () => {},
         });
-        if (!prevented) {
+        if (!prevented && !composing) {
             byItself(key, mods);
         }
         settle();
     };
-    const dataOf = ({ files = [], text = "" }: Clip) => ({
+    const dataOf = ({ files = [], text = "", copied = {} }: Clip) => ({
         files,
-        getData: (type: string) => (type === "text/plain" ? text : ""),
+        getData: (type: string) => copied[type] ?? (type === "text/plain" ? text : ""),
     });
+    const clip = (handler: "onCopy" | "onCut") => {
+        const copied: Record<string, string> = {};
+        field()[handler]({
+            currentTarget: el,
+            clipboardData: { setData: (type: string, value: string) => (copied[type] = value) },
+            preventDefault: () => {},
+        });
+        settle();
+        return copied;
+    };
     view.one("composer-box").props.ref({ clientWidth: 776 });
     const files = { opened: 0 };
     view.one("composer-image-input").props.ref.current = { click: () => (files.opened += 1) };
@@ -175,6 +194,15 @@ export function openField(model: ComposerModel) {
             if (!prevented && clip.text) {
                 put(clip.text, "insertFromPaste");
             }
+            settle();
+        },
+        copy: () => clip("onCopy"),
+        cut: () => clip("onCut"),
+        // The browser's undo: the text as it was, with what came back selected.
+        undo: (text: string, start: number, end: number) => {
+            el.value = text;
+            el.setSelectionRange(start, end);
+            field().onChange({ target: el, nativeEvent: { inputType: "historyUndo" } });
             settle();
         },
         drop: (dropped: File[]) => {

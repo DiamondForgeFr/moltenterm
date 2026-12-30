@@ -1,0 +1,104 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* An agent at its place in a message's text (FR-CONV-003, #842), after the validated mockup of #3159: 20 px high in the line,
+   its tool's logo on a tile, then its name, over a veil of its workspace's colour (--mt-agent-place, agent-mark.tsx). What is
+   beside the name is as wide as AgentMarkChrome says (composer-marks.ts), the pixel each side of the mark included. */
+
+.mt-agent-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    height: 20px;
+    margin: 0 1px;
+    padding: 0 5px 0 2px;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-agent-place, var(--mt-text-3)) 24%, transparent);
+    color: var(--mt-text-1);
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: default;
+    transition: background-color var(--mt-duration-fast) var(--mt-ease);
+}
+
+.mt-agent-mark:hover {
+    background: color-mix(in srgb, var(--mt-agent-place, var(--mt-text-3)) 34%, transparent);
+}
+
+.mt-agent-mark[data-picked] {
+    outline: 2px solid var(--mt-focus-ring);
+    outline-offset: 1px;
+}
+
+.mt-agent-mark-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    background: var(--mt-surface-3);
+    color: var(--mt-text-2);
+}
+
+/* The name is measured with this rule before its blank is written (measureAgentLabel): nothing around it changes its font. In a
+   line of text (a message on its way) the mark stands on the line by its name, not by the bottom of its logo. */
+.mt-agent-mark-label {
+    align-self: baseline;
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--mt-ui-font);
+    font-size: calc(var(--mt-text-15) * 0.93);
+    font-weight: var(--mt-weight-medium);
+    letter-spacing: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-agent-mark-probe {
+    position: fixed;
+    top: 0;
+    left: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Its name reaches nobody, or not only it: the mark loses its place's colour, and its name is struck when the agent left. */
+.mt-agent-mark[data-fate] {
+    background: color-mix(in srgb, var(--mt-text-3) 14%, transparent);
+    color: var(--mt-state-blocked-text);
+}
+
+.mt-agent-mark:is([data-fate="gone"], [data-fate="taken"]) > .mt-agent-mark-label {
+    text-decoration: line-through;
+}
+
+.mt-agent-mark[data-fate] > .mt-agent-mark-tile {
+    opacity: 0.6;
+}
+
+.mt-agent-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px 10px 12px;
+}
+
+.mt-agent-preview-text {
+    display: grid;
+    min-width: 0;
+    line-height: 1.4;
+}
+
+.mt-agent-preview-name {
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-agent-preview-line {
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    overflow-wrap: anywhere;
+}

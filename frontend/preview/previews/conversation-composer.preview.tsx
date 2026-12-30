@@ -12,23 +12,29 @@
 // declined), read from the call's own result. The images, the files and the commands of a message (step 5b, #3159): images as
 // marks in the text (one being kept, one enlarged), in a message on its way and in a recorded one, an image the agent's
 // terminal did not take, the lists of an @ and of a slash (alone, and inside a message, where it only adds), and the context in
-// the foot. There is no backend: the agent's state, the gate's request, the messages on their way and the invented images,
-// files and commands are set by hand, and nothing is typed anywhere.
+// the foot. The agents an @ names (#842), with the names of the mockup: all of them, those a word finds, none, not known yet, and
+// their marks in the text, in a message on its way, and once the agent left or shares its name. There is no backend: the agents,
+// the gate's request, the messages on their way and the invented images, files and commands are set by hand, and nothing is
+// typed anywhere.
 // ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
 // narrow one) and ?height=N the height.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { stringToBase64 } from "@/util/util";
-import { atom, Provider } from "jotai";
-import { useCallback, useState } from "react";
+import { atom, PrimitiveAtom, Provider } from "jotai";
+import { useCallback, useEffect, useState } from "react";
 import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import type { PermitPick, PermitRequest } from "../../moltenterm-shell/companion/companion-permit-model";
+import { measureAgentLabel } from "../../moltenterm-shell/conversation/composer/agent-mark";
+import type { MentionAgent, MentionAgents } from "../../moltenterm-shell/conversation/composer/composer-agents";
+import { crew, person } from "../../moltenterm-shell/conversation/composer/composer-agents-fixture";
 import type { AttachDeps, DraftImage, PickerState } from "../../moltenterm-shell/conversation/composer/composer-attach";
 import { markOf } from "../../moltenterm-shell/conversation/composer/composer-marks";
 import {
     ComposerDeps,
     ComposerModel,
+    ComposerNotice,
     PendingMessage,
 } from "../../moltenterm-shell/conversation/composer/composer-model";
 import { composerOf, factsOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
@@ -467,10 +473,54 @@ const Commands = (): PickerState["commands"] => [
     },
 ];
 
-// The calls of the real window answered by invented data, so that the lists and the images can be tried in the page.
-function previewAttach(): AttachDeps {
+// The agents of the mockup, in three workspaces, the writer's own first. Nora's state is one MoltenTerm does not know.
+const Shop = { workspaceid: "ws-shop", workspace: say("Shop", "Boutique"), colour: "#ff7a1a", own: true };
+const Tools = { workspaceid: "ws-tools", workspace: say("Tools", "Outils"), colour: "#6b9bff", own: false };
+const Lab = { workspaceid: "ws-lab", workspace: say("Lab", "Labo"), colour: "#45c08a", own: false };
+const Codex = { agent: "codex", tool: "Codex" };
+const Lina = person("Lina", {
+    ...Shop,
+    project: "demo-shop",
+    doing: say("adding the card payment", "ajoute le paiement par carte"),
+    state: "working",
+});
+const Crew: MentionAgent[] = [
+    Lina,
+    person("Marco", {
+        ...Shop,
+        ...Codex,
+        project: "demo-shop",
+        doing: say("writing the tests of the invoice", "écrit les tests de la facture"),
+        state: "waiting",
+    }),
+    person("Iris", {
+        ...Shop,
+        project: "demo-shop",
+        doing: say("fixed the tax of the invoice", "a corrigé le calcul de la TVA"),
+        state: "done",
+    }),
+    person("Malo", {
+        ...Tools,
+        project: "handbook",
+        doing: say("tidying the documentation", "range la documentation"),
+        state: "working",
+    }),
+    person("Nora", { ...Tools, agent: "kimi", tool: "Kimi", project: "handbook", state: "" }),
+    person("Maëlle", {
+        ...Lab,
+        project: "search-lab",
+        doing: say("compared two search engines", "a comparé deux moteurs de recherche"),
+        state: "done",
+    }),
+    person("Samir", { ...Lab, ...Codex, project: "search-lab" }),
+];
+
+// The calls of the real window answered by invented data, so that the lists, the images and the agents can be tried in the page.
+function previewAttach(agents: PrimitiveAtom<MentionAgents>): AttachDeps {
     let count = 0;
     return {
+        agents,
+        measure: measureAgentLabel,
         stage: async () => {
             count += 1;
             return {
@@ -506,9 +556,55 @@ const listOf = (kind: "files" | "slash", text: string, patch: Partial<PickerStat
     };
 };
 
+// A text whose last word is being written after an "@", with the list it opens.
+function namingIn(text: string, patch: Partial<PickerState> = {}): Frame["setup"] {
+    return (m) => {
+        m.edit(text);
+        const query = text.slice(text.lastIndexOf("@") + 1);
+        const files = Files.filter((f) => f.path.includes(query));
+        globalStore.set(m.attach.pickerAtom, listOf("files", text, { agents: crew(...Crew), files, ...patch }));
+    };
+}
+
+// A text written part by part, where "@Lina" is the agent the writer chose in the list.
+function write(m: ComposerModel, ...parts: string[]) {
+    for (const part of parts) {
+        m.edit(m.text() + part);
+        if (part.startsWith("@")) {
+            globalStore.set(m.attach.pickerAtom, listOf("files", m.text(), { agents: crew(...Crew), files: [] }));
+            m.attach.chooseFromPicker(0);
+        }
+    }
+    m.attach.clearCaret();
+}
+
+const askLina = (m: ComposerModel) =>
+    write(
+        m,
+        say("Ask ", "Demande à "),
+        "@Lina",
+        say("what is left of the payment, then tell ", "ce qui reste du paiement, puis préviens "),
+        "@Maëlle",
+        say("and close the ticket.", "et ferme le ticket.")
+    );
+
+// The notice of a message that names an agent whose name reaches nobody, or not only it.
+const namingNotice = (fate: "gone" | "shared", message: string): ComposerNotice => ({
+    id: 1,
+    reason: `agent${fate}`,
+    message,
+    localKey: `conversation.composer.${fate === "gone" ? "agentGone" : "agentShared"}`,
+    localVars: { name: "Lina" },
+    offer: "anyway",
+    typed: false,
+    pasted: false,
+});
+
 type Frame = {
     name: string;
     state: ConversationState;
+    // The agents that run, as the window knows them: those of the mockup unless the frame says others.
+    agents?: MentionAgents;
     agent?: AgentWord;
     ask?: string;
     // The model the agent says it runs, as its header words it.
@@ -923,6 +1019,61 @@ const frames: Frame[] = [
             );
         },
     },
+    { name: "agents", state: withContext(atRest, 38), setup: namingIn(say("Ask @", "Demande à @")) },
+    {
+        name: "agents-ma",
+        state: withContext(atRest, 38),
+        setup: namingIn(say("Ask @ma", "Demande à @ma"), { files: [{ path: "src/mail/receipt.ts" }] }),
+    },
+    { name: "agents-project", state: withContext(atRest, 38), setup: namingIn(say("Ask @hand", "Demande à @hand")) },
+    { name: "agents-none", state: withContext(atRest, 38), setup: namingIn(say("Ask @xyz", "Demande à @xyz")) },
+    {
+        name: "agents-unknown",
+        state: withContext(atRest, 38),
+        agents: { known: false, agents: [] },
+        setup: namingIn(say("Ask @ma", "Demande à @ma"), { agents: { known: false, agents: [] }, files: [] }),
+    },
+    { name: "agent-marks", state: withContext(atRest, 38), setup: askLina },
+    {
+        name: "agent-image",
+        state: withContext(atRest, 38),
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1)]);
+            write(
+                m,
+                say(`The total is wrong here ${markOf(0)}: ask `, `Le total est faux ici ${markOf(0)} : vois avec `)
+            );
+            write(m, "@Marco");
+        },
+    },
+    {
+        name: "agent-gone",
+        state: withContext(atRest, 38),
+        agents: crew(...Crew.slice(1)),
+        setup: (m) => {
+            askLina(m);
+            globalStore.set(m.noticeAtom, namingNotice("gone", "This agent is no longer running."));
+        },
+    },
+    {
+        name: "agent-shared",
+        state: withContext(atRest, 38),
+        agents: crew(...Crew, { ...Lina, blockid: "block-other", listed: false }),
+        setup: (m) => {
+            askLina(m);
+            globalStore.set(m.noticeAtom, namingNotice("shared", "Several agents have this name."));
+        },
+    },
+    {
+        name: "agent-sent",
+        state: atRest,
+        setup: (m, run) => {
+            askLina(m);
+            const mentions = m.attach.mentions();
+            globalStore.set(m.pendingAtom, [{ ...onItsWay(run, "waiting", m.text()), mentions }]);
+            m.edit("");
+        },
+    },
     { name: "context", state: withContext(atRest, 38) },
     { name: "context-high", state: withContext(atRest, 92) },
     { name: "earlier", state: atRest, earlier: earlierHeld },
@@ -962,7 +1113,7 @@ setComposerDeps((blockId): ComposerDeps => {
         request: atom(frame.request?.(blockId) ?? (null as PermitRequest)),
         answer: () => new Promise(() => {}),
         watch: () => () => {},
-        attach: previewAttach(),
+        attach: previewAttach(atom(frame.agents ?? crew(...Crew)) as PrimitiveAtom<MentionAgents>),
     };
 });
 
@@ -1005,6 +1156,14 @@ function Frame({ frame }: { frame: Frame }) {
 }
 
 export function ConversationComposerPreview() {
+    // The mark of an agent is made as wide as its name is drawn: in the app's font, which the page has to have first.
+    const [fonts, setFonts] = useState(false);
+    useEffect(() => {
+        void document.fonts.ready.then(() => setFonts(true));
+    }, []);
+    if (!fonts) {
+        return null;
+    }
     return (
         <Provider store={globalStore}>
             <div className="flex flex-col gap-6 p-4" data-testid="conversation-composer-preview">

@@ -20,6 +20,8 @@ import { contextFolderOf, readContexts } from "../../contexts/context-model";
 import { fileConfineScope } from "../../file-confine/file-confine";
 import { onForgetKept } from "../conversation-kept";
 import { runKey, writesConversation } from "../look-model";
+import { measureAgentLabel } from "./agent-mark";
+import { windowMentionAgents } from "./composer-agents-window";
 import type { AttachDeps, PageCapture } from "./composer-attach";
 import { lastFocusedBrowser, watchBrowserFocus } from "./composer-browser-focus";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, sameFacts } from "./composer-model";
@@ -157,6 +159,8 @@ function windowAttachDeps(blockId: string): AttachDeps {
         listFiles: (query) => listConversationFiles(blockId, query, projectOf(blockId)),
         listCommands: () => listConversationCommands(blockId),
         capturePage: () => captureBrowserPage(),
+        agents: windowMentionAgents(blockId),
+        measure: measureAgentLabel,
     };
 }
 

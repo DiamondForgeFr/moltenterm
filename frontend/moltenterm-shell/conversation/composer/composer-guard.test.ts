@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Only a key or a click of the writer sends a message, stops the agent, or answers a question or a permission request of the
-// agent (FR-CONV-003, AC-6, AC-14, #3070): the model's sendFromField, sendFromFieldAfterClearing and stopFromField, and the card's
-// pickFromCard, confirmFromCard, backFromCard, declineFromCard and decideFromCard, are called from the handlers of the views of the
+// agent (FR-CONV-003, AC-6, AC-14, #3070, #842): the model's sendFromField, sendFromFieldAnyway, sendFromFieldAfterClearing and
+// stopFromField, and the card's pickFromCard, confirmFromCard, backFromCard, declineFromCard and decideFromCard, are called from the handlers of the views of the
 // field's place and from nowhere else, so that no effect, subscription, timer, promise or event of the session can type into a
 // terminal, press a key in an agent, approve a command or answer a question. The same holds for what the field adds to a message
 // (AC-7 to AC-9): addImagesFromGesture (a paste, a drop, a chosen file), capturePageFromGesture and
@@ -25,6 +25,7 @@ import { describe, expect, it } from "vitest";
 const Root = resolve(__dirname, "../../../..");
 const Guarded = new Set([
     "sendFromField",
+    "sendFromFieldAnyway",
     "sendFromFieldAfterClearing",
     "stopFromField",
     "pickFromCard",
