@@ -96,7 +96,8 @@ type ConversationRequest struct {
 	RunStarted int64  `json:"runstarted,omitempty"`
 	// ClearConfirmed: the writer chose "clear the terminal's prompt and send" for this message.
 	ClearConfirmed bool `json:"clearconfirmed,omitempty"`
-	// Images: the ids wavesrv gave the images of the draft (convimage); never a path, which wavesrv builds itself.
+	// Images: the ids wavesrv gave the images of the draft (convimage), in the order of their places in Text, each held by an
+	// imageMark there; never a path, which wavesrv builds itself.
 	Images []string `json:"images,omitempty"`
 }
 
@@ -230,7 +231,7 @@ func convRefusal(r AgentInputResult, typed bool) ConversationResult {
 
 func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest) ConversationResult {
 	blockId := req.BlockId
-	text := cleanMessage(req.Text)
+	text, lead := placeImages(cleanMessage(req.Text), len(req.Images))
 	if text == "" && len(req.Images) == 0 {
 		return convRefusal(refused(InputReasonUnknownAction, uimsg.Make("termupdate.line.none"), "There is no line to type: nothing was typed."), false)
 	}
@@ -513,14 +514,16 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	}
 	// The images go after the keys that leave the shell mode, so none of them is pasted in it.
 	inPrompt := false
+	var numbers []int
 	if len(paths) > 0 {
-		if r := u.typeImages(imageTyping{
+		drawn, r := u.typeImages(imageTyping{
 			ctx: ctx, blockId: blockId, name: name, paths: paths, key: key, stillClear: stillClear,
 			wrap: base, agent: agent,
-		}); r != nil {
+		})
+		if r != nil {
 			return imagesLeft(*r)
 		}
-		inPrompt = true
+		inPrompt, numbers = true, drawn
 	}
 	// What the images left in the prompt, with a refusal of the text or of Enter after them, is not followed to its end by the
 	// watch either: the next message needs the writer's gesture, as after a refusal inside typeImages. textTyped: the text is in
@@ -538,6 +541,9 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	if kind != KindMessage {
 		// A command is typed as keys, not pasted, so the agent reads it as a command; it starts with "/", never with "!".
 		typedText = text
+	}
+	if lead < len(numbers) {
+		typedText = nameImages(typedText, numbers[lead:])
 	}
 	hasText := strings.TrimSpace(text) != ""
 	if hasText {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -584,6 +585,53 @@ func TestTimelineImagesOpenTheirTurn(t *testing.T) {
 	}
 	if got := turns[2].Items[0].Images; len(got) != 2 || got[0].N != 2 || got[1].N != 3 || got[1].At != 1796144520000 {
 		t.Errorf("the images of a message with paste ids: %+v", got)
+	}
+}
+
+// #3159: the text holds no placeholder, and each image says where its own stood, counted as the window counts a text.
+func TestTimelineImagesKeepTheirPlace(t *testing.T) {
+	at := func(numbers ...int) (images []ConvImage) {
+		for _, n := range numbers {
+			images = append(images, ConvImage{N: n, At: 7})
+		}
+		return images
+	}
+	cases := []struct {
+		name   string
+		text   string
+		images []ConvImage
+		want   string
+		pos    []int
+	}{
+		{"typed by the conversation view", "[Image #5] [Image #6] The basket says [Image #5] but not [Image #6].", at(5, 6),
+			"The basket says  but not .", []int{16, 25}},
+		{"pasted in the terminal", "Look at [Image #2] please", at(2), "Look at  please", []int{8}},
+		{"before the text", "[Image #1] Look", at(1), "Look", []int{0}},
+		{"after the text", "Look [Image #1]", at(1), "Look", []int{4}},
+		{"after an emoji", "\U0001F600 [Image #1] ok", at(1), "\U0001F600  ok", []int{3}},
+		{"alone", "[Image #1]", at(1), "", []int{0}},
+		{"not named by the text", "Look", at(3), "Look", []int{0}},
+		{"no image", "Look [Image #9]", nil, "Look", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := MakeSession()
+			s.keepTimeline()
+			s.SetRecordOffset(0)
+			s.NoteUserMessage(tc.text, tc.images, 7, false)
+			turns, _, _ := s.Timeline().Turns(0, 8000)
+			item := turns[0].Items[0]
+			var pos []int
+			for i, image := range item.Images {
+				if image.N != tc.images[i].N || image.At != 7 {
+					t.Errorf("image %d is %+v", i, image)
+				}
+				pos = append(pos, image.Pos)
+			}
+			if item.Text != tc.want || !slices.Equal(pos, tc.pos) {
+				t.Errorf("got %q at %v, want %q at %v", item.Text, pos, tc.want, tc.pos)
+			}
+		})
 	}
 }
 
