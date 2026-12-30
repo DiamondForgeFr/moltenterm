@@ -2187,6 +2187,162 @@
             "loading": "Reading image {n}…",
             "gone": "Image {n} could not be read"
         },
+        "request": {
+            "from": "Request from {name}",
+            "click": "at your request",
+            "noClick": "without a click from you",
+            "someAgent": "Another agent",
+            "reply": "answer expected",
+            "replyTo": "{to} answers {name}, not you.",
+            "replyToUnnamed": "The agent answers {name}, not you.",
+            "show": "See the request",
+            "raw": "Raw text",
+            "loading": "Reading the request…",
+            "failed": "The whole request could not be read. The raw text is what the agent received.",
+            "gone": "The whole request is no longer kept: MoltenTerm keeps it for {days} days. The raw text is what the agent received.",
+            "picture": {
+                "open": "Show the picture of comment {n} full size",
+                "title": "Picture of comment {n}",
+                "gone": "This picture could not be read."
+            },
+            "stand": {
+                "done": "Done.",
+                "waiting": "It needs you.",
+                "running": "{name} is on it,",
+                "runningUnnamed": "The agent is on it,"
+            },
+            "mark": {
+                "page": "The page you were looking at",
+                "pageBranch": "The page you were looking at, on the branch {branch}"
+            },
+            "part": {
+                "context": "The context",
+                "happened": "What happened",
+                "left": "What is left",
+                "asked": "What is asked",
+                "files": {
+                    "one": "File attached",
+                    "other": "Files attached"
+                },
+                "conflicts": {
+                    "one": "File in conflict",
+                    "other": "Files in conflict"
+                },
+                "reply": "Answer"
+            },
+            "lines": {
+                "one": "line {line}",
+                "range": "lines {from} to {to}"
+            },
+            "left": {
+                "checks": "The check {name} fails.",
+                "checksUnnamed": "A check fails.",
+                "conflicts": "The branch conflicts with {name}.",
+                "behind": "The branch is behind {name}.",
+                "changes": "The review asks for changes.",
+                "draft": "The pull request is still a draft.",
+                "report": "The test report is missing.",
+                "round": "Round {name} of the review is not applied yet.",
+                "localci": "The local CI has not run on the last commit."
+            },
+            "happened": {
+                "rebase": "Pull request #{merged} is merged, and the branch of #{pr} is behind.",
+                "rebasesecurity": "The fix #{fix} is merged. Without it, the security check of #{pr} fails."
+            },
+            "kind": {
+                "plain": "Handle this request.",
+                "pagecomments": {
+                    "one": "Handle your comment on “{page}”.",
+                    "other": "Handle your {count} comments on “{page}”."
+                },
+                "pagecommentsUnnamed": {
+                    "one": "Handle your comment on a page.",
+                    "other": "Handle your {count} comments on a page."
+                },
+                "pagecommentslead": {
+                    "one": "Hand your comment on “{page}” to the right agent.",
+                    "other": "Hand your {count} comments on “{page}” to the right agents."
+                },
+                "pagecommentsleadUnnamed": {
+                    "one": "Hand your comment on a page to the right agent.",
+                    "other": "Hand your {count} comments on a page to the right agents."
+                },
+                "prresume": "Pick up pull request #{pr} and finish it.",
+                "reviewround": "Apply round {round} of the review of pull request #{pr}.",
+                "rebase": "Bring the branch of pull request #{pr} up to date.",
+                "rebaseMerged": "Bring the branch up to date: pull request #{merged} is merged.",
+                "rebasesecurity": "Bring the branch up to date: the security fix #{fix} is merged.",
+                "rebasebatch": "Bring pull request #{pr} up to date with {base} so that it can be merged.",
+                "checks": "Repair the failed checks of pull request #{pr}.",
+                "unblock": "Lift what blocks pull request #{pr}.",
+                "subagent": "Continue the work of the sub-agent that stopped on {branch}.",
+                "subagentUnnamed": "Continue the work of a sub-agent that stopped.",
+                "worktree": "Clean up the work folder left by pull request #{pr}.",
+                "securityfix": {
+                    "one": "Fix {count} security flaw.",
+                    "other": "Fix {count} security flaws."
+                },
+                "securitymore": {
+                    "one": "Add {count} flaw to the security fix in progress.",
+                    "other": "Add {count} flaws to the security fix in progress."
+                },
+                "carry": "Resolve the conflicts of pull request #{pr}, carried to {target}.",
+                "release": "Resolve what stops the release {version}.",
+                "ticket": "Build ticket #{ticket}.",
+                "job": "Describe the job {job}.",
+                "trustgiven": "Go on: you agreed to the commands of {project}.",
+                "pipeline": "Help you set up the pipeline of {project}.",
+                "tab": "Look at the tab you share: “{page}”.",
+                "tabUnnamed": "Look at the tab you share.",
+                "designchoice": "Go on with the mod {mod}: you made a choice.",
+                "designskip": "Go on with the mod {mod}: you skipped a step.",
+                "designagree": "Create the mod {mod}: you agreed to its plan.",
+                "designvalidate": "Close the design of the mod {mod}: you validated it.",
+                "designgiveup": "Take the mod {mod} back: you gave it up.",
+                "log": "Look into a problem seen in MoltenTerm's own log.",
+                "briefing": "Write a new briefing of pull request #{pr}.",
+                "review": "Review pull request #{pr} with you.",
+                "question": "Answer your question on pull request #{pr}.",
+                "questionText": "Answer your question: “{text}”",
+                "discuss": "Discuss a comment on pull request #{pr} with you.",
+                "discussText": "Discuss a comment with you: “{text}”",
+                "translate": {
+                    "one": "Translate a comment of the review of pull request #{pr} before it is published.",
+                    "other": "Translate {count} comments of the review of pull request #{pr} before they are published."
+                },
+                "brainstorm": "Take the first step of the project you thought through.",
+                "sentallowed": "You allowed its request to {to}: it is sent.",
+                "sentrefused": "You refused its request to {to}: it is not sent.",
+                "sentfailed": "Its request to {to} could not be sent."
+            },
+            "ask": {
+                "pagecomments": "Do what each comment says, change nothing else, and say what was done for each number.",
+                "pagecommentslead": "Hand each comment to the agent whose work it is, and say who took which number.",
+                "prresume": "Finish the work, without ever merging.",
+                "reviewround": "Make the changes the review asks for, answer its questions, and reply on each thread.",
+                "rebase": "Replay the branch on its base, resolve the conflicts, run the checks and push. Never merge.",
+                "rebasesecurity": "Finish the current task, then bring the branch up to date. Never merge.",
+                "rebasebatch": "Replay the branch on {base}, resolve the conflicts, run the checks and push. Never merge.",
+                "checks": "Find the cause, fix it and push. Never merge, and ask you only for a real decision.",
+                "unblock": "Resolve each point, then push. Never merge, and ask you only for a real decision.",
+                "subagent": "Finish what the sub-agent left, run the checks, push and open the draft pull request. Never merge.",
+                "worktree": "Check that nothing would be lost, then remove the folder and its branch. Force nothing.",
+                "securityfix": "Fix the flaws in a work folder of its own and open a draft pull request. Never merge.",
+                "securitymore": "Take them into the same fix and the same pull request.",
+                "carry": "Resolve the conflicts in a copy of its own and open a pull request into {target}. Never merge.",
+                "release": "Find the cause and fix it on a branch of its own. Never merge, tag or publish.",
+                "ticket": "Do the work in a work folder of its own, up to a draft pull request. Never merge.",
+                "job": "Say in one or two sentences what the job does, and change nothing else in the file.",
+                "trustgiven": "Run the command that was refused again.",
+                "trustgivenCommand": "Run {command} again.",
+                "designchoice": "Read your answer, go on with the design and show the next step.",
+                "designskip": "Not wait for that step, and go on with the next one.",
+                "designagree": "Create the mod and ask you to trust it.",
+                "designgiveup": "Undo the changes of this mod only, and say so.",
+                "translate": "Translate the text only: the code, the paths and the meaning stay as they are.",
+                "brainstorm": "Read the plan of the project and start with its first step."
+            }
+        },
         "edit": {
             "added": "New file",
             "deleted": "Deleted"
@@ -14335,7 +14491,10 @@
             "searching": "MoltenTerm has not found this agent's session yet.",
             "guessed": "MoltenTerm is not sure which session this terminal runs. Choose it in the companion.",
             "unsupported": "This version of the agent writes a session MoltenTerm cannot read ({format}).",
-            "error": "This terminal could not be read."
+            "error": "This terminal could not be read.",
+            "request": {
+                "none": "This request is not in the conversation shown."
+            }
         },
         "integration": {
             "name": {

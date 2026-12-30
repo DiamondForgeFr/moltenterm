@@ -237,6 +237,14 @@ function addressOf(webview: AnnotatedWebview, fallback: string): string {
     }
 }
 
+function titleOf(webview: AnnotatedWebview): string {
+    try {
+        return webview?.getTitle?.() ?? "";
+    } catch {
+        return "";
+    }
+}
+
 type Phase = "draw" | "capturing" | "review";
 
 function AnnotateLayer({
@@ -693,6 +701,7 @@ function AnnotateLayer({
                     target={target}
                     zones={state.zones}
                     captured={captured}
+                    page={() => ({ title: titleOf(webview), private: session.isPrivate() })}
                     onState={(s) => {
                         reviewRef.current = s;
                     }}

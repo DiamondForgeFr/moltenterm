@@ -554,6 +554,9 @@ export type AnnotateRequest = {
     reftitle?: string;
     // The title of a comment's image material, with {zone} left for wavesrv to fill with the comment's number.
     capturetitle?: string;
+    // What the agent's conversation says of the page (#3166): its title, or that it is of a private browser.
+    pagetitle?: string;
+    private?: boolean;
     to?: { blockid: string; firstname: string; agent?: string; lead?: boolean };
 };
 
@@ -579,6 +582,9 @@ export function refTitleTemplate(t: (key: string, vars?: Record<string, string |
     return t("browser.annotate.refTitle", { zone: "{zone}", n: "{n}" });
 }
 
+// The page the comments were made on, as it names itself when they are sent.
+export type AnnotatedPage = { title: string; private: boolean };
+
 export function annotateRequest(
     action: AnnotateAction,
     target: AnnotateTarget,
@@ -591,6 +597,7 @@ export function annotateRequest(
         overview?: string;
         captures?: Record<number, string>;
         to?: Recipient;
+        page?: AnnotatedPage;
     }
 ): AnnotateRequest {
     const req: AnnotateRequest = {
@@ -616,6 +623,11 @@ export function annotateRequest(
         req.overview = extra.overview || undefined;
         req.reftitle = extra.refTitle;
         req.capturetitle = extra.captureTitle;
+    }
+    if (action === "send" && extra.page?.private) {
+        req.private = true;
+    } else if (action === "send" && extra.page?.title) {
+        req.pagetitle = extra.page.title;
     }
     // The recipient's role changes the text (a lead is asked to dispatch), so the preview and the copy say it too.
     if (extra.to != null) {

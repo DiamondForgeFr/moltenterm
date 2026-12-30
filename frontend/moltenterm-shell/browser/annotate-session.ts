@@ -16,7 +16,7 @@ import { localFileOf, needsLocalAsk, type LocalPages, type LocalTab } from "./lo
 // (build/on-demand-imports.test.ts), so nothing heavy is imported here, only types.
 
 // What the layer needs of a tab's page.
-export type AnnotatedWebview = LinkedWebview & CaptureView & { getURL(): string };
+export type AnnotatedWebview = LinkedWebview & CaptureView & { getURL(): string; getTitle?(): string };
 
 // annotatablePage: the pages the mode starts on: a page of the web or a file of this computer (FR-BRW-027), not an error,
 // an inline page, a file of another computer or a blank start page.
@@ -90,6 +90,8 @@ export class AnnotateSession {
     leaveLayers = new Map<string, () => void>();
     // Set by the panel: a tab's page (null while it has none).
     webviewOf: (tabId: string) => AnnotatedWebview = () => null;
+    // Set by the panel: whether its pages are of a private or discreet browser.
+    isPrivate: () => boolean = () => false;
 
     opens(): AnnotateOpen[] {
         return globalStore.get(this.openAtom);

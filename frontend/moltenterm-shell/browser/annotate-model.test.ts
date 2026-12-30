@@ -839,6 +839,19 @@ describe("what wavesrv is asked", () => {
         expect(send.hasoverview).toBeUndefined();
     });
 
+    it("names the page it sends by its title, and never a page of a private browser", () => {
+        const page = { title: "Your cart", private: false };
+        const send = annotateRequest("send", target, zones, { to, title: "T", page });
+        expect(send.pagetitle).toBe("Your cart");
+        expect(send.private).toBeUndefined();
+        const hidden = annotateRequest("send", target, zones, { to, title: "T", page: { ...page, private: true } });
+        expect(hidden.pagetitle).toBeUndefined();
+        expect(hidden.private).toBe(true);
+        for (const action of ["preview", "copy"] as const) {
+            expect(annotateRequest(action, target, zones, { title: "T", page }).pagetitle).toBeUndefined();
+        }
+    });
+
     it("sends no overview when the page gave none", () => {
         const send = annotateRequest("send", target, zones, { to, title: "T" });
         expect(send.overview).toBeUndefined();

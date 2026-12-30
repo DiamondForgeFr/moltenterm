@@ -1,0 +1,424 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* A request the developer did not type (FR-CONV-007, #3166), after the validated mockup of #3159: no bubble, two thin lines,
+   the sentence set back under the sender's name, and small marks. Everything under the head stands on one edge. */
+
+.mt-conv-req {
+    container: mt-conv-req / inline-size;
+    padding: 10px 0 11px;
+    border: solid var(--mt-line-2);
+    border-width: 1px 0;
+    font-size: var(--mt-text-15);
+    line-height: 1.5;
+}
+
+.mt-conv-req + .mt-conv-req {
+    border-top-width: 0;
+}
+
+/* What the developer wrote after the line is theirs, in their bubble. */
+.mt-conv-req + .mt-conv-me {
+    margin-top: 14px;
+}
+
+.mt-conv-block:has(> .mt-conv-req) + .mt-conv-block[data-kind="answer"] {
+    margin-top: 6px;
+}
+
+.mt-conv-req > :not(.mt-conv-req-head) {
+    margin-left: 28px;
+}
+
+.mt-conv-req-head {
+    display: flex;
+    align-items: center;
+    gap: 0 6px;
+    min-width: 0;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-3);
+}
+
+.mt-conv-req-logo {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    margin-right: 7px;
+}
+
+svg.mt-conv-req-logo path {
+    fill: var(--mt-action);
+}
+
+svg.mt-conv-req-logo.lucide path {
+    fill: none;
+}
+
+.mt-conv-req-head b {
+    font-weight: var(--mt-weight-semibold);
+    color: var(--mt-text-1);
+    white-space: nowrap;
+}
+
+.mt-conv-req-how {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-conv-req-age {
+    flex: none;
+    margin-left: auto;
+}
+
+.mt-conv-req-says {
+    margin-top: 3px;
+    margin-bottom: 0;
+    color: var(--mt-text-1);
+    text-wrap: pretty;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-req-cut {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+
+.mt-conv-req-marks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 6px;
+    margin-top: 7px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-3);
+}
+
+/* A mark: what comes with the request. Only a picture opens something, so only it answers the pointer. */
+.mt-conv-req-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-veil) 11%, transparent);
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-medium);
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+.mt-conv-req-mark svg {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    color: var(--mt-text-3);
+}
+
+.mt-conv-req-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mt-conv-req-mark[data-kind="file"] {
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-11);
+    font-weight: var(--mt-weight-regular);
+}
+
+.mt-conv-req-mark[data-kind="image"] {
+    position: relative;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    cursor: pointer;
+    transition: background 0.12s;
+}
+
+.mt-conv-req-mark[data-kind="image"]:hover {
+    background: color-mix(in srgb, var(--mt-veil) 18%, transparent);
+}
+
+.mt-conv-req-thumb {
+    display: block;
+    flex: none;
+    width: 28px;
+    height: 20px;
+    object-fit: cover;
+    object-position: 0 0;
+}
+
+.mt-conv-req-mark[data-kind="image"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 28px;
+    border: 1px solid color-mix(in srgb, var(--mt-text-1) 18%, transparent);
+    border-right: 0;
+    border-radius: var(--mt-radius-control) 0 0 var(--mt-radius-control);
+}
+
+.mt-conv-req-n {
+    padding: 0 6px;
+    color: var(--mt-text-2);
+    font-weight: var(--mt-weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-conv-req-mark[data-kind="count"] {
+    gap: 0;
+    padding: 0 0 0 5px;
+}
+
+.mt-conv-req-mark[data-kind="count"] svg {
+    width: 14px;
+    height: 14px;
+    color: var(--mt-text-2);
+}
+
+.mt-conv-req-mark[data-kind="count"] .mt-conv-req-n {
+    padding: 0 6px 0 4px;
+}
+
+.mt-conv-req-fold {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 22px;
+    margin: 0 -6px 0 auto;
+    padding: 0 6px;
+    border-radius: var(--mt-radius-control);
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    cursor: pointer;
+}
+
+.mt-conv-req-fold:hover {
+    background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
+    color: var(--mt-text-1);
+}
+
+.mt-conv-req-fold svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+}
+
+.mt-conv-req-fold[aria-expanded="true"] svg {
+    transform: rotate(90deg);
+}
+
+.mt-conv-req-fold:focus-visible,
+.mt-conv-req-mark:focus-visible,
+.mt-conv-req-pic:focus-visible,
+.mt-conv-req pre:focus-visible {
+    outline: 2px solid var(--mt-focus-ring);
+    outline-offset: 1px;
+}
+
+/* Where it stands */
+.mt-conv-req-stand {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    margin-top: 8px;
+    font-size: var(--mt-text-13);
+    color: var(--mt-text-2);
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-req-stand > :first-child {
+    align-self: flex-start;
+    margin-top: 6px;
+}
+
+.mt-conv-req-stand > .df-domino-loader {
+    margin-top: 3px;
+}
+
+.mt-conv-req-stand b {
+    font-weight: var(--mt-weight-semibold);
+    color: var(--mt-text-1);
+}
+
+.mt-conv-req-stand .mt-conv-time {
+    color: inherit;
+    font-size: inherit;
+}
+
+.mt-conv-req-stand[data-state="waiting"] b {
+    color: var(--mt-state-waiting);
+}
+
+.mt-conv-req-stand[data-state="running"] b {
+    color: var(--mt-state-running);
+}
+
+/* The whole request */
+.mt-conv-req-detail {
+    margin-top: 9px;
+    font-size: var(--mt-text-13);
+    color: var(--mt-text-2);
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-req-detail h4 {
+    margin: 12px 0 2px;
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-semibold);
+    color: var(--mt-text-1);
+}
+
+.mt-conv-req-detail > h4:first-child {
+    margin-top: 0;
+}
+
+.mt-conv-req-detail p {
+    margin: 0;
+    white-space: pre-line;
+}
+
+.mt-conv-req-detail ul,
+.mt-conv-req-detail ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mt-conv-req-detail ul li {
+    position: relative;
+    padding: 3px 0 3px 14px;
+}
+
+.mt-conv-req-detail ul li::before {
+    content: "";
+    position: absolute;
+    left: 1px;
+    top: 11px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--mt-text-3);
+}
+
+.mt-conv-req-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mt-conv-req-comment {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 9px 0;
+    border-top: 1px solid var(--mt-line-1);
+}
+
+.mt-conv-req-num {
+    flex: none;
+    width: 14px;
+    font-weight: var(--mt-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    color: var(--mt-text-3);
+}
+
+.mt-conv-req-pic {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 114px;
+    height: 66px;
+    overflow: hidden;
+    border: 1px solid var(--mt-line-2);
+    border-radius: var(--mt-radius-control);
+    cursor: pointer;
+}
+
+.mt-conv-req-pic img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 0 0;
+}
+
+.mt-conv-req-comment p {
+    min-width: 0;
+    color: var(--mt-text-1);
+}
+
+.mt-conv-req-comment small {
+    display: block;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-3);
+}
+
+.mt-conv-req-file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 5px;
+}
+
+.mt-conv-req-file + .mt-conv-req-file {
+    margin-top: 4px;
+}
+
+.mt-conv-req-raw {
+    margin: 12px 0 0 -6px;
+}
+
+.mt-conv-req-raw .mt-conv-req-fold {
+    margin: 0;
+}
+
+.mt-conv-req-raw pre {
+    max-height: 220px;
+    margin: 6px 0 0 6px;
+    padding: 10px 12px;
+    overflow: auto;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-sink) 25%, transparent);
+    color: var(--mt-text-2);
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-11);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* The picture of a mark, under the pointer or with the keyboard: the suite's tip, filled by the picture. */
+.df-tip[data-kind="live"]:has(> .mt-conv-req-peek) {
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 0;
+    overflow: hidden;
+}
+
+.mt-conv-req-peek img {
+    display: block;
+    width: 318px;
+    max-width: 100%;
+}
+
+.mt-conv-req-peek p {
+    margin: 0;
+    padding: 8px 10px 9px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-1);
+    overflow-wrap: anywhere;
+}
+
+@container mt-conv-req (max-width: 420px) {
+    .mt-conv-req-pic {
+        width: 86px;
+        height: 54px;
+    }
+}
