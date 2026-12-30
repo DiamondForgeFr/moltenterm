@@ -71,9 +71,15 @@ describe("the agents in the list", () => {
 
     it("say the tool, what the agent does and its state in words", () => {
         const rows = rowsOf(list(Everyone)).map(words);
-        expect(rows[0]).toContain("Codex, wants to run the tests");
+        expect(rows[0]).toContain("Bellows, wants to run the tests");
         expect(rows[0]).toContain(t("agent.state.waiting"));
-        expect(rows[2]).toContain("Claude Code, fixing the cart");
+        expect(rows[2]).toContain("Anvil, fixing the cart");
+    });
+
+    it("show the logo of the tool, and the generic one for a tool that has none", () => {
+        expect(list(crew({ ...Zoe, agent: "claude" }))).toContain('data-mark="claude"');
+        expect(list(crew(Zoe))).not.toContain("data-mark=");
+        expect(list(crew(Zoe))).toMatch(/class="mt-composer-option-logo"[^>]*><svg/);
     });
 
     it("say that a state is not known, and draw it as no state at all", () => {
@@ -83,8 +89,8 @@ describe("the agents in the list", () => {
         expect(known).toContain('data-state="working"');
         expect(known).not.toContain("state not known");
         // Its row says its tool alone: nothing is made up of what it does.
-        expect(words(unknown)).toContain("Claude Code");
-        expect(words(unknown)).not.toContain("Claude Code,");
+        expect(words(unknown)).toContain("Anvil");
+        expect(words(unknown)).not.toContain("Anvil,");
     });
 
     it("tell the typed letters apart, accents included, and the project when it is what was typed", () => {
@@ -145,7 +151,8 @@ function field(text: string, over: { mentions?: Mention[]; picked?: { mark: stri
 
 describe("the mark of an agent in the text", () => {
     it("is the logo and the name over the colour of the workspace, on the blank of the field's own character", () => {
-        const html = field(`Ask ${Mark} now`);
+        const html = field(`Ask ${Mark} now`, { mentions: [mention({ ...Zoe, agent: "claude" })] });
+        expect(html).toContain('data-mark="claude"');
         expect(html).toContain(`<div class="mt-composer-marks" aria-hidden="true"`);
         expect(html).toMatch(new RegExp(`Ask <span><span class="mt-composer-slot">${Mark}<span class="mt-agent-mark"`));
         expect(html).toMatch(/data-testid="agent-mark"/);
@@ -167,7 +174,7 @@ describe("the mark of an agent in the text", () => {
         const html = field(Mark, { picked: { mark: Mark, from: 0 } });
         const said = /role="status" data-testid="composer-picked">([^<]*)</.exec(html)[1];
         expect(said).toBe(
-            `@Zoé. Claude Code, ${t("agent.state.working")}, in Demo shop. Delete takes it out of the message.`
+            `@Zoé. Anvil, ${t("agent.state.working")}, in Demo shop. Delete takes it out of the message.`
         );
         expect(field(Mark)).toContain('data-testid="composer-picked"></span>');
     });
@@ -193,9 +200,9 @@ describe("what a mark shows of its agent", () => {
         words(draw(<AgentPreview mention={mention(agent, fate)} />));
 
     it("is its name, what it does, its tool, its state and its workspace", () => {
-        expect(preview()).toContain(`ZoéFixing the cartClaude Code, ${t("agent.state.working")}, in Demo shop`);
-        expect(preview(Manon)).toContain("ManonClaude Code, state not known, in Demo shop");
-        expect(preview({ ...Ines, workspace: "" })).toContain(`Claude Code, ${t("agent.state.done")}`);
+        expect(preview()).toContain(`ZoéFixing the cartAnvil, ${t("agent.state.working")}, in Demo shop`);
+        expect(preview(Manon)).toContain("ManonAnvil, state not known, in Demo shop");
+        expect(preview({ ...Ines, workspace: "" })).toContain(`Anvil, ${t("agent.state.done")}`);
         expect(preview({ ...Ines, workspace: "" })).not.toContain(", in ");
     });
 
@@ -258,7 +265,7 @@ describe("the field that names an agent", () => {
         const html = view(model);
         expect(html).toContain('data-reason="agentshared"');
         expect(words(html)).toContain(
-            "Several agents are called Zoé: this message does not say which one. Nothing was sent."
+            "Several agents are called Zoé, and this message does not say which one. Nothing was sent."
         );
         expect(html).toContain('data-testid="composer-anyway"');
         await inFrench();

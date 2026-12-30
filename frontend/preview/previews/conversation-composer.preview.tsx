@@ -477,9 +477,11 @@ const Commands = (): PickerState["commands"] => [
 const Shop = { workspaceid: "ws-shop", workspace: say("Shop", "Boutique"), colour: "#ff7a1a", own: true };
 const Tools = { workspaceid: "ws-tools", workspace: say("Tools", "Outils"), colour: "#6b9bff", own: false };
 const Lab = { workspaceid: "ws-lab", workspace: say("Lab", "Labo"), colour: "#45c08a", own: false };
+const Claude = { agent: "claude", tool: "Claude Code" };
 const Codex = { agent: "codex", tool: "Codex" };
 const Lina = person("Lina", {
     ...Shop,
+    ...Claude,
     project: "demo-shop",
     doing: say("adding the card payment", "ajoute le paiement par carte"),
     state: "working",
@@ -495,12 +497,14 @@ const Crew: MentionAgent[] = [
     }),
     person("Iris", {
         ...Shop,
+        ...Claude,
         project: "demo-shop",
         doing: say("fixed the tax of the invoice", "a corrigé le calcul de la TVA"),
         state: "done",
     }),
     person("Malo", {
         ...Tools,
+        ...Claude,
         project: "handbook",
         doing: say("tidying the documentation", "range la documentation"),
         state: "working",
@@ -508,6 +512,7 @@ const Crew: MentionAgent[] = [
     person("Nora", { ...Tools, agent: "kimi", tool: "Kimi", project: "handbook", state: "" }),
     person("Maëlle", {
         ...Lab,
+        ...Claude,
         project: "search-lab",
         doing: say("compared two search engines", "a comparé deux moteurs de recherche"),
         state: "done",
