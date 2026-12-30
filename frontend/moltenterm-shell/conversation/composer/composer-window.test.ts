@@ -143,7 +143,12 @@ describe("the facts the field reads of the agent", () => {
     it("say the view answers the agent where the matrix says so", () => {
         expect(factsOf({ ...claude, agent: "codex" })).toMatchObject({ readonly: true, answers: true });
         expect(factsOf({ ...claude, agent: "kimi" }).answers).toBe(false);
-        expect(sameFacts(factsOf({ ...claude, agent: "codex" }), { ...factsOf({ ...claude, agent: "codex" }), answers: false })).toBe(false);
+        expect(
+            sameFacts(factsOf({ ...claude, agent: "codex" }), {
+                ...factsOf({ ...claude, agent: "codex" }),
+                answers: false,
+            })
+        ).toBe(false);
     });
 
     // The list of commands is headed by the tool that has them, whatever first name the agent goes by.
