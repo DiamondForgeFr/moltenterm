@@ -14131,6 +14131,8 @@
                 "optionsunknown": "Le redémarrage ne reprend pas les options avec lesquelles {agent} a été lancé. MoltenTerm ne les connaît pas ({count}) : elles peuvent limiter ce que {agent} a le droit de faire.",
                 "optionsunread": "MoltenTerm ne peut pas lire avec quelles options {agent} a été lancé. Le redémarrage ne les reprend pas : {agent} pourra alors peut-être faire plus que maintenant.",
                 "limits": "Ce que {agent} a le droit de faire peut dépendre de {options} : une fois redémarré, il pourra peut-être faire plus que maintenant.",
+                "optionsonly": "MoltenTerm ne vérifie que les options de {agent} : une limite posée par son environnement, ou par un bac à sable autour de lui, n'est pas vue ici.",
+                "unsettled": "MoltenTerm ne peut pas savoir si {agent} a fini son tour, donc il ne le redémarre pas : le tour s'arrêterait. Réessayez une fois qu'il a fini.",
                 "both": "{first} {then}",
                 "donefresh": "Redémarré. {agent} n'avait encore rien à reprendre ({command}).",
                 "done": "Redémarré. {agent} reprend sa session ({command}).",

@@ -24,6 +24,7 @@ func sureSession() companion.ResumeSession {
 func carefulTerm() (*inputTerm, Env) {
 	f := &inputTerm{fakeTerm: agentTerm(), state: AgentInputState{ShellKnown: true, Known: true, Precise: true}}
 	f.session = sureSession()
+	f.run.HookedAt = f.run.Started + 5000
 	f.exitOn = "\x1b\x15/exit\r"
 	env := currentShellEnv(f.fakeTerm)
 	env.InputState = func(string) AgentInputState { return f.state }
@@ -83,6 +84,48 @@ func TestCarefulRestartIsRefusedWhileSomethingWouldBeLost(t *testing.T) {
 				t.Errorf("%s (confirmed %v): touched the terminal: %q %v", tc.name, confirmed, f.input, f.replaced)
 			}
 		}
+	}
+}
+
+// Without hooks of this run's own, only a transcript at rest, or not written yet, tells that no turn would be stopped.
+func TestCarefulRestartNeedsASignThatTheAgentRests(t *testing.T) {
+	noHooks := map[string]func(f *inputTerm){
+		"imprecise states":            func(f *inputTerm) { f.state.Precise = false },
+		"no report of this run":       func(f *inputTerm) { f.run.HookedAt = 0 },
+		"idle because a key was seen": func(f *inputTerm) { f.run.StateAnswered = true },
+	}
+	for rest, goesOn := range map[string]bool{
+		companion.RestAtRest: true, companion.RestNone: true,
+		companion.RestTurn: false, companion.RestUnanswered: false, companion.RestUnknown: false, companion.RestPending: false,
+	} {
+		for name, setup := range noHooks {
+			f, env := carefulTerm()
+			setup(f)
+			env.ConversationRest = func(string) string { return rest }
+			out := restartCarefully(env, agentRunKey, lossDraftKey)
+			if goesOn {
+				if out.Status != StatusRestarted {
+					t.Errorf("%s, %s: %+v", name, rest, out)
+				}
+				continue
+			}
+			code := "termupdate.restart.unsettled"
+			if rest == companion.RestPending {
+				code = "termupdate.restart.agentworking"
+			}
+			if out.Status != StatusAgentBusy || out.MessageText == nil || out.MessageText.Code != code {
+				t.Errorf("%s, %s: %+v", name, rest, out)
+			}
+			if len(f.input) != 0 || len(f.replaced) != 0 {
+				t.Errorf("%s, %s: typed %q, replaced %v", name, rest, f.input, f.replaced)
+			}
+		}
+	}
+	// The hooks of this run say it is idle: its turn has ended, whatever the transcript shows of it.
+	f, env := carefulTerm()
+	env.ConversationRest = func(string) string { return companion.RestTurn }
+	if out := restartCarefully(env); out.Status != StatusRestarted {
+		t.Errorf("idle by its hooks: %+v, typed %q", out, f.input)
 	}
 }
 

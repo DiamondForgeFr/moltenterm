@@ -139,8 +139,9 @@ export type ReconnectRequestView = {
     // queued: what the agent does that holds the action back.
     busy?: "working" | "waiting";
     failure?: ReconnectFailure;
-    // asks: what the restart would lose, in words.
+    // asks: what the restart would lose, in words, and the losses these words tell.
     question?: string;
+    losses?: string[];
     // restarted: the conversation it resumed is the most recent one of its folder, not the one it was recorded with.
     guessed?: boolean;
     sessionId?: string;
@@ -243,7 +244,8 @@ export type ReconnectRowFacts = {
     plan: ReconnectPlan;
 };
 
-export type ReconnectRowHandlers = { start: () => void; cancel: () => void; accept: () => void };
+// accept: the losses the row showed, never those of a later question.
+export type ReconnectRowHandlers = { start: () => void; cancel: () => void; accept: (losses: string[]) => void };
 
 const NoAction = () => {};
 
@@ -289,7 +291,7 @@ export function reconnectRow(
                 ...row,
                 sublabel: req.question,
                 action: { label: t("browser.share.reconnect.restartAnyway"), kind: "primary", icon: "rotate" },
-                click: handlers.accept,
+                click: () => handlers.accept(req.losses),
                 tooltip: reconnectTip(name, plan),
             };
         case "failed":

@@ -105,8 +105,8 @@ func (u *Updater) RestartAgent(ctx context.Context, req AgentRestartRequest) Out
 
 // careful tells why a careful restart does not go on, nil when it does, with the services the agent left running, which the
 // developer is asked about. Refused: an agent at work, by its state or by a call of its transcript (rest) that still waits
-// for its result; a conversation MoltenTerm cannot name, since the agent's latest one may be another; sub-agents or
-// commands at work, which would end with the agent.
+// for its result; a conversation MoltenTerm cannot name, since the agent's latest one may be another; a turn whose end
+// nothing tells; sub-agents or commands at work, which would end with the agent.
 func (u *Updater) careful(blockId string, agent string, name string, session companion.ResumeSession, rest string) ([]string, *Outcome) {
 	if busy := u.agentBusy(blockId, agent, name, restartTextsCurrent); busy != nil {
 		return nil, busy
@@ -121,7 +121,15 @@ func (u *Updater) careful(blockId string, agent string, name string, session com
 		rtn.MessageText = uimsg.Make("termupdate.restart.unsuresession", "agent", name)
 		return nil, rtn
 	}
-	run, _ := u.env.AgentRun(blockId)
+	run, found := u.env.AgentRun(blockId)
+	// Without hooks of this run's own, a turn that shows nothing looks idle, and the Escape that comes before the exit would
+	// stop it: only the transcript can then tell that the agent rests. One not written yet holds no turn.
+	precise := hooksTellTheState(u.inputState(blockId), run, found && run.Running)
+	if !precise && rest != companion.RestAtRest && rest != companion.RestNone {
+		rtn.Message = fmt.Sprintf("MoltenTerm cannot tell whether %s has finished its turn, so it does not restart it: the turn would stop. Try again once it has.", name)
+		rtn.MessageText = uimsg.Make("termupdate.restart.unsettled", "agent", name)
+		return nil, rtn
+	}
 	if run.Subagents > 0 {
 		count := strconv.Itoa(run.Subagents)
 		rtn.Message = fmt.Sprintf("%s has sub-agents at work (%s): they would stop with it. Restart it once they end.", name, count)

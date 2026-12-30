@@ -14131,6 +14131,8 @@
                 "optionsunknown": "The restart does not repeat the options {agent} was started with. MoltenTerm does not know them ({count}): they may limit what {agent} may do.",
                 "optionsunread": "MoltenTerm cannot read which options {agent} was started with. The restart does not repeat them: {agent} may then do more than now.",
                 "limits": "{options} can limit what {agent} may do: once restarted, it may do more than now.",
+                "optionsonly": "MoltenTerm only checks {agent}'s options: a limit set by its environment, or by a sandbox around it, is not seen here.",
+                "unsettled": "MoltenTerm cannot tell whether {agent} has finished its turn, so it does not restart it: the turn would stop. Try again once it has.",
                 "both": "{first} {then}",
                 "donefresh": "Restarted. {agent} had nothing to resume yet ({command}).",
                 "done": "Restarted. {agent} resumes its session ({command}).",

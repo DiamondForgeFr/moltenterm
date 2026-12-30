@@ -111,6 +111,8 @@ function notify(outcome: ReconnectOutcome): void {
     }
     if (outcome.outcome === "asks") {
         showToast({
+            // One question an agent: a new one takes the place of the one before.
+            id: `browser-reconnect-asks:${outcome.blockId}`,
             kind: "warning",
             title: t("browser.share.reconnect.toastAsks", { name }),
             message: outcome.question,
@@ -118,7 +120,7 @@ function notify(outcome: ReconnectOutcome): void {
                 {
                     id: "accept",
                     label: t("browser.share.reconnect.restartAnyway"),
-                    run: () => browserReconnects().accept(outcome.blockId),
+                    run: () => browserReconnects().accept(outcome.blockId, outcome.losses),
                 },
             ],
         });
@@ -198,7 +200,7 @@ export function reconnectActionsFor(panel: ReconnectPanel): ReconnectActions {
                 },
             }),
         cancel: (agent) => coordinator.cancel(agent.blockId),
-        accept: (agent) => coordinator.accept(agent.blockId),
+        accept: (agent, losses) => coordinator.accept(agent.blockId, losses),
         tell: (agent, sessionId) => panel.share(agent, sessionId, true),
         live: liveAtom,
     };

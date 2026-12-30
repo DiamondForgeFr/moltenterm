@@ -143,11 +143,16 @@ describe("a restart that would lose what the agent was started with", () => {
         await settle();
         expect(h.view()).toMatchObject({ state: "asks", question: "It loses --strict-mcp-config." });
         expect(h.fake.notify).toHaveBeenCalledWith(
-            expect.objectContaining({ blockId: Block, outcome: "asks", question: "It loses --strict-mcp-config." })
+            expect.objectContaining({
+                blockId: Block,
+                outcome: "asks",
+                question: "It loses --strict-mcp-config.",
+                losses,
+            })
         );
         expect(h.live()).toEqual([]);
         h.openSession();
-        h.coordinator.accept(Block);
+        h.coordinator.accept(Block, losses);
         await settle();
         expect(h.fake.restart.mock.calls.map((c) => c[2])).toEqual([undefined, losses]);
         expect(h.view()).toMatchObject({ state: "shared", question: undefined });
@@ -164,10 +169,15 @@ describe("a restart that would lose what the agent was started with", () => {
         });
         h.coordinator.start(h.request());
         await settle();
-        h.coordinator.accept(Block);
+        h.coordinator.accept(Block, losses);
         await settle();
-        expect(h.view()).toMatchObject({ state: "asks", question: "And --tools." });
+        const more = [...losses, "option:--tools"];
+        expect(h.view()).toMatchObject({ state: "asks", question: "And --tools.", losses: more });
         expect(h.fake.restart).toHaveBeenCalledTimes(2);
+        // The first question, still on the screen, answers for what it told and no more.
+        h.coordinator.accept(Block, losses);
+        await settle();
+        expect(h.fake.restart.mock.calls.map((c) => c[2])).toEqual([undefined, losses, losses]);
     });
 
     it("waits for the agent before it restarts with the answer, and takes no answer twice", async () => {
@@ -176,8 +186,8 @@ describe("a restart that would lose what the agent was started with", () => {
         h.coordinator.start(h.request());
         await settle();
         h.setState("working");
-        h.coordinator.accept(Block);
-        h.coordinator.accept(Block);
+        h.coordinator.accept(Block, losses);
+        h.coordinator.accept(Block, losses);
         await settle();
         expect(h.view()).toMatchObject({ state: "queued", busy: "working" });
         expect(h.fake.restart).toHaveBeenCalledTimes(1);
@@ -197,7 +207,7 @@ describe("a restart that would lose what the agent was started with", () => {
         expect(h.fake.restart.mock.calls.map((c) => c[2])).toEqual([undefined, undefined]);
         h.coordinator.dropTarget(target.key);
         expect(h.view()).toBeUndefined();
-        h.coordinator.accept(Block);
+        h.coordinator.accept(Block, losses);
         await settle();
         expect(h.fake.restart).toHaveBeenCalledTimes(2);
     });
