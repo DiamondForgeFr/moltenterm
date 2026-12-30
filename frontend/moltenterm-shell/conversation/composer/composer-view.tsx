@@ -555,6 +555,9 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         }
         setPicked(null);
     };
+    // Dictated words and the system's emoji come with no key at all: said here before they take the place of the selection.
+    const onBeforeInput = () => leaveMark();
+    const onCompositionStart = () => leaveMark();
     const onSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
         const el = e.currentTarget;
         // On a mark there is no word being written.
@@ -809,6 +812,8 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                             onCopy={onCopy}
                             onCut={onCut}
                             onPaste={onPaste}
+                            onBeforeInput={onBeforeInput}
+                            onCompositionStart={onCompositionStart}
                             onKeyDown={onKeyDown}
                             placeholder={t(
                                 facts.working

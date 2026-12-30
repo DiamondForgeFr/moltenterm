@@ -197,6 +197,13 @@ describe("a mark reached with an arrow", () => {
         expect(w.images()).toEqual(["img1"]);
     });
 
+    it.each(["insert", "compose"] as const)("is left where it is by words that come with no key (%s)", async (come) => {
+        const w = await picked();
+        w[come]("and there");
+        expect(w.model.text()).toBe(`Look ${w.mark}and there here`);
+        expect(w.images()).toEqual(["img1"]);
+    });
+
     it("is still in the text after a switch of window and a letter", async () => {
         const w = await picked();
         w.leaveWindow();
