@@ -113,7 +113,10 @@ export function visibleCommands(commands: SlashCommandInfo[], query: string): Sl
 export function plainWord(text: string): string {
     return Array.from(text)
         .map((ch) => {
-            const plain = ch.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+            const plain = ch
+                .normalize("NFD")
+                .replace(/\p{Diacritic}/gu, "")
+                .toLowerCase();
             return plain.length === ch.length ? plain : ch;
         })
         .join("");
@@ -130,7 +133,9 @@ export function visibleAdds(query: string, t: (key: string) => string): AddEntry
 // The part of a name the writer typed, for the row to show it: none when it is found elsewhere (a description).
 export function matchedPart(name: string, query: string): [string, string, string] {
     const at = query === "" ? -1 : plainWord(name).indexOf(plainWord(query));
-    return at < 0 ? [name, "", ""] : [name.slice(0, at), name.slice(at, at + query.length), name.slice(at + query.length)];
+    return at < 0
+        ? [name, "", ""]
+        : [name.slice(0, at), name.slice(at, at + query.length), name.slice(at + query.length)];
 }
 
 // The row a list opens on: the first command whose name starts with what was typed, since a command is what a "/" and a name

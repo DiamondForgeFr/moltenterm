@@ -210,7 +210,6 @@ describe("the selected card (AC-6, AC-7)", () => {
         expect(rule(".mt-sb-acard[data-current].is-drop-before")).toContain("var(--mt-shadow-e2)");
         expect(rule(".mt-sb-acard[data-current].is-drop-after")).toContain("var(--mt-shadow-e2)");
     });
-
 });
 
 // #2920: the card lets the sidebar's ground through (the theme's surface, the workspace's tint, a see-through window), as
