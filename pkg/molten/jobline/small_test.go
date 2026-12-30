@@ -30,7 +30,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 func smallTree(t *testing.T) SmallWorld {
 	t.Helper()
 	dir := writeTree(t, map[string]string{
-		"vitest.config.ts":                     "export default { test: { setupFiles: ['x'] } };",
+		"vitest.config.ts":                     "export default { test: { setupFiles: ['x'], exclude: ['worktrees/**'] } };",
 		"frontend/a.test.ts":                   "",
 		"frontend/b.spec.tsx":                  "",
 		"frontend/c.test.ts":                   "",
@@ -145,6 +145,30 @@ func TestANameThatMatchesOtherFilesIsNotSmall(t *testing.T) {
 	}
 	if !SmallTest(strings.Fields("npx vitest run one-model.test.ts"), world) {
 		t.Error("one-model.test.ts runs itself only")
+	}
+}
+
+// A checkout that does not leave the worktrees under it out runs their copies of the file too.
+func TestCopiesInOtherCheckoutsCount(t *testing.T) {
+	t.Parallel()
+	dir := writeTree(t, map[string]string{
+		"src/a.test.ts": "", "trees/one/.git": "", "trees/one/src/a.test.ts": "", "trees/two/.git": "", "trees/two/src/a.test.ts": "",
+	})
+	argv := strings.Fields("npx vitest run src/a.test.ts")
+	if SmallTest(argv, SmallWorld{Dir: dir}) {
+		t.Error("three copies of the file run")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vitest.config.ts"), []byte("exclude: ['trees/**']"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !SmallTest(argv, SmallWorld{Dir: dir}) {
+		t.Error("the configuration leaves the copies out")
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "linked")); err != nil {
+		t.Skip("no links here")
+	}
+	if SmallTest(argv, SmallWorld{Dir: dir}) {
+		t.Error("what a linked folder holds is not read")
 	}
 }
 

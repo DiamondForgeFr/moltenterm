@@ -169,15 +169,17 @@ func smallVitest(args []string, world SmallWorld) bool {
 		}
 		names = append(names, strings.ToLower(filepath.ToSlash(rel)))
 	}
-	return plainVitestConfig(world.Dir) && matchesFew(world.Dir, names)
+	config, ok := plainVitestConfig(world.Dir)
+	return ok && matchesFew(world.Dir, names, config)
 }
 
 // vitestConfigWords in a configuration say that two files may be more than their tests: browsers, several projects, repeats,
 // a coverage or a type check that is on, another root. The file is read as text, so what it imports is not seen.
 var vitestConfigWords = []string{"browser:", "projects:", "workspace:", "repeats:", "enabled:", "root:", "dir:"}
 
-// plainVitestConfig: the configuration vitest takes for a run in dir (the nearest one, up to the root) widens nothing.
-func plainVitestConfig(dir string) bool {
+// plainVitestConfig is the text of the configuration vitest takes for a run in dir (the nearest one, up to the root), ""
+// when there is none; ok is false when it may widen the run.
+func plainVitestConfig(dir string) (config string, ok bool) {
 	for {
 		for _, base := range []string{"vitest.workspace", "vitest.projects", "vitest.config", "vite.config"} {
 			for _, ext := range []string{".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".json"} {
@@ -186,19 +188,19 @@ func plainVitestConfig(dir string) bool {
 					continue
 				}
 				if err != nil || !strings.HasSuffix(base, ".config") {
-					return false
+					return "", false
 				}
 				for _, word := range vitestConfigWords {
 					if strings.Contains(string(data), word) {
-						return false
+						return "", false
 					}
 				}
-				return true
+				return string(data), true
 			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return true
+			return "", true
 		}
 		dir = parent
 	}
@@ -223,8 +225,9 @@ func isRegular(file string) bool {
 
 // matchesFew: vitest reads a file name as a part of a path, whatever its case (`model.test.ts` also runs
 // `other-model.test.ts`), so the test files under dir that names match are counted. The packages are left out, as vitest does,
-// and the other checkouts under dir (an agent's worktrees), which hold copies of the same files.
-func matchesFew(dir string, names []string) bool {
+// and another checkout under dir (an agent's worktree, a copy of the same files) when the configuration names its folder
+// (`.claude/worktrees/**`), as one that validates its own checkout only does.
+func matchesFew(dir string, names []string, config string) bool {
 	seen, matched := 0, 0
 	err := filepath.WalkDir(dir, func(file string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -236,26 +239,32 @@ func matchesFew(dir string, names []string) bool {
 		if seen++; seen > maxSmallWalk {
 			return fs.ErrInvalid
 		}
-		if entry.IsDir() {
-			if file == dir {
-				return nil
-			}
-			if entry.Name() == "node_modules" || entry.Name() == ".git" {
-				return fs.SkipDir
-			}
-			if _, err := os.Lstat(filepath.Join(file, ".git")); err == nil {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if !isVitestFile(entry.Name()) {
-			return nil
-		}
 		rel, err := filepath.Rel(dir, file)
 		if err != nil {
 			return err
 		}
-		rel = strings.ToLower(filepath.ToSlash(rel))
+		rel = filepath.ToSlash(rel)
+		if entry.IsDir() {
+			if entry.Name() == "node_modules" || entry.Name() == ".git" {
+				return fs.SkipDir
+			}
+			if parent := path.Dir(rel); parent != "." && strings.Contains(config, parent+"/**") {
+				if _, err := os.Lstat(filepath.Join(file, ".git")); err == nil {
+					return fs.SkipDir
+				}
+			}
+			return nil
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			// vitest follows a link to a folder, and this walk does not.
+			if info, err := os.Stat(file); err == nil && info.IsDir() {
+				return fs.ErrInvalid
+			}
+		}
+		if !isVitestFile(entry.Name()) {
+			return nil
+		}
+		rel = strings.ToLower(rel)
 		for _, name := range names {
 			if strings.Contains(rel, name) {
 				matched++
