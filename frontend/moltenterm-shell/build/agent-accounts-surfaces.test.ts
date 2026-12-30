@@ -51,6 +51,7 @@ const Surfaces: Record<string, string> = {
     [`${Shell}/header/header-account.tsx`]: "a pane's header",
     [`${Shell}/sidebar/sidebar-agent-account.tsx`]: "an agent's card",
     [`${Shell}/companion/companion-hero.tsx`]: "the companion",
+    [`${Shell}/companion/companion-place.tsx`]: "the companion's account row",
 };
 
 function filesWith(pattern: RegExp, except: (path: string) => boolean): string[] {

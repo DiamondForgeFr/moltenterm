@@ -23,7 +23,10 @@ import { AgentsSection } from "./sidebar-agents";
 
 vi.mock("@/util/fetchutil", () => ({ fetch: () => new Promise(() => {}) }));
 
-const Css = readFileSync(new URL("./sidebar-agents.css", import.meta.url), "utf8");
+// The portrait is drawn by agent-portrait.tsx, for the companion too (#3159).
+const Css = ["./sidebar-agents.css", "../agent-portrait.css"]
+    .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
+    .join("\n");
 const RowSource = readFileSync(new URL("./sidebar-agents.tsx", import.meta.url), "utf8");
 
 beforeAll(() => {

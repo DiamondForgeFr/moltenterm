@@ -86,9 +86,8 @@
     --mt-radius-control: 4px;
     --mt-radius-panel: 6px;
     /* The one exception (FR-BOSS-015, #2941): the body of a speech bubble is round like the suite's persona bubble, with
-       the corner that faces the avatar at the panel radius. The developer's own message in the conversation view is the
-       same kind of bubble, as the validated mockup of #3067 draws it (#3069). Only boss/brokk-bubble.css and
-       conversation/conversation.css read it (boss/brokk-bubble-model.test.ts). */
+       the corner that faces the avatar at the panel radius. Only boss/brokk-bubble.css reads it
+       (boss/brokk-bubble-model.test.ts): the messages of a conversation have the panels' radius (#3159). */
     --mt-radius-bubble: 14px;
     /* The column of a terminal's conversation (#3069, #3070), as the validated mockup of #3067 draws it: its list, the state line
        under it and the message field are one column, this wide between gutters of this size, at every width of the panel.

@@ -2179,9 +2179,9 @@
             }
         },
         "image": {
-            "alt": "Image {n}",
-            "open": "Afficher l'image {n} en grand",
-            "loading": "Lecture de l'image {n}…",
+            "mark": "Image {n}",
+            "markNamed": "Image {n}, {name}",
+            "enlarge": "clic : en grand",
             "gone": "L'image {n} n'a pas pu être lue"
         },
         "request": {
@@ -2431,9 +2431,11 @@
         },
         "composer": {
             "label": "Message à {name}",
-            "placeholder": "Demandez quelque chose à {name}",
+            "placeholder": "Écrivez à {name}. @ pour un fichier, / pour une commande",
+            "placeholderNarrow": "Écrivez à {name}, avec @ ou /",
             "placeholderWorking": "Ajoutez une précision, {name} la lira",
             "send": "Envoyer",
+            "sendWorking": "Ajouter à sa demande",
             "sending": "Envoi…",
             "stop": "Arrêter {name}",
             "stopQueued": "Arrêter {name}\u00a0: les messages qui l'attendent sont envoyés tout de suite",
@@ -2471,20 +2473,13 @@
             "permissionGroup": "Demande d'autorisation de {name}",
             "gone": "Cette demande n'attend plus de réponse : rien n'a été envoyé.",
             "answerFailed": "MoltenTerm n'a pas pu envoyer votre réponse. La demande attend peut-être encore dans le terminal.",
-            "addMenu": "Ajouter au message",
-            "addImage": "Image",
-            "addImageHint": "collez ou déposez",
+            "addImage": "Une image",
+            "addImageHint": "ou collez-la, ou glissez-la",
             "addCapture": "Capturer une page",
-            "addCaptureHint": "du navigateur",
-            "addFile": "Fichier du projet",
-            "addFileHint": "@",
-            "imageOpen": "Agrandir l'image {n}",
-            "imageRemove": "Retirer l'image {n}",
+            "addCaptureHint": "du navigateur de MoltenTerm",
             "imageAlt": "Image {n} du message",
-            "imageStaging": "Préparation de l'image",
-            "imageWaiting": "L'agent prend l'image",
-            "imageOpenPage": "Agrandir l'image {n}, la page {page}",
-            "imageList": "Images du message",
+            "imagePicked": "{image}. Suppr la retire du message.",
+            "imageCopied": "[Image {n}]",
             "imageTitle": "Image {n} du message",
             "imageTitlePage": "Image {n} du message : la page {page}",
             "imageSize": "{width} × {height}, {bytes}",
@@ -2496,6 +2491,8 @@
             "captureFailed": "La page n'a pas pu être capturée.",
             "listFiles": "Fichiers du projet",
             "listCommands": "Commandes",
+            "listCommandsOf": "Commandes de {agent}",
+            "listAdd": "Ajouter",
             "listEmpty": "Rien ne correspond à ce que vous avez tapé.",
             "listMore": "D'autres fichiers correspondent : tapez davantage du nom.",
             "listFailed": "La liste n'a pas pu être lue.",
@@ -2504,10 +2501,9 @@
             "commandMenu": "Menu",
             "commandScopeProject": "Projet",
             "commandScopeUser": "Les vôtres",
-            "modelOpen": "{model} : changez-le dans le terminal",
-            "modelLabel": "Modèle : {model}. Ouvre le terminal, où vous le changez.",
-            "contextUsed": "{percent} % de la fenêtre de contexte est utilisé",
-            "contextLabel": "Contexte utilisé : {percent} %",
+            "contextLabel": "Contexte utilisé : {percent} %. Ouvre le compagnon.",
+            "contextOpen": "Part de son contexte que l'agent utilise. Ouvre le compagnon.",
+            "contextWord": "Contexte",
             "contextFigure": "{percent} %"
         },
         "tool": {
@@ -2530,6 +2526,21 @@
         }
     },
     "companion": {
+        "place": {
+            "project": "Projet",
+            "worktree": "Dossier",
+            "branch": "Branche",
+            "ci": "Vérifications",
+            "pr": "Pull request",
+            "account": "Compte",
+            "isWorktree": "de travail",
+            "draft": "brouillon",
+            "checks": {
+                "success": "réussies",
+                "failure": "en échec",
+                "running": "en cours"
+            }
+        },
         "history": {
             "current": "Affichée",
             "live": "La session actuelle de l'agent",

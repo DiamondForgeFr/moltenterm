@@ -31,8 +31,6 @@ import { useCompanionFollow } from "../companion/companion-follow";
 import type { CompanionView } from "../companion/companion-model";
 import { useT, useTCount } from "../i18n/i18n";
 import { useNow } from "../project/use-now";
-import { ProviderMark } from "../provider-marks/provider-mark";
-import { markOf } from "../provider-marks/provider-marks";
 import { AgentAccountSlot, AgentReopenLink } from "../settings/agent-accounts-lazy";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
@@ -91,35 +89,7 @@ export function WorkingDominoes({ label }: { label?: string }) {
     return <DominoLoader className="mt-sb-agent-dom" label={label} />;
 }
 
-// The provider's mark sits at the portrait's foot, 9 px: a provider whose own minimum height is taller than that (a mark
-// is never drawn under it) and an agent with no mark take the generic agent glyph.
-const PortraitMarkSlot = 9;
 const MinuteMs = 60_000;
-
-function ProviderGlyph({ agent }: { agent?: string }) {
-    const mark = markOf(agent);
-    if (mark != null && mark.minHeight <= PortraitMarkSlot) {
-        return <ProviderMark agent={agent} slot={PortraitMarkSlot} />;
-    }
-    return <SidebarGlyph name="agents" size={PortraitMarkSlot} />;
-}
-
-// The agent's medallion (AC-2): the brass tile's recipe (the --df-tile-* slots, no colour of its own), the first letter of
-// its name, the provider's mark at its foot and its state on its edge, in the heat scale. Decorative: the card's text
-// says the name and the state.
-export function AgentPortrait({ initial, agent, mark }: { initial: string; agent?: string; mark: StatusDotState }) {
-    return (
-        <span className="mt-sb-portrait" aria-hidden data-testid="sidebar-agent-portrait" data-mark={mark}>
-            {initial}
-            <span className="mt-sb-portrait-pm" data-testid="sidebar-agent-provider">
-                <ProviderGlyph agent={agent} />
-            </span>
-            <span className="mt-sb-portrait-state">
-                <StateMark kind={mark} />
-            </span>
-        </span>
-    );
-}
 
 // A person around the agent, small: a brass medallion with the initial, a dashed one with the glyph of a sub-agent or of
 // a service. mark: its state, on its edge; none for a service, which is not at work.

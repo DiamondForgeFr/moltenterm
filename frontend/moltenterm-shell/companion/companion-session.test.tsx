@@ -10,6 +10,8 @@ import { CompanionSessions } from "./companion-session-store";
 import { SessionHistoryList } from "./companion-session-ui";
 
 vi.mock("@/app/store/global", () => ({ openLink: vi.fn() }));
+// Where the agent works is read from its terminal, which these tests have none of (companion-place.test.tsx has its own).
+vi.mock("./companion-place", () => ({ CompanionPlace: () => null }));
 
 // The hero names the session in place of the session bar (#2441).
 function SessionBar({

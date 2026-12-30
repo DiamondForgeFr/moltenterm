@@ -42,6 +42,8 @@ vi.mock("@/app/store/global", async () => {
 vi.mock("@/app/store/contextmenu", () => ({
     ContextMenuModel: { getInstance: () => ({ showContextMenu: vi.fn() }) },
 }));
+// Where the agent works is read from its terminal, which these tests have none of (companion-place.test.tsx has its own).
+vi.mock("./companion-place", () => ({ CompanionPlace: () => null }));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: vi.fn(() => () => {}) }));
 vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: { wshRpcCall: vi.fn(() => new Promise(() => {})) } }));
 vi.mock("@/app/store/wshclientapi", () => ({ RpcApi: { SetMetaCommand: vi.fn(), SetConfigCommand: vi.fn() } }));

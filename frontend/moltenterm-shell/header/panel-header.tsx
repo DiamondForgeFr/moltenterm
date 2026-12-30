@@ -20,18 +20,15 @@ import { useBlockAgentState } from "../agent-state-ui";
 import { openCommandPanel } from "../command-panel/command-panel-store";
 import { useContextOf } from "../contexts/context-store";
 import { useT } from "../i18n/i18n";
-import { usePaneStatus } from "../pane-status";
 import { usePanelOrigin } from "../panel-cta";
 import { HeaderAccount } from "../settings/agent-accounts-lazy";
 import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
 import { usePaneAccount } from "../settings/agent-accounts-pane";
 import { useAccountsActive, useAgentAccounts } from "../settings/agent-accounts-store";
-import { blockFolder, makePaneView } from "../status-bar-model";
 import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { TermUpdateHost } from "../termupdate/termupdate-ui";
 import { useWorkingBeat } from "../working-beat";
-import { readWorktreeDismissed, readWorktreeLink, TreeMarker, treeMarker, worktreeOffer } from "../worktree-model";
 import { unlinkWorktree } from "../worktree-store";
 import { WorktreeChip } from "../worktree-ui";
 import { AgentBarLead } from "./agent-bar";
@@ -47,13 +44,13 @@ import {
     multiInputPill,
     pickHeaderPill,
     remotePill,
-    termContextParts,
     termHeaderTitle,
     waitingPill,
 } from "./header-model";
 import { HeaderProposals } from "./header-proposals";
 import "./header.css";
 import { Pill } from "./pill";
+import { type TermTree, treeParts, useTermTree } from "./term-tree";
 
 const NullStatusAtom = NullAtom as Atom<ConnStatus>;
 const NullBlockAtom = NullAtom as Atom<Block>;
@@ -107,26 +104,17 @@ export type MoltenHeaderState = {
     openConnection: () => void;
 };
 
-// The terminal's tree, project and branch from the status bar's probe (DS-SHELL-010), one call shared with the bar.
-function useTermTree(blockId: string) {
-    const block = useAtomValue(blockId ? getWaveObjectAtom<Block>(makeORef("block", blockId)) : NullBlockAtom);
-    const ws = useAtomValue(atoms.workspace);
-    const meta = blockId ? block?.meta : null;
-    const folder = blockFolder({ view: meta?.view, connection: meta?.connection, "cmd:cwd": meta?.["cmd:cwd"] });
-    const link = readWorktreeLink(meta);
-    const local = meta?.view === "term" && isLocalConnName(meta?.connection);
-    const probeDir = folder || (local && link.startsWith("/") ? link : "");
-    const state = usePaneStatus(probeDir, folder ? blockId : null, link);
-    const marker: TreeMarker = probeDir ? treeMarker(state, link) : null;
-    const pane = probeDir ? makePaneView(probeDir, state, ws) : null;
-    const offer = local && probeDir ? worktreeOffer(state, link, readWorktreeDismissed(meta)) : "";
+// The terminal's tree, and the worktree it may be linked to among the command panel's suggestions.
+function useHeaderTree(blockId: string): TermTree {
+    const tree = useTermTree(blockId);
+    const offer = tree.offer;
     useEffect(() => {
         if (!blockId) {
             return;
         }
         HeaderProposals.getInstance().setWorktreeOffer(blockId, offer);
     }, [blockId, offer]);
-    return { folder: probeDir, pane, marker };
+    return tree;
 }
 
 // The account of a pane's agent (#2688): asked of wavesrv only while an agent has two accounts or more, and read with the
@@ -174,7 +162,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     // names no agent.
     const running = useBlockAgentState(preview ? null : blockId);
     const agent = termHeader ? running : null;
-    const tree = useTermTree(termHeader && !preview ? blockId : null);
+    const tree = useHeaderTree(termHeader && !preview ? blockId : null);
     const local = isLocalConnName(connection);
     const connStatus = useAtomValue(manageConnection && !local ? getConnStatusAtom(connection) : NullStatusAtom);
     const multiInput = useAtomValueSafe(termHeader ? termModel?.tabModel?.isTermMultiInput : null);
@@ -183,22 +171,7 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const accountsActive = useAccountsActive();
 
     const title = termHeader ? termHeaderTitle(agent, input.frameTitle, "") : input.frameTitle || input.viewName;
-    const context =
-        termHeader && tree.pane != null
-            ? termContextParts({
-                  folder: tree.folder,
-                  projectName: tree.pane.projectName,
-                  projectTitle: tree.pane.projectTitle,
-                  branch: tree.pane.branch,
-                  branchTitle: tree.pane.branchTitle,
-                  marker: tree.marker,
-                  sha: tree.pane.sha,
-                  ahead: tree.pane.ahead,
-                  dirty: tree.pane.dirty,
-                  ci: tree.pane.ci,
-                  pr: tree.pane.pr,
-              })
-            : [];
+    const context = termHeader ? treeParts(tree) : [];
     const pill = pickHeaderPill([
         waitingPill(agent),
         agentErrorPill(agent),

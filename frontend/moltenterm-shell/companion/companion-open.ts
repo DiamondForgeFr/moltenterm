@@ -68,6 +68,16 @@ export async function toggleCompanion(terminalBlockId: string, ownRequest = fals
     focusBlock(terminalBlockId);
 }
 
+// The companion in front of the developer, whatever it was: opened when it is not, chosen when it is, never closed (#3159).
+export async function showCompanion(terminalBlockId: string): Promise<void> {
+    const existing = findCompanionBlock(terminalBlockId);
+    if (existing) {
+        focusBlock(existing);
+        return;
+    }
+    await toggleCompanion(terminalBlockId);
+}
+
 // The shortcut works from the terminal and from its companion.
 function toggleFocusedCompanion(): boolean {
     const layoutModel = getLayoutModelForStaticTab();
