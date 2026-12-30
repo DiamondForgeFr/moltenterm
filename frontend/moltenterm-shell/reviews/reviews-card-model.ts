@@ -552,7 +552,9 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     }
     // A stopped task whose session is still open; one whose session is gone falls to the PR's own state, with its
     // history, and reads as interrupted only when nothing else is left.
-    if (input.taskState === "stuck" && input.taskLive) {
+    // #3169: nor does a draft read as interrupted while its local CI is at work on the head.
+    const localRunHolds = pr.draft && pr.localrun != null;
+    if (input.taskState === "stuck" && input.taskLive && !localRunHolds) {
         return "interrupted";
     }
     if (pr.merge === "conflicts") {
@@ -569,7 +571,7 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (holdingFix(input.security) != null) {
         return "fix-held";
     }
-    if (input.taskState === "stuck") {
+    if (input.taskState === "stuck" && !localRunHolds) {
         return "interrupted";
     }
     // #1876: the merge queue stopped on it and says what to do: nothing moves until the developer does it.
