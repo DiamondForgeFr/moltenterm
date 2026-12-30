@@ -210,8 +210,20 @@ func makeService() *service {
 			return agentcontinuity.EffortKeysRemapped(agentEnv(), agent)
 		},
 		ClearEffort: attention.ClearAgentEffort,
+		LeftRunning: leftRunning,
 	})
 	return s
+}
+
+func leftRunning(blockId string) (commands int, services int) {
+	for _, c := range attention.BackgroundCommands(blockId) {
+		if c.Service {
+			services++
+		} else {
+			commands++
+		}
+	}
+	return commands, services
 }
 
 // observe runs on the terminal output path: it only queues.

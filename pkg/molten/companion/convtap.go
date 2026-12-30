@@ -6,7 +6,8 @@ package companion
 import "strings"
 
 // What an adapter tells the session's timeline besides what the companion reads (timeline.go). Each call does nothing
-// when no conversation view holds the session, so a transcript nobody reads as a conversation pays nothing for them.
+// when no conversation view holds the session, so a transcript nobody reads as a conversation pays nothing for them. Three of
+// them also tell the Context block a name or a count (contextfacts.go), whoever reads the session.
 
 // Timeline is the session's conversation, nil while no conversation view holds it.
 func (s *Session) Timeline() *Timeline {
@@ -131,6 +132,7 @@ func (s *Session) NoteToolInput(id string, input map[string]any) {
 
 // NoteToolResult gives a call its result: the tool's output (a string, or blocks), and whether it failed.
 func (s *Session) NoteToolResult(id string, content any, isError bool) {
+	s.noteContextReadDone(id, isError)
 	if s.tl != nil {
 		s.tl.toolResult(id, content, isError)
 	}
@@ -161,6 +163,7 @@ func (s *Session) NoteToolAnswersById(id string, answers map[string]string) {
 
 // NoteToolTooLarge ends a call whose result record was too large to be read.
 func (s *Session) NoteToolTooLarge(id string) {
+	s.noteContextReadDone(id, false)
 	if s.tl != nil {
 		s.tl.toolTooLarge(id)
 	}
@@ -168,6 +171,7 @@ func (s *Session) NoteToolTooLarge(id string) {
 
 // NoteCompact: the CLI compacted its context here.
 func (s *Session) NoteCompact(at int64) {
+	s.noteContextCompact()
 	if s.tl != nil {
 		s.tl.compact(at)
 	}

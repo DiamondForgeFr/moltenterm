@@ -203,6 +203,8 @@ type Session struct {
 	// token_count).
 	ctxShare int
 	ctxKnown bool
+	// ctx: what the transcript tells of the context's content (contextfacts.go, #3041).
+	ctx contextFacts
 }
 
 func MakeSession() *Session {
@@ -210,7 +212,7 @@ func MakeSession() *Session {
 }
 
 // SetContextShare keeps the share of its context window the session uses, as its transcript says it. It does not change
-// Version: the companion view does not show it, and the conversation's key reads it.
+// Version: the conversation's key and the Context block's revision (contextview.go) read it.
 func (s *Session) SetContextShare(percent int) {
 	s.ctxShare, s.ctxKnown = min(max(percent, 0), 100), true
 }
@@ -256,6 +258,7 @@ func (s *Session) NoteCommand(name string) {
 	if s.firstCommand == "" && name != "" {
 		s.firstCommand = name
 	}
+	s.noteContextCommand(name)
 }
 
 // Title names the session by its first real prompt (FR-SHELL-039), cut short; empty before one.

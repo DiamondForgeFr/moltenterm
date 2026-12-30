@@ -19,7 +19,7 @@ func TestAgentCommandTables(t *testing.T) {
 				t.Errorf("%s: %s twice", agent, c.Action)
 			}
 			seen[c.Action] = true
-			if c.Action == ActionMcpReconnect {
+			if c.Action == ActionMcpReconnect || c.Action == ActionContext {
 				continue
 			}
 			if c.Kind == CommandSlash && (!strings.HasPrefix(c.Text, "/") || strings.ContainsAny(c.Text, " \r\n\x1b")) {
@@ -58,6 +58,19 @@ func TestMcpReconnectTypesTheBrowserServersName(t *testing.T) {
 	}
 	if !c.ClearsLine() {
 		t.Errorf("the line is cleared first, so an unsent draft must be refused by moltenagentinput")
+	}
+}
+
+// #3041: the companion's Context block asks Claude Code alone for its account of its context, by one fixed line.
+func TestContextIsOneFixedLineOfClaudeCode(t *testing.T) {
+	c, ok := FindAgentCommand("claude", ActionContext)
+	if !ok || c.Kind != CommandSlash || c.Text != "/context all" || !c.ClearsLine() {
+		t.Fatalf("got %+v", c)
+	}
+	for _, agent := range []string{"codex", "kimi"} {
+		if _, ok := FindAgentCommand(agent, ActionContext); ok {
+			t.Errorf("%s has no command that tells the room of each part", agent)
+		}
 	}
 }
 

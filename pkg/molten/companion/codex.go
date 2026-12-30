@@ -357,6 +357,11 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 	switch kind {
 	case "message":
 		if str(item, "role") != "assistant" {
+			for _, c := range arr(item, "content") {
+				if name := codexSkillFragment(str(asObj(c), "text")); name != "" {
+					s.NoteContextSkill(name)
+				}
+			}
 			return
 		}
 		a.noteCallId(s, "msg", str(item, "id"))
@@ -381,6 +386,7 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 		}
 		a.noteCallId(s, "call", callId)
 		s.AddToolCall(callId, name, args, at)
+		s.NoteContextTool(codexToolName(str(item, "namespace"), name))
 		if shown != nil {
 			s.NoteToolInput(callId, shown)
 		}

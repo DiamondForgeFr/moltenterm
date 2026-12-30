@@ -465,6 +465,9 @@ func (a *KimiAdapter) Parse(rec map[string]any, s *Session) bool {
 		}
 		return true
 	}
+	if kind == "context.apply_compaction" {
+		s.noteContextCompact()
+	}
 	if kimiQuietTypes[kind] {
 		return true
 	}
@@ -521,6 +524,7 @@ func (a *KimiAdapter) parseKimiLoopEvent(event map[string]any, s *Session, at in
 		callId := str(event, "toolCallId")
 		result := obj(event, "result")
 		s.ResolveTool(callId)
+		s.noteContextReadDone(callId, boolean(result, "isError"))
 		async := boolean(result, "async_launched") || boolean(result, "async") || kimiResultField(kimiContentText(result["output"]), "status") == "running"
 		s.SubagentResult(callId, async, boolean(result, "isError"), str(result, "resolvedModel"))
 		if agentId := kimiResultAgentId(result); agentId != "" {
@@ -548,6 +552,7 @@ func (a *KimiAdapter) parseKimiToolCall(event map[string]any, s *Session, at int
 	callId, name := str(event, "toolCallId"), str(event, "name")
 	args := obj(event, "args")
 	s.AddToolCall(callId, name, argsJSON(args), at)
+	s.NoteContextTool(name)
 	s.NoteActivity(name, activityTarget(args), at)
 	if name == "Bash" {
 		s.NoteShellCommand(shellLine(args))
@@ -572,6 +577,10 @@ func (a *KimiAdapter) parseKimiToolCall(event map[string]any, s *Session, at int
 		s.SetTodos(todos)
 	case "Edit", "Write":
 		a.parseKimiFileEdit(callId, name, args, obj(event, "display"), s, at)
+	case "Read":
+		s.NoteContextRead(callId, str(args, "path"))
+	case "Skill":
+		s.NoteContextSkill(str(args, "skill"))
 	case "Agent":
 		description := str(args, "description")
 		if description == "" {

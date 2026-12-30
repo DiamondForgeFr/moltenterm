@@ -185,6 +185,28 @@ example `molten agent send`); keep the rule in Codex's prompt to stop being aske
 command outside its sandbox; to stop being asked, add the command to the sandbox's `excludedCommands` in your own
 settings. The guides MoltenTerm installs tell the agent to do this, and only for `molten` commands.
 
+## A skill or a server turned off for one agent
+
+The companion's **Context** block (also opened from the context figure of the conversation's message field) shows what fills
+the agent's context, and has a switch on each skill and each MCP server the agent can start without. A switch is a choice for
+the agent of **that terminal only, at its next start**: the block says the change waits, and offers to restart the agent and
+resume its conversation, or to undo. The choice stays until the developer switches the part on again or closes the terminal.
+
+Nothing of yours is edited. The choice is a file of names in MoltenTerm's data folder (`molten/agent-choices/`), and the
+launcher hands it to the run through the agent's own per-run options, as arguments and never through a shell:
+
+| Agent | A skill | An MCP server |
+| --- | --- | --- |
+| Claude Code | `skillOverrides` set to `off` in the generated `--settings` file, beside your own overrides | `deniedMcpServers` in the same file |
+| Codex | a `skills.config` rule with `enabled=false` (`-c`) | `enabled=false` in `mcp_servers`, or in the plugin's own entry (`-c`) |
+| Kimi Code and the others | no per-run option: the block says so and has no switch | the same |
+
+A part that a start had to keep is said with its reason: your own flag sets it, your organization's settings keep it on, or it
+is no longer in the configuration. Claude Code cannot turn off one skill of a plugin, and a part your own configuration turns
+off stays off. The command, address, environment and headers of a server are never shown, kept or repeated: only its name, how
+it is reached and its state. Only the developer can use the switches, from MoltenTerm's window: an agent has no command for it.
+`molten agent integration status` lists what the run was started without.
+
 ## Seeing what was added
 
 - **The companion**: an integrated session's bar says **Hooked up by MoltenTerm**. Click it for what this run got,

@@ -28,6 +28,11 @@ const (
 	CompanionUsageGaugesCommand = "moltencompanionusagegauges"
 	// Turn the agent's experimental usage source on (after its confirmation) or off (FR-SHELL-028).
 	CompanionUsageExperimentalCommand = "moltencompanionusageexperimental"
+	// The Context block (FR-LRN-009, #3041): what fills the agent's context, a skill or a server turned off or on for the
+	// agent's next start, and back to what the running one was started with.
+	CompanionContextCommand       = "moltencompanioncontext"
+	CompanionContextSwitchCommand = "moltencompanioncontextswitch"
+	CompanionContextUndoCommand   = "moltencompanioncontextundo"
 	// The plan usage of the whole app, without a block: Brokk's weekly usage (#2074).
 	CompanionUsageGlobalCommand = "moltencompanionusageglobal"
 	// The plan gauges of a block, when its status line relay brings new windows.

@@ -199,6 +199,7 @@ func planMoltenAgentLaunchDry(adapter agentlaunch.LaunchAdapter, real string, ge
 		return report
 	}
 	report.Added, report.Skipped, report.StepAside, report.HoldsApprovals = plan.Added, plan.Skipped, plan.StepAside, plan.HoldsApprovals
+	report.TurnedOff, report.KeptOn = plan.TurnedOff, plan.KeptOn
 	var paths []string
 	for _, f := range plan.Files {
 		paths = append(paths, filepath.Join(agentlaunch.LaunchDir(dataDir), agentlaunch.LaunchFileName(f.Prefix, f.Data)))
@@ -274,10 +275,30 @@ func formatMoltenIntegrationStatus(s MoltenIntegrationStatus) string {
 			fmt.Fprintf(&b, "    - %s: %s\n", item.Name, item.Reason)
 		}
 	}
+	if len(r.TurnedOff) > 0 {
+		b.WriteString("  Turned off for this agent, in MoltenTerm:\n")
+		for _, part := range r.TurnedOff {
+			fmt.Fprintf(&b, "    - %s\n", moltenPartLabel(part.AgentPart))
+		}
+	}
+	for _, part := range r.KeptOn {
+		fmt.Fprintf(&b, "  Still on: %s: %s\n", moltenPartLabel(part.AgentPart), part.Reason)
+	}
 	if s.Running && r.At > 0 {
 		fmt.Fprintf(&b, "  Started %s.\n", time.UnixMilli(r.At).Format("15:04:05"))
 	}
 	return b.String()
+}
+
+func moltenPartLabel(part molten.AgentPart) string {
+	label := "skill " + part.Name
+	if part.Kind == molten.AgentPartServer {
+		label = "MCP server " + part.Name
+	}
+	if part.Plugin != "" {
+		label += " (" + part.Plugin + ")"
+	}
+	return label
 }
 
 func capitalize(s string) string {

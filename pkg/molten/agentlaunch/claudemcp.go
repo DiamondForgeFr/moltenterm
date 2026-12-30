@@ -110,6 +110,9 @@ func planClaudeBrowser(ctx LaunchContext, managed settingsSource, plan *LaunchPl
 	if ctx.MoltenPath == "" {
 		return skip(browserNotInstalled)
 	}
+	if browserIsOff(ctx.Off) {
+		return skip(browserTurnedOff)
+	}
 	mcpArgs := parseClaudeMcpArgs(ctx.Args)
 	if mcpArgs.strict {
 		return skip(say(uimsg.Make("integration.reason.strictmcp", "flag", claudeStrictMcpFlag),

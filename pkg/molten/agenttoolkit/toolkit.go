@@ -68,6 +68,8 @@ type McpServer struct {
 	Scope     string `json:"scope"`
 	Plugin    string `json:"plugin,omitempty"`
 	State     string `json:"state,omitempty"`
+	// PluginKey: the plugin as the agent's configuration names it (name@marketplace), for the companion only (#3041).
+	PluginKey string `json:"-"`
 }
 
 type Skill struct {
@@ -77,6 +79,11 @@ type Skill struct {
 	Plugin      string `json:"plugin,omitempty"`
 	// Hidden: the skill says it is not meant to be typed as a slash command (user-invocable: false).
 	Hidden bool `json:"hidden,omitempty"`
+	// State: StateOff when the developer's own settings turn the skill off.
+	State string `json:"state,omitempty"`
+	// Folder, Path: the skill's folder name, which the agent also calls it by, and its file, for the companion only (#3041).
+	Folder string `json:"-"`
+	Path   string `json:"-"`
 }
 
 // Command is a slash command the session's folders hold as a file (a Markdown file of a commands folder): its name as it
@@ -224,7 +231,7 @@ func readSkills(dir string, scope string, plugin string) []Skill {
 			name = e.Name()
 		}
 		rtn = append(rtn, Skill{Name: name, Description: oneLine(head.Description), Scope: scope, Plugin: plugin,
-			Hidden: head.Invocable != nil && !*head.Invocable})
+			Hidden: head.Invocable != nil && !*head.Invocable, Folder: e.Name(), Path: path})
 	}
 	return rtn
 }

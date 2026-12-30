@@ -15,6 +15,7 @@ import (
 	"sort"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentchoices"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
 )
@@ -46,6 +47,8 @@ type LaunchContext struct {
 	MoltenPath string
 	// Project: the places of the terminal's workspace project, read by PlanProject only.
 	Project ProjectPlaces
+	// Off: the skills and the MCP servers the developer turned off for this terminal's agent (turnedoff.go).
+	Off []agentchoices.Item
 }
 
 // What a planned file is, for the report.
@@ -71,6 +74,9 @@ type LaunchPlan struct {
 	ShownArgs []string
 	Added     []molten.IntegrationItem
 	Skipped   []molten.IntegrationItem
+	// TurnedOff: what this run leaves out of LaunchContext.Off; KeptOn: what it could not leave out, and why.
+	TurnedOff []molten.AgentPartOff
+	KeptOn    []molten.AgentPartOff
 	// HoldsApprovals: the run's own PermissionRequest hook has the budget to wait for the companion's answer (#2474).
 	HoldsApprovals bool
 	StepAside      string

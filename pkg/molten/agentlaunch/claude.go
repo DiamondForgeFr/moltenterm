@@ -479,8 +479,9 @@ func (claudeAdapter) Plan(ctx LaunchContext) (LaunchPlan, error) {
 	ownSessionHookBudget(ctx, hooks)
 	statusLine := planClaudeStatusLine(managed, sources, &plan)
 	readRule := planClaudePictures(ctx, managed, &plan)
-	if len(hooks) > 0 || statusLine != nil || readRule != "" {
-		data, err := claudeSettingsJSON(flag, hooks, statusLine, readRule)
+	off := planClaudeOff(ctx.Off, managed, sources, &plan)
+	if len(hooks) > 0 || statusLine != nil || readRule != "" || !off.empty() {
+		data, err := claudeSettingsJSON(flag, hooks, statusLine, readRule, off)
 		if err != nil {
 			return plan, err
 		}
@@ -532,11 +533,14 @@ func claudeFinalArgs(args claudeArgs, files []PlannedFile, paths []string) []str
 
 // claudeSettingsJSON writes the generated settings: the user's --settings keys, then the hooks appended to theirs
 // per event, the status line, and the permission rule that lets the agent read its pictures (claudepictures.go), added
-// to the rules they allow.
-func claudeSettingsJSON(flag map[string]json.RawMessage, hooks []plannedHook, statusLine map[string]any, allowRule string) ([]byte, error) {
+// to the rules they allow. off: the skills and the servers the developer turned off for this agent (turnedoff.go).
+func claudeSettingsJSON(flag map[string]json.RawMessage, hooks []plannedHook, statusLine map[string]any, allowRule string, off claudeOff) ([]byte, error) {
 	doc := map[string]any{}
 	for k, v := range flag {
 		doc[k] = v
+	}
+	if err := off.writeTo(doc, flag); err != nil {
+		return nil, err
 	}
 	if allowRule != "" {
 		permissions, err := claudePermissionsWith(flag["permissions"], allowRule)

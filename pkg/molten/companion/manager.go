@@ -21,6 +21,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentplan"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenttoolkit"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/molten/subagentwork"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -164,6 +165,8 @@ type CompanionView struct {
 	CommandCounts map[string]int `json:"commandcounts,omitempty"`
 	// Earlier: the pane's earlier sessions, newest first, the one shown left out (#600).
 	Earlier []EarlierSession `json:"earlier,omitempty"`
+	// ContextRev changes with what the Context block shows (contextview.go, #3041): an open block then asks for it again.
+	ContextRev string `json:"contextrev,omitempty"`
 }
 
 type blockInfo struct {
@@ -259,6 +262,12 @@ type Manager struct {
 	publishConversation func(ping ConversationPing)
 	// requests: the records of what MoltenTerm types in the terminals (requests.go), nil without them.
 	requests *agentrequest.Store
+	// The Context block (contextview.go, #3041): how often each block's choices changed, and its agent's skills and servers as
+	// last read. choicesDir: MoltenTerm's data folder, where the choices are kept for the launcher.
+	choiceRevs  map[string]int64
+	inventories map[string]contextInventory
+	choicesDir  string
+	toolkitOf   func(blockId string, agent string, configDir *string, cwd string) agenttoolkit.Toolkit
 
 	// Injected: the agent states, the object store, the event bus, the settings and the clock; replaced in tests.
 	runOf       func(blockId string) (molten.AgentRunInfo, bool)
@@ -454,6 +463,8 @@ func (m *Manager) ForgetBlock(blockId string) {
 	delete(m.refusedTranscripts, blockId)
 	delete(m.plans, blockId)
 	delete(m.subagentPlans, blockId)
+	delete(m.choiceRevs, blockId)
+	delete(m.inventories, blockId)
 	usage.DefaultStatusLineStore.Forget(blockId)
 }
 
@@ -2031,7 +2042,7 @@ func (w *watcher) viewKey() string {
 	if w.session != nil {
 		sv = w.session.Version
 	}
-	return fmt.Sprintf("%d/%d/%d/%d", w.version, sv, w.m.planVersion(w.blockId), w.m.registry().Revision(w.blockId))
+	return fmt.Sprintf("%d/%d/%d/%d/%s", w.version, sv, w.m.planVersion(w.blockId), w.m.registry().Revision(w.blockId), w.contextRevLocked())
 }
 
 func (w *watcher) publishIfChanged() {
@@ -2070,6 +2081,7 @@ func (w *watcher) view(elide bool) CompanionView {
 	}
 	v.MessageText = w.messageText
 	v.Integration = w.integration
+	v.ContextRev = w.contextRevLocked()
 	if w.agent != "" {
 		v.AgentName = molten.AgentDisplayName(w.agent)
 		v.Usage = usage.PageOf(w.agent)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentchoices"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 )
 
@@ -124,6 +125,45 @@ func TestPlanMoltenAgentLaunchBrowser(t *testing.T) {
 	report, args, _ = planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), "/real/claude", []string{"--strict-mcp-config", "x"}, getenv, time.Now())
 	if report.McpConfig != "" || args[0] != "--settings" || !strings.Contains(formatMoltenIntegrationStatus(MoltenIntegrationStatus{Agent: "claude", Running: true, Report: &report}), "MoltenTerm browser: you passed --strict-mcp-config") {
 		t.Fatalf("strict: %q %+v", args, report)
+	}
+}
+
+// FR-LRN-009 (#3041): the launcher reads what the developer turned off for this terminal's agent, hands it over in the run's
+// own settings file and says what it applied. Another terminal's agent is started as before.
+func TestPlanMoltenAgentLaunchTurnsOffTheChoices(t *testing.T) {
+	env, data := launchEnv(t)
+	getenv := func(name string) string { return env[name] }
+	name := `docs"; touch pwned`
+	item := agentchoices.Item{AgentPart: molten.AgentPart{Kind: molten.AgentPartServer, Name: name}, Keys: []string{name}}
+	if _, err := agentchoices.Set(data, "block-1", "claude", item, true); err != nil {
+		t.Fatal(err)
+	}
+	report, args, _ := planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), "/real/claude", []string{"hi"}, getenv, time.Now())
+	if len(report.TurnedOff) != 1 || report.TurnedOff[0].Name != name || len(report.KeptOn) != 0 {
+		t.Fatalf("report %+v", report)
+	}
+	content, err := os.ReadFile(report.Settings)
+	if err != nil || !strings.Contains(string(content), "deniedMcpServers") {
+		t.Fatalf("settings %s (%v)", content, err)
+	}
+	if strings.Contains(strings.Join(args, " "), "pwned") {
+		t.Errorf("the name is on the command line: %q", args)
+	}
+	status := formatMoltenIntegrationStatus(MoltenIntegrationStatus{Agent: "claude", Running: true, Report: &report})
+	if !strings.Contains(status, "Turned off for this agent") || !strings.Contains(status, "MCP server "+name) {
+		t.Errorf("status: %s", status)
+	}
+	env["WAVETERM_BLOCKID"] = "block-2"
+	if report, _, _ = planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), "/real/claude", []string{"hi"}, getenv, time.Now()); len(report.TurnedOff) != 0 {
+		t.Errorf("another terminal's agent: %+v", report.TurnedOff)
+	}
+
+	// Files that cannot be read or written never pass for applied.
+	env["WAVETERM_BLOCKID"] = "block-1"
+	choices := filepath.Join(data, "molten", "agent-choices", "block-1.json")
+	os.WriteFile(choices, []byte("{broken"), 0600)
+	if report, _, _ = planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), "/real/claude", nil, getenv, time.Now()); report.StepAside != "" || len(report.TurnedOff) != 0 {
+		t.Errorf("unreadable choices: %+v", report)
 	}
 }
 

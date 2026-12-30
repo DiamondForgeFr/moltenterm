@@ -38,6 +38,9 @@ const (
 	// which the browser's "Reconnect and share" types when the agent has lost it (#2724). The server's name is fixed in
 	// the row, so no free text is typed.
 	ActionMcpReconnect = "mcpreconnect"
+	// ActionContext: Claude Code's own account of what fills its context, which the companion's Context block asks for on
+	// the developer's click (FR-LRN-009, #3041); not in the command panel. The other agents have no such command.
+	ActionContext = "context"
 )
 
 // How a command is typed.
@@ -98,6 +101,7 @@ var claudeCommands = []AgentCommand{
 	{Action: ActionMcp, Kind: CommandSlash, Text: "/mcp"},
 	// Claude Code 2.1.284 and later take `/mcp reconnect <server>` typed in a session.
 	{Action: ActionMcpReconnect, Kind: CommandSlash, Text: "/mcp reconnect " + mcpbrowser.ServerName},
+	{Action: ActionContext, Kind: CommandSlash, Text: "/context all"},
 }
 
 // Codex's table, read on codex-cli 0.163.0 (testdata/codex-0.163.0-slash-commands.txt, #990): /permissions replaced

@@ -120,6 +120,10 @@ type AgentIntegrationReport struct {
 	Args    []string          `json:"args,omitempty"`
 	Added   []IntegrationItem `json:"added,omitempty"`
 	Skipped []IntegrationItem `json:"skipped,omitempty"`
+	// TurnedOff: the skills and the MCP servers the developer turned off for this agent and the run was started without
+	// (#3041); KeptOn: those the launcher could not turn off, with the reason.
+	TurnedOff []AgentPartOff `json:"turnedoff,omitempty"`
+	KeptOn    []AgentPartOff `json:"kepton,omitempty"`
 	// HoldsApprovals: the run's PermissionRequest hook has the budget to wait for the developer's answer in the companion
 	// (#2474). Set by the launcher; a run started before it existed, or whose hook is the user's own, has none.
 	HoldsApprovals bool   `json:"holdsapprovals,omitempty"`

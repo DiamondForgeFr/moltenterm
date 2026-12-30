@@ -24,7 +24,8 @@ func TestRouteCallers(t *testing.T) {
 	for _, command := range []string{
 		molten.CompanionOpenCommand, molten.CompanionCloseCommand, molten.CompanionPickCommand, molten.CompanionSessionsCommand,
 		molten.CompanionAnswerCommand, molten.CompanionDiffCommand, molten.CompanionUsageCommand, molten.CompanionUsageGaugesCommand,
-		molten.CompanionUsageExperimentalCommand, molten.CompanionImageCommand,
+		molten.CompanionUsageExperimentalCommand, molten.CompanionImageCommand, molten.CompanionContextCommand,
+		molten.CompanionContextSwitchCommand, molten.CompanionContextUndoCommand,
 		// The conversation of a session is read by the window alone, as the companion's own views are.
 		molten.ConversationCommand, molten.ConversationCloseCommand, molten.ConversationAvailableCommand,
 		molten.ConversationEarlierCommand, molten.ConversationRequestCommand, molten.ConversationPictureCommand,

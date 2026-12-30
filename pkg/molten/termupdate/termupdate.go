@@ -95,6 +95,9 @@ type Outcome struct {
 	Command string `json:"command,omitempty"`
 	// Guessed: the agent's session was not known for sure, so its most recent one was reopened.
 	Guessed bool `json:"guessed,omitempty"`
+	// Fresh: nothing was said in the agent's conversation yet, so it started again with nothing to resume (a careful
+	// restart, #3041).
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 // ShellGeneration reads what a job knows of its shell's generation: the one it started with (0 before generations
