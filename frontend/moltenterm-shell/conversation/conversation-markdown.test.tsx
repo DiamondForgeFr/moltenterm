@@ -40,7 +40,9 @@ describe("the agent's Markdown, read safely", () => {
         expect(html).toContain('data-tip="https://example.invalid/guide?a=1"');
         expect(html).toContain('rel="noreferrer noopener"');
         expect(html).toContain('data-clickable=""');
-        expect(html).toMatch(/the guide<\/span> <span class="mt-conv-md-site">example\.invalid<svg/);
+        expect(html).toMatch(
+            /the guide<\/span><span class="mt-conv-md-gap"> <\/span><span class="mt-conv-md-site">example\.invalid<svg/
+        );
         expect(html.match(/<a /g)).toHaveLength(1);
     });
 
