@@ -15,6 +15,7 @@ import { t as translate, useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
+import { OptionNames } from "./option-names";
 import { OutdatedReason, restartDialogSubtitle, TermUpdateOutcome } from "./termupdate-model";
 import { TermUpdates } from "./termupdate-store";
 import { termupdateMessage } from "./termupdate-text";
@@ -132,7 +133,7 @@ export function TermUpdateDialog({
             >
                 {loses ? (
                     <p className="text-warning" data-role="molten-termupdate-losses">
-                        {termupdateMessage(outcome)}
+                        <OptionNames text={termupdateMessage(outcome)} />
                     </p>
                 ) : null}
                 <p className="text-secondary">{t("termupdate.dialog.body", { agent: name })}</p>

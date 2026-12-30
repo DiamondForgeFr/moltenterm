@@ -352,6 +352,18 @@ button.mt-cctx-name:hover {
     flex: 1 1 120px;
 }
 
+.mt-cctx-confirm > p {
+    margin: 0;
+}
+
+/* The restart's question is a row among the block's: it keeps the hairline that the suite's rows have above them, over its
+   rail. */
+.mt-cctx-rows > .mt-cctx-confirm {
+    gap: 10px;
+    padding-block: 8px 10px;
+    border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+}
+
 .mt-cctx-confirm[data-tone="warning"]::before {
     content: "";
     position: absolute;
@@ -360,7 +372,7 @@ button.mt-cctx-name:hover {
     background: var(--mt-state-warning);
 }
 
-/* The two answers of a question stay side by side: with no room beside the text, both go under it. */
+/* The buttons of a row stay side by side: with no room beside the text, both go under it. */
 .mt-cctx-buttons {
     display: flex;
     flex: none;

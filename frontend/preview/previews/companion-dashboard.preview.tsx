@@ -20,8 +20,8 @@
 // (#2906), ?place=1|failed where the agent works, a row each, with checks that run or that failed (#3159),
 // ?status=searching|unsupportedagent|unsupportedformat|error the panel of an agent without a session (#3159).
 // ?context=<state> the Context block (#3041): full, unasked, waiting, stopped, codex, kimi, silent, untold, long, kept, plugin,
-// outside, unsure, danger, loading, error, restarting, compact, ask, clearing, question, lost, restarted, compacted, cleared,
-// noreport or refused (companion-context-mock.ts), &ctxopen=skills,servers the rows that start open and &reveal=1 the block
+// outside, unsure, danger, loading, error, restarting, compact, ask, clearing, question, lost, lostmore, restarted, compacted,
+// cleared, noreport or refused (companion-context-mock.ts), &ctxopen=skills,servers the rows that start open and &reveal=1 the block
 // asked for by the message field's figure.
 
 import { ClientModel } from "@/app/store/client-model";

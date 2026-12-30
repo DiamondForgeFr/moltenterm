@@ -54,7 +54,8 @@ describe("the confirmation of an update that restarts the agent", () => {
     it("says what the restart would lose, and leaves the focus on Cancel", () => {
         const html = draw({ losses: Losses, messagetext: LostText });
         expect(html).toContain('data-role="molten-termupdate-losses"');
-        expect(html).toContain("--disallowedTools, --settings");
+        expect(html.replace(/<[^>]*>/g, "")).toContain("--disallowedTools, --settings");
+        expect(html.match(/data-option-name/g)).toHaveLength(2);
         const [cancel, go] = buttons(html);
         expect(cancel).toContain("autofocus");
         expect(go).not.toContain("autofocus");
