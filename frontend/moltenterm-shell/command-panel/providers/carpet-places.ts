@@ -11,6 +11,7 @@ import { formatShortcutById } from "../../shortcuts/format";
 import type { View360Model } from "../../view360/view360-model";
 import { headerPlacement } from "../../view360/view360-places";
 import { CommandProvider, PanelContext, PanelItem, PanelSection } from "../panel-types";
+import { hasAgentBar } from "./agent-panel";
 
 function view360Of(): View360Model {
     return getLayoutModelForStaticTab()?.moltenView360 ?? null;
@@ -128,5 +129,7 @@ export const CarpetPlacesProvider: CommandProvider = {
     id: "molten-places",
     kind: "molten",
     order: 10,
+    // An agent's panel has the carpet in its section "This panel" (agent-panel.ts), which opens the whole chooser.
+    when: (ctx) => !hasAgentBar(ctx),
     sections: carpetPlacesSections,
 };

@@ -15,6 +15,7 @@
 
 import { registerCommandProvider } from "../panel-registry";
 import { AgentProvider } from "./agent";
+import { AgentConnectionsProvider, ThisPanelProvider } from "./agent-panel";
 import { BrowserProvider } from "./browser";
 import { CarpetPlacesProvider } from "./carpet-places";
 import { DeveloperProvider } from "./developer";
@@ -32,6 +33,8 @@ export function registerBuiltinCommandProviders() {
     }
     registered = true;
     registerCommandProvider(AgentProvider);
+    registerCommandProvider(AgentConnectionsProvider);
+    registerCommandProvider(ThisPanelProvider);
     registerCommandProvider(TerminalProvider);
     registerCommandProvider(PreviewProvider);
     registerCommandProvider(BrowserProvider);

@@ -19,9 +19,9 @@ import { Look, LookState } from "./look-model";
 import { LookStore } from "./look-store";
 import "./look.css";
 
-// Under this header width the switch keeps its icons only: the words of both segments and the header's own buttons do
-// not fit one row, and the panel's name must keep its room.
-export const LookIconsOnlyPx = 460;
+// Under this width of the bar's content (a panel of 560 px, less the bar's 16 px of padding) the switch keeps its icons
+// only: the words of both segments do not fit one row with the agent's name, its model and its state.
+export const LookIconsOnlyPx = 544;
 
 export function useLook(blockId: string): LookState {
     const store = LookStore.getInstance();

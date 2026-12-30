@@ -23,6 +23,7 @@ import * as jotai from "jotai";
 import * as React from "react";
 import { TermStage } from "../../../moltenterm-shell/conversation/conversation-layer"; // MOLTENTERM-PATCH (#3068)
 import { useLook } from "../../../moltenterm-shell/conversation/look-switch"; // MOLTENTERM-PATCH (#3068)
+import { useTermGround } from "../../../moltenterm-shell/header/agent-ground"; // MOLTENTERM-PATCH (#3159)
 import { CssTreeLoadedAtom } from "../../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
 import { AgentOriginBanner, OriginMetaKey } from "../../../moltenterm-shell/reviews/agent-origin"; // MOLTENTERM-PATCH (#758)
 import { AgentSlotBanner } from "../../../moltenterm-shell/sidebar/agent-slot"; // MOLTENTERM-PATCH (#1184)
@@ -204,7 +205,9 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     const isFocused = jotai.useAtomValue(model.nodeModel.isFocused);
     const isMI = jotai.useAtomValue(tabModel.isTermMultiInput);
     jotai.useAtomValue(CssTreeLoadedAtom); // MOLTENTERM-PATCH (#2846): a background with a URL draws once css-tree has loaded
-    const conversationInFront = useLook(blockId).displayed === "conversation"; // MOLTENTERM-PATCH (#3068)
+    const look = useLook(blockId).displayed; // MOLTENTERM-PATCH (#3068)
+    const conversationInFront = look === "conversation"; // MOLTENTERM-PATCH (#3068)
+    const ground = useTermGround(blockId, model, look); // MOLTENTERM-PATCH (#3159)
     const isBasicTerm = termMode != "vdom" && blockData?.meta?.controller != "cmd"; // needs to match isBasicTerm
 
     // search
@@ -403,7 +406,15 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     );
 
     return (
-        <div className={clsx("view-term", "term-mode-" + termMode)} ref={viewRef} onContextMenu={handleContextMenu}>
+        <div
+            className={clsx("view-term", "term-mode-" + termMode)}
+            ref={viewRef}
+            onContextMenu={handleContextMenu}
+            // MOLTENTERM-PATCH (#3159): under an agent's bar the terminal paints its own background, not the frame
+            style={ground.style}
+            data-mt-term-ground={ground.style != null || undefined}
+            data-mt-dark-surface={ground.dark || undefined}
+        >
             {termBg && <div key="term-bg" className="absolute inset-0 z-0 pointer-events-none" style={termBg} />}
             <TermResyncHandler blockId={blockId} model={model} />
             <TermThemeUpdater blockId={blockId} model={model} termRef={model.termRef} />

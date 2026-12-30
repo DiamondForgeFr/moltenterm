@@ -2035,11 +2035,8 @@
         },
         "stateLine": "{name} : {state}",
         "modelTitle": "Modèle : {model}",
-        "modelClick": "Cliquez pour changer de modèle",
         "modelUnavailable": "{model} n'est pas disponible avec ce compte : choisissez un autre modèle",
-        "modelUnavailableClick": "Cliquez pour choisir un autre modèle",
         "effortTitle": "Effort : {effort}",
-        "effortClick": "Cliquez pour changer le niveau d'effort",
         "viaProvider": "{agent} via {provider}",
         "providerTitle": "{agent} envoie ses requêtes à {host}, pas à {native}",
         "providerHostTitle": "{agent} envoie ses requêtes à {host}",
@@ -2583,8 +2580,6 @@
             "notThis": "Pas cette session ?"
         },
         "started": "démarrée {time}",
-        "guessedSuffix": "(devinée)",
-        "sessionLine": "Session : {title}",
         "noPromptYet": "(pas encore de prompt)",
         "viewName": "Compagnon",
         "startHere": "Lancer {name} ici",
@@ -4490,7 +4485,62 @@
             "copied": "Lien copié"
         }
     },
+    "agentBar": {
+        "name": {
+            "onBranch": "{name}, dans {project}, sur {branch}",
+            "inProject": "{name}, dans {project}"
+        },
+        "model": {
+            "click": "Cliquez pour choisir le modèle et l'effort",
+            "inTerminal": "Le modèle de {agent} se choisit dans son terminal",
+            "unknown": "{name} n'a pas encore dit sur quel modèle il tourne",
+            "choose": "Modèle et effort de {name}",
+            "ownList": "{agent} ne prend son modèle que dans sa propre liste, qui s'ouvre dans le terminal.",
+            "inTheTerminal": "dans le terminal"
+        },
+        "effort": {
+            "low": "faible",
+            "medium": "moyen",
+            "high": "élevé",
+            "xhigh": "très élevé",
+            "max": "maximum"
+        },
+        "effortName": {
+            "low": "Faible",
+            "medium": "Moyen",
+            "high": "Élevé",
+            "xhigh": "Très élevé",
+            "max": "Maximum"
+        },
+        "state": {
+            "approval": "attend votre accord",
+            "answer": "attend votre réponse",
+            "waits": "attend",
+            "go": "Cliquez pour aller à sa question"
+        },
+        "links": {
+            "one": "{count} connexion de l'agent à voir",
+            "other": "{count} connexions de l'agent à voir"
+        }
+    },
     "cmdpanel": {
+        "thisPanel": {
+            "title": "Ce panneau",
+            "connection": "Connexion",
+            "local": "locale",
+            "carpet": "Ranger sur le tapis",
+            "pinned": "épinglé",
+            "relaunch": "Relancer le terminal",
+            "relaunchDetail": "arrête {name}",
+            "relaunchAsk": "{name} tourne dans ce terminal. Le relancer arrête l'agent ; sa session reste dans son historique.",
+            "relaunchDo": "Relancer"
+        },
+        "agentConnections": {
+            "label": "Connexions de l'agent",
+            "one": "{count} à voir",
+            "other": "{count} à voir"
+        },
+        "changeAccount": "Changer de compte",
         "agent": {
             "interrupt": "Interrompre",
             "newConversation": "Nouvelle conversation",
@@ -9057,7 +9107,6 @@
             "waiting": "En attente",
             "asks": "{name} demande : {question}",
             "waitingForYou": "{name} vous attend",
-            "go": "Aller",
             "error": "Erreur",
             "stoppedOnError": "{name} s'est arrêté sur une erreur",
             "missingWorktree": "Worktree manquant",
@@ -9086,7 +9135,6 @@
                 "clickForOptions": "Cliquez pour les options de la session."
             },
             "terminal": "Terminal",
-            "onHost": "sur {host}",
             "clickForCompanion": "Cliquez pour le compagnon d'agent ({shortcut})",
             "connectedTo": "Connecté à {connection}",
             "connectedLocal": "Connecté à cet ordinateur",

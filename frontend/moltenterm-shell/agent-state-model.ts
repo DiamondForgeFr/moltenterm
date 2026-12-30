@@ -530,7 +530,7 @@ export function agentModelEffortLabel(info: AgentStateInfo): string {
     return effort ? `${model} · ${effort}` : model;
 }
 
-// The header's two click targets (#573): the model, which opens the Model choice, and the effort, which opens Effort;
+// The two halves of that label, for the bar of an agent, whose one button says both (#573, #3159);
 // "" for a part the agent did not report.
 export function agentModelPart(info: AgentStateInfo): string {
     return (info?.modelname || info?.model || "").trim();
@@ -550,27 +550,6 @@ export function agentModelUnavailableLine(info: AgentStateInfo): string {
         return "";
     }
     return t("agent.modelUnavailable", { model });
-}
-
-export function agentModelTitle(info: AgentStateInfo): string {
-    const label = agentModelPart(info);
-    if (!label) {
-        return "";
-    }
-    if (info.modelunavailable) {
-        return [agentModelUnavailableLine(info), t("agent.modelUnavailableClick")].join("\n");
-    }
-    const model =
-        info.model && info.modelname && info.model !== info.modelname ? `${info.modelname} (${info.model})` : label;
-    return [t("agent.modelTitle", { model }), t("agent.modelClick")].join("\n");
-}
-
-export function agentEffortTitle(info: AgentStateInfo): string {
-    const effort = agentEffortPart(info);
-    if (!effort) {
-        return "";
-    }
-    return [t("agent.effortTitle", { effort }), t("agent.effortClick")].join("\n");
 }
 
 // What the header says next to the agent: project and branch, when the pane's folder is known.

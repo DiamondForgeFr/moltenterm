@@ -66,6 +66,39 @@ export function headerPlacement(
     return "carpet";
 }
 
+function chooserAnchor(button: Element): PlacesChooserState["anchor"] {
+    const rect = button?.getBoundingClientRect();
+    return rect == null
+        ? { left: window.innerWidth / 2, right: window.innerWidth / 2 + ChooserWidthPx / 2, bottom: 80 }
+        : { left: rect.left, right: rect.right, bottom: rect.bottom };
+}
+
+// The bar of an agent's panel (#3159) has no carpet button: the row "Store on the carpet" of its Commands and options opens
+// the same chooser, under that button, and this host draws it.
+const AgentBarOwner = "agent-bar";
+
+export function openCarpetChooser(blockId: string, button: Element) {
+    globalStore.set(placesChooserAtom, {
+        blockId,
+        owner: AgentBarOwner,
+        anchor: chooserAnchor(button),
+        button: button ?? undefined,
+    });
+}
+
+export function CarpetChooserHost({ blockId }: { blockId: string }) {
+    const chooser = useAtomValue(placesChooserAtom);
+    const view360 = currentView360();
+    if (view360 == null || chooser?.blockId !== blockId || chooser.owner !== AgentBarOwner) {
+        return null;
+    }
+    return (
+        <Suspense fallback={null}>
+            <PlacesChooser view360={view360} state={chooser} />
+        </Suspense>
+    );
+}
+
 export const CarpetHeaderButton = memo(({ blockId }: { blockId: string }) => {
     useLocale();
     const view360 = currentView360();
@@ -113,12 +146,12 @@ export const CarpetHeaderButton = memo(({ blockId }: { blockId: string }) => {
             }
             const button = (e?.currentTarget ?? e?.target) as Element;
             const element = button?.closest?.("button");
-            const rect = element?.getBoundingClientRect();
-            const anchor =
-                rect == null
-                    ? { left: window.innerWidth / 2, right: window.innerWidth / 2 + ChooserWidthPx / 2, bottom: 80 }
-                    : { left: rect.left, right: rect.right, bottom: rect.bottom };
-            globalStore.set(placesChooserAtom, { blockId, owner, anchor, button: element ?? undefined });
+            globalStore.set(placesChooserAtom, {
+                blockId,
+                owner,
+                anchor: chooserAnchor(element),
+                button: element ?? undefined,
+            });
         },
     };
     // Pressing the button must not focus the panel: in a panel without focus the header then reflows and the button

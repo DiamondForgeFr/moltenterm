@@ -556,17 +556,6 @@ export function sessionTitle(session: CompanionSession): string {
     });
 }
 
-// The line the terminal's agent label adds to its tooltip while its companion shows a session, so the terminal and
-// its companion match at a glance.
-export function sessionTooltipLine(session: CompanionSession, now: number): string {
-    if (session == null) {
-        return null;
-    }
-    const started = startedLabel(session.started, now);
-    const guessed = session.linkedby === "guessed" ? ` ${t("companion.guessedSuffix")}` : "";
-    return `${t("companion.sessionLine", { title: sessionTitle(session) })}${started ? ` · ${started}` : ""}${guessed}`;
-}
-
 export function candidateTitle(c: CompanionCandidate): string {
     if (c.prompt) {
         return c.prompt;

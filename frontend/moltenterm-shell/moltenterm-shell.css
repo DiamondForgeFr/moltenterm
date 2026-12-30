@@ -26,6 +26,18 @@
     background-color: var(--mt-surface-term);
 }
 
+/* A terminal under an agent's bar (header/agent-ground.ts, FR-CONV-001, #3159) paints its own background: the frame paints
+   none, so what shows through a see-through terminal is what always did, and the bar stands on the app's surface. The
+   colour is laid as a layer, so that in light the terminal surface can stand under it. */
+.view-term[data-mt-term-ground] {
+    background-image: linear-gradient(var(--mt-term-ground), var(--mt-term-ground));
+    border-radius: 0 0 var(--mt-panel-radius) var(--mt-panel-radius);
+}
+
+.mt-light .view-term[data-mt-dark-surface] {
+    background-color: var(--mt-surface-term);
+}
+
 /* The panel is a clean card whose content reaches its edge (DS-SHELL-124, #1216): no 1 px ring of padding around it,
    and its outlines are inner light drawn over the content along the radius, never a border, so a panel's outer size
    and the gaps between panels are the same focused or not, whatever the panel's type. */
@@ -43,7 +55,7 @@
 }
 
 /* Every panel draws the same 1 px inset edge at the same place, and focus changes only its colour (DS-SHELL-127,
-   #1220). The neutral edge must stand out from the window background in the gap, not only from the panel: a faint one
+   #1220): a thin line, with no glow inside it (FR-CONV-001, #3159). The neutral edge must stand out from the window background in the gap, not only from the panel: a faint one
    (7 % white) came out darker than the gap, so the eye placed the unfocused panel's edge one pixel further out than
    the focused one's accent edge, and the gap looked narrower on the focused side. */
 .block.block-frame-default .block-mask,
@@ -54,9 +66,7 @@
 
 .block.block-frame-default.block-focused:not(.block-preview) .block-mask,
 .block.block-frame-default.block-focused.block-no-highlight:not(.block-preview) .block-mask {
-    box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--mt-place) 55%, transparent),
-        inset 0 0 12px -4px color-mix(in srgb, var(--mt-place) 45%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-place) 55%, transparent);
 }
 
 /* Only the focused panel shows its whole header (FR-SHELL-086): the others keep their glyph, their name, their state
@@ -536,49 +546,27 @@
 }
 
 /* Heat states (DS-SHELL-014): blockframe.tsx mirrors the pane's agent state (DS-SHELL-011) in data-mt-agent-state.
-   Working glows faintly incandescent (FR-SHELL-116: never the action's orange), waiting holds a static violet edge, an
-   error a static ember one, done cools back to neutral. The overlay sits 1px inside the frame so it never covers the
-   focus border.
-   Never colour alone: the states also differ by form. Working (and done, as it cools) is a diffuse glow without an
-   edge; waiting and error are a solid 2px edge without a glow. None of them moves (#473): the glow is the largest working mark, and breathing it cost a
-   frame at every display refresh; the panel header's segment carries the motion on the shared beat. */
-.block.block-frame-default[data-mt-agent-state]::after {
-    --mt-heat: transparent;
+   Waiting holds a static violet edge, an error a static ember one. The overlay sits 1px inside the frame so it never
+   covers the focus border.
+   Working draws nothing on the panel (FR-CONV-001, #3159): it glowed over the whole text the developer reads. The line under
+   the header (header/header.css) says it, on the shared beat, and the dominoes do in the conversation. */
+.block.block-frame-default:is([data-mt-agent-state="waiting"], [data-mt-agent-state="error"])::after {
     content: "";
     position: absolute;
     inset: 1px;
     border-radius: var(--mt-radius-panel);
     pointer-events: none;
     z-index: var(--zindex-block-mask-inner);
-    box-shadow: inset 0 0 24px -2px color-mix(in srgb, var(--mt-heat) 45%, transparent);
-    opacity: 0;
-    transition: opacity var(--mt-duration-glow) var(--mt-ease);
-}
-
-.block.block-frame-default[data-mt-agent-state="working"]::after {
-    --mt-heat: var(--mt-state-running);
-    opacity: 0.85;
-}
-
-/* A finished pane visibly cools instead of switching off. An animation, not the opacity transition: Chromium starts
-   no transition when the breathing animation is removed in the same style change. */
-.block.block-frame-default[data-mt-agent-state="done"]::after {
-    --mt-heat: var(--mt-state-running);
-    animation: mt-heat-cool 1.6s ease-out forwards;
+    box-shadow: inset 0 0 0 2px var(--mt-heat);
 }
 
 .block.block-frame-default[data-mt-agent-state="waiting"]::after {
     --mt-heat: var(--mt-state-waiting);
-    box-shadow: inset 0 0 0 2px var(--mt-heat);
-    opacity: 1;
-    animation: none;
 }
 
 .block.block-frame-default[data-mt-agent-state="error"]::after {
     --mt-heat: var(--mt-state-blocked);
-    box-shadow: inset 0 0 0 2px var(--mt-heat);
     opacity: 0.85;
-    animation: none;
 }
 
 /* The state marks (FR-SHELL-116, state-mark.tsx) are the suite's StatusDot (suite/labels.css, #2645): each state has its
@@ -587,21 +575,6 @@
    halo. The arc turns a quarter on each working beat (mt-beat-turn, #473: no animation of its own) and stands still
    without it (reduced motion, the view not active): a three-quarter ring, still apart from a filled action.
    --df-status-dot-size sets the size, 8 px at least. */
-@keyframes mt-heat-cool {
-    from {
-        opacity: 0.8;
-    }
-    to {
-        opacity: 0;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .block.block-frame-default[data-mt-agent-state]::after {
-        animation: none;
-        transition: none;
-    }
-}
 
 /* The browser panel's load line under the address bar (#210): the webview reports no progress, so it sweeps. */
 .molten-browser-progress-bar {
@@ -722,12 +695,10 @@
 /* FR-PERF-009-AC4: the running indicators stay visible but stand still whenever this view is not the active one (the
    window unfocused or minimised, another tab or workspace on screen): the tab activity model sets data-mt-motion on
    the root (tab-activity.ts). An infinite animation makes Chromium draw a frame at every display refresh even where
-   nobody looks. The heat glow's one-shot cool-down stands still too. */
+   nobody looks. */
 :root[data-mt-motion="still"] .mt-step-blink,
 :root[data-mt-motion="still"] .mt-step-ping,
-:root[data-mt-motion="still"] .mt-step-spin,
-:root[data-mt-motion="still"] .block.block-frame-default[data-mt-agent-state]::after,
-.prefers-reduced-motion .block.block-frame-default[data-mt-agent-state]::after {
+:root[data-mt-motion="still"] .mt-step-spin {
     animation: none;
 }
 

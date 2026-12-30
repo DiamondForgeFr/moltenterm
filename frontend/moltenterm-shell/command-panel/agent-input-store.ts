@@ -45,7 +45,7 @@ export class AgentInputs {
         return known?.info ?? null;
     }
 
-    // Fresh facts before the panel opens on one of the section's choices (the header's model and effort, #573), so it
+    // Fresh facts before the panel opens on one of the section's choices (the menu under an agent's bar, #573, #3159), so it
     // opens with its options and the current one selected; never waits longer than a moment.
     async ready(blockId: string, maxWaitMs = 400): Promise<void> {
         const known = this.infos.get(blockId);

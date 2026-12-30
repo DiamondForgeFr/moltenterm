@@ -240,12 +240,10 @@ function PlusMenuButton({ list }: { list: AccountsList }) {
     );
 }
 
-function PaneHeader({ title, state }: { title: string; state: Partial<MoltenHeaderState> }) {
+function PaneHeader({ name, state }: { name: string; state: Partial<MoltenHeaderState> }) {
     const full: MoltenHeaderState = {
         blockId: "preview-block",
-        title,
-        titleHint: "",
-        agentTitle: true,
+        title: `${name} · Claude Code`,
         lockedFor: "",
         lockedName: "",
         local: true,
@@ -255,11 +253,20 @@ function PaneHeader({ title, state }: { title: string; state: Partial<MoltenHead
             { key: "project", text: "MoltenTerm" },
             { key: "branch", text: "develop", ahead: 0, dirty: true },
         ],
-        model: "Opus 5.5",
-        modelTitle: "",
-        modelUnavailable: false,
-        effort: "medium",
-        effortTitle: "",
+        agentBar: true,
+        agent: {
+            blockid: "preview-block",
+            agent: "claude",
+            agentname: "Claude Code",
+            firstname: name,
+            state: "idle",
+            version: 1,
+            model: "claude-opus-5-5",
+            modelname: "Opus 5.5",
+            effort: "medium",
+        },
+        project: "MoltenTerm",
+        branch: "develop",
         pill: null,
         working: false,
         termHeader: false,
@@ -268,10 +275,10 @@ function PaneHeader({ title, state }: { title: string; state: Partial<MoltenHead
         ...state,
     };
     return (
-        // Focused, so the header shows its context as the mockup does; an unfocused panel fades it, and keeps the account.
+        // Focused, so the bar shows the model; an unfocused panel fades it, and keeps an account that is not its workspace's.
         <div className="block block-frame-default block-focused" style={{ width: HeaderWidth, height: 66 }}>
             <div className="block-frame-default-inner">
-                <div className="block-frame-default-header">
+                <div className="block-frame-default-header" data-mt-agent-bar>
                     <MoltenHeaderLead
                         state={full}
                         iconElem={
@@ -317,9 +324,9 @@ function HeaderSurface() {
     const space = { "molten:accounts": { claude: "pro" } };
     return (
         <div className="flex flex-col gap-4 pb-48">
-            <PaneHeader title="Aster · Claude Code" state={{ account: null }} />
-            <PaneHeader title="Aster · Claude Code" state={{ account: view("pro", space) }} />
-            <PaneHeader title="Basile · Claude Code" state={{ account: view("perso", space) }} />
+            <PaneHeader name="Aster" state={{ account: null }} />
+            <PaneHeader name="Aster" state={{ account: view("pro", space) }} />
+            <PaneHeader name="Basile" state={{ account: view("perso", space) }} />
         </div>
     );
 }

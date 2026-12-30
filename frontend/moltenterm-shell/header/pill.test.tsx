@@ -169,10 +169,16 @@ describe("working segment (FR-SHELL-052-AC4, NFR-SHELL-027)", () => {
         }
     });
 
-    it("keeps a static track at full width and 40 %, all that shows without the beat", () => {
-        const track = rule(headerCss, ".molten-header-working::before");
-        expect(track).toContain("inset: 0;");
-        expect(track).toContain("opacity: 0.4;");
+    it("lights the whole edge at 40 % without the beat, and nothing but the segment with it (#3159)", () => {
+        const still = rule(headerCss, ".molten-header-working::before");
+        expect(still).toContain("inset: 0;");
+        expect(still).toContain("opacity: 0.4;");
+        expect(rule(headerCss, ':root[data-mt-motion="live"][data-mt-beat] .molten-header-working::before')).toContain(
+            "display: none;"
+        );
+        expect(rule(headerCss, ".molten-header-working::after")).toContain(
+            "background: linear-gradient(90deg, transparent, var(--mt-state-working), transparent);"
+        );
     });
 
     it("never shifts the layout: the header anchors an overlay (NFR-SHELL-029)", () => {

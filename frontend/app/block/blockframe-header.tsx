@@ -23,6 +23,11 @@ import * as React from "react";
 import { blockBodyMenuItems, openHeaderCommandPanel } from "../../moltenterm-shell/command-panel/block-menus";
 import { openCommandPanelFromTrigger } from "../../moltenterm-shell/command-panel/command-panel-store";
 // MOLTENTERM-PATCH (#406): the header's lead (icon, title, muted context), its one Pill and the working segment
+import { AgentLinksHeaderButton } from "../../moltenterm-shell/agent-links/agent-links-button"; // MOLTENTERM-PATCH (#1050, #3022)
+import { LookSwitch } from "../../moltenterm-shell/conversation/look-switch"; // MOLTENTERM-PATCH (#3068)
+import { AgentBarEnd } from "../../moltenterm-shell/header/agent-bar"; // MOLTENTERM-PATCH (#3159)
+import { HeaderCloseButton } from "../../moltenterm-shell/header/header-close-button"; // MOLTENTERM-PATCH (#705)
+import { foldHeader, moreMenuEntries, useHeaderFoldLevel } from "../../moltenterm-shell/header/header-fold"; // MOLTENTERM-PATCH (#1586)
 import {
     MoltenHeaderLead,
     MoltenHeaderPill,
@@ -31,16 +36,12 @@ import {
     useMoltenHeader,
     withoutHeaderPills,
 } from "../../moltenterm-shell/header/panel-header";
-import { AgentLinksHeaderButton } from "../../moltenterm-shell/agent-links/agent-links-button"; // MOLTENTERM-PATCH (#1050, #3022)
-import { LookSwitch } from "../../moltenterm-shell/conversation/look-switch"; // MOLTENTERM-PATCH (#3068)
-import { HeaderCloseButton } from "../../moltenterm-shell/header/header-close-button"; // MOLTENTERM-PATCH (#705)
-import { foldHeader, moreMenuEntries, useHeaderFoldLevel } from "../../moltenterm-shell/header/header-fold"; // MOLTENTERM-PATCH (#1586)
 import { useT } from "../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#623)
 import { anchoredMenuEvent, buttonMenuAnchor } from "../../moltenterm-shell/menu/menu-anchor"; // MOLTENTERM-PATCH (#1439)
 import { formatShortcutById } from "../../moltenterm-shell/shortcuts/format"; // MOLTENTERM-PATCH (#371)
 import { splitPanel } from "../../moltenterm-shell/split/split"; // MOLTENTERM-PATCH (#370)
-import { CarpetHeaderButton } from "../../moltenterm-shell/view360/view360-places"; // MOLTENTERM-PATCH (#616, #1412)
 import { splitDownLabel, splitRightLabel } from "../../moltenterm-shell/split/split-menu"; // MOLTENTERM-PATCH (#370, #623)
+import { CarpetHeaderButton } from "../../moltenterm-shell/view360/view360-places"; // MOLTENTERM-PATCH (#616, #1412)
 import { BlockEnv } from "./blockenv";
 import { BlockFrameProps } from "./blocktypes";
 
@@ -331,6 +332,7 @@ const BlockFrame_Header = ({
         <div
             className="block-frame-default-header"
             data-role="block-header"
+            data-mt-agent-bar={headerState.agentBar || undefined} // MOLTENTERM-PATCH (#3159)
             ref={dragHandleRef}
             onContextMenu={(e) => openHeaderCommandPanel(e, nodeModel.blockId)} // MOLTENTERM-PATCH (#401)
         >
@@ -345,6 +347,7 @@ const BlockFrame_Header = ({
                 preIcon={
                     preIconButton ? <IconButton decl={preIconButton} className="block-frame-preicon-button" /> : null
                 }
+                viewModel={viewModel} // MOLTENTERM-PATCH (#3159)
             />
             {useTermHeader && badge && (
                 <div className="pointer-events-none flex items-center px-1" style={{ color: badge.color || "#fbbf24" }}>
@@ -358,13 +361,21 @@ const BlockFrame_Header = ({
                 error={error}
                 hidePills={headerState.pill != null}
             />
-            <MoltenHeaderPill state={headerState} viewModel={viewModel} />
-            <HeaderEndIcons
-                viewModel={viewModel}
-                nodeModel={nodeModel}
-                blockId={nodeModel.blockId}
-                termHeader={!!useTermHeader && !preview}
-            />
+            {/* MOLTENTERM-PATCH (#3159): a panel that runs an agent has the agent's bar, the same over the terminal and
+                over the conversation: its pill follows the name, and it has its own few buttons */}
+            {headerState.agentBar ? (
+                <AgentBarEnd blockId={nodeModel.blockId} nodeModel={nodeModel} />
+            ) : (
+                <>
+                    <MoltenHeaderPill state={headerState} viewModel={viewModel} />
+                    <HeaderEndIcons
+                        viewModel={viewModel}
+                        nodeModel={nodeModel}
+                        blockId={nodeModel.blockId}
+                        termHeader={!!useTermHeader && !preview}
+                    />
+                </>
+            )}
             <MoltenHeaderWorking state={headerState} />
         </div>
     );

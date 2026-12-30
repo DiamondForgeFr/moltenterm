@@ -15,6 +15,8 @@ import "./header.css";
 
 export type PillProps = {
     label: string;
+    // What a narrow header says instead (agent-bar.css); the tip still says the whole.
+    short?: string;
     tone?: PillTone;
     title?: string;
     dot?: boolean;
@@ -37,6 +39,7 @@ function stop(e: MouseEvent) {
 
 export function Pill({
     label,
+    short,
     tone = "neutral",
     title,
     dot,
@@ -56,6 +59,7 @@ export function Pill({
             {busy ? <DominoLoader /> : null}
             {icon && !busy ? <i className={cn(makeIconClass(icon, false), "molten-pill-icon")} aria-hidden /> : null}
             <span className="molten-pill-label">{label}</span>
+            {short ? <span className="molten-pill-short">{short}</span> : null}
         </>
     );
     if (onClick != null && action == null) {
@@ -71,6 +75,7 @@ export function Pill({
                 }}
                 data-testid={testId}
                 data-tone={tone}
+                data-short={short ? "" : undefined}
             >
                 {body}
             </button>
@@ -82,6 +87,7 @@ export function Pill({
             data-tip={title}
             data-testid={testId}
             data-tone={tone}
+            data-short={short ? "" : undefined}
             role={tone === "neutral" ? undefined : "status"}
         >
             {body}

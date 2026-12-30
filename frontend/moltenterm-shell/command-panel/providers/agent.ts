@@ -9,17 +9,9 @@ import { ActionGate, actionGate, AgentAction, gateMessage } from "../../agent-in
 import { currentFeatureMatrix, type FeatureMatrix } from "../../agent-info/agent-features-model";
 import { agentLabel, AgentStateInfo } from "../../agent-state-model";
 import { t } from "../../i18n/i18n";
-import {
-    agentSection,
-    agentSuggestions,
-    EffortAction,
-    feedbackFor,
-    hasAgentCommands,
-    InterruptAction,
-    ModelAction,
-    PermissionModeAction,
-} from "../agent-commands";
+import { agentSection, agentSuggestions, hasAgentCommands } from "../agent-commands";
 import { AgentInputs } from "../agent-input-store";
+import { agentHandlers } from "../agent-run";
 import { CommandProvider, PanelActionResult, PanelContext, PanelItem, PanelSection } from "../panel-types";
 
 // What a terminal's Agent section offers for an agent MoltenTerm has no command table for (FR-AGC-005): the actions
@@ -36,33 +28,6 @@ const GatedActions: GatedAction[] = [
 // The terminal the commands are typed into: the panel itself, or the one it drives (the Review AI panel's session, #916).
 function agentBlockId(ctx: PanelContext): string {
     return ctx.agentBlockId || ctx.blockId;
-}
-
-async function runAgentCommand(
-    ctx: PanelContext,
-    action: string,
-    opts: { mode?: string; effort?: string; model?: string; confirmedDraft?: boolean } = {}
-): Promise<PanelActionResult> {
-    const result = await AgentInputs.getInstance().send({
-        blockid: agentBlockId(ctx),
-        agent: ctx.agent?.agent,
-        action,
-        mode: opts.mode || undefined,
-        effort: opts.effort || undefined,
-        model: opts.model || undefined,
-        confirmeddraft: opts.confirmedDraft || undefined,
-    });
-    return feedbackFor(
-        result,
-        action,
-        {
-            interrupt: () => runAgentCommand(ctx, InterruptAction),
-            confirmDraft: () => runAgentCommand(ctx, action, { ...opts, confirmedDraft: true }),
-            openModel: () => runAgentCommand(ctx, ModelAction),
-            gotoAgent: ctx.revealAgent,
-        },
-        { mode: opts.mode }
-    );
 }
 
 function gatedItem(gate: ActionGate, agent: AgentStateInfo, def: GatedAction, ctx: PanelContext): PanelItem {
@@ -125,13 +90,12 @@ export function agentProviderSections(ctx: PanelContext): PanelSection[] {
         const gated = unavailableAgentSection(ctx);
         return gated ? [gated] : [];
     }
-    const info = AgentInputs.getInstance().info(agentBlockId(ctx));
-    const section = agentSection(ctx.agent, info, {
-        run: (action) => runAgentCommand(ctx, action),
-        setMode: (mode) => runAgentCommand(ctx, PermissionModeAction, { mode }),
-        setEffort: (effort) => runAgentCommand(ctx, EffortAction, { effort }),
-        setModel: (model) => runAgentCommand(ctx, ModelAction, { model }),
-    });
+    const blockId = agentBlockId(ctx);
+    const section = agentSection(
+        ctx.agent,
+        AgentInputs.getInstance().info(blockId),
+        agentHandlers({ blockId, agent: ctx.agent?.agent, reveal: ctx.revealAgent })
+    );
     return section ? [section] : [];
 }
 

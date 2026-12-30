@@ -171,24 +171,22 @@ describe("place cues on cast iron (FR-SHELL-115)", () => {
 });
 
 describe("heat states (DS-SHELL-014)", () => {
-    it("draws working, waiting and error, and cools done back to neutral", () => {
-        for (const state of ["working", "waiting", "error", "done"]) {
-            expect(shellCss).toContain(`[data-mt-agent-state="${state}"]::after`);
-        }
-        const working = /\[data-mt-agent-state="working"\]::after \{([^}]*)\}/.exec(shellCss)[1];
-        // FR-SHELL-116, decision 2: an agent at work glows incandescent, never the action's orange.
-        expect(working).toContain("--mt-heat: var(--mt-state-running);");
-        // #473: a static glow; the header segment carries the motion on the shared beat.
-        expect(working).not.toContain("animation");
-        expect(shellCss).not.toContain("mt-heat-breathe");
+    it("draws an edge for an agent that waits and for an error, in their own heat", () => {
         expect(shellCss).toMatch(/\[data-mt-agent-state="waiting"\]::after \{[^}]*--mt-state-waiting/);
-        expect(shellCss).toMatch(/\[data-mt-agent-state="done"\]::after \{[^}]*animation: mt-heat-cool[^;]*forwards/);
+        expect(shellCss).toMatch(/\[data-mt-agent-state="error"\]::after \{[^}]*--mt-state-blocked/);
     });
 
-    it("stops the glow animation under reduced motion", () => {
-        expect(shellCss).toMatch(
-            /@media \(prefers-reduced-motion: reduce\) \{\s*\.block\.block-frame-default\[data-mt-agent-state\]::after \{\s*animation: none;/
-        );
+    it("draws nothing over a panel whose agent works or is done: no glow (FR-CONV-001, #3159)", () => {
+        expect(shellCss).not.toContain('[data-mt-agent-state="working"]');
+        expect(shellCss).not.toContain('[data-mt-agent-state="done"]');
+        expect(shellCss).not.toMatch(/\[data-mt-agent-state\]::after/);
+        expect(shellCss).not.toContain("mt-heat-cool");
+    });
+
+    it("draws the focused panel's edge as one thin line, with no glow inside it (#3159)", () => {
+        const focused = /\.block-no-highlight:not\(\.block-preview\) \.block-mask \{([^}]*)\}/.exec(shellCss)[1];
+        expect(focused.match(/inset/g)).toHaveLength(1);
+        expect(focused).toContain("inset 0 0 0 1px");
     });
 
     it("keeps waiting violet and running incandescent distinct from the action's orange", () => {
@@ -200,14 +198,10 @@ describe("heat states (DS-SHELL-014)", () => {
     });
 
     it("tells waiting from working by form, not colour alone", () => {
-        const rule = (state: string) =>
-            new RegExp(`\\[data-mt-agent-state="${state}"\\]::after \\{([^}]*)\\}`).exec(shellCss)[1];
-        for (const state of ["waiting", "error"]) {
-            expect(rule(state)).toContain("box-shadow: inset 0 0 0 2px var(--mt-heat)");
-            expect(rule(state)).toContain("animation: none");
-        }
-        expect(rule("working")).not.toContain("box-shadow");
-        expect(/\[data-mt-agent-state\]::after \{[^}]*box-shadow: inset 0 0 \d+px/.test(shellCss)).toBe(true);
+        // Waiting and an error hold a solid edge round the panel; work is the line under the bar (header/header.css).
+        expect(shellCss).toMatch(
+            /:is\(\[data-mt-agent-state="waiting"\], \[data-mt-agent-state="error"\]\)::after \{[^}]*box-shadow: inset 0 0 0 2px var\(--mt-heat\)/
+        );
     });
 });
 

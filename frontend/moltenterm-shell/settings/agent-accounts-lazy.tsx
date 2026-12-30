@@ -87,9 +87,9 @@ export function AgentReopenLink({ info }: { info: AgentStateInfo }) {
 }
 
 // The account in a pane's header: only mounted while the setting gives an agent two accounts (panel-header.tsx).
-export function HeaderAccount({ blockId, account }: { blockId: string; account: PaneAccountView }) {
+export function HeaderAccount(props: { blockId: string; account: PaneAccountView; onlyOff?: boolean }) {
     const surfaces = useAccountSurfaces(true);
-    return surfaces ? <surfaces.HeaderAccount blockId={blockId} account={account} /> : null;
+    return surfaces ? <surfaces.HeaderAccount {...props} /> : null;
 }
 
 // A menu row's account with its name: the name alone until the tag has loaded.

@@ -18,7 +18,6 @@ import {
     newerView,
     permissionRequest,
     sessionTitle,
-    sessionTooltipLine,
     startedLabel,
     statusMessage,
     todoCounts,
@@ -210,15 +209,5 @@ describe("the session the companion shows (DS-SHELL-060)", () => {
         expect(startedLabel(today, now)).toBe("started 14:32");
         expect(startedLabel(new Date(2026, 9, 5, 9, 3).getTime(), now)).toMatch(/^started .*5.* 09:03$/);
         expect(startedLabel(0, now)).toBe("");
-    });
-
-    it("gives the terminal's agent label a line naming it", () => {
-        expect(
-            sessionTooltipLine({ path: "p", linkedby: "guessed", title: "fix the tests", started: today }, now)
-        ).toBe("Session: fix the tests · started 14:32 (guessed)");
-        expect(sessionTooltipLine({ path: "p", linkedby: "hook", title: "fix the tests" }, now)).toBe(
-            "Session: fix the tests"
-        );
-        expect(sessionTooltipLine(null, now)).toBeNull();
     });
 });

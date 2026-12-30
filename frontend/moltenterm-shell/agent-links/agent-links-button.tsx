@@ -5,6 +5,7 @@
 // menu it opens (agent-links-menu.tsx, about 30 KB of rows and confirmations) loads with the first click, behind the
 // button's own boundary (NFR-PERF-003, bundle.initialJsMB, #3022).
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { memo, useEffect, useRef, useState } from "react";
 import { AgentInfoModel } from "../agent-info/agent-info-store";
@@ -14,12 +15,45 @@ import { onDemandComponent } from "../lazy/component-lazy";
 import { MoltentermNotifications } from "../notifications-store";
 import { SidebarModel } from "../sidebar/sidebar-store";
 import { StateMark } from "../state-mark";
-import { headerBadge, openRequestFor, showLinksIcon, waitingHandoffs } from "./agent-links-model";
+import { headerBadge, linksToSee, openRequestFor, showLinksIcon, waitingHandoffs } from "./agent-links-model";
 import { AgentLinks } from "./agent-links-store";
 
 const LinksMenu = onDemandComponent<{ blockId: string; anchor: Element; onClose: () => void }>(() =>
     import("./agent-links-menu").then((m) => m.LinksMenu)
 );
+
+// The bar of an agent's panel (#3159) draws no plug: its Commands and options carries the row "Agent connections" and a dot
+// while one asks for the developer. How many do.
+export function useAgentLinksToSee(blockId: string): number {
+    const links = useAtomValue(AgentLinks.getInstance().blockAtom(blockId));
+    const notifications = useAtomValue(MoltentermNotifications.getInstance().entriesAtom);
+    return linksToSee(links, waitingHandoffs(notifications, blockId));
+}
+
+// What the plug did for that bar without being drawn: it opens the connections' menu under `anchor` when a notification or
+// the row asks for it (openRequestAtom).
+export function AgentLinksHost({ blockId, anchor }: { blockId: string; anchor: () => Element }) {
+    const store = AgentLinks.getInstance();
+    const openRequest = useAtomValue(store.openRequestAtom);
+    const [open, setOpen] = useState<Element>(null);
+    useEffect(() => {
+        if (!openRequestFor(openRequest, blockId, Date.now())) {
+            return;
+        }
+        store.clearOpenRequest();
+        setOpen(anchor());
+    }, [openRequest, blockId]);
+    return open == null ? null : <LinksMenu blockId={blockId} anchor={open} onClose={() => setOpen(null)} />;
+}
+
+// Where the plug's click led: everything about the agent under the workspace sidebar (FR-SHELL-084), the menu without it.
+export function openAgentConnections(blockId: string) {
+    if (globalStore.get(SidebarModel.getInstance().enabledAtom)) {
+        AgentInfoModel.getInstance().open(blockId);
+        return;
+    }
+    AgentLinks.getInstance().requestOpen({ blockid: blockId });
+}
 
 // The 4th header icon (beside the command panel trigger, magnify and close): on a terminal holding an agent or a
 // MoltenTerm MCP link, with the worst state as its badge.

@@ -33,11 +33,6 @@
     overflow: hidden;
 }
 
-/* The model and the effort are two buttons (#573): their own padding spaces the dot between them. */
-.molten-header-model-effort {
-    gap: 0;
-}
-
 /* The CI verdict is a Tag (#2740): it carries its own padding and never shrinks, so the project and the branch give way
    first (FR-SHELL-160) and the tag is never clipped in the middle. */
 .molten-header-context-part.is-ci {
@@ -193,6 +188,10 @@ button.molten-pill.is-danger:hover {
     text-overflow: ellipsis;
 }
 
+.molten-pill-short {
+    display: none;
+}
+
 .molten-pill-dot {
     width: 6px;
     height: 6px;
@@ -254,10 +253,11 @@ button.molten-header-link:focus-visible {
     align-items: center;
 }
 
-/* While an agent works, a static 2 px track at 40 % runs along the header's bottom edge, and a bright quarter segment
-   hops along it one quarter per working beat (#473, working-beat.ts): in steps, on the clock all the working
-   indicators share, instead of a smooth glide of its own that drew a frame at every display refresh. Without the beat
-   (the view not active, reduced motion: the system's or MoltenTerm's setting) only the track shows. */
+/* While an agent works, a quarter of the header's bottom edge lights up and hops along it, one quarter per working beat
+   (#473, working-beat.ts): in steps, on the clock all the working indicators share, instead of a smooth glide of its own
+   that drew a frame at every display refresh. It fades at both ends, and nothing else of the panel says the work: no glow
+   (FR-CONV-001, #3159). Without the beat (the view not active, reduced motion: the system's or MoltenTerm's setting) the
+   whole edge stands still at 40 %. */
 .molten-header-working {
     position: absolute;
     right: 0;
@@ -283,7 +283,11 @@ button.molten-header-link:focus-visible {
     bottom: 0;
     left: 0;
     width: 25%;
-    background: var(--mt-state-working);
+    background: linear-gradient(90deg, transparent, var(--mt-state-working), transparent);
+    display: none;
+}
+
+:root[data-mt-motion="live"][data-mt-beat] .molten-header-working::before {
     display: none;
 }
 

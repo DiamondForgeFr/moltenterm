@@ -70,7 +70,6 @@ export function waitingPill(agent: AgentStateInfo): HeaderPillSpec {
         label,
         title: question ? t("shell.header.asks", { name, question }) : t("shell.header.waitingForYou", { name }),
         dot: true,
-        action: t("shell.header.go"),
     };
 }
 
