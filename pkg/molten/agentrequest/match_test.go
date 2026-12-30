@@ -35,7 +35,6 @@ func makeBench(t *testing.T) *bench {
 	c := &clock{at: time.UnixMilli(1_800_000_000_000)}
 	b := &bench{t: t, clock: c, store: makeStoreAt(t.TempDir(), c.now),
 		pane: Pane{Agent: testAgent, To: "Jules", Session: testSession, Size: 1000, Run: c.at.Add(-time.Hour).UnixMilli()}}
-	t.Cleanup(b.store.sweeps.Wait)
 	return b
 }
 
@@ -187,7 +186,7 @@ func TestATiedRecordNeverMoves(t *testing.T) {
 	wantRequests(t, b.store.Match(other))
 	// The tie is written: a store read from the disk again knows it, long after the window.
 	b.clock.at = b.clock.at.Add(10 * 24 * time.Hour)
-	reread := &Store{root: b.store.root, now: b.clock.now, books: map[string]*book{}, swept: b.clock.at}
+	reread := &Store{root: b.store.root, now: b.clock.now, books: map[string]*book{}}
 	page := b.read(first)
 	page.From = 900
 	wantRequests(t, reread.Match(page), "o1000")

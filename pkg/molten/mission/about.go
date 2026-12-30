@@ -13,7 +13,9 @@ import (
 // What the Conversation view says of the lines Mission Control has typed in an agent's prompt (FR-CONV-007, #3166).
 
 // aboutAnnotation is the developer's comments with their pictures. The pictures given are the ones written again by
-// decodeAnnotatePicture, never a window's bytes. A page of a private browser gives neither its name nor its pictures.
+// decodeAnnotatePicture, never a window's bytes. A page of a private browser gives the record neither its name nor its
+// pictures; what stays of it, as long as the request (agentrequest.Retention), is the comments and the elements they are
+// on, and the brief, which tells the agent the page's address.
 func aboutAnnotation(f annotateFacts, captures []annotatePicture) agentrequest.Request {
 	page := agentrequest.Mark{Kind: agentrequest.MarkPage, Label: f.pageName(), Branch: f.branch}
 	req := agentrequest.Request{Kind: agentrequest.KindPageComments, Click: true, Whole: &agentrequest.Detail{},

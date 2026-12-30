@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
 )
@@ -19,6 +20,10 @@ import (
 // files only and stops at a size.
 
 const (
+	// FoldersDirName is where the folders of the requests are, in MoltenTerm's data folder (pkg/molten/agenthandoff writes
+	// them); each one's name starts with the time it was made, as FolderTimeLayout writes it.
+	FoldersDirName   = "handoffs"
+	FolderTimeLayout = "20060102-150405"
 	// PicturesDirName is the folder of the comments' pictures, in a request's folder.
 	PicturesDirName = "pictures"
 
@@ -120,10 +125,17 @@ func plainText(data []byte) string {
 	return termtext.RevealHidden(termtext.Plain(strings.ToValidUTF8(string(data), "")))
 }
 
+// KeptPicture is a picture as a comment names it: its name in the request's folder, and the sum of what was written.
+type KeptPicture struct {
+	Name string
+	Sum  string
+}
+
 // KeepPictures writes the comments' pictures in a request's folder, beside its brief, so they are kept and swept with it.
-// It gives the names of the ones written, by comment.
-func KeepPictures(folder string, pictures []Picture) map[int]string {
-	kept := map[int]string{}
+// It gives the ones written, by comment. The sums are taken from the pictures themselves, not read back: the agent can
+// write in that folder too.
+func KeepPictures(folder string, pictures []Picture) map[int]KeptPicture {
+	kept := map[int]KeptPicture{}
 	if len(pictures) == 0 || len(pictures) > maxPictures {
 		return kept
 	}
@@ -137,8 +149,40 @@ func KeepPictures(folder string, pictures []Picture) map[int]string {
 		}
 		name := PictureName(p.N, ext)
 		if err := os.WriteFile(filepath.Join(folder, filepath.FromSlash(name)), p.Data, 0600); err == nil {
-			kept[p.N] = name
+			kept[p.N] = KeptPicture{Name: name, Sum: textSum(string(p.Data))}
 		}
 	}
 	return kept
+}
+
+// SweepFolders removes the folders of the requests made more than Retention ago, their pictures with them. The name says
+// when one was made: its own date moves each time the agent writes in it, which would keep the pictures longer.
+func SweepFolders(root string, now time.Time) {
+	if info, err := os.Lstat(root); err != nil || !info.IsDir() {
+		return
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if now.Sub(folderMade(entry.Name(), info.ModTime())) >= Retention {
+			os.RemoveAll(filepath.Join(root, entry.Name()))
+		}
+	}
+}
+
+func folderMade(name string, changed time.Time) time.Time {
+	if len(name) < len(FolderTimeLayout) {
+		return changed
+	}
+	made, err := time.ParseInLocation(FolderTimeLayout, name[:len(FolderTimeLayout)], time.Local)
+	if err != nil || made.After(changed) {
+		return changed
+	}
+	return made
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"log"
 	"sync"
+	"time"
 )
 
 // The one way a record is made (#3166): the typing path of MoltenTerm (pkg/molten/termupdate) calls Begin just before it
@@ -44,7 +45,7 @@ var (
 func Start(dataDir string, paneOf func(blockId string) Pane, changed func(blockId string)) *Store {
 	store := MakeStore(dataDir)
 	SetLive(store, paneOf, changed)
-	store.sweepSoon()
+	go store.sweepOn(time.NewTicker(sweepEvery).C)
 	return store
 }
 

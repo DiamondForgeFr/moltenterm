@@ -143,7 +143,6 @@ func (m *Manager) Conversation(blockId string, viewId string, since int64) (Conv
 	if !held {
 		w.poke()
 	}
-	w.syncRequests()
 	return w.conversation(since), nil
 }
 
@@ -290,7 +289,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 	var cut bool
 	v.Turns, v.Keys, cut = tl.Turns(since, convReplyBytes)
 	v.Earlier = cut || tl.Earlier()
-	v.Requests = w.requestsNow()
+	v.Requests = w.matchRequests()
 	v.Subagents = convSubagents(w.m.withLeadWork(w.blockId, s.Subagents()))
 	v.Context = w.m.contexts.of(w.blockId, transcriptSessionId(w.path))
 	if v.Context == nil {

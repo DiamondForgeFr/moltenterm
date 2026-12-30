@@ -52,10 +52,8 @@ type ConversationRequestView struct {
 	Request *agentrequest.Kept `json:"request,omitempty"`
 }
 
-// requestLook is what the watcher knows of its conversation's requests. Its fields are guarded by the watcher's lock, but
-// for the call itself, one at a time (watcher.requestLock).
+// requestLook is what the watcher knows of its conversation's requests, guarded by the watcher's lock.
 type requestLook struct {
-	path string
 	list []ConvRequests
 	rev  int64
 
@@ -116,65 +114,63 @@ func (w *watcher) requestRead() agentrequest.Read {
 		Sure: !w.earlier && (w.linkedBy == LinkHook || w.linkedBy == LinkProcess)}
 }
 
-func (w *watcher) readForRequests() (agentrequest.Read, string, bool) {
-	w.lock.Lock()
-	defer w.lock.Unlock()
-	defer w.lockSession()()
+// readForRequests reads what the matching rule needs of the session, its timeline's messages included. The caller holds
+// the watcher's lock and the session's.
+func (w *watcher) readForRequests() (agentrequest.Read, bool) {
 	if w.session == nil || w.path == "" || w.linkedBy == LinkGuessed {
-		return agentrequest.Read{}, "", false
+		return agentrequest.Read{}, false
 	}
 	tl := w.session.Timeline()
 	if tl == nil {
-		return agentrequest.Read{}, "", false
+		return agentrequest.Read{}, false
 	}
 	read := w.requestRead()
 	read.From, read.Messages = tl.developerMessages()
-	return read, w.path, true
+	return read, true
 }
 
-// syncRequests looks for the requests of the conversation again when its messages or the records changed, and once in a
-// while for an outcome line. The loop calls it, and a window's question too, so that a message never shows as the
-// developer's for the time of a look.
+// syncRequests looks for the requests of the conversation, for the loop to tell the windows of a change.
 func (w *watcher) syncRequests() {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	defer w.lockSession()()
+	w.matchRequests()
+}
+
+// matchRequests gives the requests of the conversation as it is now. It looks for them again when its messages or the
+// records changed, and once in a while for an outcome line. The caller holds the watcher's lock and the session's, and an
+// answer takes its messages under the same hold: one read of the session after its requests were looked for would show a
+// line MoltenTerm typed as the developer's. The records take no lock of the companion, so the order is always this one.
+func (w *watcher) matchRequests() []ConvRequests {
 	store := w.m.requests
 	if store == nil {
-		return
+		return nil
 	}
-	w.requestLock.Lock()
-	defer w.requestLock.Unlock()
-	read, path, ok := w.readForRequests()
+	look := &w.requests
+	read, ok := w.readForRequests()
 	if !ok {
-		return
+		look.seen = requestSeen{}
+		look.set(nil)
+		return nil
 	}
-	seen := requestSeen{path: path, agent: read.Agent, from: read.From, run: read.Run, sure: read.Sure, count: len(read.Messages)}
+	seen := requestSeen{path: w.path, agent: read.Agent, from: read.From, run: read.Run, sure: read.Sure, count: len(read.Messages)}
 	if n := len(read.Messages); n > 0 {
 		seen.last = read.Messages[n-1].Key
 	}
 	now := w.m.now()
-	look := &w.requests
 	if look.seen == seen && look.storeRev == store.Rev(w.blockId) && now.Sub(look.at) < requestsLookEvery {
-		return
+		return look.list
 	}
 	found := store.Match(read)
 	look.seen, look.storeRev, look.at = seen, store.Rev(w.blockId), now
-	w.setRequests(path, convRequests(read.Messages, found))
+	look.set(convRequests(read.Messages, found))
+	return look.list
 }
 
-func (w *watcher) setRequests(path string, list []ConvRequests) {
-	w.lock.Lock()
-	defer w.lock.Unlock()
-	if w.requests.path == path && reflect.DeepEqual(w.requests.list, list) {
-		return
+func (look *requestLook) set(list []ConvRequests) {
+	if !reflect.DeepEqual(look.list, list) {
+		look.list, look.rev = list, look.rev+1
 	}
-	w.requests.path, w.requests.list, w.requests.rev = path, list, w.requests.rev+1
-}
-
-// requestsNow is what an answer says; the caller holds the watcher's lock.
-func (w *watcher) requestsNow() []ConvRequests {
-	if w.requests.path != w.path {
-		return nil
-	}
-	return w.requests.list
 }
 
 func convRequests(messages []agentrequest.Message, found map[string]agentrequest.Found) []ConvRequests {
@@ -199,8 +195,11 @@ func (w *watcher) pageRequests(page *ConversationEarlier) {
 	if store == nil || len(page.messages) == 0 {
 		return
 	}
-	read, path, ok := w.readForRequests()
-	if !ok || path != page.path {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	defer w.lockSession()()
+	read, ok := w.readForRequests()
+	if !ok || w.path != page.path {
 		return
 	}
 	read.From, read.Messages = page.from, page.messages

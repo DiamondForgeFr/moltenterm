@@ -1153,8 +1153,7 @@ type watcher struct {
 	// companionWanted: a companion view holds the block, which is who the companion's event is for (the loop's own).
 	companionWanted bool
 	// requests: the requests MoltenTerm typed among the conversation's messages (requests.go).
-	requests    requestLook
-	requestLock sync.Mutex
+	requests requestLook
 }
 
 func makeWatcher(m *Manager, blockId string) *watcher {

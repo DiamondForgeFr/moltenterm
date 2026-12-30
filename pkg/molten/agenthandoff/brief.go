@@ -26,13 +26,11 @@ import (
 // file snapshots in files/ next to it. Nothing is written in a project.
 
 const (
-	HandoffsDirName = "handoffs"
+	// The briefs older than agentrequest.Retention are swept when a new one is written, and by the sweep of the
+	// Conversation view's records, which go with them (FR-CONV-007).
+	HandoffsDirName = agentrequest.FoldersDirName
 	BriefFileName   = "brief.md"
 	SnapshotDirName = "files"
-
-	// Briefs older than this are swept when a new one is written. The Conversation view's record of the request goes with
-	// them (FR-CONV-007).
-	BriefRetention = agentrequest.Retention
 
 	maxGoalLen      = 4000
 	maxContextLen   = 64 * 1024
@@ -374,24 +372,6 @@ func randomId() string {
 	return hex.EncodeToString(buf[:])
 }
 
-// sweepBriefs removes the briefs older than the retention; a failure leaves them for the next write.
-func sweepBriefs(root string, now time.Time) {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil || now.Sub(info.ModTime()) < BriefRetention {
-			continue
-		}
-		os.RemoveAll(filepath.Join(root, entry.Name()))
-	}
-}
-
 // writeBrief writes the brief and its snapshots in the data folder and returns the brief's path. Files outside the
 // receiver's project are copied next to it: the receiver may have no permission to read outside its project, while
 // it must read the brief's folder anyway.
@@ -403,8 +383,8 @@ func writeBrief(dataDir string, from Party, to Party, b Brief, now time.Time) (s
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
 	}
-	sweepBriefs(root, now)
-	dir := filepath.Join(root, fmt.Sprintf("%s-%s-to-%s-%s", now.Format("20060102-150405"), slug(from.callName()), slug(to.callName()), randomId()))
+	agentrequest.SweepFolders(root, now)
+	dir := filepath.Join(root, fmt.Sprintf("%s-%s-to-%s-%s", now.Format(agentrequest.FolderTimeLayout), slug(from.callName()), slug(to.callName()), randomId()))
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return "", err
 	}

@@ -910,19 +910,26 @@ func TestPromptLineStaysShort(t *testing.T) {
 }
 
 func TestSweepOldBriefs(t *testing.T) {
-	root := t.TempDir()
-	old := filepath.Join(root, "old")
-	fresh := filepath.Join(root, "fresh")
-	os.Mkdir(old, 0700)
-	os.Mkdir(fresh, 0700)
-	past := time.Now().Add(-BriefRetention - time.Hour)
-	os.Chtimes(old, past, past)
-	sweepBriefs(root, time.Now())
-	if _, err := os.Stat(old); err == nil {
+	data := t.TempDir()
+	now := time.Now()
+	write := func(at time.Time) string {
+		t.Helper()
+		path, err := writeBrief(data, Party{FirstName: "Camille"}, Party{FirstName: "Jules"}, Brief{Goal: "Check it."}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	old, recent := write(now.Add(-agentrequest.Retention)), write(now.Add(-agentrequest.Retention+time.Hour))
+	if _, err := os.Stat(old); err != nil {
+		t.Fatal("the brief went before its time")
+	}
+	write(now)
+	if _, err := os.Stat(filepath.Dir(old)); err == nil {
 		t.Fatal("old brief kept")
 	}
-	if _, err := os.Stat(fresh); err != nil {
-		t.Fatal("fresh brief removed")
+	if _, err := os.Stat(recent); err != nil {
+		t.Fatal("recent brief removed")
 	}
 }
 

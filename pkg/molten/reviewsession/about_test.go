@@ -5,6 +5,7 @@ package reviewsession
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,6 +50,32 @@ func TestTheReviewsFirstPromptIsARequest(t *testing.T) {
 		t.Fatalf("the first prompt is %+v", got)
 	}
 	m.End(context.Background(), mcpreview.SessionKey{Repo: "Owner/Repo", Number: 7})
+}
+
+// The pull request may move while the agent's command is typed. Only the race detector tells a read of the record made
+// without its lock: run it with -race.
+func TestTheHeadMovesWhileTheCommandIsTyped(t *testing.T) {
+	t.Parallel()
+	f := makeFakeWave()
+	m := MakeManager(f.env(testRepo{}, t.TempDir()))
+	s := &session{rec: record{Id: "r1", Repo: "Owner/Repo", Number: 7, Agent: "claude", Command: "claude --x"}, blockId: "b1", tabId: "tab1"}
+	m.addSession(s)
+	started, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 200 {
+			m.moveHead(s, strings.Repeat("ab"[i%2:i%2+1], 40))
+			if i == 0 {
+				close(started)
+			}
+		}
+	}()
+	<-started
+	m.typeCommand(s, "Review it.")
+	<-done
+	if blockId := <-f.typedCh; f.typed[blockId] != "claude --x" || m.recOf(s).HeadOid != strings.Repeat("b", 40) {
+		t.Fatalf("%q was typed in %s", f.typed[blockId], blockId)
+	}
 }
 
 func TestABriefingSaysWhetherTheDeveloperAskedForIt(t *testing.T) {
