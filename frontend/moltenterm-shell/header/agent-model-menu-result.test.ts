@@ -21,6 +21,7 @@ import { AgentInputs } from "../command-panel/agent-input-store";
 import { type RunningComponent, runComponent, textOf } from "../component-fixture";
 import { type ShownConversation, showConversation } from "../conversation/look-fixture";
 import { takePendingFocus } from "../conversation/look-focus";
+import { LookPours } from "../conversation/look-pour";
 import { LookStore } from "../conversation/look-store";
 import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
@@ -127,6 +128,8 @@ async function openMenu(agent: AgentStateInfo, takes: AgentInputInfo, answers: A
 function terminalComesForward(shown: ShownConversation) {
     expect(shown.write.mock.calls).toEqual([[Blk, "terminal"]]);
     expect(takePendingFocus(Blk, "terminal")).toBe(true);
+    // Every way there is a press of the developer, so the change pours (#3171).
+    expect(LookPours.getInstance().asked.get(Blk)).toEqual({ look: "terminal" });
 }
 
 beforeEach(() => {
@@ -139,6 +142,7 @@ beforeEach(() => {
 afterEach(() => {
     menu?.unmount();
     menu = null;
+    LookPours.resetInstance();
     LookStore.resetInstance();
 });
 

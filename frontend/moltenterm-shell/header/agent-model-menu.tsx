@@ -214,7 +214,8 @@ export function AgentModelMenu({ blockId, agent, anchor, onClose }: AgentModelMe
         settle(result);
     };
 
-    const handlers = agentHandlers({ blockId, agent: agent.agent, reveal: () => showTerminalOf(blockId) });
+    const reveal = () => showTerminalOf(blockId, "developer");
+    const handlers = agentHandlers({ blockId, agent: agent.agent, reveal });
     const groups = modelMenuGroups(agent, info, handlers, t);
     const ownListOnly = !groups.some((g) => g.choices.some((c) => c.run != null && c.id !== OwnListId));
     const onPlaced = useCallback((placed: boolean) => {

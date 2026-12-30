@@ -102,7 +102,7 @@ describe("where the keyboard goes after the developer chose a look", () => {
 describe("what waits for the developer in the terminal itself (#3159)", () => {
     it("brings the terminal in front of the conversation, with the keyboard", async () => {
         const f = await makeFixture();
-        showTerminalOf(Blk);
+        showTerminalOf(Blk, "moltenterm");
         expect(f.write.mock.calls).toEqual([[Blk, "terminal"]]);
         expect(takePendingFocus(Blk, "terminal")).toBe(true);
     });
@@ -110,8 +110,8 @@ describe("what waits for the developer in the terminal itself (#3159)", () => {
     it("changes nothing when the terminal is in front already, nor in a terminal without a conversation", async () => {
         const f = await makeFixture();
         globalStore.set(f.chosen, "terminal");
-        showTerminalOf(Blk);
-        showTerminalOf("another");
+        showTerminalOf(Blk, "moltenterm");
+        showTerminalOf("another", "developer");
         expect(f.write).not.toHaveBeenCalled();
         expect(m.giveFocus).not.toHaveBeenCalled();
         expect(takePendingFocus(Blk, "terminal")).toBe(false);

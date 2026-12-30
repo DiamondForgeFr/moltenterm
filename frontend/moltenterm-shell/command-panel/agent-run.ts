@@ -42,9 +42,10 @@ export async function runAgentAction(
         confirmeddraft: opts.confirmedDraft || undefined,
     });
     // A model command with no model opens the CLI's own list in its terminal, whichever button led to it (the menu's last row,
-    // "Clear and send", "Open the model list"): behind the conversation it would wait for an answer nobody sees.
+    // "Clear and send", "Open the model list"): behind the conversation it would wait for an answer nobody sees. Each of them is
+    // a press of the developer.
     if (action === ModelAction && !opts.model && result?.result === "sent") {
-        showTerminalOf(target.blockId);
+        showTerminalOf(target.blockId, "developer");
     }
     return feedbackFor(
         result,
