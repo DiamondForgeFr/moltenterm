@@ -8,7 +8,6 @@
 // Drawn from companion-context-store.ts, which asks wavesrv when the block opens and when the companion's own events say that
 // something changed, never on a timer. The context figure of the message field brings it into view.
 
-import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -21,6 +20,7 @@ import { MoltenButton } from "../suite/button";
 import { Switch } from "../suite/controls";
 import { EmptyLine } from "../suite/empty-line";
 import { GroupHeader } from "../suite/group-header";
+import { InlineConfirm } from "../suite/inline-confirm";
 import { Callout, Tag } from "../suite/labels";
 import { BlockRows, DominoLoader } from "../suite/suite";
 import { TabActivity } from "../tab-activity";
@@ -238,7 +238,7 @@ function ContextTotal({ view }: { view: ContextView }) {
     const { percent } = view;
     if (percent == null) {
         return (
-            <p className="mt-cctx-total mt-cctx-total-none" data-testid="companion-context-total">
+            <p className="mt-cctx-total mt-cctx-total-untold" data-testid="companion-context-total">
                 {t(view.tells.total ? "companion.context.totalUnknown" : "companion.context.totalUntold")}
             </p>
         );
@@ -261,7 +261,7 @@ function RowValue({ value }: { value: ContextValue }) {
     const t = useT();
     if (value.kind !== "share") {
         return (
-            <span className="mt-cctx-value-none" data-value={value.kind}>
+            <span className="mt-cctx-value-untold" data-value={value.kind}>
                 {t(`companion.context.value.${value.kind}`)}
             </span>
         );
@@ -702,42 +702,16 @@ function Outcome({ model, who }: { model: ContextModel; who: string }) {
     const t = useT();
     const note = useAtomValue(model.noteAtom);
     const question = useAtomValue(model.questionAtom);
-    const askId = useId();
     if (question != null) {
         return (
-            <Callout
-                tone="warning"
-                plain
-                role="alertdialog"
-                aria-labelledby={askId}
-                data-testid="companion-context-question"
-            >
-                <div className="mt-cctx-note">
-                    <p id={askId}>{question.text}</p>
-                    <span className="mt-cctx-buttons">
-                        <MoltenButton
-                            variant="primary"
-                            size="sm"
-                            onClick={act(() => model.answer(true))}
-                            data-testid="companion-context-yes"
-                        >
-                            {t(
-                                question.what === "restart"
-                                    ? "companion.context.restartAnyway"
-                                    : "cmdpanel.agent.clearAndSend"
-                            )}
-                        </MoltenButton>
-                        <MoltenButton
-                            variant="secondary"
-                            size="sm"
-                            onClick={act(() => model.answer(false))}
-                            data-testid="companion-context-no"
-                        >
-                            {t("common.cancel")}
-                        </MoltenButton>
-                    </span>
-                </div>
-            </Callout>
+            <Question
+                text={question.text}
+                yes={t(question.what === "restart" ? "companion.context.restartAnyway" : "cmdpanel.agent.clearAndSend")}
+                no={t("common.cancel")}
+                onAnswer={(yes) => fireAndForget(() => model.answer(yes))}
+                testId="companion-context-question"
+                warns
+            />
         );
     }
     if (note == null) {
@@ -747,6 +721,66 @@ function Outcome({ model, who }: { model: ContextModel; who: string }) {
         <Callout tone={note.tone} plain role="status" data-testid="companion-context-note">
             {note.key ? t(`companion.context.said.${note.key}`, { name: who }) : note.text}
         </Callout>
+    );
+}
+
+// A question of the block: the suite's inline confirm, flat like the rows around it. Its safe answer takes the keyboard,
+// but only from the block or from nowhere: the question can come a moment after the click, and what the developer types
+// elsewhere meanwhile stays there.
+function Question({
+    text,
+    yes,
+    no,
+    onAnswer,
+    testId,
+    warns,
+}: {
+    text: string;
+    yes: string;
+    no: string;
+    onAnswer: (yes: boolean) => void;
+    testId: string;
+    warns?: boolean;
+}) {
+    const safe = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        const at = document.activeElement;
+        if (at == null || at === document.body || safe.current?.closest(".mt-cctx")?.contains(at)) {
+            safe.current?.focus();
+        }
+    }, []);
+    return (
+        <InlineConfirm
+            tone={warns ? "warning" : "neutral"}
+            layout="row"
+            label={text}
+            className="mt-cctx-confirm"
+            onEscape={() => onAnswer(false)}
+            data-testid={testId}
+            actions={
+                <span className="mt-cctx-buttons">
+                    <MoltenButton
+                        variant="primary"
+                        size="sm"
+                        onClick={() => onAnswer(true)}
+                        data-testid={`${testId}-yes`}
+                    >
+                        {yes}
+                    </MoltenButton>
+                    <MoltenButton
+                        ref={safe}
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onAnswer(false)}
+                        data-testid={`${testId}-no`}
+                    >
+                        {no}
+                    </MoltenButton>
+                </span>
+            }
+        >
+            {text}
+        </InlineConfirm>
     );
 }
 
@@ -804,7 +838,13 @@ function MakeRoom({ model, view, who }: { model: ContextModel; view: ContextView
                     <DominoLoader />
                 </div>
             ) : clearing ? (
-                <ClearQuestion model={model} />
+                <Question
+                    text={t("companion.context.make.clearAsk")}
+                    yes={t("companion.context.make.clearYes")}
+                    no={t("companion.context.make.clearNo")}
+                    onAnswer={(yes) => (yes ? fireAndForget(() => model.clear()) : model.askClear(false))}
+                    testId="companion-context-clear-ask"
+                />
             ) : (
                 <div className="mt-cctx-act" data-testid="companion-context-clear-row">
                     <p>{t("companion.context.make.clearText")}</p>
@@ -820,49 +860,6 @@ function MakeRoom({ model, view, who }: { model: ContextModel; view: ContextView
                     </MoltenButton>
                 </div>
             )}
-        </div>
-    );
-}
-
-function ClearQuestion({ model }: { model: ContextModel }) {
-    const t = useT();
-    const askId = useId();
-    const keep = useRef<HTMLButtonElement>(null);
-    useEffect(() => keep.current?.focus(), []);
-    return (
-        <div
-            className="mt-cctx-act mt-cctx-ask"
-            role="alertdialog"
-            aria-labelledby={askId}
-            data-testid="companion-context-clear-ask"
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    globalStore.set(model.clearingAtom, false);
-                }
-            }}
-        >
-            <p id={askId}>{t("companion.context.make.clearAsk")}</p>
-            <span className="mt-cctx-buttons">
-                <MoltenButton
-                    variant="primary"
-                    size="sm"
-                    onClick={act(() => model.clear())}
-                    data-testid="companion-context-clear-yes"
-                >
-                    {t("companion.context.make.clearYes")}
-                </MoltenButton>
-                <MoltenButton
-                    ref={keep}
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => model.askClear(false)}
-                    data-testid="companion-context-clear-no"
-                >
-                    {t("companion.context.make.clearNo")}
-                </MoltenButton>
-            </span>
         </div>
     );
 }

@@ -2860,7 +2860,7 @@
             "whynot": {
                 "agent": "{name} ne sait pas démarrer sans une de ses skills ou un de ses serveurs : il n'y a donc rien à éteindre ici.",
                 "launcher": "MoltenTerm n'a pas lancé cet agent lui-même : il ne peut donc pas éteindre une skill ou un serveur pour lui.",
-                "stepaside": "MoltenTerm a laissé ce démarrage tel qu'il a été tapé ({reason}) : il ne peut donc pas éteindre une skill ou un serveur."
+                "stepaside": "MoltenTerm a laissé ce démarrage tel qu'il a été tapé ({reason}) : il ne peut donc pas éteindre une skill ou un serveur."
             },
             "rooms": {
                 "ask": "{name} donne la place de chaque partie quand on la lui demande.",
@@ -14113,9 +14113,9 @@
                 "agentheld": "{agent} tourne toujours : son invite contient un texte non envoyé, que MoltenTerm y a laissé. Envoyez-le ou supprimez-le, puis redémarrez-le avec les réglages actuels.",
                 "noinput": "MoltenTerm n'a pas pu taper dans ce terminal, donc {agent} tourne toujours. Affichez son panneau une fois, puis redémarrez-le avec les réglages actuels.",
                 "shellkept": "{agent} s'est arrêté, mais {program} tourne maintenant dans le terminal, donc son shell a été gardé. Terminez-le, redémarrez-le avec les réglages actuels, puis lancez {agent} avec : {command}",
-                "unsuresession": "MoltenTerm ne peut pas dire quelle conversation {agent} a ici, donc il ne le redémarre pas : la conversation pourrait être perdue.",
-                "subagents": "{agent} a des sous-agents au travail ({count}) : ils s'arrêteraient avec lui. Redémarrez-le une fois qu'ils ont fini.",
-                "commands": "{agent} a laissé des commandes tourner en arrière-plan ({count}) : elles s'arrêteraient avec lui. Redémarrez-le une fois qu'elles ont fini.",
+                "unsuresession": "MoltenTerm ne peut pas dire quelle conversation {agent} a ici, donc il ne le redémarre pas : la conversation pourrait être perdue.",
+                "subagents": "{agent} a des sous-agents au travail ({count}) : ils s'arrêteraient avec lui. Redémarrez-le une fois qu'ils ont fini.",
+                "commands": "{agent} a laissé des commandes tourner en arrière-plan ({count}) : elles s'arrêteraient avec lui. Redémarrez-le une fois qu'elles ont fini.",
                 "services": "Les services que {agent} a laissés tourner ({count}) s'arrêteront avec lui.",
                 "servicesdraft": "Les services que {agent} a laissés tourner ({count}) s'arrêteront avec lui, et un message non envoyé dans son terminal sera effacé.",
                 "donefresh": "Redémarré. {agent} n'avait encore rien à reprendre ({command}).",
@@ -14724,7 +14724,7 @@
             "noimage": "Cette image n'est pas dans la transcription de la session.",
             "context": {
                 "nopart": "{name} ne peut pas être éteint pour cet agent.",
-                "notkept": "Le changement n'a pas pu être gardé : {detail}"
+                "notkept": "Le changement n'a pas pu être gardé : {detail}"
             }
         },
         "conversation": {
@@ -14767,7 +14767,7 @@
                 "managedhooksonlyin": "{where} de votre organisation n'autorise que ses propres hooks",
                 "reviewsession": "une session de revue est en lecture seule : le mode café ne répond jamais à ses demandes",
                 "alreadyyours": "déjà présent chez vous, dans {where}",
-                "offownflag": "vous avez passé votre propre {flag} : il tourne comme vous l'avez réglé",
+                "offownflag": "vous avez passé votre propre {flag} : il tourne comme vous l'avez réglé",
                 "offmanaged": "les réglages de votre organisation le gardent allumé",
                 "offgone": "il n'est plus dans la configuration de l'agent",
                 "turnedoff": "éteint pour cet agent",
