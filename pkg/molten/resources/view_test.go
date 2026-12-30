@@ -50,7 +50,7 @@ func TestTheJsonOfAViewKeepsItsShape(t *testing.T) {
 	groups := map[string][]string{
 		"machine":  {"cores", "cpubusy", "cpupressure", "known", "load1", "load5", "loaded", "memavailable", "memtotal", "percore", "perfcores", "pressure", "swapused", "system"},
 		"reserve":  {"cores", "mem"},
-		"slots":    {"ceiling", "holders", "inuse", "max", "open", "outside", "queued", "threads", "width"},
+		"slots":    {"ceiling", "holders", "inuse", "max", "open", "outside", "queued", "small", "threads", "width"},
 		"agents":   {"available", "max", "measured", "mem", "permem", "permemfrom", "perslot", "perslotfrom", "working"},
 		"settings": {"agents", "freeidle", "reservecores", "reservemem", "slots"},
 		"disk":     {"low"},
