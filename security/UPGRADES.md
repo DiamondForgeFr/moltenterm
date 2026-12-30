@@ -151,6 +151,18 @@ The minimatch override then moved to 11.0.8 (#2738: GHSA-cf2h-pxjq-68xw, GHSA-c8
 to 11.0.10 (#2830: GHSA-3924-r96c-gp9w, a proto key bypassing the shared matcher cache's weighting), both patches of the 11.0 line
 with the same dependencies and the same API.
 
+It then moved to 11.0.25 (#3164: GHSA-p9q2-3w37-w9wr, the row merge keyed every row again after each merged portion).
+11.0.25 is the first fixed release and the oldest one (2026-12-25); 11.0.26 to 11.0.31, published over the four days
+after it, change matching rules and fix no published advisory. The package now loads a bundled, minified build
+(`dist/*/index.min.js`) with the same exports, and asks for `brace-expansion ^5.1.6` and
+`@isaacs/nonrecursive-glob-match ^1.1.13`, which only it uses. 11.0.10 and 11.0.25 gave the same answer to 3,330,288
+`Minimatch#match` calls: 36 patterns (the ones of `electron-builder.config.cjs`, electron-builder's own excludes and
+brace and extglob forms), the options the consumers pass, with and without `partial`, over every tracked file and
+folder and a set of packaged paths. The advisory's 6.5 KB pattern compiled in 6.7 s on 11.0.10 and 0.6 s on 11.0.25.
+npm 10.9.2 does not move the hoisted copy when the override changes: it adds a nested one per consumer instead
+(`npm install` and `npm update` alike). The three lock entries were set to the registry's versions and integrity, and
+npm settles the result without a change.
+
 semver 7 moved to 7.8.6 for GHSA-rfgr-cjwv-66j6 (#2991). Two consumers hold it back: electron-updater 6.8.9 and
 app-builder-lib 26.17.0 ask for `~7.7.3`, as their newest stable releases on 2026-12-16 do (6.8.12 and 26.18.1), and
 the 7.7 line has no fix. An override scoped to each moves its `>=7.0.0 <8.0.0` requests to `^7.8.6`; the semver 5 and 6
