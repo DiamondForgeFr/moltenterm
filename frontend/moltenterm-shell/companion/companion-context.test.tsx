@@ -291,6 +291,21 @@ describe("a change that waits for the next start (AC-5)", () => {
         expect(html).toContain("Restart anyway");
         expect(html).not.toContain('data-testid="companion-context-restart"');
     });
+
+    it("keeps the answers under the question at every width, each lost option whole, and the hairline above the row", () => {
+        const loses = "The restart does not repeat --disallowedTools or --permission-mode: Hazel may then do more.";
+        const html = draw(waitingContext(Asked), {
+            prepare: (model) =>
+                globalStore.set(model.questionAtom, { text: loses, what: "restart", go: () => Promise.resolve() }),
+        });
+        const [head, body] = html.split('data-testid="companion-context-question"');
+        expect(head.split("<").pop() + body.split(">")[0]).toContain('data-layout="stack"');
+        const [question, answers] = body.split('<div class="df-confirm-actions" data-align="start">');
+        expect(text(question)).toContain("--permission-mode: ");
+        expect(question.match(/data-option-name/g)).toHaveLength(2);
+        expect(answers).toContain('data-testid="companion-context-question-yes"');
+        expect(css).toMatch(/\.mt-cctx-rows > \.mt-cctx-confirm \{[^}]*border-top: 1px solid/);
+    });
 });
 
 describe("making room (AC-6)", () => {
@@ -303,6 +318,7 @@ describe("making room (AC-6)", () => {
             prepare: (model) => globalStore.set(model.clearingAtom, true),
         });
         expect(asking).toContain('role="alertdialog"');
+        expect(asking).toContain('data-layout="row"');
         expect(asking).toContain("Empty the conversation? You can resume it later from the history.");
         expect(asking).toContain('data-testid="companion-context-clear-ask-yes"');
         expect(asking).toContain('data-testid="companion-context-clear-ask-no"');

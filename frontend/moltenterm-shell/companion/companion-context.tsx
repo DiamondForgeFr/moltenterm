@@ -25,6 +25,7 @@ import { Callout, Tag } from "../suite/labels";
 import { BlockRows, DominoLoader } from "../suite/suite";
 import { TabActivity } from "../tab-activity";
 import { getHomeDir } from "../tab-identity-ui";
+import { OptionNames } from "../termupdate/option-names";
 import { ago } from "../time-format";
 import { panelActivityAtom, usePanelBlockId } from "../view360/offcarpet-model";
 import { CompanionBlock } from "./companion-block";
@@ -727,6 +728,8 @@ function Outcome({ model, who }: { model: ContextModel; who: string }) {
 // A question of the block: the suite's inline confirm, flat like the rows around it. Its safe answer takes the keyboard,
 // but only from the block or from nowhere: the question can come a moment after the click, and what the developer types
 // elsewhere meanwhile stays there.
+// warns: what a restart loses, however long it is. Its answers sit under it at every width: beside it they leave the
+// sentence a column a few words wide.
 function Question({
     text,
     yes,
@@ -752,7 +755,8 @@ function Question({
     return (
         <InlineConfirm
             tone={warns ? "warning" : "neutral"}
-            layout="row"
+            layout={warns ? "stack" : "row"}
+            actionsAlign="start"
             label={text}
             className="mt-cctx-confirm"
             onEscape={() => onAnswer(false)}
@@ -779,7 +783,13 @@ function Question({
                 </span>
             }
         >
-            {text}
+            {warns ? (
+                <p>
+                    <OptionNames text={text} />
+                </p>
+            ) : (
+                text
+            )}
         </InlineConfirm>
     );
 }

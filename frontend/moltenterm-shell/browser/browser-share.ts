@@ -122,7 +122,7 @@ export type ReconnectLive = { request?: ReconnectRequestView; agentState?: strin
 export type ReconnectActions = {
     start: (agent: ShareAgent, plan: ReconnectPlan) => void;
     cancel: (agent: ShareAgent) => void;
-    // "Restart anyway": the developer agreed to these losses, the ones of the question he read (#3041).
+    // "Restart anyway": the developer agreed to these losses, the ones of the question they read (#3041).
     accept: (agent: ShareAgent, losses: string[]) => void;
     // "Share and tell" once the tab is shared with the agent's new session.
     tell: (agent: ShareAgent, sessionId: string) => void;

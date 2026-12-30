@@ -60,19 +60,43 @@ const Questions: Record<string, ServerText> = {
         code: "termupdate.restart.both",
         parts: {
             first: {
+                code: "termupdate.restart.onlylimits",
+                vars: { agent: "Claude Code", options: "--disallowedTools", last: "--permission-mode" },
+            },
+            then: { code: "termupdate.restart.optionsonly" },
+        },
+    },
+    // The longest one: what stops, what is cleared, and options of which only some can limit the agent.
+    lostmore: {
+        code: "termupdate.restart.both",
+        parts: {
+            first: {
                 code: "termupdate.restart.both",
                 parts: {
                     first: {
-                        code: "termupdate.restart.options",
-                        vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
+                        code: "termupdate.restart.both",
+                        parts: {
+                            first: {
+                                code: "termupdate.restart.servicesdraft",
+                                vars: { agent: "Claude Code", count: "2" },
+                            },
+                            then: {
+                                code: "termupdate.restart.options",
+                                vars: {
+                                    agent: "Claude Code",
+                                    options:
+                                        "--model, --append-system-prompt, --permission-mode, --add-dir, --disallowedTools",
+                                },
+                            },
+                        },
                     },
                     then: {
                         code: "termupdate.restart.limits",
-                        vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
+                        vars: { agent: "Claude Code", options: "--permission-mode, --disallowedTools" },
                     },
                 },
             },
-            then: { code: "termupdate.restart.optionsonly", vars: { agent: "Claude Code" } },
+            then: { code: "termupdate.restart.optionsonly" },
         },
     },
 };

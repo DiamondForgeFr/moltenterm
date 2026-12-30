@@ -13,6 +13,7 @@ import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { DominoLoader } from "../suite/suite";
+import { OptionNames } from "../termupdate/option-names";
 import type { TermUpdateOutcome } from "../termupdate/termupdate-model";
 import { termupdateMessage } from "../termupdate/termupdate-text";
 import { workspaceShownName } from "../workspace-default-name";
@@ -189,7 +190,7 @@ export function UpdateSessionDialog({
         >
             {question != null ? (
                 <div className="text-warning" role="status" data-testid="session-update-losses">
-                    {termupdateMessage(question)}
+                    <OptionNames text={termupdateMessage(question)} />
                 </div>
             ) : null}
             {text.warning ? <div className="text-warning">{text.warning}</div> : null}
@@ -554,7 +555,8 @@ export function BulkDialog({
                                     className={cn("pl-6", result.kind === "failed" ? "text-danger" : "text-secondary")}
                                     data-bulk-result={result.kind}
                                 >
-                                    {bulkKindLabel(result.kind)}: {result.message}
+                                    {bulkKindLabel(result.kind)}:{" "}
+                                    {result.kind === "asks" ? <OptionNames text={result.message} /> : result.message}
                                     {result.kind === "asks" && phase === "results" ? (
                                         <MoltenButton
                                             type="button"

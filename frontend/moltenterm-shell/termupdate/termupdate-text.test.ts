@@ -67,6 +67,31 @@ describe("typing and update outcomes in French (#656)", () => {
         ).toBe("Claude Code est maintenant en mode Accepter les modifications.");
     });
 
+    // #3041: wavesrv sends one sentence when every lost option can limit the agent.
+    it.each([
+        [
+            { code: "termupdate.restart.onlylimit", vars: { agent: "Codex", option: "--sandbox" } },
+            "Le redémarrage ne reprend pas --sandbox\u00a0: Codex pourra peut-être faire plus que maintenant.",
+        ],
+        [
+            {
+                code: "termupdate.restart.onlylimits",
+                vars: { agent: "Codex", options: "--sandbox, -c", last: "--full" },
+            },
+            "Le redémarrage ne reprend pas --sandbox, -c ni --full\u00a0: Codex pourra peut-être faire plus que maintenant.",
+        ],
+        [
+            { code: "termupdate.restart.onlylimitsmore", vars: { agent: "Codex", options: "--sandbox", count: "2" } },
+            "Le redémarrage ne reprend pas --sandbox, ni d'autres options que MoltenTerm ne connaît pas (2)\u00a0: Codex pourra peut-être faire plus que maintenant.",
+        ],
+        [
+            { code: "termupdate.restart.optionsonly" },
+            "Seules ses options sont vérifiées, pas son environnement ni un bac à sable autour de lui.",
+        ],
+    ])("words what a restart does not repeat: $0.code", (messagetext, words) => {
+        expect(termupdateMessage({ message: "english", messagetext })).toBe(words);
+    });
+
     it("words the Sessions view's bulk results", () => {
         expect(
             restartResult("s1", {

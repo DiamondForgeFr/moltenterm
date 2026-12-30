@@ -68,7 +68,20 @@ func (u *Updater) optionLosses(blockId string, st shellState, repeated []string)
 	if flags.Others > 0 {
 		loss.keys = append(loss.keys, lossUnknownKey+more)
 	}
+	// Every option told can limit the agent: one sentence names them, and says what comes of it.
+	allLimit := len(flags.Names) > 0 && slices.Equal(flags.Limits, flags.Names)
+	last := len(flags.Names) - 1
 	switch {
+	case allLimit && flags.Others > 0:
+		loss.text = uimsg.Make("termupdate.restart.onlylimitsmore", "agent", name, "options", list, "count", more)
+		loss.english = fmt.Sprintf("The restart does not repeat %s, nor other options that MoltenTerm does not know (%s): %s may then do more than now.", list, more, name)
+	case allLimit && last > 0:
+		first := strings.Join(flags.Names[:last], ", ")
+		loss.text = uimsg.Make("termupdate.restart.onlylimits", "agent", name, "options", first, "last", flags.Names[last])
+		loss.english = fmt.Sprintf("The restart does not repeat %s or %s: %s may then do more than now.", first, flags.Names[last], name)
+	case allLimit:
+		loss.text = uimsg.Make("termupdate.restart.onlylimit", "agent", name, "option", list)
+		loss.english = fmt.Sprintf("The restart does not repeat %s: %s may then do more than now.", list, name)
 	case flags.Others == 0:
 		loss.text = uimsg.Make("termupdate.restart.options", "agent", name, "options", list)
 		loss.english = fmt.Sprintf("The restart does not repeat the options %s was started with: %s.", name, list)
@@ -80,7 +93,7 @@ func (u *Updater) optionLosses(blockId string, st shellState, repeated []string)
 		loss.english = fmt.Sprintf("The restart does not repeat the options %s was started with: %s, and others that MoltenTerm does not know (%s), which may limit what %s may do.", name, list, more, name)
 	}
 	rtn := []restartLoss{loss}
-	if len(flags.Limits) > 0 {
+	if len(flags.Limits) > 0 && !allLimit {
 		limits := strings.Join(flags.Limits, ", ")
 		rtn = append(rtn, restartLoss{
 			text:    uimsg.Make("termupdate.restart.limits", "agent", name, "options", limits),
@@ -90,8 +103,8 @@ func (u *Updater) optionLosses(blockId string, st shellState, repeated []string)
 	// The question never reads as the whole of what the restart changes: a variable set before the command, or a program
 	// that runs the agent in a sandbox, is not repeated either and is in none of its arguments.
 	return append(rtn, restartLoss{
-		text:    uimsg.Make("termupdate.restart.optionsonly", "agent", name),
-		english: fmt.Sprintf("MoltenTerm only checks %s's options: a limit set by its environment, or by a sandbox around it, is not seen here.", name),
+		text:    uimsg.Make("termupdate.restart.optionsonly"),
+		english: "Only its options are checked, not its environment or a sandbox around it.",
 	})
 }
 

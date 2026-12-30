@@ -110,7 +110,7 @@ describe("updating one session", () => {
         const onUpdate = vi.fn(async () => null);
         const html = render(dialog(onUpdate), { 2: Asked });
         expect(html).toContain("session-update-losses");
-        expect(html).toContain("--disallowedTools");
+        expect(html).toMatch(/data-option-name="">--disallowedTools/);
         await pressed("Restart anyway").onClick();
         await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledWith(Losses), { timeout: 30_000 });
     });
@@ -131,7 +131,8 @@ describe("restarting several sessions", () => {
         const html = render(dialog(run), state);
         const [first, second] = html.split('data-bulk-row="').slice(1);
         expect(first).not.toContain("Restart anyway");
-        expect(second).toContain("It loses --disallowedTools.");
+        expect(second.replace(/<[^>]*>/g, "")).toContain("It loses --disallowedTools.");
+        expect(second).toContain("data-option-name");
         expect(second).toContain("Restart anyway");
         const button = pressed("Restart anyway");
         expect(button["aria-label"]).toBeTruthy();

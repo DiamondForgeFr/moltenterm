@@ -66,9 +66,14 @@ func TestARestartAsksBeforeItDropsTheAgentsOptions(t *testing.T) {
 		told  []string
 	}{
 		{"tools refused", false, []string{"claude", "--disallowedTools", "Bash(rm:*)", startSecret},
-			"restart.options restart.limits restart.optionsonly", []string{"option:--disallowedTools"}, []string{"--disallowedTools", "can limit what Claude Code may do", "only checks Claude Code's options"}},
+			"restart.onlylimit restart.optionsonly", []string{"option:--disallowedTools"},
+			[]string{"does not repeat --disallowedTools: Claude Code may then do more than now.", "Only its options are checked, not its environment or a sandbox around it."}},
 		{"plan mode and its own settings", false, []string{"claude", "--permission-mode", "plan", "--settings", `{"env":{"K":"` + startSecret + `"}}`},
-			"restart.options restart.limits restart.optionsonly", []string{"option:--permission-mode", "option:--settings"}, []string{"--permission-mode, --settings can limit"}},
+			"restart.onlylimits restart.optionsonly", []string{"option:--permission-mode", "option:--settings"}, []string{"does not repeat --permission-mode or --settings: Claude Code may then do more than now."}},
+		{"three limits", false, []string{"claude", "--permission-mode", "plan", "--tools", "Read", "--disallowedTools", "Bash(rm:*)"},
+			"restart.onlylimits restart.optionsonly", []string{"option:--permission-mode", "option:--tools", "option:--disallowedTools"}, []string{"--permission-mode, --tools or --disallowedTools: Claude Code"}},
+		{"a limit and unknown ones", false, []string{"claude", "--fence", startSecret, "--tools", "Read"},
+			"restart.onlylimitsmore restart.optionsonly", []string{"option:--tools", "unknownoptions:1"}, []string{"does not repeat --tools, nor other options that MoltenTerm does not know (1): Claude Code may then do more than now."}},
 		{"only its servers", false, []string{"claude", "--strict-mcp-config", "--mcp-config", startSecret},
 			"restart.options restart.limits restart.optionsonly", []string{"option:--strict-mcp-config", "option:--mcp-config"}, []string{"--strict-mcp-config can limit"}},
 		{"a model", false, []string{"claude", "--model", startSecret}, "restart.options restart.optionsonly", []string{"option:--model"}, []string{"--model"}},
@@ -78,9 +83,9 @@ func TestARestartAsksBeforeItDropsTheAgentsOptions(t *testing.T) {
 		{"unreadable", false, []string{}, "restart.optionsunread", []string{"unreadoptions"}, []string{"cannot read", "may then do more than now"}},
 		{"written over", false, []string{"claude", "", ""}, "restart.optionsunread", []string{"unreadoptions"}, []string{"cannot read"}},
 		{"Codex's sandbox and approvals", true, []string{"codex", "--sandbox", "read-only", "--ask-for-approval", "untrusted"},
-			"restart.options restart.limits restart.optionsonly", []string{"option:--sandbox", "option:--ask-for-approval"}, []string{"can limit what Codex may do"}},
+			"restart.onlylimits restart.optionsonly", []string{"option:--sandbox", "option:--ask-for-approval"}, []string{"--sandbox or --ask-for-approval: Codex may then do more than now."}},
 		{"Codex's configuration", true, []string{"codex", "-c", `mcp_servers.x.env={K="` + startSecret + `"}`},
-			"restart.options restart.limits restart.optionsonly", []string{"option:-c"}, []string{"-c can limit"}},
+			"restart.onlylimit restart.optionsonly", []string{"option:-c"}, []string{"does not repeat -c: Codex may then do more than now."}},
 	} {
 		for way, restart := range restarts {
 			if way == "careful" && tc.codex {
@@ -106,6 +111,12 @@ func TestARestartAsksBeforeItDropsTheAgentsOptions(t *testing.T) {
 			for _, part := range tc.told {
 				if !strings.Contains(out.Message, part) {
 					t.Errorf("%s, %s: %q does not say %q", tc.name, way, out.Message, part)
+				}
+			}
+			for _, key := range tc.keys {
+				option, named := strings.CutPrefix(key, "option:")
+				if named && !strings.Contains(tc.codes, "restart.limits") && strings.Count(out.Message, option) != 1 {
+					t.Errorf("%s, %s: %q does not name %s once", tc.name, way, out.Message, option)
 				}
 			}
 			if all, _ := json.Marshal(out); strings.Contains(string(all), "made-up") || strings.Contains(string(all), "rm:") {
@@ -136,7 +147,7 @@ func TestUpdateTerminalChecksTheAgentsOptions(t *testing.T) {
 		"check":       MakeUpdater(env).Check(context.Background(), Request{BlockId: "b1"}),
 		"unconfirmed": MakeUpdater(env).Run(context.Background(), Request{BlockId: "b1"}),
 	} {
-		if out.Status != StatusNeedConfirm || !reflect.DeepEqual(out.Losses, []string{agentRunKey, "option:--tools"}) || codesOf(out.MessageText) != "restart.options restart.limits restart.optionsonly" {
+		if out.Status != StatusNeedConfirm || !reflect.DeepEqual(out.Losses, []string{agentRunKey, "option:--tools"}) || codesOf(out.MessageText) != "restart.onlylimit restart.optionsonly" {
 			t.Errorf("%s: %+v", name, out)
 		}
 	}
