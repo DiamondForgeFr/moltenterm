@@ -301,6 +301,10 @@ func TestConversationPreviewIsASwitchOffByDefault(t *testing.T) {
 	if s.Default != nil {
 		t.Errorf("conversation:preview defaults to %v, want off when unset", s.Default)
 	}
+	// #3158: one writes to the agent from the view.
+	if strings.Contains(strings.ToLower(s.Description), "read-only") {
+		t.Errorf("conversation:preview says %q, but one writes to the agent from the view", s.Description)
+	}
 }
 
 // FR-CONV-001 (#3068): the agents that open as a conversation are a list the developer ticks, empty (the terminal) when

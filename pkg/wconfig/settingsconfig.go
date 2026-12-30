@@ -285,7 +285,7 @@ type SettingsType struct {
 	BossTips *bool `json:"boss:tips,omitempty" jsonschema_description:"Now and then a MoltenTerm tip in Brokk's bubble, at most one a day. On when unset; false shows no tip"`
 
 	// MOLTENTERM-PATCH (#3069): the conversation view of an agent's session (FR-CONV-002, frontend/moltenterm-shell/conversation).
-	ConversationPreview bool `json:"conversation:preview,omitempty" jsonschema_description:"A preview while it is built: a terminal that runs Claude Code gets a Terminal and Conversation switch in its header, and Conversation shows the agent's session as a read-only conversation that follows it live. Off when unset"`
+	ConversationPreview bool `json:"conversation:preview,omitempty" jsonschema_description:"A preview while it is built: a terminal that runs Claude Code gets a Terminal and Conversation switch in its header, and Conversation shows the agent's session as a conversation that follows it live, from which you can write to the agent. Off when unset"`
 	// MOLTENTERM-PATCH (#3068): the look a terminal opens with, per agent (FR-CONV-001); a terminal keeps the look it was last given.
 	AgentConversation []string `json:"agent:conversation,omitempty" jsonschema_description:"Agents (claude) whose terminal opens as a conversation instead of the terminal, while conversation:preview is on. A terminal keeps the look it was last given; the others open as the terminal"`
 

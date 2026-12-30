@@ -762,7 +762,6 @@ describe("the state of the agent (AC-3, AC-10)", () => {
 
     it("says it works and for how long, waits for the developer, is idle, or is stopped", () => {
         expect(strip(agent({ state: "working", since: 1000 }))).toMatch(/Working<[\s\S]*mt-conv-time/);
-        expect(strip(agent({ state: "working", background: true, since: 1000 }))).toContain("Sub-agents are working");
         const waiting = strip(agent({ state: "waiting", message: "Allow rm -rf build?" }));
         expect(waiting).toContain("Waiting for you");
         expect(waiting).toContain("Allow rm -rf build?");
@@ -771,6 +770,99 @@ describe("the state of the agent (AC-3, AC-10)", () => {
         const stopped = strip(agent({ state: "error", message: "Usage limit reached. Resets at 18:00." }));
         expect(stopped).toContain("Stopped");
         expect(stopped).toContain("Usage limit reached. Resets at 18:00.");
+    });
+
+    // #3158: what runs in the background is what wavesrv says (subagentsInfo, pkg/molten/attention/subagents.go).
+    describe("background work", () => {
+        const text = (code: string, vars?: Record<string, string>) => ({ code: `agentState.${code}`, vars });
+        const cases: { name: string; info: Partial<AgentStateInfo>; en: string; fr: string }[] = [
+            {
+                name: "one command with a description",
+                info: {
+                    message: "In the background: Run the tests",
+                    messagetext: text("backgroundCommandNamed", { description: "Run the tests" }),
+                },
+                en: "In the background: Run the tests",
+                fr: "En arrière-plan\u00a0: Run the tests",
+            },
+            {
+                name: "one command without a description",
+                info: { message: "1 background command running", messagetext: text("backgroundCommand") },
+                en: "1 background command running",
+                fr: "1 commande en arrière-plan en cours",
+            },
+            {
+                name: "several commands",
+                info: {
+                    message: "2 background commands running",
+                    messagetext: text("backgroundCommands", { count: "2" }),
+                },
+                en: "2 background commands running",
+                fr: "2 commandes en arrière-plan en cours",
+            },
+            {
+                name: "one sub-agent",
+                info: { subagents: 1, message: "1 sub-agent at work", messagetext: text("subagent") },
+                en: "1 sub-agent at work",
+                fr: "1 sous-agent au travail",
+            },
+            {
+                name: "several sub-agents",
+                info: {
+                    subagents: 3,
+                    message: "3 sub-agents at work",
+                    messagetext: text("subagents", { count: "3" }),
+                },
+                en: "3 sub-agents at work",
+                fr: "3 sous-agents au travail",
+            },
+            {
+                name: "sub-agents and commands",
+                info: {
+                    subagents: 1,
+                    message: "3 background tasks running",
+                    messagetext: text("backgroundTasks", { count: "3" }),
+                },
+                en: "3 background tasks running",
+                fr: "3 tâches en arrière-plan en cours",
+            },
+            {
+                name: "no words from wavesrv",
+                info: {},
+                en: "Working in the background",
+                fr: "Travail en arrière-plan",
+            },
+        ];
+        const lineOf = (info: Partial<AgentStateInfo>, up = false) =>
+            /class="mt-conv-state-text[^"]*">([^<]*)</.exec(
+                strip(agent({ state: "working", background: true, since: 1000, ...info }), { up })
+            )?.[1];
+
+        it.each(cases)("says what runs, in both languages: $name", async ({ info, en, fr }) => {
+            expect(lineOf(info)).toBe(en);
+            expect(lineOf(info, true)).toBe(en);
+            await inFrench();
+            expect(lineOf(info)).toBe(fr);
+        });
+
+        it("keeps a long description on one line, cut at its end", () => {
+            const long = "Run every test of the project ".repeat(20).trim();
+            const html = strip(
+                agent({
+                    state: "working",
+                    background: true,
+                    message: `In the background: ${long}`,
+                    messagetext: text("backgroundCommandNamed", { description: long }),
+                })
+            );
+            expect(html).toMatch(/class="mt-conv-state-text min-w-0 truncate">In the background: Run every/);
+        });
+
+        it("leaves the agent's own turn its own word", () => {
+            expect(strip(agent({ state: "working", message: "Running npm test" }))).toMatch(
+                /class="mt-conv-state-text">Working</
+            );
+        });
     });
 
     it("says a question waits for an answer in the words of the app, not the agent's own about a permission (AC-12)", () => {
