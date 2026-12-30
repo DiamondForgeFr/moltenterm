@@ -617,6 +617,9 @@ func (m *Manager) ReportSession(req molten.AgentSessionRequest) error {
 	if reqPath == "" && req.SessionId != "" {
 		found, err := m.findSession(req.BlockId, agent, adapter, req.SessionId)
 		if err != nil {
+			if err.Error() == molten.SessionNotFoundError {
+				m.linkHeldSession(req.BlockId, agent, adapter)
+			}
 			return err
 		}
 		reqPath = found
@@ -778,12 +781,12 @@ func (m *Manager) findSession(blockId string, agent string, adapter Adapter, id 
 	}
 	key := agent + "\x00" + id
 	if m.recentMiss(key) {
-		return "", fmt.Errorf("no transcript was found for this session id")
+		return "", errors.New(molten.SessionNotFoundError)
 	}
 	found, ok := finder.FindSession(id)
 	if !ok {
 		m.noteMiss(key)
-		return "", fmt.Errorf("no transcript was found for this session id")
+		return "", errors.New(molten.SessionNotFoundError)
 	}
 	if finder.IsSubagent(found) {
 		return "", errors.New(molten.SubagentSessionError)

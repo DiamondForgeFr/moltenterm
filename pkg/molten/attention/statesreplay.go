@@ -64,11 +64,18 @@ func (r *StatesReplay) Input(blockId string, data []byte) {
 
 // Report is a hook's report (`molten agent state`).
 func (r *StatesReplay) Report(req molten.AgentStateRequest) error {
-	if r.states.turnEndRedundant(req) {
-		return nil
-	}
-	_, _, err := r.states.report(req)
+	_, err := r.states.receive(req)
 	return err
+}
+
+// Rollout is the session file the run's process was found to hold open (SetAgentRollout).
+func (r *StatesReplay) Rollout(blockId string, pid int32, pidStart int64, path string) {
+	r.states.setRollout(blockId, molten.AgentIdCodex, pid, pidStart, path)
+}
+
+// InputHeld is what AgentInputHeld tells.
+func (r *StatesReplay) InputHeld(blockId string) string {
+	return r.states.inputHeld(blockId)
 }
 
 // Process is what the process tree found running in the terminal's foreground.

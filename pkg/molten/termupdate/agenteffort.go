@@ -4,6 +4,7 @@
 package termupdate
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -80,6 +81,10 @@ func (u *Updater) pressEffortKeys(req AgentInputRequest, st shellState, cmd agen
 		keys[i] = key
 	}
 	sent, err := u.sendToForegroundAgent(req.BlockId, st.agent, st.shell.Pid, keys)
+	var held heldError
+	if errors.As(err, &held) && !held.typed {
+		return held.refusal()
+	}
 	if err != nil {
 		u.clearEffort(req.BlockId, st.agent.Agent)
 		return refusedNotTaken(err)

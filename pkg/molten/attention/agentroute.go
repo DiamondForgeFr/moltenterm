@@ -74,7 +74,8 @@ func handleAgentCommand(command string, caller localroute.Caller, data any) (any
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), agentReportTimeout)
 		defer cancel()
-		if err := ReportAgentState(ctx, req); err != nil {
+		own, err := ReportAgentState(ctx, req)
+		if err != nil || !own {
 			return nil, err
 		}
 		defaultAgentStates.noteSession(caller, req)

@@ -49,6 +49,15 @@ func TestMoltenAgentNotifyNamesItsTurn(t *testing.T) {
 	if err := json.Unmarshal([]byte(testNotifyPayload), &event); err != nil || event.TurnId != "1" {
 		t.Fatalf("the payload's turn id: %+v %v", event, err)
 	}
+	// The thread too, and whether it has a transcript: the states tell a hidden turn's end from the pane's by them.
+	want := molten.AgentStateRequest{BlockId: "b1", State: molten.AgentStateDone, Agent: "codex", TurnEnd: true, TurnId: "1",
+		SessionId: "0199a8b2-4c1d-7e3f-9a0b-1c2d3e4f5a6b", SessionUnknown: true}
+	if got := notifyTurnEnd("b1", "codex", event, true); got != want {
+		t.Fatalf("the turn's end: %+v", got)
+	}
+	if got := notifyTurnEnd("b1", "codex", event, false); got.SessionUnknown {
+		t.Fatalf("a thread that was found: %+v", got)
+	}
 	if got := notifyTurnId(" 019b-turn \n"); got != "019b-turn" {
 		t.Fatalf("an id is trimmed: %q", got)
 	}

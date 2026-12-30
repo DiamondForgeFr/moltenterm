@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -64,6 +66,16 @@ import (
 //     own "Implement this plan?" dialog open, which no record or hook names. It opens once for that turn, and only while no
 //     turn began after it, with whichever comes first: the end record, the turn's done (which reads the rollout at once), or
 //     the terminal's own notification.
+//  8. A turn's end reported for another thread than the pane's session changes nothing at all (foreignTurnEnd). At the first
+//     message of a session Codex runs a second, hidden turn that finds a title, in a thread of its own with no rollout, and
+//     runs notify when it ends, maybe while the pane's own turn has an approval open. The report is the pane's when the
+//     rollout knows its turn, or when its thread is the one the rollout is named after or the hooks reported. Else it is
+//     foreign when the pane's own turn is open, or when its thread has no transcript. Neither: it may be the first turn of a
+//     session just begun in the same process (/new), whose rollout is not followed yet, and it is applied. So is the end of
+//     a run whose session nothing tells: no rollout found, no hook that reported.
+//
+// What MoltenTerm types into the pane does not rest on the state alone: inputHeld reads the rollout and the dialogs again,
+// right before each key (termupdate, sendCheckedSteps), and refuses it while a turn is open or a dialog is listed.
 //
 // Enter that does not close a dialog of the main session (the first question of two, a text field) shows working while it
 // stays open: the safe side, since its turn stays open too, and nothing is typed into a pane that works.
@@ -97,6 +109,8 @@ var (
 	rolloutTaskMarker  = []byte(`"task_`)
 	rolloutTurnMarker  = []byte(`"turn_`)
 	rolloutPlanMarker  = []byte(`"Plan"`)
+
+	rolloutThreadRegex = regexp.MustCompile(`^rollout-.*-([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})\.jsonl$`)
 )
 
 // rolloutTurn is one turn the rollout told of: its id and the dates (Unix milliseconds) of its start and its end, 0 while
@@ -637,6 +651,83 @@ func (a *agentStates) rolloutReportedLocked(rec *agentRecord, req molten.AgentSt
 			t.end = a.now().UnixMilli()
 		}
 	}
+}
+
+// rolloutThread is the thread id Codex names a rollout by (rollout-<time>-<thread>.jsonl), "" for another name.
+func rolloutThread(path string) string {
+	m := rolloutThreadRegex.FindStringSubmatch(filepath.Base(path))
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+// foreignTurnEnd tells whether a report ends the turn of a thread that is not the pane's Codex session (rule 8).
+func (a *agentStates) foreignTurnEnd(req molten.AgentStateRequest) bool {
+	if (req.State != molten.AgentStateDone && req.State != molten.AgentStateError) || req.Subagent != "" {
+		return false
+	}
+	if !a.runsCodex(req.BlockId, req.Agent) {
+		return false
+	}
+	// The pane's own turn may have started or ended since the last tick.
+	a.readRolloutNow(req.BlockId)
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	rec := a.records[req.BlockId]
+	return rec != nil && foreignTurnLocked(rec, req)
+}
+
+// runsCodex tells whether the block's agent is a Codex that runs, and the one a report names, if it names one.
+func (a *agentStates) runsCodex(blockId string, agent string) bool {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	rec := a.records[blockId]
+	return rec != nil && rec.running && rec.agent == molten.AgentIdCodex && (agent == "" || agent == rec.agent)
+}
+
+func foreignTurnLocked(rec *agentRecord, req molten.AgentStateRequest) bool {
+	thread, open := "", false
+	if f := rec.rollout; f != nil {
+		if f.turn(req.TurnId) != nil {
+			return false
+		}
+		thread, open = rolloutThread(f.path), f.open() != nil
+	}
+	if req.SessionId == "" {
+		return open && req.TurnId != ""
+	}
+	if strings.EqualFold(req.SessionId, thread) || strings.EqualFold(req.SessionId, rec.sessionId) {
+		return false
+	}
+	return open || (req.SessionUnknown && (thread != "" || rec.sessionId != ""))
+}
+
+// inputHeld tells why nothing may be typed into a block's Codex now, whatever state the pane shows: waiting while one of its
+// dialogs may be open, working while its rollout's turn is, "" when neither, or for another agent.
+func (a *agentStates) inputHeld(blockId string) string {
+	if !a.runsCodex(blockId, "") {
+		return ""
+	}
+	a.readRolloutNow(blockId)
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	rec := a.records[blockId]
+	switch {
+	case rec == nil:
+		return ""
+	case len(rec.dialogs) > 0:
+		state, _ := rec.dialogState(a.now().UnixMilli())
+		return state
+	case rec.rollout != nil && rec.rollout.open() != nil:
+		return molten.AgentStateWorking
+	}
+	return ""
+}
+
+// AgentInputHeld is what the paths that type into a terminal ask right before each key (inputHeld).
+func AgentInputHeld(blockId string) string {
+	return defaultAgentStates.inputHeld(blockId)
 }
 
 // SetAgentRollout tells the states the rollout a block's Codex run holds open (companion/processlink.go): the proof that

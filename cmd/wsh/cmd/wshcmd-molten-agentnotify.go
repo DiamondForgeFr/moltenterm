@@ -153,6 +153,16 @@ func notifyTurnId(id string) string {
 	return id
 }
 
+// notifyTurnEnd is the turn end the pane's states get. It names the thread, and whether that thread has a transcript: Codex
+// also runs notify for the hidden turn that finds a session's title, in a thread of its own, and the states tell it from
+// the pane's (attention/codexrollout.go, rule 8).
+func notifyTurnEnd(blockId string, agent string, event moltenNotifyPayload, unknown bool) molten.AgentStateRequest {
+	return molten.AgentStateRequest{
+		BlockId: blockId, State: molten.AgentStateDone, Agent: agent, TurnEnd: true, TurnId: notifyTurnId(event.TurnId),
+		SessionId: notifyTurnId(event.ThreadId), SessionUnknown: unknown,
+	}
+}
+
 // reportMoltenAgentNotify links the turn's session, then tells the pane that the agent's turn ended, within the time
 // cap. A sub-agent's turn (its thread is not the pane's session) reports nothing: the pane's agent is still at work.
 // The link gets at most half of the cap, so the done state always has time.
@@ -176,6 +186,7 @@ func reportMoltenAgentNotify(args moltenNotifyArgs, getenv func(string) string) 
 		if blockId == "" {
 			blockId = getenv("WAVETERM_BLOCKID")
 		}
+		unknown := false
 		if strings.TrimSpace(event.ThreadId) != "" {
 			session := molten.AgentSessionRequest{BlockId: blockId, Agent: args.agent, SessionId: event.ThreadId}
 			linkMs := max(int64(time.Until(deadline)/time.Millisecond)/2, 1)
@@ -183,12 +194,13 @@ func reportMoltenAgentNotify(args moltenNotifyArgs, getenv func(string) string) 
 			if err != nil && strings.Contains(err.Error(), molten.SubagentSessionError) {
 				return
 			}
+			unknown = err != nil && strings.Contains(err.Error(), molten.SessionNotFoundError)
 		}
 		if args.sessionOnly {
 			return
 		}
 		left := max(int64(time.Until(deadline)/time.Millisecond), 1)
-		state := molten.AgentStateRequest{BlockId: blockId, State: molten.AgentStateDone, Agent: args.agent, TurnEnd: true, TurnId: notifyTurnId(event.TurnId)}
+		state := notifyTurnEnd(blockId, args.agent, event, unknown)
 		RpcClient.SendRpcRequest(molten.AgentStateSetCommand, state, &wshrpc.RpcOpts{Route: molten.AgentStatesRoute, Timeout: left})
 	}()
 	select {

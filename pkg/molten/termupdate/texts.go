@@ -98,6 +98,10 @@ func refusedNotTaken(err error) AgentInputResult {
 	if errors.Is(err, ErrTerminalGone) || errors.Is(err, ErrNoController) {
 		return refusedTerminalGone()
 	}
+	var held heldError
+	if errors.As(err, &held) {
+		return held.refusal()
+	}
 	var left agentLeftError
 	if errors.As(err, &left) {
 		return refused(InputReasonNotForeground, uimsg.Make("termupdate.input.leftmidway", "agent", left.name), left.Error())

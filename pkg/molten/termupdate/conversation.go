@@ -332,7 +332,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			return refuse(refusedBlocked(blocker, name))
 		}
 		in := u.inputState(blockId)
-		run, found := u.env.AgentRun(blockId)
+		run, found := u.agentRun(blockId)
 		running := found && run.Running
 		if running && req.RunStarted != 0 && run.Started != req.RunStarted {
 			return refuse(refused(InputReasonOtherRun, uimsg.Make("termupdate.conversation.otherrun", "agent", name),
@@ -480,7 +480,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			late = stillClear(typed)
 			return late == nil
 		}
-		sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{data}, true, before)
+		sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{data}, sendOptions{own: true, before: before})
 		switch {
 		case late != nil:
 			return late
@@ -614,7 +614,7 @@ func (u *Updater) menuEndedByTranscript(blockId string, in AgentInputState) bool
 		return false
 	}
 	// The agent rests by a hook's own word: a state the agent states inferred (an Escape, then quiet) is a doubt, and refuses.
-	run, found := u.env.AgentRun(blockId)
+	run, found := u.agentRun(blockId)
 	return hooksTellTheState(in, run, found && run.Running) && run.StateByHook && run.State != molten.AgentStateWorking &&
 		run.State != molten.AgentStateWaiting
 }
@@ -667,7 +667,7 @@ func (u *Updater) freshRun(blockId string, in AgentInputState) bool {
 
 // agentWorking tells whether the agent's hooks say it works.
 func (u *Updater) agentWorking(blockId string) bool {
-	run, ok := u.env.AgentRun(blockId)
+	run, ok := u.agentRun(blockId)
 	return ok && run.Running && run.State == molten.AgentStateWorking
 }
 
