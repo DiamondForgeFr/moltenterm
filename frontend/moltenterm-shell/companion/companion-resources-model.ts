@@ -358,7 +358,7 @@ function cpuMeter(view: ResourcesView, w: ResourcesWords): ResourcesMeter {
     }
     const heavy = Math.min(
         total,
-        sum(list(slots.holders), (r) => r.cores)
+        sum([...list(slots.holders), ...list(slots.small?.running)], (r) => r.cores)
     );
     const unqueued = Math.min(
         total - heavy,
@@ -410,7 +410,7 @@ function memMeter(view: ResourcesView, w: ResourcesWords): ResourcesMeter {
     const total = machine.memtotal / GiB;
     const heavy = Math.min(
         total,
-        (sum(list(slots.holders), (r) => r.mem) + sum(list(slots.outside), (r) => r.mem)) / GiB
+        sum([...list(slots.holders), ...list(slots.small?.running), ...list(slots.outside)], (r) => r.mem) / GiB
     );
     const agentsOnly = Math.min(total - heavy, Math.max(0, (agents.mem ?? 0) / GiB - heavy));
     const { parts, add } = partsOf(w);
@@ -442,8 +442,13 @@ function memMeter(view: ResourcesView, w: ResourcesWords): ResourcesMeter {
 // ── The heavy work's rows ────────────────────────────────────────────────────────────────────────────────────────────────
 
 // holder: a run that has a place. queued: it waits for one. outside: it started without one. freed: it had one, and the place
-// was given back while it runs (#3063).
-export type ResourcesRowKind = "holder" | "queued" | "outside" | "freed";
+// was given back while it runs (#3063). small: a test run on one or two files, which takes no place, and smallwaits: one that
+// waits for the few small runs before it (#3178).
+export type ResourcesRowKind = "holder" | "queued" | "outside" | "freed" | "small" | "smallwaits";
+
+export function isWaitingRow(kind: ResourcesRowKind): boolean {
+    return kind === "queued" || kind === "smallwaits";
+}
 
 // What a slot that did nothing for long says and asks (#3063, FR-MC-058): why the row is marked, and what freeing it does.
 export type ResourcesIdle = {
@@ -558,7 +563,11 @@ function rowOf(
     const ticket = run.ticket > 0 ? run.ticket : 0;
     const age = ageOf(run.since, o.now, w.locale);
     const facts: string[] = [];
-    if (kind === "queued") {
+    const waits = isWaitingRow(kind);
+    if (run.small === true) {
+        facts.push(w.t("companion.resources.row.small"));
+    }
+    if (waits) {
         facts.push(w.t("companion.resources.row.queued"));
     } else if (kind === "outside") {
         facts.push(w.t("companion.resources.row.startedOutside"));
@@ -566,7 +575,7 @@ function rowOf(
         facts.push(w.t("companion.resources.row.stillRunning"));
     }
     const idle = kind === "holder" ? idleOf(run, view, w, o) : null;
-    if (kind !== "queued" && !o.narrow) {
+    if (!waits && !o.narrow) {
         // An idle or freed command did almost nothing and was measured: its zero is a fact (the reading leaves a zero out).
         if (run.cores > 0 || idle != null || kind === "freed") {
             const cores = run.cores > 0 ? run.cores : 0;
@@ -577,7 +586,7 @@ function rowOf(
             facts.push(w.t("companion.resources.gb", { value: w.fig(run.mem / GiB) }));
         }
     }
-    if (kind === "holder" && run.branch) {
+    if ((kind === "holder" || kind === "small") && run.branch) {
         facts.push(run.branch);
     }
     return {
@@ -590,9 +599,8 @@ function rowOf(
         name,
         job,
         meta: facts.join(" · "),
-        place:
-            kind === "queued" && run.position > 0 ? { n: run.position, suffix: ordinalSuffix(w, run.position) } : null,
-        age: kind === "queued" && age ? w.t("companion.resources.row.waiting", { age }) : age,
+        place: waits && run.position > 0 ? { n: run.position, suffix: ordinalSuffix(w, run.position) } : null,
+        age: waits && age ? w.t("companion.resources.row.waiting", { age }) : age,
         tip: [ticket > 0 ? `#${ticket}` : "", name, job, run.branch ?? ""].filter(Boolean).join(" · "),
     };
 }
@@ -618,6 +626,8 @@ export function resourcesHeavy(view: ResourcesView, w: ResourcesWords, o: Resour
     const outside = list(slots.outside);
     const rows = [
         ...here.map((run, i) => rowOf("holder", run, i, w, o, view)),
+        ...list(slots.small?.running).map((run, i) => rowOf("small", run, i, w, o, view)),
+        ...list(slots.small?.queued).map((run, i) => rowOf("smallwaits", run, i, w, o, view)),
         ...[...list(slots.queued)]
             .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
             .map((run, i) => rowOf("queued", run, i, w, o, view)),

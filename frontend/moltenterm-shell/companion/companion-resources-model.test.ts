@@ -18,6 +18,7 @@ import {
     IdleStates,
     loadedReading,
     setBy,
+    smallReading,
     unknownReading,
 } from "./companion-resources-fixture";
 import {
@@ -92,9 +93,7 @@ describe("the sentence: how many more agents can be launched, and why", () => {
     it("says not to launch another one at the ceiling, and a load alone adds nothing to it (#3066)", () => {
         const view = loaded();
         expect(say(view)).toBe("Do not launch another one for now: 6 agents of 6.");
-        expect(say(view, "fr")).toBe(
-            "N'en lancez pas d'autre pour l'instant : 6 agents sur 6."
-        );
+        expect(say(view, "fr")).toBe("N'en lancez pas d'autre pour l'instant : 6 agents sur 6.");
         const full = loaded();
         full.machine.loaded = false;
         full.slots.open = true;
@@ -104,7 +103,9 @@ describe("the sentence: how many more agents can be launched, and why", () => {
     it("adds the computer's state to the ceiling only when it is a real risk", () => {
         const view = loaded();
         view.agents = { ...view.agents, reason: "machinebusy", cause: "load" };
-        expect(say(view)).toBe("Do not launch another one for now: 6 agents of 6, and this computer is heavily loaded.");
+        expect(say(view)).toBe(
+            "Do not launch another one for now: 6 agents of 6, and this computer is heavily loaded."
+        );
         expect(plain(say(view, "fr"))).toBe(
             "N'en lancez pas d'autre pour l'instant : 6 agents sur 6, et cet ordinateur est très chargé."
         );
@@ -339,6 +340,21 @@ describe("the heavy work's rows", () => {
             ["queued", 2761, "Sven", "tests (Go)"],
             ["outside", 2770, "Ingrid", "frontend build"],
         ]);
+    });
+
+    it("shows a small test run for what it is, and counts it in no slot (#3178)", () => {
+        const heavy = rows(smallReading(Now));
+        expect(heavy.count).toBe("2 slots of 2");
+        const small = heavy.rows.filter((r) => r.kind === "small" || r.kind === "smallwaits");
+        expect(small.map((r) => [r.kind, r.name, r.meta])).toEqual([
+            ["small", "Hilda", "small run, no slot taken · 1.1 cores · 0.4 GB · fix/2758-telemetry-flood"],
+            ["smallwaits", "Sven", "small run, no slot taken · queued"],
+        ]);
+        expect(small[1].place).toEqual({ n: 1, suffix: "st" });
+        expect(rows(smallReading(Now), { locale: "fr" }).rows[1].meta).toContain("petit test, sans place prise");
+        const block = resourcesBlock(smallReading(Now), options());
+        expect(block.count).toBe("2 / 2");
+        expect(block.meters[0].parts[0].legend).toBe("heavy work 6.7");
     });
 
     it("counts the holders of another workspace's agents and names only this workspace's", () => {

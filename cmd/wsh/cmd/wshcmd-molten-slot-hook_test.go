@@ -19,9 +19,9 @@ import (
 
 // The flags are the command's own and shared, so the test does not run in parallel with the ones that read them.
 func TestSlotRunReadsWhatTheHookWrites(t *testing.T) {
-	defer func() { moltenSlotKind, moltenSlotSubagent = "", "" }()
+	defer func() { moltenSlotKind, moltenSlotSubagent, moltenSlotQueue = "", "", false }()
 	for _, command := range []string{
-		"go test ./... -count=1", "npx vitest run frontend/a.test.ts", "task build:server", "task perf:bundle", "npx playwright test --headed",
+		"npx vitest run $FILE", "go test ./... -count=1", "npx vitest run frontend/a.test.ts", "task build:server", "task perf:bundle", "npx playwright test --headed",
 		"pnpm test:e2e", "npm run test:pre-push -- --run", "bun test",
 	} {
 		for _, agentId := range []string{"", "a4e95569a24e07cb3", "019e0a3c-7f2b-7a11-8e3d-1c2d3e4f5a6b"} {
@@ -34,12 +34,15 @@ func TestSlotRunReadsWhatTheHookWrites(t *testing.T) {
 				t.Fatalf("%q: %q", command, wrapped)
 			}
 			flags := moltenSlotRunCmd.Flags()
-			moltenSlotKind, moltenSlotSubagent = "", ""
+			moltenSlotKind, moltenSlotSubagent, moltenSlotQueue = "", "", false
 			if err := flags.Parse(words[3:]); err != nil {
 				t.Fatalf("%q: the slot command does not read the hook's flags: %v", wrapped, err)
 			}
 			if got, err := moltenSlotKindFlag(); err != nil || got != kind {
 				t.Errorf("%q: kind %q, %v, want %q", wrapped, got, err, kind)
+			}
+			if want := strings.Contains(command, "$"); moltenSlotQueue != want {
+				t.Errorf("%q: --queue read as %v, want %v", wrapped, moltenSlotQueue, want)
 			}
 			if moltenSlotSubagent != agentId {
 				t.Errorf("%q: sub-agent %q, want %q", wrapped, moltenSlotSubagent, agentId)

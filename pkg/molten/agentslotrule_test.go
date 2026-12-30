@@ -23,6 +23,12 @@ var slotRuleWords = []string{
 	"MOLTEN_SLOT",
 	"--wide",
 	"run directly, with no shell",
+	// #3178: a run on one or two files.
+	"A small test run waits for no heavy-work slot",
+	"names one or two test files exactly",
+	"Two small runs go at once on the whole computer",
+	"--queue",
+	"slots.small",
 }
 
 func TestTheHeavyWorkRuleSendsHeavyCommandsThroughASlot(t *testing.T) {

@@ -3103,6 +3103,7 @@
             "row": {
                 "queued": "queued",
                 "waiting": "for {age}",
+                "small": "small run, no slot taken",
                 "startedOutside": "started without a slot",
                 "stillRunning": "still running without a slot",
                 "freed": "slot freed",
@@ -15382,6 +15383,7 @@
         },
         "run": {
             "slot": "slot {n} of {max}",
+            "small": "small run, no slot taken",
             "starting": "Starting"
         },
         "moved": {

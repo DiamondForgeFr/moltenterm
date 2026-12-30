@@ -38,6 +38,7 @@ import {
     elsewhereNames,
     freeTheSlot,
     idleAgentNames,
+    isWaitingRow,
     NarrowWidthPx,
     resourcesBlock,
     sameTargets,
@@ -126,7 +127,7 @@ function RowMark({ row }: { row: ResourcesRow }) {
     if (row.kind === "freed") {
         return <StateMark kind="draft" className="mt-cres-mark-off" />;
     }
-    return <StateMark kind={row.kind === "holder" ? "running" : "draft"} />;
+    return <StateMark kind={isWaitingRow(row.kind) ? "draft" : "running"} />;
 }
 
 // What a row does with its slot and its agent: the reading asks nothing of it, the section gives it these.
@@ -313,7 +314,7 @@ function HeavyRow({ row, actions }: { row: ResourcesRow; actions: RowActions }) 
     if (row.idle != null) {
         return <IdleHeavyRow row={row} actions={actions} />;
     }
-    const working = row.kind !== "queued";
+    const working = !isWaitingRow(row.kind);
     return (
         <li
             className="mt-cwork-sub-row"

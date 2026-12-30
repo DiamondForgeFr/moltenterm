@@ -11,8 +11,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/jobline"
 )
 
 // #2772, macOS and Linux: the hook run on a fake hook input, then the line it hands back run by each shell that is here,
@@ -28,6 +31,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--kind) kind=$2; shift 2;;
 	--subagent) sub=$2; shift 2;;
+	--queue) shift;;
 	--) shift; break;;
 	*) echo "unexpected flag $1" >&2; exit 98;;
 	esac
@@ -194,8 +198,114 @@ func TestFakeMoltenReadsWhatTheHookWrites(t *testing.T) {
 	bin := t.TempDir()
 	writeExecutable(t, bin, "molten", fakeMolten)
 	writeExecutable(t, bin, "go", fakeProgram)
-	run := runInShell(t, "/bin/sh", SlotPrefix("tests", "a4e9")+"go test", bin, t.TempDir())
+	run := runInShell(t, "/bin/sh", SlotPrefix(jobline.HeavyCall{Kind: "tests", Expands: true}, "a4e9")+"go test", bin, t.TempDir())
 	if run.code != 0 || !strings.Contains(run.out, "slot kind=tests sub=a4e9\n") {
 		t.Fatalf("%q", run.out)
+	}
+}
+
+// A molten that writes what the real one decides on: whether the hook sent the run to the queue, its folder and the words the
+// shell gave it.
+const recordingMolten = `#!/bin/sh
+shift 2
+queue=no
+while [ "$1" != -- ]; do
+	[ "$1" = --queue ] && queue=yes
+	shift
+done
+shift
+{ echo "$queue"; pwd -P; echo "$FOO"; for a in "$@"; do echo "$a"; done; echo END; } >>"$HOME/calls"
+`
+
+// #3178: each line an agent types goes through the hook and a real shell, then the one function that says what is small reads
+// what the command gets. One small and one full run for each form of line the hook reads.
+func TestWhatTheShellGivesIsSmallOrNot(t *testing.T) {
+	t.Parallel()
+	const small, full = "small", "full"
+	lines := []struct {
+		line string
+		want []string
+	}{
+		{"npx vitest run src/a.test.ts", []string{small}},
+		{"npx vitest run", []string{full}},
+		{"vitest run src/a.test.ts src/b.test.ts", []string{small}},
+		{"vitest run src/a.test.ts src/b.test.ts src/c.test.ts", []string{full}},
+		{"go test ./pkg/x -run '^TestX$'", []string{small}},
+		{"go test ./... -run '^TestX$'", []string{full}},
+		{"go test -count=50 -run TestX ./pkg/x", []string{full}},
+		{"cd src && npx vitest run a.test.ts", []string{small}},
+		{"cd src && npx vitest run", []string{full}},
+		{"npx vitest run src/a.test.ts 2>&1 | tail -20", []string{small}},
+		{"npx vitest run src 2>&1 | tail -20", []string{full}},
+		{"npx vitest run src/a.test.ts > out.txt; go test ./...", []string{small, full}},
+		{"go test ./... && go test -run TestX ./pkg/x", []string{full, small}},
+		{"FOO=1 npx vitest run \"src/a.test.ts\"", []string{small}},
+		{"FOO=1 npx vitest run \"src\"", []string{full}},
+		{"GOFLAGS=-race go test -run TestX ./pkg/x", []string{full}},
+		{"npx vitest run \\\n  src/a.test.ts", []string{small}},
+		{"npx vitest run src/a.test.ts\nnpx vitest run src/", []string{small, full}},
+		{"npx vitest run src/[a].test.ts", []string{full}},
+		{"npx vitest run src/{a,b}.test.ts", []string{full}},
+		{"npx vitest run src/a*.test.ts", []string{full}},
+		{"npx vitest run $HOME/src/a.test.ts", []string{full}},
+		{"npx vitest run ~/src/a.test.ts", []string{full}},
+		{"npx vitest run \"$(echo src/a.test.ts)\"", []string{full}},
+		{"npm test src/a.test.ts", []string{full}},
+		{"npx playwright test src/a.test.ts", []string{full}},
+		{"task build:server", []string{full}},
+	}
+	for _, name := range []string{"sh", "bash", "zsh"} {
+		shell, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		for _, agent := range []string{"claude", "codex"} {
+			t.Run(name+" "+agent, func(t *testing.T) {
+				t.Parallel()
+				bin, dir := t.TempDir(), t.TempDir()
+				writeExecutable(t, bin, "molten", recordingMolten)
+				for _, folder := range []string{"src", "pkg/x"} {
+					if err := os.MkdirAll(filepath.Join(dir, folder), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, file := range []string{"src/a.test.ts", "src/b.test.ts", "src/c.test.ts", "pkg/x/x_test.go"} {
+					if err := os.WriteFile(filepath.Join(dir, file), nil, 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, c := range lines {
+					calls := filepath.Join(dir, "calls")
+					if err := os.RemoveAll(calls); err != nil {
+						t.Fatal(err)
+					}
+					line := rewrittenByTheHook(t, agent, "", c.line)
+					run := runInShell(t, shell, line, bin, dir)
+					record, err := os.ReadFile(calls)
+					if err != nil {
+						t.Fatalf("%q ran no molten: %v, %q", line, err, run.out)
+					}
+					var got []string
+					for _, call := range strings.Split(strings.TrimSuffix(string(record), "END\n"), "END\n") {
+						words := strings.Split(strings.TrimSuffix(call, "\n"), "\n")
+						flags := ""
+						if strings.HasPrefix(c.line, "GOFLAGS=") {
+							flags = "-race"
+						}
+						world := jobline.SmallWorld{Dir: words[1], Getenv: func(name string) string {
+							return map[string]string{"GOFLAGS": flags, "GOENV": "off"}[name]
+						}}
+						size := full
+						if words[0] == "no" && jobline.SmallTest(words[3:], world) {
+							size = small
+						}
+						got = append(got, size)
+					}
+					if !slices.Equal(got, c.want) {
+						t.Errorf("%q: %v, want %v (line %q)", c.line, got, c.want, line)
+					}
+				}
+			})
+		}
 	}
 }

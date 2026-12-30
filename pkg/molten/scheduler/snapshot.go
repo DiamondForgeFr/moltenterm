@@ -102,7 +102,8 @@ type Row struct {
 	Locked bool `json:"locked,omitempty"`
 }
 
-// RunningRow is a heavy run that holds a place, or an agent launch being started now (Kind agent, State starting).
+// RunningRow is a heavy run that holds a place, a small test run beside the places (Small, #3178), or an agent launch being
+// started now (Kind agent, State starting).
 type RunningRow struct {
 	Id        string `json:"id"`
 	Kind      string `json:"kind"`
@@ -115,6 +116,7 @@ type RunningRow struct {
 	Over      bool   `json:"over,omitempty"`
 	Developer bool   `json:"developer,omitempty"`
 	Finishing bool   `json:"finishing,omitempty"`
+	Small     bool   `json:"small,omitempty"`
 }
 
 // Snapshot is the queue at one look.

@@ -99,7 +99,7 @@ func slotRunCommand(words []string) []string {
 		switch {
 		case word == "--":
 			return rest[1:]
-		case word == "--no-wait" || word == "--wide":
+		case word == "--no-wait" || word == "--wide" || word == "--queue":
 			rest = rest[1:]
 		case word == "--kind" || word == "--ticket" || word == "--subagent":
 			if len(rest) < 2 {

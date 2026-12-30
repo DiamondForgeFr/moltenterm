@@ -55,6 +55,7 @@ var (
 	moltenSlotSubagent string
 	moltenSlotNoWait   bool
 	moltenSlotWide     bool
+	moltenSlotQueue    bool
 
 	// moltenSlotRpcErr is why the terminal cannot ask wavesrv, nil when it can: `slot run` runs its command without a place
 	// then, the other commands say it.
@@ -72,6 +73,9 @@ var moltenSlotRunCmd = &cobra.Command{
 	Long: "Run a heavy command (a full test suite, a build, a browser test) in its turn: wait for a heavy-work slot, " +
 		"print one line when the place in the queue changes, run the command with GOMAXPROCS and VITEST_MAX_WORKERS set to " +
 		"the width of a slot and at a lower priority, give the slot back when it ends and exit with the command's own code. " +
+		"A test run that names one or two test files exactly (`vitest run a.test.ts`, `go test ./pkg/x -run TestName`) waits " +
+		"for no heavy-work slot: it starts beside the queue, two at once on this computer and two threads wide; --queue gives " +
+		"it a turn in the queue all the same. " +
 		"The command is run directly, with no shell: a pipeline goes in a script file. Nothing is stopped by MoltenTerm, " +
 		"and when it cannot be asked the command runs without a slot. --no-wait exits 75 at once when no slot is free; " +
 		"--wide leaves the width as it is. --subagent names the sub-agent that runs it, for the list of who holds the slots: " +
@@ -117,6 +121,7 @@ func init() {
 	moltenSlotRunCmd.Flags().StringVar(&moltenSlotSubagent, "subagent", "", "the id of the sub-agent that runs the command (default: the agent's own run)")
 	moltenSlotRunCmd.Flags().BoolVar(&moltenSlotNoWait, "no-wait", false, "exit 75 at once when no slot is free")
 	moltenSlotRunCmd.Flags().BoolVar(&moltenSlotWide, "wide", false, "leave the command's width as it is (the priority is still lowered)")
+	moltenSlotRunCmd.Flags().BoolVar(&moltenSlotQueue, "queue", false, "wait for a heavy-work slot even for a run on one or two test files")
 	moltenSlotAcquireCmd.Flags().StringVar(&moltenSlotKind, "kind", "", "what the script runs: tests, build or e2e")
 	moltenSlotAcquireCmd.Flags().IntVar(&moltenSlotTicket, "ticket", 0, "the ticket the slot belongs to (default: the one the folder's branch names)")
 	moltenSlotAcquireCmd.Flags().BoolVar(&moltenSlotNoWait, "no-wait", false, "exit 75 at once when no slot is free")
@@ -211,6 +216,8 @@ type slotDeps struct {
 	// freeDisk is the free space of the volume the working folder is on, false when it could not be read. Nil: nothing is
 	// checked.
 	freeDisk func() (int64, bool)
+	// getwd is the folder the command runs in, read to tell a small test run (#3178). Nil: no run is small.
+	getwd func() (string, error)
 }
 
 type slotRunOptions struct {
@@ -219,7 +226,19 @@ type slotRunOptions struct {
 	Subagent string
 	NoWait   bool
 	Wide     bool
-	Argv     []string
+	// Queue: a heavy-work slot, however small the run is.
+	Queue bool
+	Argv  []string
+}
+
+// isSmall tells whether the command is a small test run (#3178), which takes a small place beside the queue. A run that
+// keeps its width, or that its caller calls a build or a browser test, is not.
+func (d slotDeps) isSmall(opts slotRunOptions) bool {
+	if opts.Queue || opts.Wide || d.getwd == nil || (opts.Kind != "" && opts.Kind != moltenSlotKindTests) {
+		return false
+	}
+	dir, err := d.getwd()
+	return err == nil && jobline.SmallTest(opts.Argv, jobline.SmallWorld{Dir: dir, Getenv: d.getenv})
 }
 
 func (d slotDeps) note(format string, args ...any) {
@@ -339,7 +358,7 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 	holder := deps.identify(resources.IdentifyOptions{Kind: kind, Ticket: opts.Ticket, Subagent: opts.Subagent})
 	holder.Wide = opts.Wide
 	warnLowDisk(deps)
-	req := resources.SlotRequest{Holder: holder, NoWait: opts.NoWait, Nested: deps.getenv(resources.SlotEnvVar)}
+	req := resources.SlotRequest{Holder: holder, NoWait: opts.NoWait, Nested: deps.getenv(resources.SlotEnvVar), Small: deps.isSmall(opts)}
 	if req.Nested != "" {
 		req.NestedPid, req.NestedStartMs = resources.ParseSlotOwner(deps.getenv(resources.SlotOwnerEnvVar))
 	}
@@ -352,6 +371,10 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 		return runWithoutSlot(deps, spec)
 	}
 	st := wait.st
+	if req.Small {
+		// It stays narrow in an ordinary place too: a wavesrv that knows no small place gives it one.
+		st.Threads = min(st.Threads, resources.SmallThreads)
+	}
 	switch st.State {
 	case resources.SlotBusy:
 		deps.note("%s", resources.BusyLine(st))
@@ -369,7 +392,10 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 		deps.note("MoltenTerm answered %q to the request for a heavy-work slot: running the command without one", st.State)
 		return runWithoutSlot(deps, spec)
 	}
-	if wait.waited {
+	switch {
+	case wait.waited && st.Small:
+		deps.note("small run let in beside the queue: running the command now")
+	case wait.waited:
 		deps.note("heavy-work slot granted: running the command now")
 	}
 	spec.SlotId, spec.LowerPriority = st.Id, true
@@ -377,7 +403,7 @@ func runSlot(deps slotDeps, opts slotRunOptions) int {
 	if !opts.Wide {
 		spec.Threads = st.Threads
 	}
-	held := holdSlot(deps, st.Id, holder)
+	held := holdSlot(deps, st, holder)
 	res := resources.Run(deps.procs, spec, deps.signals)
 	held.release()
 	return finishRun(deps, res)
@@ -411,15 +437,15 @@ type heldSlot struct {
 	id   string
 }
 
-func holdSlot(deps slotDeps, id string, holder resources.Holder) *heldSlot {
+func holdSlot(deps slotDeps, granted resources.SlotStatus, holder resources.Holder) *heldSlot {
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &heldSlot{deps: deps, cancel: cancel, done: make(chan struct{}), id: id}
+	h := &heldSlot{deps: deps, cancel: cancel, done: make(chan struct{}), id: granted.Id}
 	go func() {
 		defer close(h.done)
 		for {
 			select {
 			case <-deps.renew:
-				st, err := deps.client.Renew(ctx, resources.SlotRequest{Holder: holder, Id: h.currentId(), Held: true})
+				st, err := deps.client.Renew(ctx, resources.SlotRequest{Holder: holder, Id: h.currentId(), Held: true, Small: granted.Small})
 				if err == nil && st.State == resources.SlotGranted && st.Id != "" {
 					h.setId(st.Id)
 				}
@@ -521,7 +547,7 @@ func moltenSlotRunRun(cmd *cobra.Command, args []string) error {
 		WshExitCode = moltenSlotExitUsage
 		return nil
 	}
-	WshExitCode = runSlot(moltenSlotSystemDeps(), slotRunOptions{Kind: kind, Ticket: moltenSlotTicket, Subagent: moltenSlotSubagent, NoWait: moltenSlotNoWait, Wide: moltenSlotWide, Argv: args})
+	WshExitCode = runSlot(moltenSlotSystemDeps(), slotRunOptions{Kind: kind, Ticket: moltenSlotTicket, Subagent: moltenSlotSubagent, NoWait: moltenSlotNoWait, Wide: moltenSlotWide, Queue: moltenSlotQueue, Argv: args})
 	return nil
 }
 
@@ -587,6 +613,7 @@ func moltenSlotSystemDeps() slotDeps {
 		},
 		reraise:  func(sig os.Signal) { resources.Reraise(sig) },
 		freeDisk: moltenSlotFreeDisk,
+		getwd:    os.Getwd,
 	}
 	if moltenSlotRpcErr != nil {
 		deps.clientErr = moltenSlotRpcErr

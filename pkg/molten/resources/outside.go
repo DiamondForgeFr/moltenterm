@@ -82,6 +82,7 @@ func init() {
 // the two variables that say where it came from. Never its arguments.
 type procKind struct {
 	kind  string
+	small bool
 	slot  string
 	block string
 }
@@ -245,7 +246,8 @@ func (r *Reader) lookOutside(cfg *OutsideConfig, runs []AgentRun, table *proctre
 			continue
 		}
 		p := table.Get(pid)
-		row := HeavyRun{Kind: info.kind, Since: p.StartMs}
+		// A small run (#3178) that holds no place is shown for what it is, and still counts in the ceiling: nothing narrowed it.
+		row := HeavyRun{Kind: info.kind, Small: info.small, Since: p.StartMs}
 		agent, named := byBlock[info.block]
 		if inAgent {
 			agent, named = roots[root.Pid], true
@@ -288,9 +290,13 @@ func (r *Reader) kindOf(p *proctree.Proc, now time.Time) procKind {
 	}
 	info := procKind{}
 	if r.src.args != nil {
-		if args, ok := r.src.args(p.Pid, SlotEnvVar, BlockEnvVar); ok {
+		if args, ok := r.src.args(p.Pid, SlotEnvVar, BlockEnvVar, "GOFLAGS", "GOENV"); ok {
 			if kind, heavy := jobline.HeavyProcess(args.Argv); heavy {
 				info = procKind{kind: kind, slot: args.Env[SlotEnvVar], block: args.Env[BlockEnvVar]}
+				if r.src.cwd != nil {
+					world := jobline.SmallWorld{Dir: r.src.cwd(p.Pid), Getenv: func(name string) string { return args.Env[name] }}
+					info.small = jobline.SmallProcess(args.Argv, world)
+				}
 			}
 		}
 	}

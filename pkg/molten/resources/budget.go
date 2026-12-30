@@ -82,10 +82,13 @@ type HeavyWork struct {
 	Outside []HeavyRun
 	// Freed are the commands whose place was given back while they run (#3063): the view lists them among Outside, once.
 	Freed []HeavyRun
+	// Small and SmallQueued are the small test runs that go beside the places, and the ones that wait to (#3178).
+	Small       []HeavyRun
+	SmallQueued []HeavyRun
 	// OutsideUnavailable: the look for heavy commands outside the queue could not read the process table (a system that
 	// gives none), so Outside is empty for lack of looking, not for lack of such commands.
 	OutsideUnavailable bool
-	// Cores are the cores the held places use: the machine's busy processors minus them are the work of others.
+	// Cores are the cores the held places and the small runs use: the machine's busy processors minus them are the work of others.
 	Cores float64
 }
 
@@ -238,6 +241,7 @@ func Budget(in Inputs) View {
 			Max: sh.slots, Ceiling: ceiling, InUse: len(in.Heavy.Holders), Threads: sh.threads, Open: open, Reason: reason,
 			Holders: rows(in.Heavy.Holders), Queued: rows(in.Heavy.Queued), Outside: rows(in.Heavy.Outside),
 			OutsideUnavailable: in.Heavy.OutsideUnavailable,
+			Small:              SmallRuns{Max: MaxSmallRuns, Running: rows(in.Heavy.Small), Queued: rows(in.Heavy.SmallQueued)},
 			Width:              append([]WidthNote{}, in.Shares.Width...),
 		},
 		Agents: agents,

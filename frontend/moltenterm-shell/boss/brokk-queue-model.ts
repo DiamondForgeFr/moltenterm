@@ -282,11 +282,15 @@ export function runningViews(
     let slot = 0;
     return snap.running.map((run: RunningRow) => {
         const heavy = run.kind !== "agent";
-        slot += heavy ? 1 : 0;
+        const small = run.small === true;
+        slot += heavy && !small ? 1 : 0;
+        const place = small
+            ? w.t("queue.run.small")
+            : w.t("queue.run.slot", { n: slot, max: Math.max(snap.room.slots.max, slot) });
         const parts = [
             (run.agent ?? "") === "" ? "" : run.agent,
             (run.ticket ?? 0) > 0 ? `#${run.ticket}` : "",
-            heavy ? w.t("queue.run.slot", { n: slot, max: Math.max(snap.room.slots.max, slot) }) : "",
+            heavy ? place : "",
         ].filter((p) => p !== "");
         return {
             id: run.id,

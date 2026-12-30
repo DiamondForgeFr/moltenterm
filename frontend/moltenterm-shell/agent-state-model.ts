@@ -81,6 +81,16 @@ export type ResourcesHeavyRun = {
     idlesince?: number;
     // The place of this command was given back while it runs, so it runs with none (outside only, #3063).
     freed?: boolean;
+    // A test run on one or two files (#3178).
+    small?: boolean;
+};
+
+// must match SmallRuns in pkg/molten/resources/view.go: the test runs on one or two files, which take no place. max is how
+// many go at once on the whole computer (#3178).
+export type ResourcesSmallRuns = {
+    max: number;
+    running: ResourcesHeavyRun[];
+    queued: ResourcesHeavyRun[];
 };
 
 // must match Machine in pkg/molten/resources/view.go: a number the system did not give is absent, never guessed.
@@ -111,6 +121,7 @@ export type ResourcesSlots = {
     holders: ResourcesHeavyRun[];
     queued: ResourcesHeavyRun[];
     outside: ResourcesHeavyRun[];
+    small?: ResourcesSmallRuns;
     // What the run times say of a wider slot, by kind of heavy command (#2773): advice only.
     width?: ResourcesWidthNote[];
 };

@@ -45,6 +45,7 @@ const (
 	slotRunWords  = "molten slot run"
 	slotKindFlag  = "--kind"
 	slotAgentFlag = "--subagent"
+	slotQueueFlag = "--queue"
 )
 
 type slotAction int
@@ -87,11 +88,16 @@ func HeavyHookIfs() []string {
 	return jobline.HeavyRules()
 }
 
-// SlotPrefix is what goes before a heavy command of the given kind: `molten slot run --kind tests -- `, and the id of the
-// sub-agent that runs it (Claude Code's agent_id, Codex's) when there is one.
-func SlotPrefix(kind string, agentId string) string {
+// SlotPrefix is what goes before a heavy command: `molten slot run --kind tests -- `, and the id of the sub-agent that runs
+// it (Claude Code's agent_id, Codex's) when there is one. Whether the run is small, and so waits for no heavy-work slot, is
+// decided once, by `molten slot run` on the words and the folder the command gets (jobline.SmallTest, #3178): this hook knows
+// neither for sure. What only the line shows, a word the shell expands, it says with `--queue`.
+func SlotPrefix(call jobline.HeavyCall, agentId string) string {
 	var b strings.Builder
-	b.WriteString(slotRunWords + " " + slotKindFlag + " " + kind)
+	b.WriteString(slotRunWords + " " + slotKindFlag + " " + call.Kind)
+	if call.Expands {
+		b.WriteString(" " + slotQueueFlag)
+	}
 	if ValidSubagentId(agentId) {
 		b.WriteString(" " + slotAgentFlag + " " + agentId)
 	}
@@ -109,7 +115,7 @@ func HeavyCommand(command string, agentId string) (changed string, kind string, 
 	last := 0
 	for _, call := range calls {
 		b.WriteString(command[last:call.Offset])
-		b.WriteString(SlotPrefix(call.Kind, agentId))
+		b.WriteString(SlotPrefix(call, agentId))
 		last = call.Offset
 	}
 	b.WriteString(command[last:])
@@ -118,9 +124,10 @@ func HeavyCommand(command string, agentId string) (changed string, kind string, 
 
 // HeavyAskLine is what the hook says to an agent instead of changing its call.
 func HeavyAskLine(kind string) string {
-	return "This command runs a full test suite, a build or a browser test. Run it through `molten slot run --kind " + kind +
-		" -- <command>` instead: it waits for a heavy-work slot and runs narrower and at a lower priority, so that this " +
-		"computer stays usable. If it waits, it waits for the computer, not for you."
+	return "This command runs tests, a build or a browser test. Run it through `molten slot run --kind " + kind +
+		" -- <command>` instead: it runs narrower and at a lower priority, so that this computer stays usable. A run that " +
+		"names one or two test files exactly waits for no heavy-work slot; any other waits for one. If it waits, it waits for " +
+		"the computer, not for you."
 }
 
 // bashCall reads a PreToolUse input for the Bash tool: its tool input as the agent sent it, and its command.

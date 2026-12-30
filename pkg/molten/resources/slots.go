@@ -131,6 +131,9 @@ type SlotRequest struct {
 	// Over: the developer chose to run anyway (#2768). The place is granted at once, over the ceiling and while the computer
 	// is busy, and listed as over it. Cleared on a terminal's request like Developer.
 	Over bool `json:"over,omitempty"`
+	// Small: a test run on one or two files (jobline.SmallTest, #3178), which takes a small place beside the queue. A wavesrv
+	// that does not know the field gives it a turn in the queue.
+	Small bool `json:"small,omitempty"`
 }
 
 // SlotStatus is wavesrv's answer: where a request stands, and what the places are now. Stamp changes when the request's
@@ -148,6 +151,8 @@ type SlotStatus struct {
 	Max     int    `json:"max"`
 	Open    bool   `json:"open"`
 	Reason  string `json:"reason,omitempty"`
+	// Small: the request holds or waits for a small place (#3178): the numbers above and the holders are the small ones'.
+	Small bool `json:"small,omitempty"`
 	// Holders are the places held now, for the waiting line.
 	Holders []HeavyRun `json:"holders"`
 }
@@ -245,6 +250,9 @@ func WaitLine(st SlotStatus) string {
 	if st.Position > 1 {
 		turn = fmt.Sprintf("%d ahead of you", st.Position-1)
 	}
+	if st.Small {
+		return fmt.Sprintf("waiting to run beside the heavy-work queue: %s%s, %s", smallWords(st), held, turn)
+	}
 	if !st.Open {
 		return fmt.Sprintf("waiting for a heavy-work slot: this computer is busy, so no heavy run starts beside another until it calms down%s, %s", held, turn)
 	}
@@ -261,10 +269,24 @@ func BusyLine(st SlotStatus) string {
 	if len(places) > 0 {
 		held = " (" + strings.Join(places, ", ") + ")"
 	}
+	if st.Small {
+		return "no small run starts now: " + smallWords(st) + held
+	}
 	if !st.Open {
 		return "no heavy-work slot now: this computer is busy, so no heavy run starts beside another until it calms down" + held
 	}
 	return fmt.Sprintf("no heavy-work slot is free: %d of %d in use%s", st.InUse, max(st.Ceiling, 1), held)
+}
+
+// smallWords says in a clause why a small run does not start.
+func smallWords(st SlotStatus) string {
+	switch {
+	case !st.Open:
+		return "this computer's memory is at a critical level, so no small run starts beside heavy work until it eases"
+	case st.InUse < st.Max:
+		return "another MoltenTerm on this computer runs the small runs it takes at once"
+	}
+	return fmt.Sprintf("%d of %d small runs at once", st.InUse, st.Max)
 }
 
 // SlotLines is the human answer of `molten slot status`: one fact a line.
@@ -273,7 +295,7 @@ func SlotLines(s Slots) []string {
 		fmt.Sprintf("places: %d, ceiling %d now, %d in use, %d threads each, %s", s.Max, s.Ceiling, s.InUse, s.Threads, openWords(s)),
 	}
 	lines = append(lines, slotRows(s)...)
-	if len(s.Holders) == 0 && len(s.Queued) == 0 && len(s.Outside) == 0 && !s.OutsideUnavailable {
+	if len(s.Holders)+len(s.Queued)+len(s.Outside)+len(s.Small.Running)+len(s.Small.Queued) == 0 && !s.OutsideUnavailable {
 		lines = append(lines, "no heavy command holds a place, waits or runs outside the queue")
 	}
 	return lines
@@ -289,8 +311,17 @@ func slotRows(s Slots) []string {
 	for _, run := range s.Queued {
 		lines = append(lines, fmt.Sprintf("waits: %s, place %d", RunWords(run), run.Position))
 	}
+	for _, run := range s.Small.Running {
+		lines = append(lines, "small run, no slot taken: "+heldWords(run))
+	}
+	for _, run := range s.Small.Queued {
+		lines = append(lines, fmt.Sprintf("small run, waits for a small place: %s, place %d", RunWords(run), run.Position))
+	}
 	for _, run := range s.Outside {
 		words := RunWords(run)
+		if run.Small {
+			words += ", a small run"
+		}
 		if run.Freed {
 			words += ", its slot was freed while it runs"
 		}

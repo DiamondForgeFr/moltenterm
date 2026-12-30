@@ -5,6 +5,7 @@ package jobline
 
 import (
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -85,6 +86,9 @@ func HeavyRules() []string {
 type HeavyCall struct {
 	Offset int
 	Kind   string
+	// Expands: a test command with a word that the shell expands (a variable, a glob, a substitution). Only the line shows
+	// it: what the command gets reads like names somebody wrote. Such a run is never small (SmallTest, #3178).
+	Expands bool
 }
 
 // HeavyCalls finds the heavy commands of a shell line, in order; none when the line cannot be read with certainty (an
@@ -113,9 +117,47 @@ func HeavyCalls(line string) []HeavyCall {
 		if form.Scripts && isE2eScript(words[start+len(form.Words)-1].Text) {
 			kind = HeavyKindE2e
 		}
-		calls = append(calls, HeavyCall{Offset: words[start].Start, Kind: kind})
+		calls = append(calls, HeavyCall{
+			Offset: words[start].Start, Kind: kind,
+			Expands: kind == HeavyKindTests && !form.Open && slices.ContainsFunc(words[start:], func(w shellWord) bool { return expands(w.Text) }),
+		})
 	}
 	return calls
+}
+
+// expands tells whether the shell puts something else in the place of a word: a variable, a substitution, a glob, a brace
+// list or a home folder. A `$` that names nothing (`-run ^TestX$`) stays as it is.
+func expands(word string) bool {
+	if strings.HasPrefix(word, "~") {
+		return true
+	}
+	quote := byte(0)
+	for i := 0; i < len(word); i++ {
+		c := word[i]
+		switch {
+		case quote == '\'':
+			if c == '\'' {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '`':
+			return true
+		case c == '$':
+			if i+1 < len(word) && word[i+1] != '"' && word[i+1] != '|' && word[i+1] != ')' && word[i+1] != '/' {
+				return true
+			}
+		case quote == '"':
+			if c == '"' {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '*' || c == '?' || c == '[' || c == '{':
+			return true
+		}
+	}
+	return false
 }
 
 // skipAssignments returns the index of the first word that is not an environment assignment.

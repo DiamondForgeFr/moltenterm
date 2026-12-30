@@ -24,7 +24,7 @@ func TestMoltenQueueListPrintsTheOrderWithWhyAndWhen(t *testing.T) {
 	snap := scheduler.Snapshot{
 		Priorities: scheduler.Priorities{Version: scheduler.FileVersion, Entries: []scheduler.Entry{{Kind: scheduler.KindProject, Dir: "/x/alpha"}}},
 		Room:       scheduler.Room{Slots: scheduler.RoomPlaces{Max: 2, InUse: 1}, Agents: scheduler.RoomAgents{Working: 4, Max: 6}},
-		Running:    []scheduler.RunningRow{{Id: "s1", Kind: "moltenci", Ticket: 5, Dir: "/x/beta", Agent: "Hilda"}, {Id: "s9", Kind: "gotest"}},
+		Running:    []scheduler.RunningRow{{Id: "s1", Kind: "moltenci", Ticket: 5, Dir: "/x/beta", Agent: "Hilda"}, {Id: "s9", Kind: "gotest", Small: true}},
 		Waiting: []scheduler.Row{
 			{Id: "s2", Kind: "gotest", Dir: "/x/beta", Position: 1, Developer: true, By: scheduler.ByRest, Class: 1, EtaMs: 0},
 			{Id: "q1", Kind: scheduler.KindAgent, Ticket: 2, Dir: "/x/alpha", Position: 2, By: scheduler.KindProject, Class: 0, ClassLabel: "project alpha",
@@ -45,7 +45,7 @@ func TestMoltenQueueListPrintsTheOrderWithWhyAndWhen(t *testing.T) {
 		"Queue: 3 waiting, 2 running. 1 priority is set.",
 		"Heavy work: 1 of 2 places in use. Agents: 4 of 6 at work, 0 may start now.",
 		"running s1 moltenci #5 [beta] (Hilda)",
-		"running s9 gotest (a terminal)",
+		"running s9 gotest (a terminal, a small run beside the places)",
 		"1. s2 gotest [beta]: the developer's own run, ahead of everything, starts at the next look",
 		"2. q1 agent launch #2 [alpha]: priority 1 (project alpha), expected in about 10 min; a heavy run that finishes work waits for a place first",
 		"3. q3 agent launch #9 [gamma]: in the rest, start unknown; waiting for #4 to be merged",
