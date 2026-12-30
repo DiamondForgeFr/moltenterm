@@ -2092,7 +2092,7 @@
             "section": "agents",
             "group": "Companion",
             "label": "Conversation view (preview)",
-            "description": "A preview while it is built: a Terminal and Conversation switch for terminals of agents it reads. You can write from it.",
+            "description": "A preview while it is built: a Terminal and Conversation switch for the agents it reads. You can write in it.",
             "control": "toggle",
             "order": 193
           }
