@@ -34,6 +34,7 @@ describe("the companion's sections (#2392, #2441)", () => {
             "task",
             "files",
             "resources",
+            "context",
         ]);
         expect(DefaultCompanionLayout.map((p) => p.id).sort()).toEqual([...CompanionSectionIds].sort());
     });
@@ -45,6 +46,7 @@ describe("the companion's sections (#2392, #2441)", () => {
             "agents",
             "resources",
             "usage",
+            "context",
             "topics",
             "answer",
             "task",
@@ -99,6 +101,7 @@ describe("the Resources block (#2769)", () => {
             "agents",
             "resources",
             "usage",
+            "context",
             "topics",
             "answer",
             "task",
@@ -148,6 +151,31 @@ describe("the Resources block (#2769)", () => {
     });
 });
 
+describe("the Context block (#3041)", () => {
+    const ids = (layout: readonly SectionPlacement[]) => layout.map((p) => p.id);
+
+    it("comes to a layout stored before it right after the plan usage, wherever the developer moved it", () => {
+        const defaults = ids(DefaultCompanionLayout);
+        expect(defaults[defaults.indexOf("usage") + 1]).toBe("context");
+        const stored = readStoredLayout([
+            { id: "usage", span: "flow", minimal: true, attached: true },
+            { id: "files", span: "full" },
+            { id: "agents", span: "flow", hidden: true },
+        ]);
+        expect(ids(stored).slice(0, 5)).toEqual(["usage", "context", "files", "agents", "resources"]);
+        expect(stored[1]).toEqual({ id: "context", span: "flow" });
+        expect(ids(stored).sort()).toEqual([...CompanionSectionIds].sort());
+    });
+
+    it("keeps the place and the choice the developer gave it", () => {
+        const saved = [
+            { id: "context", span: "full", hidden: true },
+            { id: "usage", span: "flow" },
+        ];
+        expect(readStoredLayout(saved)[0]).toEqual({ id: "context", span: "full", hidden: true });
+    });
+});
+
 describe("a layout stored by #2395 (left, right and full columns)", () => {
     const old = [
         { id: "files", column: "full" },
@@ -169,6 +197,7 @@ describe("a layout stored by #2395 (left, right and full columns)", () => {
             { id: "agents", span: "flow" },
             { id: "resources", span: "flow" },
             { id: "usage", span: "flow" },
+            { id: "context", span: "flow" },
             { id: "topics", span: "flow" },
             { id: "task", span: "flow" },
         ]);
@@ -188,6 +217,7 @@ describe("the developer's own layout (#2395, #2441)", () => {
         { id: "agents", span: "flow" },
         { id: "resources", span: "flow" },
         { id: "usage", span: "flow" },
+        { id: "context", span: "flow" },
         { id: "topics", span: "full" },
         { id: "task", span: "flow" },
     ];

@@ -19,6 +19,10 @@
 // leaves the block out), ?account=ok|mismatch the agent's account tag, and the warning when it is not the workspace's
 // (#2906), ?place=1|failed where the agent works, a row each, with checks that run or that failed (#3159),
 // ?status=searching|unsupportedagent|unsupportedformat|error the panel of an agent without a session (#3159).
+// ?context=<state> the Context block (#3041): full, unasked, waiting, stopped, codex, kimi, silent, untold, long, kept, plugin,
+// outside, danger, loading, error, restarting, compact, ask, clearing, question, restarted, compacted, cleared, noreport or
+// refused (companion-context-mock.ts), &ctxopen=skills,servers the rows that start open and &reveal=1 the block asked for by
+// the message field's figure.
 
 import { ClientModel } from "@/app/store/client-model";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -34,6 +38,8 @@ import {
     setUsageAttached,
     setUsageMinimal,
 } from "../../moltenterm-shell/companion/companion-arrange-model";
+import type { ContextRowKey } from "../../moltenterm-shell/companion/companion-context-model";
+import { requestContextBlock } from "../../moltenterm-shell/companion/companion-context-request";
 import { CompanionDashboard } from "../../moltenterm-shell/companion/companion-dashboard";
 import { CompanionUsageInfo, gaugesView } from "../../moltenterm-shell/companion/companion-gauges-model";
 import {
@@ -77,6 +83,7 @@ import { KeepAwakeModel } from "../../moltenterm-shell/keepawake-store";
 import { MissionPaneCommand } from "../../moltenterm-shell/pane-status";
 import type { PaneState } from "../../moltenterm-shell/status-bar-model";
 import { installAgentAccountsMock } from "../mock/agent-accounts-mock";
+import { contextPreviewModel } from "../mock/companion-context-mock";
 import { installPreviewRpc } from "../mock/preview-rpc";
 
 import "../../moltenterm-shell/molten-button.css";
@@ -145,6 +152,11 @@ const Without = (query.get("without") ?? "").split(",").filter((id) => id !== ""
 // ?files=29 the changed files the session holds (the ten of the fixture, then files outside the project).
 const UnfoldedSections = (query.get("unfold") ?? "").split(",").filter((id) => id !== "") as CompanionSectionId[];
 const FileCount = Number(query.get("files")) || 0;
+const ContextFixture = {
+    model: contextPreviewModel(query.get("context") ?? "full", Now),
+    open: (query.get("ctxopen") ?? "").split(",").filter((key) => key !== "") as ContextRowKey[],
+    now: Now,
+};
 
 function startLayout(): CompanionLayout {
     const base =
@@ -841,6 +853,14 @@ function DashboardPreview() {
         }, 150);
         return () => clearInterval(timer);
     }, []);
+    // ?reveal=1: the figure of the message field is pressed once the dashboard is drawn.
+    useEffect(() => {
+        if (query.get("reveal") !== "1") {
+            return;
+        }
+        const timer = setTimeout(() => requestContextBlock("preview-terminal"), 500);
+        return () => clearTimeout(timer);
+    }, []);
     // ?tip=<test id>: the pointer rests on the element once the blocks are placed, as a screenshot needs it.
     useEffect(() => {
         if (!HeldTip && !HeldSelector) {
@@ -902,6 +922,7 @@ function DashboardPreview() {
                                 usage: Without.includes("usage") ? undefined : gaugesView(usageFixture(), Now),
                                 task: Without.includes("task") ? undefined : task,
                                 resources: { view: ResourcesReading, states: ResourcesStates },
+                                context: ContextFixture,
                             }}
                         />
                     </CompanionTips>

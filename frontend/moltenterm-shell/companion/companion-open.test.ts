@@ -4,10 +4,12 @@
 // What brings the companion of a terminal in front of the developer (#3159): the click on the context in the message field
 // opens it when it is closed and goes to it when it is there. The bar's name and the shortcut toggle it; this never closes it.
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { atom } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { contextRequestAtom, forgetContextRequest } from "./companion-context-request";
 import { CompanionTargetMetaKey, MoltentermCompanionView } from "./companion-model";
-import { showCompanion, toggleCompanion } from "./companion-open";
+import { showCompanion, showContext, toggleCompanion } from "./companion-open";
 
 const m = vi.hoisted(() => ({
     created: [] as { def: unknown; target: string; side: string }[],
@@ -43,6 +45,7 @@ beforeEach(() => {
     m.created.length = 0;
     m.closed.length = 0;
     m.focused.length = 0;
+    forgetContextRequest();
     m.blocks = { t1: { view: "term" }, t2: { view: "term" } };
 });
 
@@ -66,5 +69,31 @@ describe("showing the companion of a terminal", () => {
         // The toggle does close it.
         await toggleCompanion("t1");
         expect(m.closed).toEqual(["c1"]);
+    });
+});
+
+describe("showing what fills the context (#3041)", () => {
+    const asked = () => globalStore.get(contextRequestAtom)?.blockid;
+
+    it("opens the companion with the Context block asked for, and asks again on the one that is open", async () => {
+        await showContext("t1");
+        expect(m.created).toHaveLength(1);
+        expect(m.created[0]).toMatchObject({ target: "t1", def: { meta: companionOf("t1") } });
+        expect(asked()).toBe("t1");
+        forgetContextRequest();
+        m.blocks.c1 = companionOf("t1");
+        await showContext("t1");
+        expect(m.focused).toEqual(["node-t1", "node-c1"]);
+        expect(m.created).toHaveLength(1);
+        expect(asked()).toBe("t1");
+    });
+
+    it("asks nothing for no terminal, and a request nobody answered is forgotten at the next opening", async () => {
+        await showContext("");
+        expect(asked()).toBeUndefined();
+        expect(m.created).toEqual([]);
+        await showContext("t1");
+        await toggleCompanion("t2");
+        expect(asked()).toBeUndefined();
     });
 });

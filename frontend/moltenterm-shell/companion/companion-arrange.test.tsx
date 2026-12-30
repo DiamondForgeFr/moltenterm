@@ -1,8 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { globalStore } from "@/app/store/jotaiStore";
+import { Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentStateInfo } from "../agent-state-model";
 import { I18nModel, t } from "../i18n/i18n";
 import {
@@ -15,6 +17,7 @@ import {
     setUsageMinimal,
 } from "./companion-arrange-model";
 import { SettingsBody } from "./companion-block-settings";
+import { forgetContextRequest, requestContextBlock } from "./companion-context-request";
 import { CompanionDashboard, CompanionDashboardProps } from "./companion-dashboard";
 import type { CompanionPrefs } from "./companion-files-model";
 import { CompanionUsageInfo, gaugesView } from "./companion-gauges-model";
@@ -71,28 +74,30 @@ const view: CompanionView = {
 
 function markup(layout: CompanionLayout, extra: Partial<CompanionDashboardProps> = {}): string {
     return renderToStaticMarkup(
-        <CompanionDashboard
-            view={view}
-            target="t1"
-            companionId="c1"
-            agentState={agentState}
-            provider=""
-            dir=""
-            folder="/w"
-            layout={layout}
-            onSaveLayout={noop}
-            arranging={true}
-            onArrange={noop}
-            onLeaveArranging={noop}
-            arrangeRef={{ current: null }}
-            integrationDetails={false}
-            persistentIntegration={false}
-            onIntegration={noop}
-            onHistory={noop}
-            onBackToCurrent={noop}
-            fixtures={{ milestones: { dir: "/w", state: "none" } }}
-            {...extra}
-        />
+        <Provider store={globalStore}>
+            <CompanionDashboard
+                view={view}
+                target="t1"
+                companionId="c1"
+                agentState={agentState}
+                provider=""
+                dir=""
+                folder="/w"
+                layout={layout}
+                onSaveLayout={noop}
+                arranging={true}
+                onArrange={noop}
+                onLeaveArranging={noop}
+                arrangeRef={{ current: null }}
+                integrationDetails={false}
+                persistentIntegration={false}
+                onIntegration={noop}
+                onHistory={noop}
+                onBackToCurrent={noop}
+                fixtures={{ milestones: { dir: "/w", state: "none" } }}
+                {...extra}
+            />
+        </Provider>
     );
 }
 
@@ -128,14 +133,14 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
     it("draws the same blocks in the same order as the normal view, with a ghost where a block has nothing to show", () => {
         const normal = markup(DefaultCompanionLayout, { arranging: false });
         const html = markup(DefaultCompanionLayout);
-        expect(flowOrder(normal)).toEqual(["agents", "resources", "topics", "answer", "files"]);
+        expect(flowOrder(normal)).toEqual(["agents", "resources", "context", "topics", "answer", "files"]);
         expect(flowOrder(html)).toEqual(DefaultCompanionLayout.map((p) => p.id));
         // The blocks that show are the real ones, in the same place of the list.
         expect(flowOrder(html).filter((id) => flowOrder(normal).includes(id))).toEqual(flowOrder(normal));
         for (const id of ["permission", "tasks", "usage", "task"]) {
             expect(block(html, id), id).toContain('data-testid="companion-ghost"');
         }
-        for (const id of ["agents", "resources", "topics", "answer", "files"]) {
+        for (const id of ["agents", "resources", "context", "topics", "answer", "files"]) {
             expect(block(html, id), id).not.toContain('data-testid="companion-ghost"');
         }
     });
@@ -143,7 +148,7 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
     it("keeps the real content of each block, and holds it still under the controls", () => {
         const normal = markup(DefaultCompanionLayout, { arranging: false });
         const html = markup(DefaultCompanionLayout);
-        for (const id of ["agents", "resources", "topics", "answer", "files"]) {
+        for (const id of ["agents", "resources", "context", "topics", "answer", "files"]) {
             expect(body(html, id), id).toBe(body(normal, id));
             expect(block(html, id), id).toMatch(/class="mt-cb-body" inert=""/);
         }
@@ -169,7 +174,7 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
         expect(html.match(/data-testid="companion-arrange-settings"/g)).toHaveLength(n);
         const topics = block(html, "topics");
         // The rank is in the handle's name, for the screen reader: no number, Up or Down is drawn (#2459).
-        expect(topics).toContain('aria-label="Move Recent topics, position 6 of 9"');
+        expect(topics).toContain('aria-label="Move Recent topics, position 7 of 10"');
         expect(topics).toContain('aria-label="Full width for Recent topics"');
         expect(topics).toContain('aria-label="Show Recent topics"');
         expect(topics).toContain('aria-label="Settings of Recent topics"');
@@ -246,12 +251,13 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
             "tasks",
             "agents",
             "resources",
+            "context",
             "topics",
             "answer",
             "task",
             "usage",
         ]);
-        expect(block(html, "files")).toContain('aria-label="Move Files changed, position 1 of 8"');
+        expect(block(html, "files")).toContain('aria-label="Move Files changed, position 1 of 9"');
         expect(block(html, "topics")).toContain('data-span="full"');
         const usage = block(html, "usage");
         expect(usage).toContain('data-hidden=""');
@@ -405,7 +411,7 @@ describe("the dashboard (#2441)", () => {
         const ids = [...html.matchAll(/data-flow-id="([a-z]+)"/g)].map((m) => m[1]);
         // No permission is asked and the milestone is not read: those take no place; the task is still loading. The
         // Resources block is there, with the reading of the computer still to come (#2769).
-        expect(ids).toEqual(["agents", "resources", "topics", "answer", "files"]);
+        expect(ids).toEqual(["agents", "resources", "context", "topics", "answer", "files"]);
     });
 
     it("draws the permission request in the waiting tone when the agent asks one", () => {
@@ -431,6 +437,24 @@ describe("the dashboard (#2441)", () => {
 
 // The plan usage in its minimal form and attached to the main agent (#2450), on synthetic readings: a week and the week
 // of a model.
+describe("the Context block asked for by the message field's figure (#3041)", () => {
+    const hidden = setSectionHidden(DefaultCompanionLayout, "context", true);
+    const drawn = () => flowOrder(markup(hidden, { arranging: false }));
+
+    afterEach(() => forgetContextRequest());
+
+    it("shows for the terminal it was asked for, though the developer hid it, and stays hidden in the layout saved", () => {
+        expect(drawn()).not.toContain("context");
+        requestContextBlock("another");
+        expect(drawn()).not.toContain("context");
+        requestContextBlock("t1");
+        expect(drawn()).toEqual(["agents", "resources", "context", "topics", "answer", "files"]);
+        expect(hidden.find((p) => p.id === "context").hidden).toBe(true);
+        // The arranging mode draws the layout as it was saved.
+        expect(block(markup(hidden), "context")).toContain('data-ghost="hidden"');
+    });
+});
+
 describe("the plan usage, minimal and attached (#2450)", () => {
     const Hour = 60 * 60 * 1000;
     const reading: CompanionUsageInfo = {
@@ -502,7 +526,7 @@ describe("the plan usage, minimal and attached (#2450)", () => {
 
     it("stays the full block, standing on its own, by default", () => {
         const html = shown(DefaultCompanionLayout);
-        expect(flowIds(html)).toEqual(["agents", "resources", "usage", "topics", "answer", "files"]);
+        expect(flowIds(html)).toEqual(["agents", "resources", "usage", "context", "topics", "answer", "files"]);
         const usage = flowBlock(html, "usage");
         expect(usage).toContain('data-form="full"');
         expect(count(usage, 'data-testid="usage-week-day"')).toBe(7);
@@ -518,7 +542,7 @@ describe("the plan usage, minimal and attached (#2450)", () => {
 
     it("draws the minimal form as its window rows with their days: a label, the letters, a strip, the figures and a percentage", () => {
         const html = shown(minimalLayout);
-        expect(flowIds(html)).toEqual(["agents", "resources", "usage", "topics", "answer", "files"]);
+        expect(flowIds(html)).toEqual(["agents", "resources", "usage", "context", "topics", "answer", "files"]);
         const usage = flowBlock(html, "usage");
         expect(usage).toContain('data-form="minimal"');
         expect(labelsOf(usage)).toEqual(["Consumption", "Fable"]);
@@ -587,7 +611,7 @@ describe("the plan usage, minimal and attached (#2450)", () => {
 
     it("leaves the flow when attached, and is the last row of the main agent's block", () => {
         const html = shown(attachedLayout);
-        expect(flowIds(html)).toEqual(["agents", "resources", "topics", "answer", "files"]);
+        expect(flowIds(html)).toEqual(["agents", "resources", "context", "topics", "answer", "files"]);
         expect(html).not.toContain('data-testid="companion-usage-block"');
         const hero = heroOf(html);
         expect(hero).toContain('data-testid="companion-hero-usage"');
@@ -642,9 +666,9 @@ describe("the plan usage, minimal and attached (#2450)", () => {
             0
         );
         const attached = setUsageAttached(arranged, true);
-        expect(flowIds(shown(attached))).toEqual(["agents", "resources", "topics", "answer", "files"]);
+        expect(flowIds(shown(attached))).toEqual(["agents", "resources", "context", "topics", "answer", "files"]);
         const detached = shown(setUsageAttached(attached, false));
-        expect(flowIds(detached)).toEqual(["usage", "agents", "resources", "topics", "answer", "files"]);
+        expect(flowIds(detached)).toEqual(["usage", "agents", "resources", "context", "topics", "answer", "files"]);
         expect(flowBlock(detached, "usage")).toContain('data-form="minimal"');
         expect(heroOf(detached)).not.toContain('data-testid="companion-hero-usage"');
     });
@@ -666,7 +690,7 @@ describe("the plan usage, minimal and attached (#2450)", () => {
             fixtures: { milestones: { dir: "/w", state: "none" }, usage: { kind: "hidden" } },
         });
         expect(heroOf(none)).not.toContain('data-testid="companion-hero-usage"');
-        expect(flowIds(none)).toEqual(["agents", "resources", "topics", "answer", "files"]);
+        expect(flowIds(none)).toEqual(["agents", "resources", "context", "topics", "answer", "files"]);
         const off = shown(attachedLayout, {
             fixtures: { milestones: { dir: "/w", state: "none" }, usage: { kind: "off" } },
         });

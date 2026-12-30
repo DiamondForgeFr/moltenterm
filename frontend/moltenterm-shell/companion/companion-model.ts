@@ -188,6 +188,8 @@ export type CompanionView = {
     messagetext?: ServerText;
     session?: CompanionSession;
     ended?: boolean;
+    // Changes with anything the Context block shows (#3041): an open block asks again only then.
+    contextrev?: string;
     answers?: CompanionAnswerInfo[];
     latest?: CompanionAnswer;
     files?: CompanionFile[];

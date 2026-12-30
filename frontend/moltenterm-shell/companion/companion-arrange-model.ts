@@ -29,6 +29,7 @@ export const SectionNameKeys: Record<CompanionSectionId, string> = {
     task: "companion.task.title",
     files: "companion.files.title",
     resources: "companion.resources.title",
+    context: "companion.context.title",
 };
 
 export function resetLayout(): CompanionLayout {

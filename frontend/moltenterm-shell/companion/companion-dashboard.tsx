@@ -11,6 +11,7 @@
 import { Markdown } from "@/app/element/markdown";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
+import { useAtomValue } from "jotai";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentStateInfo, AgentStatesData, ResourcesView } from "../agent-state-model";
 import { useT } from "../i18n/i18n";
@@ -28,6 +29,8 @@ import { usePermitControl } from "./companion-autonomy";
 import { BlockTool, CompanionBlock, CopyTool, FootLink } from "./companion-block";
 import { BlockCapContext, makeBlockCapValue } from "./companion-block-cap";
 import { Pickup, SectionIdSet, useBlockDrag, ZoneState } from "./companion-block-drag";
+import { ContextSection, type ContextFixture } from "./companion-context";
+import { contextRequestAtom } from "./companion-context-request";
 import "./companion-dashboard.css";
 import { startLongPress, startsPress } from "./companion-drag-model";
 import { FilesSection } from "./companion-files";
@@ -44,7 +47,7 @@ import {
 import type { GaugesView } from "./companion-gauges-model";
 import { ArrangeGhost } from "./companion-ghost";
 import { CompanionHero } from "./companion-hero";
-import { CompanionLayout, CompanionSectionId, usageOf } from "./companion-layout";
+import { CompanionLayout, CompanionSectionId, normalizeLayout, usageOf } from "./companion-layout";
 import { MilestonesView } from "./companion-milestone-model";
 import {
     CompanionAnswer,
@@ -108,6 +111,8 @@ export type DashboardFixtures = {
     // this workspace's.
     // tune: the reading of the tune the "To tune" band draws (#2983), open at once when tuneOpen.
     resources?: { view: ResourcesView; states?: AgentStatesData; tune?: TuneResult; tuneOpen?: boolean };
+    // The Context block's model and the rows that start open (#3041).
+    context?: ContextFixture;
 };
 
 type Columns = { columns: number; columnWidth: number; paired: boolean };
@@ -554,6 +559,26 @@ function useLongPressPickUp(onPickUp: (pickup: Pickup) => void): React.HTMLAttri
     };
 }
 
+// The layout with the Context block in it once the figure of the message field asked for it (#3041): one the developer hid shows
+// until this companion closes, and stays hidden in the layout saved.
+function useContextAsked(layout: CompanionLayout, target: string, arranging: boolean): CompanionLayout {
+    const request = useAtomValue(contextRequestAtom);
+    const [asked, setAsked] = useState(false);
+    const now = request != null && request.blockid === target;
+    useEffect(() => {
+        if (now) {
+            setAsked(true);
+        }
+    }, [now]);
+    return useMemo(
+        () =>
+            (asked || now) && !arranging
+                ? normalizeLayout(layout.map((p) => (p.id === "context" ? { ...p, hidden: false } : p)))
+                : layout,
+        [layout, asked, now, arranging]
+    );
+}
+
 // The blocks of the dashboard, in the flow, the same ones in the normal view and while arranging (#2467): the arranging
 // mode only adds the hidden blocks' ghosts after them, and a ghost in the place of a block with nothing to show, and
 // leaves the rest to the controls the blocks read from the arranging context.
@@ -568,7 +593,8 @@ function DashboardFlow(
         onPickUp: (pickup: Pickup) => void;
     }
 ) {
-    const { view, agentState, target, layout, cols, arranging, flowRef } = props;
+    const { view, agentState, target, cols, arranging, flowRef } = props;
+    const layout = useContextAsked(props.layout, target, arranging);
     const t = useT();
     const pickUpProps = useLongPressPickUp(props.onPickUp);
     const entries = flowEntries(layout, arranging);
@@ -601,6 +627,17 @@ function DashboardFlow(
                 dir={props.dir}
                 tune={props.fixtures?.resources?.tune}
                 tuneOpen={props.fixtures?.resources?.tuneOpen}
+            />
+        ),
+        context: (
+            <ContextSection
+                key="context"
+                target={target}
+                companionId={props.companionId}
+                rev={view.contextrev}
+                name={lead}
+                folder={props.folder}
+                fixture={props.fixtures?.context}
             />
         ),
         usage: (

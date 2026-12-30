@@ -13,6 +13,7 @@ import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
 import { getLayoutModelForStaticTab } from "@/layout/index";
 import { fireAndForget } from "@/util/util";
 import { openFileInPreview } from "../term-copy/term-copy";
+import { forgetContextRequest, requestContextBlock } from "./companion-context-request";
 import { CompanionTargetMetaKey, MoltentermCompanionView } from "./companion-model";
 import { forgetSessionPicker } from "./companion-pick-request";
 
@@ -47,14 +48,15 @@ function focusBlock(blockId: string) {
     }
 }
 
-// ownRequest: the opening is the one a request to pick the session asked for (companion-pick-request.ts), which any other
-// opening forgets.
+// ownRequest: the opening is the one a request asked for, to pick the session (companion-pick-request.ts) or to show the Context
+// block (companion-context-request.ts), which any other opening forgets.
 export async function toggleCompanion(terminalBlockId: string, ownRequest = false): Promise<void> {
     if (!terminalBlockId) {
         return;
     }
     if (!ownRequest) {
         forgetSessionPicker();
+        forgetContextRequest();
     }
     const existing = findCompanionBlock(terminalBlockId);
     if (existing) {
@@ -69,13 +71,24 @@ export async function toggleCompanion(terminalBlockId: string, ownRequest = fals
 }
 
 // The companion in front of the developer, whatever it was: opened when it is not, chosen when it is, never closed (#3159).
-export async function showCompanion(terminalBlockId: string): Promise<void> {
+export async function showCompanion(terminalBlockId: string, ownRequest = false): Promise<void> {
     const existing = findCompanionBlock(terminalBlockId);
     if (existing) {
         focusBlock(existing);
         return;
     }
-    await toggleCompanion(terminalBlockId);
+    await toggleCompanion(terminalBlockId, ownRequest);
+}
+
+// The Context block of the companion in front of the developer (#3041): the figure of the message field shows it, wherever
+// the companion is.
+export async function showContext(terminalBlockId: string): Promise<void> {
+    if (!terminalBlockId) {
+        return;
+    }
+    forgetSessionPicker();
+    requestContextBlock(terminalBlockId);
+    await showCompanion(terminalBlockId, true);
 }
 
 // The shortcut works from the terminal and from its companion.

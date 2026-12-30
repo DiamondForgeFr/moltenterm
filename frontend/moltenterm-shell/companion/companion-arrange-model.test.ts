@@ -32,7 +32,7 @@ import {
 } from "./companion-layout";
 
 const ids = (layout: CompanionLayout) => layout.map((p) => p.id);
-const Default = ["permission", "tasks", "agents", "resources", "usage", "topics", "answer", "task", "files"];
+const Default = ["permission", "tasks", "agents", "resources", "usage", "context", "topics", "answer", "task", "files"];
 const Count = Default.length;
 const Last = Count - 1;
 const UsageAt = Default.indexOf("usage");
@@ -50,6 +50,7 @@ describe("arranging the companion's sections (#2395, #2441)", () => {
             "agents",
             "resources",
             "usage",
+            "context",
             "topics",
             "answer",
             "task",
@@ -258,6 +259,7 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "agents",
             "resources",
             "usage",
+            "context",
             "topics",
             "answer",
             "task",
@@ -273,6 +275,7 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "agents",
             "resources",
             "usage",
+            "context",
             "topics",
             "task",
             "files",
@@ -282,13 +285,23 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "agents",
             "resources",
             "usage",
+            "context",
             "topics",
             "task",
             "files",
             "tasks~",
             "answer~",
         ]);
-        expect(rankedIds(hidden)).toEqual(["permission", "agents", "resources", "usage", "topics", "task", "files"]);
+        expect(rankedIds(hidden)).toEqual([
+            "permission",
+            "agents",
+            "resources",
+            "usage",
+            "context",
+            "topics",
+            "task",
+            "files",
+        ]);
         // A hidden block takes no span in the flow, whatever it had.
         expect(flowEntries(setSectionSpan(hidden, "tasks", "full"), true).find((e) => e.id === "tasks").full).toBe(
             false
@@ -304,7 +317,7 @@ describe("what the flow lays out, in both modes (#2467)", () => {
 
     it("moves a section to a rank among the sections that hold one, the hidden ones staying where the list keeps them", () => {
         const hidden = setSectionHidden(DefaultCompanionLayout, "agents", true);
-        // Ranks: permission, tasks, resources, usage, topics, answer, task, files.
+        // Ranks: permission, tasks, resources, usage, context, topics, answer, task, files.
         expect(ids(moveRanked(hidden, "files", 2))).toEqual([
             "permission",
             "tasks",
@@ -312,6 +325,7 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "files",
             "resources",
             "usage",
+            "context",
             "topics",
             "answer",
             "task",
@@ -322,14 +336,16 @@ describe("what the flow lays out, in both modes (#2467)", () => {
             "files",
             "resources",
             "usage",
+            "context",
             "topics",
             "answer",
             "task",
         ]);
-        expect(rankedIds(moveRanked(hidden, "permission", 7))).toEqual([
+        expect(rankedIds(moveRanked(hidden, "permission", 8))).toEqual([
             "tasks",
             "resources",
             "usage",
+            "context",
             "topics",
             "answer",
             "task",
@@ -361,8 +377,8 @@ describe("what the flow lays out, in both modes (#2467)", () => {
 
     it("counts the position among the sections that hold a rank, for the screen reader", () => {
         const hidden = setSectionHidden(DefaultCompanionLayout, "agents", true);
-        expect(positionOf(hidden, "usage")).toEqual({ position: 4, total: 8 });
-        expect(positionOf(hidden, "files")).toEqual({ position: 8, total: 8 });
+        expect(positionOf(hidden, "usage")).toEqual({ position: 4, total: 9 });
+        expect(positionOf(hidden, "files")).toEqual({ position: 9, total: 9 });
     });
 
     it("says when each section that can have nothing to show shows", () => {
@@ -383,6 +399,7 @@ describe("arranging moves no block of the dashboard (#2467)", () => {
         agents: 190,
         resources: 340,
         usage: 230,
+        context: 410,
         topics: 170,
         answer: 280,
         task: 120,

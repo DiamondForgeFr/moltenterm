@@ -2562,8 +2562,8 @@
             "commandMenu": "Menu",
             "commandScopeProject": "Projet",
             "commandScopeUser": "Les vôtres",
-            "contextLabel": "Contexte utilisé : {percent} %. Ouvre le compagnon.",
-            "contextOpen": "Part de son contexte que l'agent utilise. Ouvre le compagnon.",
+            "contextLabel": "Contexte utilisé : {percent} %. Voir ce qui le remplit.",
+            "contextOpen": "Part de son contexte que l'agent utilise. Voir ce qui le remplit.",
             "contextWord": "Contexte",
             "contextFigure": "{percent} %"
         },
@@ -2793,6 +2793,113 @@
             "showAll": "Tout afficher",
             "showAllMore": "Tout afficher · {count} de plus",
             "showLess": "Réduire"
+        },
+        "context": {
+            "title": "Contexte",
+            "label": "Contexte de {name}",
+            "unavailable": "MoltenTerm n'a pas pu lire le contexte de cet agent.",
+            "used": "utilisé",
+            "left": "reste {percent} %",
+            "percent": "{percent} %",
+            "percentLess": "< 1 %",
+            "tokens": "{n} tokens",
+            "tokensK": "{n} k tokens",
+            "totalUnknown": "L'agent n'a pas encore dit où il en est.",
+            "totalUntold": "Part utilisée : non communiquée",
+            "untold": {
+                "all": "{name} ne dit rien de son contexte.",
+                "files": "{name} dit seulement quelle part de son contexte est utilisée, pas la place de chaque partie ni les fichiers lus. Seules les skills que vous nommez vous-même sont marquées comme utilisées.",
+                "total": "{name} ne dit ni quelle part de son contexte est utilisée, ni la place de chaque partie."
+            },
+            "value": {
+                "untold": "non communiqué",
+                "unmeasured": "pas encore demandé",
+                "inconversation": "dans la conversation"
+            },
+            "row": {
+                "conversation": "Conversation",
+                "files": "Fichiers lus",
+                "instructions": "Consignes",
+                "skills": "Skills",
+                "servers": "Serveurs MCP",
+                "own": "L'agent lui-même"
+            },
+            "count": {
+                "files": {
+                    "one": "{count} fichier",
+                    "other": "{count} fichiers"
+                },
+                "on": "{on} sur {total}"
+            },
+            "readsBefore": {
+                "one": "{count} autre fichier a été lu avant le dernier résumé.",
+                "other": "{count} autres fichiers ont été lus avant le dernier résumé."
+            },
+            "online": "Les serveurs de votre compte {name} en ligne s'affichent ici dès que l'agent s'en sert.",
+            "openSkill": "Ouvrir la skill",
+            "seeTools": "Voir ses outils",
+            "toolsUsed": {
+                "one": "{count} outil utilisé",
+                "other": "{count} outils utilisés"
+            },
+            "toolsNone": "aucun outil utilisé pour l'instant",
+            "part": {
+                "used": "utilisée",
+                "goesoff": "s'éteint au prochain démarrage",
+                "comeson": "s'allume au prochain démarrage",
+                "off": "éteint pour cet agent",
+                "kept": "Reste allumé : {reason}"
+            },
+            "noswitch": {
+                "plugin": "Vient du plugin {plugin} : {name} ne sait pas éteindre cette skill seule",
+                "config": "Éteint dans votre propre configuration de {name}",
+                "approval": "Attend votre accord dans {name}",
+                "name": "Ce nom ne peut pas être donné à {name}",
+                "unlisted": "Utilisé, mais dans aucun fichier de {name} ici"
+            },
+            "whynot": {
+                "agent": "{name} ne sait pas démarrer sans une de ses skills ou un de ses serveurs : il n'y a donc rien à éteindre ici.",
+                "launcher": "MoltenTerm n'a pas lancé cet agent lui-même : il ne peut donc pas éteindre une skill ou un serveur pour lui.",
+                "stepaside": "MoltenTerm a laissé ce démarrage tel qu'il a été tapé ({reason}) : il ne peut donc pas éteindre une skill ou un serveur."
+            },
+            "rooms": {
+                "ask": "{name} donne la place de chaque partie quand on la lui demande.",
+                "at": "Place comptée {ago}",
+                "busy": "{name} fait le compte…",
+                "button": "Demander",
+                "again": "Redemander",
+                "tip": "Tape la commande de {name} dans son terminal. La réponse rejoint la conversation et prend un peu de place elle aussi."
+            },
+            "waiting": {
+                "one": "{count} changement attend le prochain démarrage de {name}.",
+                "other": "{count} changements attendent le prochain démarrage de {name}."
+            },
+            "restart": "Redémarrer et reprendre",
+            "restartTip": "L'agent redémarre avec ses réglages habituels et rouvre la même conversation.",
+            "restarting": "{name} redémarre…",
+            "restartAnyway": "Redémarrer quand même",
+            "undo": "Annuler",
+            "said": {
+                "restarted": "{name} a redémarré et a repris la conversation.",
+                "compacted": "La conversation est résumée.",
+                "cleared": "{name} commence une conversation vide. La précédente reste dans l'historique.",
+                "noreport": "{name} n'a pas donné de compte rendu que MoltenTerm sache lire. Regardez son terminal.",
+                "nocompact": "{name} n'a pas dit avoir résumé la conversation. Regardez son terminal.",
+                "unreachable": "MoltenTerm n'a pas pu joindre ce terminal."
+            },
+            "make": {
+                "title": "Faire de la place",
+                "compactText": "Résumer la conversation et continuer",
+                "compact": "Compacter",
+                "compacting": "{name} résume la conversation…",
+                "clearText": "Commencer une conversation vide",
+                "clear": "Repartir de zéro",
+                "clearing": "{name} commence une conversation vide…",
+                "clearAsk": "Vider la conversation ? Vous pourrez la reprendre depuis l'historique.",
+                "clearYes": "Vider",
+                "clearNo": "Garder",
+                "none": "MoltenTerm ne connaît pas de commande de {name} qui résume ou vide la conversation."
+            }
         },
         "arrange": {
             "open": "Agencer le compagnon",
@@ -14006,6 +14113,12 @@
                 "agentheld": "{agent} tourne toujours : son invite contient un texte non envoyé, que MoltenTerm y a laissé. Envoyez-le ou supprimez-le, puis redémarrez-le avec les réglages actuels.",
                 "noinput": "MoltenTerm n'a pas pu taper dans ce terminal, donc {agent} tourne toujours. Affichez son panneau une fois, puis redémarrez-le avec les réglages actuels.",
                 "shellkept": "{agent} s'est arrêté, mais {program} tourne maintenant dans le terminal, donc son shell a été gardé. Terminez-le, redémarrez-le avec les réglages actuels, puis lancez {agent} avec : {command}",
+                "unsuresession": "MoltenTerm ne peut pas dire quelle conversation {agent} a ici, donc il ne le redémarre pas : la conversation pourrait être perdue.",
+                "subagents": "{agent} a des sous-agents au travail ({count}) : ils s'arrêteraient avec lui. Redémarrez-le une fois qu'ils ont fini.",
+                "commands": "{agent} a laissé des commandes tourner en arrière-plan ({count}) : elles s'arrêteraient avec lui. Redémarrez-le une fois qu'elles ont fini.",
+                "services": "Les services que {agent} a laissés tourner ({count}) s'arrêteront avec lui.",
+                "servicesdraft": "Les services que {agent} a laissés tourner ({count}) s'arrêteront avec lui, et un message non envoyé dans son terminal sera effacé.",
+                "donefresh": "Redémarré. {agent} n'avait encore rien à reprendre ({command}).",
                 "done": "Redémarré. {agent} reprend sa session ({command}).",
                 "doneguessed": "Redémarré. MoltenTerm n'a pas pu savoir quelle session de {agent} tournait ici, donc {agent} rouvre sa plus récente dans ce dossier ({command})."
             }
@@ -14608,7 +14721,11 @@
             "nocompanionfor": "Il n'y a pas de compagnon pour {agent}.",
             "answergone": "Cette réponse n'est plus conservée.",
             "nofilechange": "Ce fichier n'a pas été modifié dans la session.",
-            "noimage": "Cette image n'est pas dans la transcription de la session."
+            "noimage": "Cette image n'est pas dans la transcription de la session.",
+            "context": {
+                "nopart": "{name} ne peut pas être éteint pour cet agent.",
+                "notkept": "Le changement n'a pas pu être gardé : {detail}"
+            }
         },
         "conversation": {
             "noagent": "Aucun agent ne tourne dans ce terminal.",
@@ -14650,6 +14767,10 @@
                 "managedhooksonlyin": "{where} de votre organisation n'autorise que ses propres hooks",
                 "reviewsession": "une session de revue est en lecture seule : le mode café ne répond jamais à ses demandes",
                 "alreadyyours": "déjà présent chez vous, dans {where}",
+                "offownflag": "vous avez passé votre propre {flag} : il tourne comme vous l'avez réglé",
+                "offmanaged": "les réglages de votre organisation le gardent allumé",
+                "offgone": "il n'est plus dans la configuration de l'agent",
+                "turnedoff": "éteint pour cet agent",
                 "alreadyyoursflag": "déjà présent chez vous, dans votre {flag}",
                 "alreadyyoursadddir": "déjà présent chez vous, dans votre --add-dir",
                 "projectrepogone": "le dépôt du projet {repo} est introuvable",
