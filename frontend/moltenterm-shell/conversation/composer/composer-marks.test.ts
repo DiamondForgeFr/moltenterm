@@ -29,6 +29,7 @@ import {
     textToCopy,
     textToSend,
     withoutMarks,
+    wordsSent,
     type PickedMark,
 } from "./composer-marks";
 
@@ -79,6 +80,7 @@ describe("a mark in a text", () => {
     it("is one slot in what wavesrv is given, and a slot the writer pasted is not an image", () => {
         expect(textToSend(`Look ${A} and ${B}.`)).toBe(`Look ${ImageSlot} and ${ImageSlot}.`);
         expect(textToSend(`From a page${ImageSlot} ${A}`)).toBe(`From a page ${ImageSlot}`);
+        expect(wordsSent(textToSend(`From${ImageSlot} a page ${A}`))).toBe("From a page ");
     });
 
     it("reads as words in another application", () => {
@@ -152,19 +154,30 @@ describe("the keyboard beside a mark", () => {
             { key: "Process", keyCode: 229 },
             { key: "a", isComposing: true },
             { key: "Enter", shiftKey: true },
+            { key: "Enter", altKey: true },
+            { key: "Enter", isComposing: true },
         ]) {
             expect(markKeyIntent(e, text, onMark, picked), JSON.stringify(e)).toEqual(leave);
         }
-        // A delete takes it, a shortcut is the field's, and Enter sends.
+        // A delete takes it, and a shortcut is the field's.
         for (const e of [
             { key: "Backspace" },
             { key: "Delete" },
-            { key: "Enter" },
             { key: "c", metaKey: true },
             { key: "x", ctrlKey: true },
         ]) {
             expect(markKeyIntent(e, text, onMark, picked), JSON.stringify(e)).toEqual({ kind: "none" });
         }
+    });
+
+    it("opens the picked mark with Enter, whatever else sends, and only that one", () => {
+        for (const e of [{ key: "Enter" }, { key: "Enter", metaKey: true }, { key: "Enter", ctrlKey: true }]) {
+            expect(markKeyIntent(e, text, onMark, picked), JSON.stringify(e)).toEqual({ kind: "open", mark: A });
+        }
+        // The caret beside a mark, or a mark the pointer selected: Enter is the field's.
+        expect(markKeyIntent({ key: "Enter" }, text, at(3), null)).toEqual({ kind: "none" });
+        expect(markKeyIntent({ key: "Enter" }, text, onMark, null)).toEqual({ kind: "none" });
+        expect(markKeyIntent({ key: "Enter" }, text, at(3), picked)).toEqual({ kind: "none" });
     });
 
     it("lets a composition go on beside a mark", () => {

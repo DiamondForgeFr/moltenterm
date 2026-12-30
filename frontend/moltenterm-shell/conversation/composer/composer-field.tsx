@@ -34,7 +34,7 @@ export function imageName(image: DraftImage): string {
     return image?.page || image?.name || "";
 }
 
-// The words said when the arrows stop on a mark: what it is, and how it goes.
+// The words said when the arrows stop on a mark: what it is, how it shows full size, and how it goes.
 export function pickedWords(
     t: (key: string, vars?: Record<string, unknown>) => string,
     n: number,

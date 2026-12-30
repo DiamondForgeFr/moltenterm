@@ -8,7 +8,6 @@
 // the first click (agent-bar.tsx).
 
 import { refocusNode } from "@/app/store/global";
-import { globalStore } from "@/app/store/jotaiStore";
 import { cn } from "@/util/util";
 import { Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,8 +24,7 @@ import {
 import { AgentInputs } from "../command-panel/agent-input-store";
 import { agentHandlers } from "../command-panel/agent-run";
 import type { PanelActionResult, PanelChoiceOption, PanelFeedback } from "../command-panel/panel-types";
-import { LookStore } from "../conversation/look-store";
-import { chooseOnSwitch } from "../conversation/look-switch";
+import { showTerminalOf } from "../conversation/look-focus";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
@@ -136,14 +134,6 @@ export function modelMenuGroups(
     return groups;
 }
 
-// The agent's own list opens in its terminal: the conversation gives way to it.
-export function showTerminalOf(blockId: string) {
-    const look = globalStore.get(LookStore.getInstance().stateAtom(blockId));
-    if (look?.displayed === "conversation") {
-        chooseOnSwitch(blockId, "terminal", false);
-    }
-}
-
 function moveFocus(list: HTMLElement, key: string): boolean {
     const rows = Array.from(list?.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"]') ?? []);
     if (rows.length === 0) {
@@ -207,11 +197,10 @@ export function AgentModelMenu({ blockId, agent, anchor, onClose }: AgentModelMe
             return;
         }
         onClose();
-        if (result !== "away") {
-            // The keyboard goes back to the panel, not to the button the menu hangs from: the agent's own list waits for it
-            // in the terminal, and the developer goes on writing after a choice.
-            setTimeout(() => refocusNode(blockId), 50);
-        }
+        // The keyboard goes back to the panel, not to the button the menu hangs from: the agent's own list and its question
+        // wait for it in the terminal, and the developer goes on writing after a choice. "away" is no exception here: where it
+        // leads is this same panel, and its terminal may be in front already.
+        setTimeout(() => refocusNode(blockId), 50);
     };
     const onChoose = async (id: string, run: PanelChoiceOption["run"]) => {
         if (run == null || busy != null) {
@@ -221,9 +210,6 @@ export function AgentModelMenu({ blockId, agent, anchor, onClose }: AgentModelMe
         const result = (await run()) as PanelActionResult;
         if (alive.current) {
             setBusy(null);
-        }
-        if (id === OwnListId && (result == null || result === "close")) {
-            showTerminalOf(blockId);
         }
         settle(result);
     };

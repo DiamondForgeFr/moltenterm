@@ -97,6 +97,16 @@ export function focusLook(blockId: string, look: Look) {
     promiseFocus(blockId, look);
 }
 
+// What waits for the developer is in the terminal itself (a list the agent opened there, a question it asks), which the
+// conversation hides: the terminal comes in front, with the keyboard.
+export function showTerminalOf(blockId: string) {
+    if (!conversationInFront(blockId)) {
+        return;
+    }
+    void LookStore.getInstance().choose(blockId, "terminal");
+    focusLook(blockId, "terminal");
+}
+
 // The look in front is about to change, and the side that goes behind holds the focus: the side that comes in front takes
 // it once it shows. Called before the change reaches the page, while the focus is still where it is.
 export function handOverFocus(blockId: string, from: Look, to: Look) {

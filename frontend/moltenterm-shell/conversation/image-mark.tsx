@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // An image at its place in the text of a message (FR-CONV-003, #3159): a small picture and its number, in the line. The pointer
-// on it or the keyboard's focus shows the picture above it, and a click shows it full size. The message field, a message on
-// its way and a recorded message draw the same mark. Only presentation: where the picture comes from is the caller's.
+// on it or the keyboard's focus shows the picture above it, and a click or Enter shows it full size. The message field, a
+// message on its way and a recorded message draw the same mark. Only presentation: where the picture comes from is the caller's.
 
 import { ImageOff } from "lucide-react";
 import { useId, useState } from "react";
@@ -84,21 +84,32 @@ export function ImageMark({ n, src, name, gone = false, picked = false, inField 
             </button>
             {shown ? (
                 <TipSurface element={mark} id={previewId} kind="picture" placement="top-start" maxWidth={PreviewWidth}>
-                    <MarkPreview n={n} src={src} name={name} />
+                    <MarkPreview n={n} src={src} name={name} byKey={!over} />
                 </TipSurface>
             ) : null}
         </>
     );
 }
 
-export function MarkPreview({ n, src, name }: { n: number; src: string; name?: string }) {
+// byKey: the keyboard is on the mark, not the pointer: what shows the image full size is Enter.
+export function MarkPreview({
+    n,
+    src,
+    name,
+    byKey = false,
+}: {
+    n: number;
+    src: string;
+    name?: string;
+    byKey?: boolean;
+}) {
     const t = useT();
     return (
         <span className="mt-image-preview" data-testid="image-mark-preview">
             <img src={src} alt="" />
             <span className="mt-image-preview-note">
                 <span className="mt-image-preview-name">{name || t("conversation.image.mark", { n })}</span>
-                <span>{t("conversation.image.enlarge")}</span>
+                <span>{t(byKey ? "conversation.image.enlargeKey" : "conversation.image.enlarge")}</span>
             </span>
         </span>
     );

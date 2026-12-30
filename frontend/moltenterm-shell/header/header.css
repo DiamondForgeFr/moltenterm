@@ -142,23 +142,25 @@ button.molten-header-account:focus-visible {
 }
 
 /* The tones by heat (FR-SHELL-116): a warning is straw, an agent waiting on you violet (its own tone since waiting
-   left amber, decision 1), danger ember. */
+   left amber, decision 1), danger ember. In the light theme the words are pulled towards the ink (--mt-tone-ink exists there
+   only): on a fill of their own colour they read under 4.5:1 without it, hover included (#3159). The dot keeps the state's
+   own colour. */
 .molten-pill.is-warning {
     background: color-mix(in srgb, var(--mt-state-warning) 15%, transparent);
     box-shadow: none;
-    color: var(--mt-state-warning);
+    color: color-mix(in srgb, var(--mt-state-warning) 70%, var(--mt-tone-ink, var(--mt-state-warning)));
 }
 
 .molten-pill.is-waiting {
     background: color-mix(in srgb, var(--mt-state-waiting) 15%, transparent);
     box-shadow: none;
-    color: var(--mt-state-waiting);
+    color: color-mix(in srgb, var(--mt-state-waiting) 70%, var(--mt-tone-ink, var(--mt-state-waiting)));
 }
 
 .molten-pill.is-danger {
     background: color-mix(in srgb, var(--mt-state-error) 15%, transparent);
     box-shadow: none;
-    color: var(--mt-danger-text);
+    color: color-mix(in srgb, var(--mt-danger-text) 70%, var(--mt-tone-ink, var(--mt-danger-text)));
 }
 
 button.molten-pill {
@@ -202,8 +204,13 @@ button.molten-pill.is-danger:hover {
 
 /* The dot takes its state's shape (FR-SHELL-116, .mt-state-mark): a halo for an agent waiting on you, a diamond for
    an error. */
+.molten-pill.is-warning .molten-pill-dot {
+    background: var(--mt-state-warning);
+}
+
 .molten-pill.is-waiting .molten-pill-dot {
-    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 30%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent);
+    background: var(--mt-state-waiting);
 }
 
 .molten-pill.is-danger .molten-pill-dot {
@@ -233,7 +240,7 @@ button.molten-pill.is-danger:hover {
 }
 
 .molten-pill-action:hover {
-    background: color-mix(in srgb, currentColor 30%, transparent);
+    background: color-mix(in srgb, currentColor 24%, transparent);
 }
 
 .molten-pill-action:focus-visible,

@@ -17,13 +17,17 @@
 // ?files=29 the session's changed files, ?answer=long a long latest answer and ?unfold=files the blocks the layout starts
 // with unfolded (#2477), ?resources=busy|loaded|calm|unknown the reading the Resources block draws (#2769; ?hide=resources
 // leaves the block out), ?account=ok|mismatch the agent's account tag, and the warning when it is not the workspace's
-// (#2906), ?place=1|failed where the agent works, a row each, with checks that run or that failed (#3159).
+// (#2906), ?place=1|failed where the agent works, a row each, with checks that run or that failed (#3159),
+// ?status=searching|unsupportedagent|unsupportedformat|error the panel of an agent without a session (#3159).
 
+import { ClientModel } from "@/app/store/client-model";
 import { globalStore } from "@/app/store/jotaiStore";
 import { mockObjectForPreview } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { atom } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import type { AgentStateInfo, ResourcesView } from "../../moltenterm-shell/agent-state-model";
+import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import {
     setSectionHidden,
     setSectionUnfolded,
@@ -47,7 +51,11 @@ import {
     DefaultCompanionLayout,
 } from "../../moltenterm-shell/companion/companion-layout";
 import { MilestonesView } from "../../moltenterm-shell/companion/companion-milestone-model";
-import { CompanionSubagent, CompanionView } from "../../moltenterm-shell/companion/companion-model";
+import {
+    CompanionOpenCommand,
+    CompanionSubagent,
+    CompanionView,
+} from "../../moltenterm-shell/companion/companion-model";
 import type { PermitState } from "../../moltenterm-shell/companion/companion-permit-model";
 import { PermitModel } from "../../moltenterm-shell/companion/companion-permit-store";
 import {
@@ -61,6 +69,8 @@ import { TaskView } from "../../moltenterm-shell/companion/companion-task-model"
 import { CompanionTips } from "../../moltenterm-shell/companion/companion-tips";
 import type { CompanionImage } from "../../moltenterm-shell/companion/companion-tips-model";
 import { setUsageRowHidden } from "../../moltenterm-shell/companion/companion-usage-rows-model";
+import { CompanionPanel } from "../../moltenterm-shell/companion/companion-view";
+import type { CompanionViewModel } from "../../moltenterm-shell/companion/companion-view-model";
 import { I18nModel, useT } from "../../moltenterm-shell/i18n/i18n";
 import { EmptyKeepAwakeState } from "../../moltenterm-shell/keepawake-model";
 import { KeepAwakeModel } from "../../moltenterm-shell/keepawake-store";
@@ -671,6 +681,10 @@ if (AccountFixture) {
 // card lists where the agent works; ?place=failed for checks that failed.
 const PlaceFixture = query.get("place") ?? "";
 
+// ?status=searching|unsupportedagent|unsupportedformat|error (#3159): the real panel over that answer of wavesrv, an agent that
+// runs and has no session to show, under its card and where it works.
+const StatusFixture = query.get("status") ?? "";
+
 function seedPlace() {
     const cwd = "/work/lantern-worktrees/settings-search";
     mockObjectForPreview<Block>("block:preview-terminal", {
@@ -694,11 +708,48 @@ function seedPlace() {
         pr: { number: 816, title: "Settings: search the options", url: "https://example.test/pull/816", draft: true },
         prknown: true,
     };
-    TabRpcClient.wshRpcCall = async (command: string) => (command === MissionPaneCommand ? pane : null);
+    TabRpcClient.wshRpcCall = async (command: string) => {
+        switch (command) {
+            case MissionPaneCommand:
+                return pane;
+            case CompanionOpenCommand:
+                return { blockid: "preview-terminal", version: 1, status: StatusFixture, agentname: "Claude Code" };
+            default:
+                return null;
+        }
+    };
 }
 
-if (PlaceFixture) {
+if (PlaceFixture || StatusFixture) {
     seedPlace();
+}
+
+const noSessionModel = {
+    blockId: "preview-companion",
+    targetAtom: atom("preview-terminal"),
+    historyAtom: atom(false),
+    integrationAtom: atom(false),
+    arrangeAtom: atom(false),
+} as unknown as CompanionViewModel;
+
+if (StatusFixture) {
+    mockObjectForPreview<Client>("client:preview", { otype: "client", oid: "preview", version: 1, meta: {} } as Client);
+    ClientModel.getInstance().initialize("preview");
+    AgentStates.getInstance().apply([agentState]);
+}
+
+function NoSessionPreview() {
+    return (
+        <div className="p-4" data-testid="companion-dashboard-preview">
+            <div
+                className="flex flex-col overflow-hidden rounded-6 border border-border"
+                style={{ width: Width, height: FrameHeight > 0 ? FrameHeight : 620 }}
+                data-testid="companion-frame"
+            >
+                <CompanionPanel {...({ model: noSessionModel } as ViewComponentProps<CompanionViewModel>)} />
+            </div>
+        </div>
+    );
 }
 
 // ?images=1: the messages the companion shows name pasted images.
@@ -747,6 +798,10 @@ const withAnswerView: CompanionView =
 const shownView: CompanionView = Without.includes("usage") ? { ...withAnswerView, usage: undefined } : withAnswerView;
 
 export function CompanionDashboardPreview() {
+    return StatusFixture ? <NoSessionPreview /> : <DashboardPreview />;
+}
+
+function DashboardPreview() {
     const [layout, setLayout] = useState<CompanionLayout>(startLayout);
     const [arranging, setArranging] = useState(query.get("arrange") === "1");
     const arrangeRef = useRef<HTMLButtonElement>(null);

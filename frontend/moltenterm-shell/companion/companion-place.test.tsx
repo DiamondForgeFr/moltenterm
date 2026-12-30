@@ -2,14 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Where the main agent works, in its card (#3159): what the header of its terminal said in one line, a row each, with the
-// click it had there. Pure rows over an invented folder, and the portrait the card shares with the side panel.
+// click it had there. The rows over an invented folder, the card's own drawing of them, and the portrait the card shares with
+// the side panel.
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentPortrait } from "../agent-portrait";
-import { type HeaderContextPart, termContextParts } from "../header/header-model";
+import { runComponent } from "../component-fixture";
+import type { HeaderContextPart } from "../header/header-model";
+import { type TermTree, treeParts } from "../header/term-tree";
 import { t } from "../i18n/i18n";
-import { placeRows, withBranch } from "./companion-place";
+import type { TreeMarker } from "../worktree-model";
+import { CompanionPlace, placeRows, withBranch } from "./companion-place";
+
+const m = vi.hoisted(() => ({ tree: null as TermTree, runContextClick: vi.fn() }));
+
+vi.mock("react", async (original) => (await import("../component-fixture")).withHooks(await original<object>()));
+vi.mock("jotai", async (original) => (await import("../component-fixture")).withAtoms(await original<object>()));
+vi.mock("../header/term-tree", async (original) => ({ ...(await original<object>()), useTermTree: () => m.tree }));
+vi.mock("../header/context-click", () => ({ runContextClick: m.runContextClick }));
 
 const Full: HeaderContextPart[] = [
     { key: "project", text: "demo-shop", title: "The project's folder" },
@@ -51,22 +63,94 @@ describe("the rows of where the agent works", () => {
         const rows = placeRows(Full, t);
         expect(rows.filter((row) => row.part != null).map((row) => row.key)).toEqual(["branch", "pr"]);
     });
+});
 
-    it("are the parts of a terminal's header and no other, so that nothing the header said is lost", () => {
-        const parts = termContextParts({
-            folder: "/tmp/demo",
+// The folder of an agent's terminal, as its probe answers it.
+function tree(over: Partial<TermTree["pane"]> = {}, marker: Partial<TreeMarker> = { kind: "worktree" }): TermTree {
+    return {
+        folder: "/tmp/demo/agent-51",
+        offer: "",
+        marker: { label: "agent-51", title: "Worktree /tmp/demo/agent-51", branch: "", ...marker } as TreeMarker,
+        pane: {
+            folder: "/tmp/demo/agent-51",
             projectName: "demo-shop",
             projectTitle: "/tmp/demo",
-            branch: "main",
-            branchTitle: "main",
-            marker: null,
+            branch: "fix/51-code-promo",
+            branchTitle: "fix/51-code-promo, 2 commits to push",
             sha: "0123456789abcdef",
-            ahead: 0,
-            dirty: false,
-            ci: { status: "success", label: "CI" } as never,
-            pr: { number: 51, url: "https://example.test/51", title: "The cart" } as never,
+            ahead: 2,
+            dirty: true,
+            ci: { status: "failure", label: "CI failed" },
+            pr: { number: 51, url: "https://example.test/pull/51", title: "Promo code", draft: true },
+            ...over,
+        } as TermTree["pane"],
+    };
+}
+
+// The rows the companion draws, by the part of the header each one says: its opening tag and the words in it.
+function drawnRows(): Map<string, { tag: string; words: string }> {
+    const html = renderToStaticMarkup(<CompanionPlace blockId="b1" branch="other" />);
+    const rows = [...html.matchAll(/<(div|button)([^>]*) data-testid="companion-place-(\w+)">([^]*?)<\/\1>/g)];
+    return new Map(rows.map(([, name, props, key, body]) => [key, { tag: `<${name}${props}>`, words: textIn(body) }]));
+}
+
+const textIn = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+const attribute = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+describe("where the agent works, as the companion draws it", () => {
+    beforeEach(() => {
+        m.tree = tree();
+        m.runContextClick.mockClear();
+    });
+
+    it("says all that the header of its terminal said: its words, its marks, its tip and its click, a row each", () => {
+        const parts = treeParts(m.tree);
+        expect(parts.map((part) => part.key)).toEqual(["project", "worktree", "branch", "ci", "pr"]);
+        const rows = drawnRows();
+        expect([...rows.keys()]).toEqual(parts.map((part) => part.key));
+        for (const part of parts) {
+            const row = rows.get(part.key);
+            expect(row.words, part.key).toContain(part.ci != null ? "failed" : part.text);
+            expect(row.tag, part.key).toContain(`data-tip="${attribute(part.title)}"`);
+            expect(row.tag.startsWith("<button"), part.key).toBe(part.click != null);
+        }
+        expect(rows.get("branch").words).toContain("↑2");
+        expect(rows.get("branch").words).toContain("●");
+        expect(rows.get("ci").words).toContain("0123456");
+        expect(rows.get("pr").words).toContain("draft");
+        expect(renderToStaticMarkup(<CompanionPlace blockId="b1" />)).toContain(
+            `role="img" data-tip="${t("shell.header.dirty")}" aria-label="${t("shell.header.dirty")}"`
+        );
+    });
+
+    it("says a worktree that is gone, and nothing of a tree that is clean and pushed", () => {
+        m.tree = tree({ ahead: 0, dirty: false, ci: null, pr: null }, { kind: "missing", label: "missing worktree" });
+        const html = renderToStaticMarkup(<CompanionPlace blockId="b1" />);
+        expect([...drawnRows().keys()]).toEqual(["project", "worktree", "branch"]);
+        expect(html).toMatch(/data-wrong="">missing worktree</);
+        expect(textIn(html)).not.toMatch(/↑|●/);
+    });
+
+    it("opens with a click what the same part of the header opens", () => {
+        const parts = treeParts(m.tree);
+        const place = runComponent(CompanionPlace, { blockId: "b1" }, globalStore);
+        const click = { stopPropagation: () => {}, currentTarget: null as Element };
+        const clicked = ["branch", "ci", "pr"].map((key) => {
+            place.one((el) => el.props.testId === `companion-place-${key}`).props.onClick(click);
+            return key;
         });
-        expect(placeRows(parts, t).map((row) => row.key)).toEqual(parts.map((part) => part.key));
+        expect(m.runContextClick.mock.calls.map(([part]) => part)).toEqual(
+            clicked.map((key) => parts.find((part) => part.key === key))
+        );
+        place.unmount();
+    });
+
+    it("draws no block for a terminal whose folder says nothing", () => {
+        m.tree = { folder: "", pane: null, marker: null, offer: "" };
+        expect(renderToStaticMarkup(<CompanionPlace blockId="b1" />)).toBe("");
+        expect(renderToStaticMarkup(<CompanionPlace blockId="b1" branch="main" />)).toContain(
+            'data-testid="companion-place-branch"'
+        );
     });
 });
 

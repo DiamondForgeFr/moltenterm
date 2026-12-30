@@ -192,6 +192,33 @@ describe("the images of the draft", () => {
         expect(fx.draft()).toBe(`see ${fx.images()[0].mark} `);
     });
 
+    it("never takes the place of another image: beside it, whether it is selected by a key or by the pointer", async () => {
+        const fx = makeFixture();
+        const { field, editor } = fakeEditor(fx);
+        fx.model.holdEditor(editor);
+        fx.model.addImagesFromGesture([png()]);
+        const [first] = await fx.kept(1);
+        field.start = 0;
+        field.end = MarkLength;
+        fx.model.addImagesFromGesture([png()]);
+        await fx.kept(2);
+        expect(fx.draft()).toBe(`${first.mark}${fx.images()[1].mark} `);
+    });
+
+    it("leaves the words the writer selected while a page was being captured", async () => {
+        const answer = deferred<PageCapture>();
+        const fx = makeFixture({ capturePage: () => answer.promise });
+        fx.setDraft("keep THIS");
+        const { field, editor } = fakeEditor(fx);
+        fx.model.holdEditor(editor);
+        const captured = fx.model.capturePageFromGesture();
+        field.start = 5;
+        answer.resolve({ blob: png() });
+        await captured;
+        await fx.kept(1);
+        expect(fx.draft()).toBe(`keep THIS${fx.images()[0].mark} `);
+    });
+
     it("is at the end of the text, with the caret after it, when the field is not on the screen", () => {
         const fx = makeFixture();
         fx.setDraft("look");
@@ -403,13 +430,6 @@ describe("the images of the draft", () => {
         fx.setDraft(second.mark);
         expect(fx.model.takeImages()).toEqual([second]);
         expect(fx.dropped).toEqual([[first.id]]);
-    });
-
-    it("keeps the first images of a text that comes back with more than a message holds", () => {
-        const fx = makeFixture();
-        const marks = Array.from({ length: MaxImages + 2 }, (_, i) => markOf(i));
-        expect(fx.model.withinLimit(`a ${marks.join("")} b`)).toBe(`a ${marks.slice(0, MaxImages).join("")} b`);
-        expect(fx.model.withinLimit("no image")).toBe("no image");
     });
 
     it("releases images: their copies are dropped in one call and their pictures forgotten", async () => {
