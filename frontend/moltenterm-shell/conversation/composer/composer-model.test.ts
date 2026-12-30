@@ -9,11 +9,18 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keptOf } from "../conversation-kept";
+import { keep, keptOf } from "../conversation-kept";
 import { ConversationState, ConvItem, emptyConversation } from "../conversation-model";
 import { AttachDeps } from "./composer-attach";
+import { ImageSlot, markOf, marksOf } from "./composer-marks";
 import { ComposerDeps, ComposerFacts, ComposerModel, MissesToTurnOff, NoGate, UnseenAfterMs } from "./composer-model";
-import { ConversationSendRequest, ConversationSendResult, MaxMessageChars, StopResult } from "./composer-types";
+import {
+    ConversationSendRequest,
+    ConversationSendResult,
+    MaxImages,
+    MaxMessageChars,
+    StopResult,
+} from "./composer-types";
 
 const Idle: ComposerFacts = { agent: "claude", name: "Jules", working: false, waiting: false, run: "claude|1|1" };
 let sequence = 0;
@@ -31,6 +38,7 @@ function makeFixture(initial: Partial<ComposerFacts> = {}, attach?: AttachDeps) 
     const timers: Timer[] = [];
     let clock = 100000;
     let visits = 0;
+    let contexts = 0;
     const deps: ComposerDeps = {
         facts,
         send: (req) =>
@@ -52,6 +60,9 @@ function makeFixture(initial: Partial<ComposerFacts> = {}, attach?: AttachDeps) 
         gotoTerminal: () => {
             visits++;
         },
+        showContext: () => {
+            contexts++;
+        },
         ...NoGate,
         attach,
     };
@@ -63,6 +74,7 @@ function makeFixture(initial: Partial<ComposerFacts> = {}, attach?: AttachDeps) 
         stops,
         timers,
         visits: () => visits,
+        contexts: () => contexts,
         setFacts: (patch: Partial<ComposerFacts>) => globalStore.set(facts, { ...globalStore.get(facts), ...patch }),
         advance: (ms: number) => {
             clock += ms;
@@ -161,11 +173,11 @@ describe("sending a message", () => {
         expect(f.draft()).toBe("");
         expect(f.pending()).toHaveLength(1);
         expect(f.pending()[0]).toMatchObject({ phase: "sending", text: "Add a test\nfor the cart" });
-        expect(f.control()).toEqual({ kind: "send", disabled: true });
+        expect(f.control()).toEqual({ send: { disabled: true }, stop: null });
         f.calls[0].answer(sentAt(100500));
         await flush();
         expect(f.pending()[0]).toMatchObject({ phase: "waiting", sentAt: 100500 });
-        expect(f.control().disabled).toBe(true);
+        expect(f.control()).toEqual({ send: null, stop: null });
     });
 
     it("sends nothing for an empty text, a text of spaces, no agent or a field that gave way", () => {
@@ -641,11 +653,11 @@ describe("the field of an agent whose terminal takes nothing from here", () => {
         expect(f.slot()).toBe("readonly");
     });
 
-    it("has no round control: nothing to send and nothing to stop", () => {
+    it("has no control: nothing to send and nothing to stop", () => {
         const f = makeFixture({ ...Readonly, working: true });
-        expect(f.control()).toEqual({ kind: "none", disabled: true });
+        expect(f.control()).toEqual({ send: null, stop: null });
         f.model.edit("hello");
-        expect(f.control()).toEqual({ kind: "none", disabled: true });
+        expect(f.control()).toEqual({ send: null, stop: null });
     });
 
     it("sends nothing and stops nothing, by any gesture", () => {
@@ -673,31 +685,41 @@ describe("the field of an agent whose terminal takes nothing from here", () => {
     });
 });
 
-describe("the round control", () => {
-    it("sends when there is a text, stops the agent while it works and the field is empty, and is idle otherwise", () => {
+describe("the controls: what sends and what stops", () => {
+    it("keeps the stop as long as the agent works, beside the send while there is a text", () => {
         const f = makeFixture();
-        expect(f.control()).toEqual({ kind: "none", disabled: true });
+        expect(f.control()).toEqual({ send: null, stop: null });
         f.model.edit("hello");
-        expect(f.control()).toEqual({ kind: "send", disabled: false });
+        expect(f.control()).toEqual({ send: { disabled: false }, stop: null });
         f.model.edit("");
         f.setFacts({ working: true });
-        expect(f.control()).toEqual({ kind: "stop", disabled: false });
+        expect(f.control()).toEqual({ send: null, stop: { disabled: false } });
         f.model.edit("one more detail");
-        expect(f.control()).toEqual({ kind: "send", disabled: false });
+        expect(f.control()).toEqual({ send: { disabled: false }, stop: { disabled: false } });
         f.model.edit("   ");
-        expect(f.control().kind).toBe("stop");
+        expect(f.control()).toEqual({ send: null, stop: { disabled: false } });
     });
 
-    it("never turns a double click on send into a stop: it holds while the message is typed", async () => {
+    it("stops the agent while a text is written, and keeps the text", () => {
+        const f = makeFixture({ working: true });
+        f.model.edit("one more detail");
+        f.model.stopFromField();
+        expect(f.stops).toHaveLength(1);
+        expect(f.calls).toHaveLength(0);
+        expect(f.draft()).toBe("one more detail");
+    });
+
+    it("never turns a double click on send into a stop: both hold while the message is typed", async () => {
         const f = makeFixture({ working: true });
         f.model.edit("hello");
         f.model.sendFromField();
-        expect(f.control()).toEqual({ kind: "send", disabled: true });
+        // The text has left the field and the send stays where it was: the stop does not take its place under the pointer.
+        expect(f.control()).toEqual({ send: { disabled: true }, stop: { disabled: true } });
         f.model.stopFromField();
         expect(f.stops).toHaveLength(0);
         f.calls[0].answer(sentAt(100500));
         await flush();
-        expect(f.control()).toEqual({ kind: "stop", disabled: false });
+        expect(f.control()).toEqual({ send: null, stop: { disabled: false } });
     });
 });
 
@@ -708,11 +730,11 @@ describe("stopping the agent", () => {
         f.model.stopFromField();
         expect(f.stops).toHaveLength(1);
         expect(f.stops[0].agent).toBe("claude");
-        expect(f.control()).toEqual({ kind: "stop", disabled: true });
+        expect(f.control()).toEqual({ send: null, stop: { disabled: true } });
         f.stops[0].answer({ result: "sent", message: "Sent the interrupt key." });
         await flush();
         expect(f.notice()).toBeNull();
-        expect(f.control()).toEqual({ kind: "stop", disabled: false });
+        expect(f.control()).toEqual({ send: null, stop: { disabled: false } });
     });
 
     it("sends nothing to an agent that does not work, or none", () => {
@@ -811,33 +833,55 @@ async function withImages(count = 1, initial: Partial<ComposerFacts> = {}) {
     const images = imageDeps();
     const f = makeFixture(initial, images.attach);
     f.model.attach.addImagesFromGesture(Array.from({ length: count }, pngBlob));
-    await vi.waitFor(() => expect(globalStore.get(f.model.attach.imagesAtom)).toHaveLength(count));
-    return { ...f, dropped: images.dropped, images: () => globalStore.get(f.model.attach.imagesAtom) };
+    const kept = async (n: number) =>
+        vi.waitFor(() => {
+            expect(globalStore.get(f.model.attach.imagesAtom)).toHaveLength(n);
+            expect(f.model.attach.keeping()).toBe(false);
+        });
+    await kept(count);
+    return {
+        ...f,
+        kept,
+        dropped: images.dropped,
+        images: () => globalStore.get(f.model.attach.imagesAtom),
+        marks: () => marksOf(f.draft()),
+    };
 }
 
-describe("a message with images (AC-7)", () => {
-    it("can be sent with images alone: the round control sends, and wavesrv gets the ids and no path", async () => {
+describe("a message with images (AC-7, #3159)", () => {
+    it("can be sent with images alone: wavesrv gets the ids, a slot for each, and no path", async () => {
         const f = await withImages(2);
-        expect(f.control()).toEqual({ kind: "send", disabled: false });
+        expect(f.control()).toEqual({ send: { disabled: false }, stop: null });
         f.model.sendFromField();
         expect(f.calls).toHaveLength(1);
         expect(f.calls[0].req).toMatchObject({
             blockid: f.blockId,
             agent: "claude",
-            text: "",
+            text: `${ImageSlot} ${ImageSlot}`,
             images: ["img1", "img2"],
         });
+        expect(f.draft()).toBe("");
         expect(f.images()).toEqual([]);
         expect(f.pending()[0].images?.map((i) => i.id)).toEqual(["img1", "img2"]);
         expect(f.dropped).toEqual([]);
     });
 
-    it("is sent with its words and its images together", async () => {
-        const f = await withImages();
-        f.model.edit("what is wrong here?");
+    it("says where each image goes in the text, and names them in the order of the text", async () => {
+        const f = await withImages(2);
+        const [first, second] = f.marks();
+        f.model.edit(`the cart ${second} is not the invoice ${first}, see?`);
         f.model.sendFromField();
-        expect(f.calls[0].req).toMatchObject({ text: "what is wrong here?", images: ["img1"] });
-        expect(f.draft()).toBe("");
+        expect(f.calls[0].req).toMatchObject({
+            text: `the cart ${ImageSlot} is not the invoice ${ImageSlot}, see?`,
+            images: ["img2", "img1"],
+        });
+    });
+
+    it("never takes a slot pasted from a document for an image", async () => {
+        const f = await withImages();
+        f.model.edit(`pasted${ImageSlot} text ${f.marks()[0]}`);
+        f.model.sendFromField();
+        expect(f.calls[0].req).toMatchObject({ text: `pasted text ${ImageSlot}`, images: ["img1"] });
     });
 
     it("sends no ids when it holds no image", () => {
@@ -845,6 +889,19 @@ describe("a message with images (AC-7)", () => {
         f.model.edit("hello");
         f.model.sendFromField();
         expect(f.calls[0].req.images).toBeUndefined();
+    });
+
+    it("leaves an image out of the message once its mark is deleted, and takes its copy away with the message", async () => {
+        const f = await withImages(2);
+        const [first, second] = f.marks();
+        f.model.edit(`only this ${second}`);
+        f.model.sendFromField();
+        expect(f.calls[0].req).toMatchObject({ text: `only this ${ImageSlot}`, images: ["img2"] });
+        expect(f.dropped).toEqual(["img1"]);
+        f.calls[0].answer(refusal("working"));
+        await flush();
+        f.model.edit(`${f.draft()} ${first}`);
+        expect(f.draft()).toBe(`only this ${second} `);
     });
 
     it("waits for an image that is still being kept: nothing is sent without it", async () => {
@@ -855,47 +912,78 @@ describe("a message with images (AC-7)", () => {
             stage: () => new Promise((resolve) => (release = resolve)),
         };
         const f = makeFixture({}, slow);
-        f.model.edit("look at this");
+        f.model.edit("look at this ");
         f.model.attach.addImagesFromGesture([pngBlob()]);
-        expect(f.control()).toEqual({ kind: "send", disabled: true });
+        expect(f.control()).toEqual({ send: { disabled: true }, stop: null });
         f.model.sendFromField();
         expect(f.calls).toHaveLength(0);
         await vi.waitFor(() => expect(release).toBeDefined());
         release({ result: "staged", id: "late1", mime: "image/png" });
-        await vi.waitFor(() => expect(globalStore.get(f.model.attach.imagesAtom)).toHaveLength(1));
+        await vi.waitFor(() => expect(f.model.attach.keeping()).toBe(false));
         f.model.sendFromField();
-        expect(f.calls[0].req).toMatchObject({ text: "look at this", images: ["late1"] });
+        expect(f.calls[0].req).toMatchObject({ text: `look at this ${ImageSlot}`, images: ["late1"] });
     });
 
-    it("gives the images back with the text when wavesrv refuses the message, and drops no copy", async () => {
+    it("gives the text back with its marks where they were when wavesrv refuses it, and drops no copy", async () => {
         const f = await withImages(2);
-        f.model.edit("describe these");
+        const [first, second] = f.marks();
+        const text = `compare ${first} with ${second} please`;
+        f.model.edit(text);
         f.model.sendFromField();
+        expect(f.pending()[0].text).toBe(text);
         f.calls[0].answer(refusal("working"));
         await flush();
-        expect(f.draft()).toBe("describe these");
+        expect(f.draft()).toBe(text);
         expect(f.images().map((i) => i.id)).toEqual(["img1", "img2"]);
         expect(f.pending()).toHaveLength(0);
         expect(f.dropped).toEqual([]);
+        // As it is, it can be sent again.
+        f.model.sendFromField();
+        expect(f.calls[1].req).toEqual(f.calls[0].req);
     });
 
-    it("puts the images given back before the ones added meanwhile", async () => {
+    it("puts the text given back, with its images, before what was written meanwhile", async () => {
         const f = await withImages();
         f.model.sendFromField();
         f.model.attach.addImagesFromGesture([pngBlob()]);
-        await vi.waitFor(() => expect(f.images()).toHaveLength(1));
+        await f.kept(1);
+        const later = f.marks()[0];
         f.calls[0].answer(refusal("working"));
         await flush();
         expect(f.images().map((i) => i.id)).toEqual(["img1", "img2"]);
+        expect(f.draft().endsWith(`\n${later} `)).toBe(true);
+    });
+
+    it("keeps no more images than a message holds when a text comes back over others", async () => {
+        const f = await withImages(MaxImages);
+        f.model.sendFromField();
+        f.model.attach.addImagesFromGesture([pngBlob()]);
+        await f.kept(1);
+        f.calls[0].answer(refusal("working"));
+        await flush();
+        expect(f.images()).toHaveLength(MaxImages);
+        expect(f.images()[0].id).toBe("img1");
+        expect(f.marks()).toHaveLength(MaxImages);
+    });
+
+    it("keeps the images when a text comes from outside, and takes no mark that means nothing", async () => {
+        const f = await withImages();
+        const [mark] = f.marks();
+        keep(f.blockId, { draft: `a starting point${markOf(200)}` });
+        expect(f.draft()).toBe(`a starting point ${mark}`);
+        expect(f.images().map((i) => i.id)).toEqual(["img1"]);
+        f.model.edit(`${f.draft()} and ${markOf(201)}`, 5);
+        expect(f.draft()).toBe(`a starting point ${mark} and `);
     });
 
     it("drops the copies once the session shows the message, with the placeholders the agent wrote in it", async () => {
         const f = await withImages(2);
-        f.model.edit("describe these");
+        const [first, second] = f.marks();
+        f.model.edit(`describe ${first} and ${second}, please`);
         f.model.sendFromField();
         f.calls[0].answer(sentAt(100500));
         await flush();
-        f.model.observe(conversation(echo("user", "[Image #1] [Image #2] describe these", 100520)));
+        f.model.observe(conversation(echo("user", "describe [Image #1] and [Image #2], please", 100520)));
         expect(f.pending()).toHaveLength(0);
         expect(f.dropped.sort()).toEqual(["img1", "img2"]);
     });
@@ -914,7 +1002,7 @@ describe("a message with images (AC-7)", () => {
 
     it("does not take a message with no image for the one that holds them", async () => {
         const f = await withImages();
-        f.model.edit("describe this");
+        f.model.edit(`describe this ${f.marks()[0]}`);
         f.model.sendFromField();
         f.calls[0].answer(sentAt(100500));
         await flush();
@@ -951,8 +1039,17 @@ describe("a message with images (AC-7)", () => {
         const f = await withImages(2);
         f.model.sendFromField();
         f.model.attach.addImagesFromGesture([pngBlob()]);
-        await vi.waitFor(() => expect(f.images()).toHaveLength(1));
+        await f.kept(1);
         f.model.dispose();
         expect(f.dropped.sort()).toEqual(["img1", "img2", "img3"]);
+    });
+});
+
+describe("the context of the agent", () => {
+    it("is shown where the window shows it, and types nothing", () => {
+        const f = makeFixture();
+        f.model.showContext();
+        expect(f.contexts()).toBe(1);
+        expect(f.calls).toHaveLength(0);
     });
 });

@@ -11,6 +11,7 @@
 
 import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { CompanionImage } from "../../moltenterm-shell/companion/companion-tips-model";
+import { listFoldOf } from "../../moltenterm-shell/conversation/conversation-folds";
 import { Folds, ScrollMemory } from "../../moltenterm-shell/conversation/conversation-kept";
 import {
     conversationRows,
@@ -342,6 +343,19 @@ const withQueue: ConversationState = ready([
     ]),
 ]);
 
+// A step named by its call, whose command is longer than any panel.
+const longCommand: ConversationState = ready([
+    turn([
+        question(),
+        tool(4, {
+            name: "Bash",
+            family: "command",
+            target: "cd packages/checkout && npm run build && npm test -- --run src/cart src/invoice src/payment --reporter=verbose",
+            done: false,
+        }),
+    ]),
+]);
+
 const compacted: ConversationState = ready(
     [
         turn([question(), said(say("The fix is in.", "La correction est faite."), 3), item("compact")], {
@@ -433,6 +447,13 @@ function unfoldedStep(state: ConversationState, which: "first" | "last" | "all")
     return { anchor: { following: true }, sizes: {}, folds };
 }
 
+function foldedList(state: ConversationState): ScrollMemory {
+    const block = planTurn(state.turns[state.turns.length - 1], true).blocks.find(
+        (b): b is WorkBlock => b.kind === "work"
+    );
+    return { anchor: { following: true }, sizes: {}, folds: { [listFoldOf(block.key)]: false } };
+}
+
 // The list opens on its first turn instead of its end, so the developer is "scrolled up": the control that goes back to the
 // end, with the step the agent is on, takes the place of the state line.
 function firstTurnKey(state: ConversationState, earlier: EarlierHeld): string {
@@ -454,6 +475,9 @@ const frames: FrameSpec[] = [
     { name: "work", state: fromPlan, agent: agentOf("working") },
     { name: "narration", state: fromNarration, agent: agentOf("working") },
     { name: "unfolded", state: fromNarration, agent: agentOf("working"), memory: unfoldedStep(fromNarration, "all") },
+    // The steps folded in one line: nothing in view says the agent works, so the line under the list does.
+    { name: "folded", state: fromNarration, agent: agentOf("working"), memory: foldedList(fromNarration) },
+    { name: "command", state: longCommand, agent: agentOf("working") },
     { name: "permission", state: waitsForYou, agent: agentOf("waiting", { message: "Allow npm test -- cart?" }) },
     { name: "done", state: answered, agent: agentOf("idle"), terminal: true },
     {

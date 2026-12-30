@@ -15,14 +15,18 @@ export const MaxMessageChars = 16000;
 // (MaxBytes in pkg/molten/convimage/convimage.go): wavesrv enforces both, the window only spares a call that cannot succeed.
 export const MaxImages = 10;
 export const MaxImageBytes = 6 * 1024 * 1024;
+// How many copies wavesrv keeps for a terminal at once (MaxPerBlock in pkg/molten/convimage/convimage.go): the images of the
+// draft, of the messages on their way, and those taken out of the text that may still come back.
+export const MaxHeldImages = 12;
 
 // must match ConversationRequest in pkg/molten/termupdate/conversation.go
 export type ConversationSendRequest = {
     blockid: string;
     agent?: string;
+    // The message, with one ImageSlot (composer-marks.ts) where each of its images stands.
     text: string;
-    // The ids wavesrv gave the images of the message (ConversationImageStageCommand); never a path, which wavesrv builds from
-    // them itself.
+    // The ids wavesrv gave the images of the message (ConversationImageStageCommand), in the order of their slots; never a path,
+    // which wavesrv builds from them itself.
     images?: string[];
     // When the agent's run started, as the window knows it (AgentStateInfo.started): wavesrv types the text only into that run.
     runstarted?: number;

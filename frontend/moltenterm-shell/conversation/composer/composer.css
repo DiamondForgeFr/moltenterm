@@ -1,13 +1,21 @@
 /* Copyright 2026, DiamondForge */
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/* The message field of a terminal's conversation (FR-CONV-003, #3070), after the validated mockup of #3067: under the
+/* The message field of a terminal's conversation (FR-CONV-003, #3070, #3159), after the validated mockup of #3159: under the
    conversation, in its column (--mt-conv-column between --mt-conv-gutter, tokens.css: the list's, the state line's and this
-   one's edges are the same at every width, so a message on its way sits where the recorded one will), a soft box whose
-   border lightens while it has the keyboard, the text at 15 px, and one round control at the right of its foot that sends,
-   or stops the agent while it works and the field is empty. The images of the message sit in the box above its text, the "+"
-   and the model and context chips at the left of its foot (#3070, step 5b); what the mockup draws for a later step (voice)
-   is not drawn. Colour is the theme's. */
+   one's edges are the same at every width, so a message on its way sits where the recorded one will), a box whose border
+   lightens while it has the keyboard, the text at 15 px with the marks of its images, and a row under it: the context at the
+   left, what sends and what stops at the right. The radii follow one another: the box has the panels' (6 px), the square
+   controls sit 2 px inside its edge with the controls' (4 px). Colour is the theme's. */
+
+/* The blank an image's mark is in the text (composer-marks.ts): its width is known before any picture is, and the same in the
+   field and in what lies over it. Drawn by scripts/moltenterm-mark-font.mjs. */
+@font-face {
+    font-family: "mt-mark";
+    src: url("./composer-mark.ttf") format("truetype");
+    unicode-range: U+10F000-10F0FF;
+    font-display: block;
+}
 
 .mt-composer {
     flex: none;
@@ -38,12 +46,12 @@
     max-width: 82%;
     max-height: 9em;
     overflow-y: auto;
-    padding: 9px 15px;
-    border-radius: var(--mt-radius-bubble);
+    padding: 9px 14px;
+    border-radius: var(--mt-radius-panel);
     background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
     color: var(--mt-text-1);
     font-size: var(--mt-text-15);
-    line-height: 1.5;
+    line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
@@ -122,9 +130,12 @@
     overflow-wrap: anywhere;
 }
 
+/* The box is the container its foot fits to: a narrow one keeps the figure of the context and drops its word. */
 .mt-composer-box {
+    position: relative;
+    container: mt-composer / inline-size;
     border: 1px solid var(--mt-line-2);
-    border-radius: var(--mt-radius-bubble);
+    border-radius: var(--mt-radius-panel);
     background: var(--mt-surface-2);
     box-shadow: var(--mt-shadow-e1);
     transition: border-color var(--mt-duration-fast) var(--mt-ease);
@@ -134,20 +145,47 @@
     border-color: color-mix(in srgb, var(--mt-text-1) 34%, transparent);
 }
 
-.mt-composer-field {
+.mt-composer-box[data-dragging] {
+    border-color: var(--mt-action);
+    background: color-mix(in srgb, var(--mt-action) 9%, var(--mt-surface-2));
+}
+
+/* The text and what lies over it are one cell, so that both have the same width, and the box around them scrolls, so that
+   they never part. */
+.mt-composer-text {
+    position: relative;
+    display: grid;
+    max-height: 200px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.mt-composer-field,
+.mt-composer-marks {
+    grid-area: 1 / 1;
     display: block;
     width: 100%;
+    min-width: 0;
     min-height: 44px;
-    max-height: 200px;
+    margin: 0;
     padding: 14px 16px 4px;
+    font-family: "mt-mark", var(--mt-ui-font);
+    font-size: var(--mt-text-15);
+    font-weight: var(--mt-weight-regular);
+    line-height: 1.6;
+    letter-spacing: normal;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.mt-composer-field {
     border: 0;
     outline: 0;
     background: none;
     color: inherit;
-    font: inherit;
-    font-size: var(--mt-text-15);
-    line-height: 1.5;
     resize: none;
+    overflow: hidden;
     field-sizing: content;
 }
 
@@ -156,44 +194,77 @@
     opacity: 1;
 }
 
+.mt-composer-marks {
+    color: transparent;
+    pointer-events: none;
+    user-select: none;
+}
+
+/* The blank of a mark, 50 px wide (Advance in scripts/moltenterm-mark-font.mjs), and the mark that fills it but for the
+   pixel each side that parts two of them. */
+.mt-composer-slot {
+    position: relative;
+}
+
+.mt-composer-slot > .mt-image-mark {
+    position: absolute;
+    bottom: -1px;
+    left: 1px;
+    width: 48px;
+    margin: 0;
+    pointer-events: auto;
+}
+
+.mt-composer-slot .mt-image-mark-n {
+    flex: 1;
+    padding: 0;
+    text-align: center;
+}
+
 .mt-composer-tools {
     display: flex;
     align-items: center;
-    gap: 4px;
-    min-height: 48px;
-    padding: 6px 8px 8px;
+    gap: 2px;
+    min-height: 34px;
+    padding: 1px;
 }
 
 .mt-composer-spacer {
     flex: 1;
 }
 
-.mt-composer-round {
+.mt-composer-square {
     display: inline-grid;
     place-items: center;
     flex: none;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border-radius: 50%;
+    border-radius: var(--mt-radius-control);
 }
 
-.mt-composer-round[data-hidden] {
-    visibility: hidden;
+/* The control fills its corner of the box: a ring outside it would leave the box, so it is drawn inside, in the colour of its
+   own glyph. */
+.mt-composer-square:focus-visible {
+    outline: 2px solid var(--molten-fg);
+    outline-offset: -3px;
 }
 
-/* The message's images, the lists and the chips (#3070, step 5b). The box is the container the chips fit to: a narrow one
-   drops the context figure first, then shortens the model's name. */
-.mt-composer-box {
-    position: relative;
-    container: mt-composer / inline-size;
+.mt-composer-stop {
+    --df-btn-fill: var(--mt-text-1);
+    --df-btn-fill-fg: var(--mt-surface-1);
 }
 
-.mt-composer-box[data-dragging] {
-    border-color: var(--mt-accent);
+/* The stop is not the action of the field: no wave runs in it. */
+.mt-composer-stop > .molten-btn-wave {
+    display: none;
 }
 
-/* The field of an agent whose terminal takes nothing from here: its words, then the same foot as the field (model, context). */
+.mt-composer-stop:hover {
+    background-color: color-mix(in srgb, var(--mt-text-1) 86%, var(--mt-surface-1));
+}
+
+/* The field of an agent whose terminal takes nothing from here: its words, then the same foot as the field. */
 .mt-composer-readonly-text {
     display: flex;
     flex-direction: column;
@@ -204,137 +275,49 @@
     line-height: 1.5;
 }
 
+.mt-composer-readonly-goto {
+    margin: 4px;
+}
+
 .mt-composer-drop {
     position: absolute;
-    inset: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     display: grid;
     place-items: center;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--mt-sink) 55%, transparent);
-    color: var(--mt-text-1);
-    font-size: var(--mt-text-13);
+    height: 34px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
     pointer-events: none;
 }
 
-.mt-composer-images {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 12px 12px 0;
-}
-
-.mt-composer-image {
-    position: relative;
-    flex: none;
-}
-
-.mt-composer-thumb {
-    display: grid;
-    place-items: center;
-    width: 66px;
-    height: 66px;
-    min-height: 0;
-    padding: 0;
-    border-radius: var(--mt-radius-control);
-    overflow: hidden;
-    outline: 1px solid var(--mt-line-2);
-    outline-offset: -1px;
-}
-
-.mt-composer-thumb img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.mt-composer-thumb[data-pending] {
-    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
-}
-
-.mt-composer-thumb-x {
-    position: absolute;
-    top: -6px;
-    right: -6px;
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    min-height: 0;
-    padding: 0;
-    border-radius: 50%;
-    background: var(--mt-surface-3);
-    color: var(--mt-text-1);
-    outline: 1px solid var(--mt-line-2);
-    box-shadow: var(--mt-shadow-e1);
-}
-
-.mt-composer-sent-images {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
-}
-
-.mt-composer-sent-image {
-    position: relative;
-    display: inline-flex;
-    max-width: 100%;
-}
-
-/* The agent takes the images one after another, each within a wait that grows with its size: the thumbnail says it is still on its way. */
-.mt-composer-sent-image[data-waiting] img {
-    opacity: 0.55;
-}
-
-.mt-composer-sent-image > [role="status"] {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-}
-
-.mt-composer-sent-images img {
-    display: block;
-    height: 96px;
-    width: auto;
-    max-width: 100%;
-    object-fit: cover;
-    border-radius: var(--mt-radius-control);
-    outline: 1px solid var(--mt-line-2);
-    outline-offset: -1px;
-}
-
-.mt-composer-add {
-    flex: none;
-}
-
-.mt-composer-model {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
-    max-width: 45%;
-    gap: 4px;
-    color: var(--mt-text-2);
-}
-
-.mt-composer-model-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.mt-composer-box[data-dragging] > .mt-composer-tools {
+    visibility: hidden;
 }
 
 .mt-composer-context {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 4px;
-    color: var(--mt-text-2);
+    gap: 7px;
+    height: 32px;
+    padding: 0 12px 0 14px;
+    border-radius: var(--mt-radius-control);
+    color: var(--mt-text-3);
     font-size: var(--mt-text-12);
-    font-weight: var(--mt-weight-medium);
-    line-height: 1;
+    font-weight: var(--mt-weight-regular);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.mt-composer-context:hover {
+    background: color-mix(in srgb, var(--mt-veil) 9%, transparent);
+    color: var(--mt-text-1);
+}
+
+.mt-composer-context:focus-visible {
+    outline-offset: -2px;
 }
 
 .mt-composer-context[data-tone="warning"] {
@@ -346,8 +329,8 @@
 }
 
 .mt-composer-ring {
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
     transform: rotate(-90deg);
 }
 
@@ -355,70 +338,77 @@
 .mt-composer-ring-fill {
     fill: none;
     stroke: currentColor;
-    stroke-width: 2.5;
+    stroke-width: 3.4;
 }
 
 .mt-composer-ring-track {
-    opacity: 0.3;
+    opacity: 0.25;
 }
 
 .mt-composer-ring-fill {
     stroke-linecap: round;
 }
 
-@container mt-composer (max-width: 340px) {
-    .mt-composer-context {
+@container mt-composer (max-width: 420px) {
+    .mt-composer-context-word {
         display: none;
     }
 }
 
-.mt-composer-menu {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 240px;
-    padding: 4px;
-}
-
-.mt-composer-menu-item {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 10px;
-    width: 100%;
-    text-align: start;
-}
-
-.mt-composer-menu-label {
-    color: var(--mt-text-1);
-}
-
-.mt-composer-menu-hint {
-    margin-inline-start: auto;
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-12);
-}
-
+/* The lists an "@" and a "/" open over the field. The rows scroll in them, under the head of their group. */
 .mt-composer-list {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    max-height: 280px;
-    padding: 4px;
+    overflow: hidden;
+    border-color: var(--mt-line-2);
+    border-radius: var(--mt-radius-control);
+    background: var(--mt-surface-3);
+}
+
+.mt-composer-list-rows {
+    min-height: 0;
+    max-height: min(340px, 46vh);
+    padding-bottom: 6px;
     overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.mt-composer-list-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 28px;
+    margin: 0;
+    padding: 0 12px;
+    border-top: 0;
+    border-bottom: 1px solid var(--mt-line-1);
+    background: color-mix(in srgb, var(--mt-veil) 4%, var(--mt-surface-3));
+    color: var(--mt-text-2);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.mt-composer-list-group + .mt-composer-list-group {
+    margin-top: 4px;
+}
+
+.mt-composer-list-group + .mt-composer-list-group > .mt-composer-list-head {
+    border-top: 1px solid var(--mt-line-1);
 }
 
 .mt-composer-option {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 10px;
-    padding: 7px 10px;
-    border-radius: var(--mt-radius-control);
+    min-height: 30px;
+    padding: 5px 12px;
+    /* A row the arrows bring into view stops under the head of its group, never behind it. */
+    scroll-margin-top: 28px;
     cursor: pointer;
 }
 
 .mt-composer-option[data-active] {
-    background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
+    background: color-mix(in srgb, var(--mt-veil) 9%, transparent);
 }
 
 .mt-composer-option[data-disabled] {
@@ -428,54 +418,62 @@
 
 .mt-composer-option-icon {
     flex: none;
-    margin-top: 3px;
+    margin: 0 1px;
     color: var(--mt-text-3);
 }
 
 .mt-composer-option-body {
     display: flex;
-    flex-direction: column;
-    gap: 1px;
+    flex: 1;
+    align-items: baseline;
+    gap: 8px;
     min-width: 0;
+    white-space: nowrap;
 }
 
 .mt-composer-option-path {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 6px;
     min-width: 0;
-    font-size: var(--mt-text-13);
-    overflow-wrap: anywhere;
-}
-
-.mt-composer-option-dir {
-    color: var(--mt-text-3);
+    overflow: hidden;
+    color: var(--mt-text-2);
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-12);
+    text-overflow: ellipsis;
 }
 
 .mt-composer-option-name {
+    flex: none;
+    max-width: 70%;
+    overflow: hidden;
     color: var(--mt-text-1);
-    font-weight: var(--mt-weight-medium);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-semibold);
+    text-overflow: ellipsis;
 }
 
-.mt-composer-option[data-disabled] .mt-composer-option-name {
+.mt-composer-option-match {
+    color: var(--mt-action-text);
+}
+
+.mt-composer-option[data-disabled] :is(.mt-composer-option-path, .mt-composer-option-match) {
     color: inherit;
 }
 
 .mt-composer-option-note {
+    min-width: 0;
     overflow: hidden;
     color: var(--mt-text-3);
     font-size: var(--mt-text-12);
     text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
-.mt-composer-option[data-disabled] .mt-composer-option-note {
+.mt-composer-option[data-disabled] > .mt-composer-option-body {
+    flex-wrap: wrap;
+    gap: 0 8px;
     white-space: normal;
 }
 
 .mt-composer-list-note {
-    padding: 8px 10px;
+    padding: 12px;
     color: var(--mt-text-3);
     font-size: var(--mt-text-12);
 }

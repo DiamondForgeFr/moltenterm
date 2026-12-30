@@ -13,10 +13,11 @@ import type { AgentStateInfo } from "../agent-state-model";
 import { I18nModel } from "../i18n/i18n";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { makeFoldStore } from "./conversation-folds";
-import { MessageImages, ThumbView } from "./conversation-images";
+import { MessageText, RecordedMark } from "./conversation-images";
 import { LiveStrip, questionWaiting } from "./conversation-live";
 import {
     ConversationState,
+    ConvImage,
     ConvItem,
     ConvSubagent,
     ConvToolCall,
@@ -228,38 +229,73 @@ describe("the messages", () => {
 });
 
 describe("the images of a message (AC-6)", () => {
+    const text = (html: string) => html.replace(/<button[\s\S]*?<\/button>/g, "|").replace(/<[^>]*>/g, "");
+
     it("draws a picture at its place, never the placeholder or a link", () => {
         const found = { mime: "image/png", data: "AAAA" };
-        const html = renderToStaticMarkup(<ThumbView n={2} found={found} />);
+        const html = renderToStaticMarkup(<RecordedMark n={2} found={found} />);
         expect(html).toContain('<img src="data:image/png;base64,AAAA"');
-        expect(html).toContain('aria-label="Show image 2 full size"');
-        expect(html).toContain('alt="Image 2"');
+        expect(html).toMatch(/<button[^>]*aria-label="Image 2"/);
+        expect(html).toContain(">2</span>");
         expect(html).not.toContain("[Image");
         expect(html).not.toContain("<a ");
+        // The keyboard reaches it as the pointer does, and it opens no preview on its own.
+        expect(html).not.toContain("tabindex");
+        expect(html).not.toContain("image-mark-preview");
     });
 
     it("says an image is being read, and says when it cannot be read", () => {
-        expect(renderToStaticMarkup(<ThumbView n={1} found={undefined} />)).toContain("df-domino-loader");
-        const gone = renderToStaticMarkup(<ThumbView n={1} found={null} />);
-        expect(gone).toContain("Image 1 could not be read");
+        const waiting = renderToStaticMarkup(<RecordedMark n={1} found={undefined} />);
+        expect(waiting).toContain("df-domino-loader");
+        expect(waiting).toContain('aria-busy="true"');
+        const gone = renderToStaticMarkup(<RecordedMark n={1} found={null} />);
+        expect(gone).toContain('aria-label="Image 1 could not be read"');
+        expect(gone).toContain('data-tip="Image 1 could not be read"');
         expect(gone).not.toContain("<img");
     });
 
     it("never asks for an image with no usable number, and says it cannot be read", () => {
-        const html = renderToStaticMarkup(<MessageImages images={[{ n: 0 }, { n: -3 }]} at={10} />);
-        expect(html.match(/could not be read/g)).toHaveLength(2);
+        const html = renderToStaticMarkup(<MessageText text="" images={[{ n: 0 }, { n: -3 }]} at={10} />);
+        expect(html.match(/aria-label="Image 0 could not be read"/g)).toHaveLength(2);
         expect(html).not.toContain("<img");
     });
 
-    it("draws the images of a message above its text, and a message of images alone has no empty bubble", () => {
+    // #3159: the developer writes "look [picture] and [picture]"; the record keeps the place of each.
+    it("draws each image where the developer put it in the text, in the order of their places", () => {
+        const html = renderToStaticMarkup(
+            <MessageText
+                text={"Compare  with \nand say"}
+                images={[
+                    { n: 5, pos: 14 },
+                    { n: 4, pos: 8 },
+                ]}
+            />
+        );
+        expect(text(html)).toBe("Compare | with |\nand say");
+        expect(html.match(/data-n="(\d)"/g)).toEqual(['data-n="4"', 'data-n="5"']);
+    });
+
+    it("parts an image from the words it opens or closes, and keeps the text as it is without one", () => {
+        const draws = (words: string, images: ConvImage[]) =>
+            text(renderToStaticMarkup(<MessageText text={words} images={images} />));
+        expect(draws("see", [{ n: 1, pos: 0 }])).toBe("| see");
+        expect(draws("see", [{ n: 1, pos: 3 }])).toBe("see |");
+        expect(draws("", [{ n: 1 }, { n: 2 }])).toBe("||");
+        expect(draws(" see ", [])).toBe(" see ");
+        // A record written before the places were kept, and one whose place is past the end of a text that was cut.
+        expect(draws("see", [{ n: 1 }])).toBe("| see");
+        expect(draws("see", [{ n: 1, pos: 90 }])).toBe("see |");
+    });
+
+    it("draws the images in the bubble of their message, one of images alone too", () => {
         const html = draw(
             turnOf([
                 item("o0", "user", { text: "", images: [{ n: 1, at: 5 }] }),
-                item("o1", "user", { text: "see", images: [{ n: 2 }] }),
+                item("o1", "user", { text: "see", images: [{ n: 2, pos: 3 }] }),
             ])
         );
-        expect(html.match(/data-testid="conversation-images"/g)).toHaveLength(2);
-        expect(html.match(/mt-conv-me-text/g)).toHaveLength(1);
+        expect(html.match(/data-testid="image-mark"/g)).toHaveLength(2);
+        expect(html.match(/class="mt-conv-me-text"/g)).toHaveLength(2);
         expect(html).not.toContain("[Image");
         expect(html).not.toContain("shown in the terminal");
     });
@@ -983,7 +1019,7 @@ describe("the state of the agent (AC-3, AC-10)", () => {
     it("sits under the list of a conversation, whose last turn goes on only while the agent works", () => {
         const state = ready([turnOf([item("o0", "user", { text: "go" }), bash("o1", { done: false })])]);
         const html = renderToStaticMarkup(
-            <ConversationView state={state} agent={agent({ state: "working", since: 1000 })} />
+            <ConversationView state={state} agent={agent({ state: "waiting", since: 1000 })} />
         );
         expect(html).toContain('data-testid="conversation-strip"');
         // A stopped agent leaves no strip to a session that has ended.
@@ -1057,7 +1093,7 @@ describe("the languages", () => {
                 onEnd={() => {}}
             />
         );
-        const images = renderToStaticMarkup(<ThumbView n={1} found={null} />);
+        const images = renderToStaticMarkup(<RecordedMark n={1} found={null} />);
         for (const text of [
             "2 étapes",
             "Copier ce message",

@@ -6,7 +6,7 @@
 // pickFromCard, confirmFromCard, backFromCard, declineFromCard and decideFromCard, are called from the handlers of the views of the
 // field's place and from nowhere else, so that no effect, subscription, timer, promise or event of the session can type into a
 // terminal, press a key in an agent, approve a command or answer a question. The same holds for what the field adds to a message
-// (AC-7 to AC-9): addImagesFromGesture (a paste, a drop, a chosen file), capturePageFromGesture, openFilesFromGesture and
+// (AC-7 to AC-9): addImagesFromGesture (a paste, a drop, a chosen file), capturePageFromGesture and
 // followCaretFromGesture (the keys and the caret of the writer) are the only entries that keep an image, take a picture of a page
 // or read the project's files and the agent's commands for a list; they are called from handlers of the views alone, and the
 // calls to wavesrv they lead to are made by the model through the window's deps, and by nothing else. The guard reads every
@@ -34,11 +34,10 @@ const Guarded = new Set([
     "decideFromCard",
     "addImagesFromGesture",
     "capturePageFromGesture",
-    "openFilesFromGesture",
     "followCaretFromGesture",
 ]);
 const ViewFile = "composer-view.tsx";
-const ViewFiles = new Set([ViewFile, "composer-question.tsx", "composer-permission.tsx", "composer-add.tsx"]);
+const ViewFiles = new Set([ViewFile, "composer-question.tsx", "composer-permission.tsx"]);
 // The cards: what is drawn in the field's place for a request of the agent.
 const CardFiles = new Set(["composer-question.tsx", "composer-permission.tsx"]);
 const EventAttributes = new Set([
@@ -420,7 +419,7 @@ describe("the guard itself", () => {
                     const onPaste = (e) => { model.attach.addImagesFromGesture(files(e)); };
                     const onChange = (e) => { model.attach.followCaretFromGesture(e.target.value, 3); };
                     return <div onDrop={(e) => model.attach.addImagesFromGesture(files(e))}
-                        onClick={() => model.attach.openFilesFromGesture()}>
+                        onClick={() => model.attach.followCaretFromGesture("@", 1)}>
                         <textarea onPaste={onPaste} onChange={onChange} onSelect={() => model.attach.followCaretFromGesture("", 0)} />
                         <button onClick={() => { void model.attach.capturePageFromGesture(); }} />
                     </div>;
@@ -434,7 +433,7 @@ describe("the guard itself", () => {
                 function V({ model, files }) {
                     useEffect(() => { model.attach.addImagesFromGesture(files); }, [files]);
                     useEffect(() => { void model.attach.capturePageFromGesture(); }, []);
-                    const onPaste = () => { setTimeout(() => model.attach.openFilesFromGesture(), 10); };
+                    const onPaste = () => { setTimeout(() => void model.attach.capturePageFromGesture(), 10); };
                     const onDrop = () => { fetch("x").then(() => model.attach.followCaretFromGesture("@", 1)); };
                     return <div onPaste={onPaste} onDrop={onDrop} />;
                 }`)
@@ -445,7 +444,7 @@ describe("the guard itself", () => {
         expect(
             violationsOf("x/other.tsx", `function f(m, files) { m.attach.addImagesFromGesture(files); }`)
         ).toHaveLength(1);
-        expect(violationsOf("x/composer-attach.ts", `function f(m) { m.openFilesFromGesture(); }`)).toHaveLength(1);
+        expect(violationsOf("x/composer-attach.ts", `function f(m) { m.capturePageFromGesture(); }`)).toHaveLength(1);
         expect(
             view(`
                 function V({ model }) {

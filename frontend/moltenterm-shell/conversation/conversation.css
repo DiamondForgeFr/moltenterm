@@ -64,12 +64,12 @@
 }
 
 .mt-conv-me-text {
-    padding: 9px 15px;
-    border-radius: var(--mt-radius-bubble);
+    padding: 9px 14px;
+    border-radius: var(--mt-radius-panel);
     background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
     color: var(--mt-text-1);
     font-size: var(--mt-text-15);
-    line-height: 1.5;
+    line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
@@ -356,46 +356,6 @@
     color: var(--mt-text-2);
     font-size: var(--mt-text-12);
     white-space: nowrap;
-}
-
-/* The developer's own images, at their place */
-.mt-conv-thumbs {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
-}
-
-.mt-conv-thumb {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    border-radius: var(--mt-radius-control);
-    overflow: hidden;
-    outline: 1px solid var(--mt-line-2);
-    outline-offset: -1px;
-    cursor: pointer;
-}
-
-.mt-conv-thumb:focus-visible {
-    outline: 2px solid var(--mt-focus-ring);
-}
-
-.mt-conv-thumb img {
-    display: block;
-    height: 150px;
-    width: auto;
-    max-width: 100%;
-    object-fit: contain;
-}
-
-.mt-conv-thumb[data-pending] {
-    width: 160px;
-    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
-    cursor: default;
 }
 
 /* What the agent did, as steps on one line of progress (AC-2): the count that folds the list, then every step on a rail

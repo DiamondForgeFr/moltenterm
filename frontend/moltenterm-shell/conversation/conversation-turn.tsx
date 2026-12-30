@@ -13,7 +13,7 @@ import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { answerText } from "./conversation-copy";
 import { useConversationEnv } from "./conversation-env";
-import { MessageImages } from "./conversation-images";
+import { MessageText } from "./conversation-images";
 import { ConvItem, ConvTurn } from "./conversation-model";
 import { AgentText, CopyButton, CutNote } from "./conversation-parts";
 import { RequestEntry } from "./conversation-request";
@@ -32,10 +32,9 @@ function UserMessage({ item }: { item: ConvItem }) {
             role="article"
             aria-label={t(queued ? "conversation.queuedMessage" : "conversation.userMessage")}
         >
-            <MessageImages images={item.images} at={item.at} />
-            {hasText ? (
+            {hasText || item.images?.length > 0 ? (
                 <div className="mt-conv-me-text" data-testid={queued ? "conversation-queued" : "conversation-user"}>
-                    {item.text}
+                    <MessageText text={item.text} images={item.images} at={item.at} />
                 </div>
             ) : null}
             {item.cut ? <CutNote /> : null}

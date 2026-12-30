@@ -23,8 +23,8 @@ export type ConvItemKind = "user" | "text" | "tool" | "compact" | "clear" | "que
 export type ConvFamily = "read" | "edit" | "command" | "search" | "web" | "agent" | "question" | "other";
 
 // must match ConvImage in pkg/molten/companion/timeline.go: the number of an image in the session and the time of its
-// message, which wavesrv reads it by. Never a path or an address.
-export type ConvImage = { n: number; at?: number };
+// message, which wavesrv reads it by, and its place in the item's text (#3159), 0 at its start. Never a path or an address.
+export type ConvImage = { n: number; at?: number; pos?: number };
 
 // must match ConvEdit in pkg/molten/companion/timeline.go: what one call changed in one file, as unified hunks.
 export type ConvEdit = {

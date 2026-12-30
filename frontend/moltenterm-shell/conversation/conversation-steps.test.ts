@@ -228,6 +228,23 @@ describe("steps read from what the agent says", () => {
         expect(planTurn(turn([user("go")], { ended: true }), false).idle).toBe(false);
     });
 
+    it("leave the word to the step in progress when a message waits under it (#3159)", () => {
+        const plan = planTurn(
+            turn([user("go"), text("Testing."), tool("Bash", { done: false }), item("queued", { text: "and also" })]),
+            true
+        );
+        expect(kinds(plan.blocks)).toEqual(["message", "work", "message"]);
+        expect(work(plan.blocks)[0].steps[0].status).toBe("doing");
+        expect(plan.idle).toBe(false);
+    });
+
+    it("end the work above a message the agent took, and say it works under that message (#3159)", () => {
+        const plan = planTurn(turn([user("go"), text("Testing."), tool("Bash"), user("and also the total")]), true);
+        expect(kinds(plan.blocks)).toEqual(["message", "work", "message"]);
+        expect(work(plan.blocks)[0].steps.map((s) => s.status)).toEqual(["done"]);
+        expect(plan.idle).toBe(true);
+    });
+
     it("stop the last step of an interrupted turn", () => {
         const plan = planTurn(
             turn([user("go"), text("Testing."), tool("Bash")], { ended: true, interrupted: true }),

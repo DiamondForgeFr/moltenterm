@@ -30,6 +30,7 @@ import type { ConversationState } from "../conversation-model";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
 import { echoText, findEchoes } from "./composer-echo";
+import { marksOf, textToSend, withoutMarks } from "./composer-marks";
 import {
     ConversationKind,
     ConversationSendRequest,
@@ -55,6 +56,8 @@ export type ComposerFacts = {
     agent: string;
     // What a sentence calls it: its first name, else the agent's name.
     name: string;
+    // The program that runs ("Claude Code"), whose commands the "/" list names.
+    tool?: string;
     // The main prompt works (a pane that works only through its sub-agents has an idle prompt).
     working: boolean;
     // The agent waits for an answer in its terminal: a question, a permission, a menu.
@@ -67,8 +70,6 @@ export type ComposerFacts = {
     // The conversation's own state line draws the waiting domino (the agent works, in its prompt or in the background): the
     // field draws none, so that the page never shows two (#3070, joined with the strip of #3069).
     lineLoads?: boolean;
-    // The model the agent says it runs, as its header words it, "" when it said none (AC-10).
-    model?: string;
     // MoltenTerm types nothing into this agent's terminal from here (the matrix's conversationwrite cell, FR-CONV-004): the
     // field says so and sends the writer to the terminal, and neither a message nor a stop is ever asked of wavesrv.
     readonly?: boolean;
@@ -85,7 +86,7 @@ export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
         a.run === b.run &&
         (a.started ?? 0) === (b.started ?? 0) &&
         (a.lineLoads ?? false) === (b.lineLoads ?? false) &&
-        (a.model ?? "") === (b.model ?? "") &&
+        (a.tool ?? "") === (b.tool ?? "") &&
         (a.readonly ?? false) === (b.readonly ?? false)
     );
 }
@@ -110,6 +111,8 @@ export type ComposerDeps = {
     // Tells wavesrv, until the returned function is called, that a window shows this conversation: it holds the terminal's
     // requests and the agent's questions for it only then.
     watch: () => () => void;
+    // Brings the terminal's companion into view, which shows what fills the context. It is never closed by it.
+    showContext?: () => void;
     // What reads wavesrv for the images, the files and the commands of a message (composer-attach.ts); none without it.
     attach?: AttachDeps;
 };
@@ -127,6 +130,7 @@ export type PendingPhase = "sending" | "waiting" | "unseen";
 // unseen: it never showed (see UnseenAfterMs): it stays until it shows, or the writer closes it.
 export type PendingMessage = {
     id: string;
+    // As it was written, with the marks of its images.
     text: string;
     norm: string;
     phase: PendingPhase;
@@ -171,12 +175,10 @@ export type ShownWhy = "" | "question" | "permission" | "waiting" | "menu" | "of
 // full (cut), which is answered in the terminal. The read-only field has a box of its own (composer-view.tsx).
 export type ShownLine = "waiting" | "menu" | "off" | "expired" | "cut";
 
-export type ComposerControl = {
-    kind: "send" | "stop" | "none";
-    // A message or a stop is on its way: pressing again does nothing, and a double click on "send", which turns into "stop"
-    // once the text has left the field, never stops the agent.
-    disabled: boolean;
-};
+// The controls at the right of the field's foot: null for one that is not there. The stop stands as long as the agent works,
+// beside the send while there is something to send. disabled: a message or a stop is on its way, so that pressing again does
+// nothing, and a double click on "send", whose place the stop takes once the text has left the field, never stops the agent.
+export type ComposerControl = { send: { disabled: boolean }; stop: { disabled: boolean } };
 
 function offerOf(offer: string): NoticeOffer {
     return offer === "clear" || offer === "interrupt" || offer === "goto" ? offer : "";
@@ -193,6 +195,10 @@ export class ComposerModel {
     // is told when anyone writes it, the field, a starting point or a hand-off.
     draftAtom: Atom<string>;
     private draftVersion = atom(0) as PrimitiveAtom<number>;
+    // The draft as the field last had it, and whether it is this model that writes it now: a text written from outside takes the
+    // place of the words, never of the images.
+    private lastDraft = "";
+    private writing = false;
     private unwatch: () => void;
     pendingAtom = atom([] as PendingMessage[]) as PrimitiveAtom<PendingMessage[]>;
     noticeAtom = atom(null as ComposerNotice) as PrimitiveAtom<ComposerNotice>;
@@ -227,6 +233,7 @@ export class ComposerModel {
             get(this.draftVersion);
             return draftOf(blockId);
         });
+        this.lastDraft = draftOf(blockId);
         this.unwatch = watchDraft(blockId, () => this.draftChanged());
         this.shownNoticeAtom = atom((get) => {
             const notice = get(this.noticeAtom);
@@ -277,26 +284,23 @@ export class ComposerModel {
         });
         this.attach = new AttachModel({
             deps: deps.attach ?? NoAttach,
-            readDraft: () => draftOf(blockId),
+            draftAtom: this.draftAtom,
             writeDraft: (text) => this.edit(text),
             say: (said) => this.say({ ...said, offer: "", typed: false, pasted: false }),
+            elsewhere: () => this.pending().flatMap((p) => p.images ?? []),
         });
         this.controlAtom = atom((get) => {
+            const facts = get(deps.facts);
+            if (facts.readonly === true) {
+                return { send: null, stop: null };
+            }
             const busy = get(this.busyAtom) || get(this.stoppingAtom);
-            const staging = get(this.attach.stagingAtom).length > 0;
-            if (get(deps.facts).readonly === true) {
-                return { kind: "none", disabled: true };
-            }
-            if (get(this.draftAtom).trim() !== "" || get(this.attach.imagesAtom).length > 0) {
-                return { kind: "send", disabled: busy || staging };
-            }
-            if (get(this.busyAtom)) {
-                return { kind: "send", disabled: true };
-            }
-            if (get(deps.facts).working) {
-                return { kind: "stop", disabled: busy };
-            }
-            return { kind: "none", disabled: true };
+            const staging = get(this.attach.imagesAtom).some((image) => image.id === "");
+            const written = get(this.draftAtom).trim() !== "";
+            return {
+                send: written || get(this.busyAtom) ? { disabled: busy || staging } : null,
+                stop: facts.working ? { disabled: busy } : null,
+            };
         });
     }
 
@@ -342,24 +346,55 @@ export class ComposerModel {
         if (this.disposed) {
             return;
         }
-        keep(this.blockId, { draft: text });
+        this.writing = true;
+        try {
+            keep(this.blockId, { draft: text });
+        } finally {
+            this.writing = false;
+        }
     }
 
     // The kept draft changed, by the field or from outside (a starting point, a hand-off): the field shows it, and what was
-    // said about the last try is no longer about the text in it.
+    // said about the last try is no longer about the text in it. A text from outside knows nothing of the images the draft held:
+    // they stay, after it.
     private draftChanged() {
+        const text = draftOf(this.blockId);
+        if (!this.writing) {
+            const lost = marksOf(this.lastDraft).filter((mark) => !text.includes(mark));
+            const next = this.attach.known([text, ...lost].filter((part) => part !== "").join(" "));
+            if (next !== text) {
+                this.writeDraft(next);
+                return;
+            }
+        }
+        this.lastDraft = text;
         this.write(this.draftVersion, this.read(this.draftVersion) + 1);
         if (this.read(this.noticeAtom) != null) {
             this.write(this.noticeAtom, null);
         }
     }
 
-    // The writer edits the text: what was said about the last try is no longer about what is in the field.
-    edit(text: string) {
-        this.writeDraft(text);
+    // The writer edits the text: what was said about the last try is no longer about what is in the field. A mark that stands for
+    // nothing (pasted from another field, brought back by an undo once its image is gone) does not stay in it.
+    edit(text: string, caret?: number) {
+        const kept = this.attach.known(text);
+        this.writeDraft(kept);
+        if (kept !== text && caret != null) {
+            this.attach.putCaret(this.attach.known(text.slice(0, caret)).length);
+        }
         if (this.read(this.noticeAtom) != null) {
             this.write(this.noticeAtom, null);
         }
+    }
+
+    // The draft as it stands.
+    text(): string {
+        return this.read(this.draftAtom);
+    }
+
+    // Brings the companion into view, where what fills the context is shown.
+    showContext() {
+        this.deps.showContext?.();
     }
 
     private say(notice: Omit<ComposerNotice, "id">) {
@@ -422,8 +457,7 @@ export class ComposerModel {
             return;
         }
         const text = this.read(this.draftAtom).trim();
-        const images = this.attach.images();
-        if (text === "" && images.length === 0) {
+        if (text === "") {
             return;
         }
         if (charCount(text) > MaxMessageChars) {
@@ -441,9 +475,10 @@ export class ComposerModel {
         this.sequence++;
         const id = `m${this.sequence}`;
         const held = this.attach.takeImages();
+        const norm = echoText(withoutMarks(text));
         this.write(this.pendingAtom, [
             ...this.pending(),
-            { id, text, norm: echoText(text), phase: "sending", sentAt: 0, run: facts.run, kind: "", images: held },
+            { id, text, norm, phase: "sending", sentAt: 0, run: facts.run, kind: "", images: held },
         ]);
         this.writeDraft("");
         this.write(this.noticeAtom, null);
@@ -454,7 +489,7 @@ export class ComposerModel {
             result = await this.deps.send({
                 blockid: this.blockId,
                 agent: facts.agent,
-                text,
+                text: textToSend(text),
                 images: held.length > 0 ? held.map((i) => i.id) : undefined,
                 runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,
@@ -476,8 +511,8 @@ export class ComposerModel {
         }
         if (result != null && result.result !== "sent") {
             this.dropPending([id], false);
-            this.giveBack(text);
             this.attach.restoreImages(message.images ?? []);
+            this.giveBack(text);
             this.say({
                 reason: result.reason ?? "refused",
                 message: result.message ?? "",
@@ -505,10 +540,10 @@ export class ComposerModel {
         }
     }
 
-    // The refused text comes back, before what the writer began meanwhile: nothing they wrote is lost.
+    // The refused text comes back with its images, before what the writer began meanwhile: nothing they wrote is lost.
     private giveBack(text: string) {
         const meanwhile = this.read(this.draftAtom);
-        this.writeDraft(meanwhile.trim() === "" ? text : `${text}\n${meanwhile}`);
+        this.writeDraft(this.attach.withinLimit(meanwhile.trim() === "" ? text : `${text}\n${meanwhile}`));
     }
 
     private expire(id: string) {

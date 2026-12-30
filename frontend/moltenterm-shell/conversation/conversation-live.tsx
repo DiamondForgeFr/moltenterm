@@ -17,7 +17,7 @@ import { DoneMark } from "../suite/step-timeline";
 import { DominoLoader } from "../suite/suite";
 import { duration } from "../time-format";
 import { ConvSubagent, ConvTurn } from "./conversation-model";
-import { LiveTime } from "./conversation-step";
+import { LiveTime, waitingOf } from "./conversation-step";
 import { plannedTurn } from "./conversation-steps";
 
 // The agent's prompt takes a message when it is idle, done or stopped; it works or waits for the developer otherwise.
@@ -25,14 +25,40 @@ export function agentWorks(agent: AgentStateInfo): boolean {
     return agent == null || agent.state === "working" || agent.state === "waiting";
 }
 
-// The turn on screen says the agent works itself, in the place its answer will be written (conversation-turn.tsx, a turn that
-// goes on and holds nothing that says what the agent does), so the strip under the list does not say it a second time. The
-// background work is another thing (its own words), and a turn that is not the last one never says it.
-export function turnSaysWorking(last: ConvTurn, ended: boolean, agent: AgentStateInfo): boolean {
+// What of the last turn is on screen while the end of the list is in view.
+export type TurnInView = {
+    // The steps of a block are listed: the developer may fold them in one line, which counts them and no more.
+    listed: (workKey: string) => boolean;
+    // The line of the step in progress is within the list's box: what stands under it (its unfolded detail, a long message
+    // that waits for the agent) can be taller than the box.
+    stepShown: boolean;
+};
+
+// The turn on screen says the agent works itself, so the strip under the list does not say it a second time (#3159): its step
+// in progress carries the loader and its time, in the place the answer will be written, and a turn with no such step has a line
+// of its own there (conversation-turn.tsx). A step that waits for the developer says that, not work. The background work is
+// another thing (its own words), and a turn that is not the last one never says it.
+export function turnSaysWorking(last: ConvTurn, ended: boolean, agent: AgentStateInfo, inView: TurnInView): boolean {
     if (last == null || last.ended || ended || agent?.state !== "working" || agent.background) {
         return false;
     }
-    return plannedTurn(last, true).idle;
+    const plan = plannedTurn(last, true);
+    if (plan.idle || !inView.stepShown) {
+        return plan.idle;
+    }
+    return plan.blocks.some(
+        (block) =>
+            block.kind === "work" &&
+            inView.listed(block.key) &&
+            block.steps.some((step) => step.status === "doing" && step.start != null && waitingOf(step) == null)
+    );
+}
+
+type Span = { top: number; bottom: number };
+
+// Whether one of the lines is whole within the box, to the pixel. No line is one that is not drawn, which says nothing.
+export function lineShown(lines: Span[], box: Span): boolean {
+    return lines.length === 0 || lines.some((line) => line.top >= box.top - 1 && line.bottom <= box.bottom + 1);
 }
 
 // The last turn does not say the agent works while it waits for the developer: its state says so (a question in its
@@ -136,8 +162,8 @@ export function LiveStrip({
     subagents?: ConvSubagent[];
     // The step the agent is on, said on the control that goes back to the end.
     step?: string;
-    // The turn on screen says the agent works (turnSaysWorking): the line is left to it while the end of the list is in view.
-    // Scrolled up, that line is out of view and the control that goes back to the end says it.
+    // The turn on screen says the agent works (turnSaysWorking), by its step in progress or its own line: this one is left out
+    // while the end of the list is in view. Scrolled up, the control that goes back to the end says it.
     inTurn?: boolean;
     // The last call is a question that waits for the developer's answer: the line says so in its own words.
     answer?: boolean;

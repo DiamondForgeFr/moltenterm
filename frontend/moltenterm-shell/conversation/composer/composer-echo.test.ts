@@ -151,6 +151,13 @@ describe("findEchoes with images", () => {
         );
     });
 
+    it("compares the words with nothing in the image's place, where a sign may follow it at once (#3159)", () => {
+        const record = item("user", "is it [Image #4], or [Image #5]?", 5000);
+        expect(findEchoes([withImages("m1", "is it , or ?", 4900, 2)], [turn(record)]).get("m1")).toBe(record.key);
+        const between = item("user", "a[Image #6]b", 6000);
+        expect(findEchoes([withImages("m2", "ab", 5900, 1)], [turn(between)]).get("m2")).toBe(between.key);
+    });
+
     it("finds a message of images alone by the placeholders alone", () => {
         const record = item("user", "[Image #1]", 5000);
         expect(findEchoes([withImages("m1", "", 4900, 1)], [turn(record)]).get("m1")).toBe(record.key);

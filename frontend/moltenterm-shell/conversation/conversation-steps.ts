@@ -52,7 +52,8 @@ export type Block =
 
 export type TurnPlan = {
     blocks: Block[];
-    // The turn goes on and nothing in its last block says what the agent does now: the view says it works, under the blocks.
+    // The turn goes on and no step in progress says what the agent does now: the view says it works, under the blocks. A message
+    // that waits under the step in progress changes nothing: that step still says it (#3159).
     idle: boolean;
 };
 
@@ -386,6 +387,8 @@ export function planTurn(turn: ConvTurn, open: boolean): TurnPlan {
         }
     }
     const lastRun = segments.map((segment) => segment.kind).lastIndexOf("run");
+    // A message the agent took ends the work above it, before the first record of what it does with it. One that waits does not.
+    const taken = segments.slice(lastRun + 1).some((segment) => segment.kind !== "run" && segment.item.kind === "user");
     const blocks: Block[] = [];
     segments.forEach((segment, i) => {
         if (segment.kind !== "run") {
@@ -394,14 +397,15 @@ export function planTurn(turn: ConvTurn, open: boolean): TurnPlan {
         }
         blocks.push(
             ...workBlocks(segment.items, {
-                live: open && i === lastRun,
+                live: open && i === lastRun && !taken,
                 interrupted: turn.interrupted === true && i === lastRun,
                 turnStart: turn.start,
             })
         );
     });
-    const tail = blocks[blocks.length - 1];
-    const working = tail?.kind === "work" && tail.steps.some((step) => step.status === "doing");
+    const working = blocks.some(
+        (block) => block.kind === "work" && block.steps.some((step) => step.status === "doing")
+    );
     return { blocks, idle: open && !working };
 }
 

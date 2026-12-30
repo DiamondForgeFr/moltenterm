@@ -9,14 +9,14 @@
 
 import { cn } from "@/util/util";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AgentStateInfo } from "../agent-state-model";
 import type { ImageLoader } from "../companion/companion-tips";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
-import { makeFoldStore } from "./conversation-folds";
+import { listFoldOf, makeFoldStore } from "./conversation-folds";
 import { heldScrollTop, Pin } from "./conversation-hold";
 import { ConversationImages } from "./conversation-images";
 import {
@@ -29,7 +29,7 @@ import {
     scrollTopOf,
     sizesOf,
 } from "./conversation-kept";
-import { agentWorks, LiveStrip, questionWaiting, turnSaysWorking, turnWaits } from "./conversation-live";
+import { agentWorks, lineShown, LiveStrip, questionWaiting, turnSaysWorking, turnWaits } from "./conversation-live";
 import {
     ConversationRow,
     conversationRows,
@@ -56,6 +56,8 @@ const EstimatedLinePx = 40;
 const OverscanRows = 4;
 // The list reads the page before its first turn once the developer is this close to its top.
 const TopLoadPx = 24;
+// The lines that say the agent works, with the loader and a time (conversation-step.tsx).
+const StepInProgress = '.mt-conv-step[data-status="doing"]:not([data-waiting]) > .mt-conv-step-line';
 
 type OnLink = (url: string) => void;
 
@@ -94,6 +96,7 @@ function ConversationList({
     onSizes,
     onLoadEarlier,
     onFollowing,
+    onStepShown,
     toEnd,
 }: {
     rows: ConversationRow[];
@@ -104,6 +107,8 @@ function ConversationList({
     onLoadEarlier?: () => void;
     // Called when the developer leaves the end of the list or comes back to it.
     onFollowing?: (following: boolean) => void;
+    // Called at the end of the list with whether the line of the step in progress is in view.
+    onStepShown?: (shown: boolean) => void;
     // Filled with what scrolls to the end.
     toEnd?: { current: () => void };
 } & Omit<ListMemory, "onFolds">) {
@@ -149,6 +154,13 @@ function ConversationList({
         }
         onFollowing?.(next);
     };
+    const measureStep = () => {
+        const el = scrollRef.current;
+        if (el != null && following.current) {
+            const lines = Array.from(el.querySelectorAll(StepInProgress), (line) => line.getBoundingClientRect());
+            onStepShown?.(lineShown(lines, el.getBoundingClientRect()));
+        }
+    };
     useLayoutEffect(() => {
         const el = scrollRef.current;
         if (el != null && startAt.current != null) {
@@ -187,6 +199,7 @@ function ConversationList({
         const watch = new ResizeObserver(() => {
             if (following.current) {
                 el.scrollTop = el.scrollHeight;
+                measureStep();
             }
         });
         watch.observe(el);
@@ -231,6 +244,8 @@ function ConversationList({
             el.scrollTop = held;
         }
     });
+    // After the list is put at its end, and before the frame is painted: the strip under it comes or goes with what is drawn.
+    useLayoutEffect(measureStep);
     useLayoutEffect(() => {
         const el = scrollRef.current;
         if (el == null) {
@@ -259,6 +274,7 @@ function ConversationList({
             return;
         }
         setFollowing(isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight));
+        measureStep();
         const measured = virtualizer.measurementsCache;
         reading.current = turnAnchor(rowsRef.current, measured, el.scrollTop);
         const first = rowsRef.current[0];
@@ -397,7 +413,6 @@ export function ConversationView({
     const rows = useMemo(() => conversationRows(state, earlier), [state, earlier]);
     const lastTurn: ConvTurn = state.turns[state.turns.length - 1];
     const step = useMemo(() => currentStep(lastTurn, state.ended, works), [lastTurn, state.ended, works]);
-    const inTurn = useMemo(() => turnSaysWorking(lastTurn, state.ended, agent), [lastTurn, state.ended, agent]);
     const answer = useMemo(() => questionWaiting(lastTurn, state.ended), [lastTurn, state.ended]);
     const subagents = useMemo(() => visibleSubagents(state.subagents, lastTurn), [state.subagents, lastTurn]);
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
@@ -414,6 +429,14 @@ export function ConversationView({
     const onFoldsRef = useRef(onFolds);
     onFoldsRef.current = onFolds;
     const folds = useMemo(() => makeFoldStore(memory?.folds ?? {}, (next) => onFoldsRef.current?.(next)), []);
+    const [stepShown, setStepShown] = useState(true);
+    // Read from the store as a yes or no, so that a step that unfolds does not draw the whole view again.
+    const saysWorking = () =>
+        turnSaysWorking(lastTurn, state.ended, agent, {
+            listed: (workKey) => folds.get(listFoldOf(workKey)) ?? true,
+            stepShown,
+        });
+    const inTurn = useSyncExternalStore(folds.subscribe, saysWorking, saysWorking);
     const env = useMemo<ConversationEnv>(
         () => ({ folds, onLink, onShowTerminal, onReview: setReviewing }),
         [folds, onLink, onShowTerminal]
@@ -452,6 +475,7 @@ export function ConversationView({
                 onSizes={onSizes}
                 onLoadEarlier={onLoadEarlier}
                 onFollowing={setFollowing}
+                onStepShown={setStepShown}
                 toEnd={toEnd}
             />
         );

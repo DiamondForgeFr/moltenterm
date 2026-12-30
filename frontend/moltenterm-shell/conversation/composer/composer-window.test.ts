@@ -139,11 +139,11 @@ describe("the facts the field reads of the agent", () => {
         expect(sameFacts(factsOf(claude), factsOf({ ...claude, agent: "codex" }))).toBe(false);
     });
 
-    it("carry the model the agent says it runs, by its name when it gave one, and none when it gave none", () => {
-        expect(factsOf(claude).model).toBe("");
-        expect(factsOf({ ...claude, model: "claude-opus-5-6" }).model).toBe("claude-opus-5-6");
-        expect(factsOf({ ...claude, model: "claude-opus-5-6", modelname: "Opus 5.6" }).model).toBe("Opus 5.6");
-        expect(sameFacts(factsOf(claude), factsOf({ ...claude, modelname: "Opus 5.6" }))).toBe(false);
+    // The list of commands is headed by the tool that has them, whatever first name the agent goes by.
+    it("carry the name of the tool, and nothing of the model, which the bar says (#3159)", () => {
+        expect(factsOf(claude).tool).toBe("Claude Code");
+        expect(factsOf(claude)).not.toHaveProperty("model");
+        expect(sameFacts(factsOf(claude), factsOf({ ...claude, modelname: "Opus 5.6" }))).toBe(true);
     });
 });
 
