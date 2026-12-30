@@ -1,0 +1,64 @@
+/* Copyright 2026, DiamondForge
+   SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The portrait (AC-2): a medallion of the brass tile's recipe with the first letter of the name. The disc is the box's
+   ::before, under the letter, so a mask can cut it without cutting the marks that sit on it (#2920). */
+.mt-sb-portrait {
+    /* The holes the marks sit in, in the portrait's own pixels from its top left corner, drawn over the 37 px square the
+       selected ring reaches (3.5 px round the 30 px disc): the provider's plate (14 px, x -2 to 12, y 18 to 32, its
+       4 px corners) with 1.5 px round it, and the state mark (8 px, centred on 28, 27) with 2 px round it. */
+    --mt-sb-portrait-holes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3.5 -3.5 37 37'%3E%3Cpath fill-rule='evenodd' d='M-5 -5H35V35H-5Z M2 16.5H8A5.5 5.5 0 0 1 13.5 22V28A5.5 5.5 0 0 1 8 33.5H2A5.5 5.5 0 0 1 -3.5 28V22A5.5 5.5 0 0 1 2 16.5Z M22 27A6 6 0 1 0 34 27A6 6 0 1 0 22 27Z'/%3E%3C/svg%3E");
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    color: var(--df-tile-fg);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-semibold);
+    line-height: 1;
+}
+
+.mt-sb-portrait::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border: 1px solid var(--df-tile-edge);
+    border-radius: 9999px;
+    background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to));
+    mask: var(--mt-sb-portrait-holes) -3.5px -3.5px / 37px 37px no-repeat;
+}
+
+/* 40 px, the companion's (#3159): the same drawing, holes and marks included, a third larger. */
+.mt-sb-portrait.is-lg {
+    zoom: calc(4 / 3);
+}
+
+/* The provider's mark at the portrait's foot, on its own small plate, in the hole the disc leaves for it. */
+.mt-sb-portrait-pm {
+    position: absolute;
+    bottom: -2px;
+    left: -2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--mt-radius-control);
+    background: var(--mt-surface-3);
+    color: var(--color-secondary);
+}
+
+/* The state mark on the portrait's edge, in the round hole the disc leaves for it, so a diamond (blocked) keeps its own
+   shape inside it. */
+.mt-sb-portrait-state {
+    position: absolute;
+    right: -2px;
+    bottom: -1px;
+    display: flex;
+    line-height: 0;
+}

@@ -20,6 +20,7 @@ import { agentFactsLine, agentRunFacts } from "../agent-facts";
 import { goToAgent } from "../agent-info/agent-info-hooks";
 import { AgentInfoModel } from "../agent-info/agent-info-store";
 import { AgentNameLockMark } from "../agent-name-lock-mark";
+import { AgentPortrait } from "../agent-portrait";
 import { agentStateLabel, agentStateMark, agentStateMessage, type AgentStateInfo } from "../agent-state-model";
 import { t, useT, useTCount } from "../i18n/i18n";
 import { AgentAccountScope } from "../settings/agent-accounts-lazy";
@@ -37,7 +38,7 @@ import {
     type NoteSubject,
 } from "./agent-note-ui";
 import { projectIdOfAgent } from "./project-activity";
-import { AgentAccountSlot, AgentCardBody, AgentPortrait, AgentStateLine, WorkingDominoes } from "./sidebar-agent-card";
+import { AgentAccountSlot, AgentCardBody, AgentStateLine, WorkingDominoes } from "./sidebar-agent-card";
 import { agentCardSentence, initialOf } from "./sidebar-agent-card-model";
 import { agentGroups } from "./sidebar-agents-group";
 import {

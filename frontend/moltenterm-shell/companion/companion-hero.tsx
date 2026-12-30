@@ -8,14 +8,14 @@
 // attached it (#2450), is its last row, after a hairline, and its usage page and refresh tools stand among the hero's.
 
 import { makeIconClass } from "@/util/util";
-import type { AgentStateInfo } from "../agent-state-model";
+import { AgentPortrait } from "../agent-portrait";
+import { agentStateMark, type AgentStateInfo } from "../agent-state-model";
 import { AiIcon } from "../ai-icon";
 import { useT } from "../i18n/i18n";
 import { reopenOnAccount } from "../settings/agent-accounts-actions";
-import { accountTagProps } from "../settings/agent-accounts-model";
 import { AgentAccountScope, useScopedAccount } from "../settings/agent-accounts-view";
-import { StateMark, StateMarkKind } from "../state-mark";
-import { AccountNamed, AccountOffMark } from "../suite/account-tag";
+import { initialOf } from "../sidebar/sidebar-agent-card-model";
+import type { StateMarkKind } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
 import { DominoLoader, GlowRing } from "../suite/suite";
@@ -28,6 +28,7 @@ import { MessageText } from "./companion-image-chip";
 import { IntegratedBadge } from "./companion-integration";
 import { linkAgents, todoLinks } from "./companion-milestone-model";
 import { CompanionView, guessHint, integrationProblem, linkLabel, sessionTitle, startedLabel } from "./companion-model";
+import { CompanionPlace } from "./companion-place";
 import { PlanSection } from "./companion-plan";
 import { AgentRow, agentsView, mainAgentRow } from "./companion-recap-model";
 import { UsageButton } from "./companion-usage";
@@ -76,48 +77,9 @@ export type CompanionHeroProps = {
     permit?: HeroPermit;
 };
 
-// The hero's state, as a shape and a colour of the heat scale: at work, waiting for the developer, finished.
+// The state on the heat scale, the mark the agent wears in the side panel too (#3159).
 function heroState(row: AgentRow): StateMarkKind {
-    switch (row.state) {
-        case "working":
-        case "running":
-            return "running";
-        case "waiting":
-            return "waiting";
-        case "error":
-            return "blocked";
-        case "exited":
-            return "draft";
-    }
-    return "ready";
-}
-
-// The tag and the name of the account the main agent runs on, after its provider (FR-ACCT-015, AC-8): with the warning mark
-// when it is not the account its workspace names. Nothing while the agent has fewer than two accounts.
-function HeroAccount() {
-    const t = useT();
-    const view = useScopedAccount();
-    if (view == null) {
-        return null;
-    }
-    const off = view.framed ? { label: t("accounts.tag.off") } : undefined;
-    if (view.account == null) {
-        return (
-            <span className="df-acct-named mt-cdash-account" data-testid="companion-account">
-                <span className="df-acct-name">{view.name}</span>
-                {off ? <AccountOffMark aria-label={off.label} /> : null}
-            </span>
-        );
-    }
-    return (
-        <AccountNamed
-            name={view.name}
-            {...accountTagProps(view.account, t)}
-            off={off}
-            className="mt-cdash-account"
-            data-testid="companion-account"
-        />
-    );
+    return row.state === "running" ? "running" : agentStateMark(row.state);
 }
 
 // The words and the one way out when the agent runs on another account than its workspace names (AC-8): a reopening of its
@@ -252,31 +214,22 @@ function CompanionHeroBody(props: CompanionHeroProps) {
             <div className="mt-cdash-hero-grid" data-plan={hasPlan ? "" : undefined} inert={arranging}>
                 <div className="mt-cdash-id">
                     <div className="mt-cdash-id-head">
-                        <span className="mt-cdash-avatar" aria-hidden="true">
-                            {(first || "?").slice(0, 1).toUpperCase()}
-                        </span>
+                        <AgentPortrait
+                            initial={initialOf(first)}
+                            agent={agentState?.agent || view.agent}
+                            mark={state}
+                            size="lg"
+                        />
                         <div className="mt-cdash-names">
                             <div className="mt-cdash-name-line">
                                 <span className="mt-cdash-name" data-testid="companion-agent-main">
                                     {first}
                                 </span>
                                 {tool ? <span className="mt-cdash-provider">{tool}</span> : null}
-                                <HeroAccount />
                             </div>
                             <div className="mt-cdash-badges">
-                                {row.config ? (
-                                    <span
-                                        className="mt-cdash-tag"
-                                        data-mono=""
-                                        data-tip={row.configTitle || undefined}
-                                        data-testid="companion-model-effort"
-                                    >
-                                        {row.config}
-                                    </span>
-                                ) : null}
                                 <span className="mt-cdash-state" data-state={state} data-testid="companion-agent-state">
-                                    <StateMark kind={state} />
-                                    {[row.stateLabel, since].filter((s) => !!s).join(" · ")}
+                                    {[row.stateLabel, since].filter((s) => !!s).join(", ")}
                                 </span>
                                 {row.ticket ? (
                                     <span className="mt-cdash-tag" data-testid="companion-agent-ticket">
@@ -324,7 +277,18 @@ function CompanionHeroBody(props: CompanionHeroProps) {
                             >
                                 {linkLabel(session)}
                             </span>,
-                            session?.branch ? (
+                            // Chosen in the agent's bar; said here for a companion that is not beside its terminal.
+                            row.config ? (
+                                <span
+                                    key="config"
+                                    data-mono=""
+                                    data-tip={row.configTitle || undefined}
+                                    data-testid="companion-model-effort"
+                                >
+                                    {row.config}
+                                </span>
+                            ) : null,
+                            session?.branch && !agentState?.blockid ? (
                                 <span key="branch" data-mono="">
                                     {session.branch}
                                 </span>
@@ -347,6 +311,9 @@ function CompanionHeroBody(props: CompanionHeroProps) {
                     />
                     {props.permit != null ? <AutonomyLine permit={props.permit} /> : null}
                 </div>
+                {agentState?.blockid ? (
+                    <CompanionPlace blockId={agentState.blockid} branch={session?.branch} />
+                ) : null}
                 {hasPlan ? (
                     <PlanSection
                         todos={view.todos}

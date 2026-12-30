@@ -244,7 +244,7 @@ describe("the tag is one component, drawn by every surface (AC-4)", () => {
         [`${Shell}/settings/agent-accounts-identity.tsx`, "AccountSwatch", "the editor's swatches"],
         [`${Shell}/header/header-account.tsx`, "AccountTag", "a pane's header"],
         [`${Shell}/sidebar/sidebar-agent-account.tsx`, "AccountTag", "the agent's card"],
-        [`${Shell}/companion/companion-hero.tsx`, "AccountNamed", "the companion's main agent"],
+        [`${Shell}/companion/companion-place.tsx`, "AccountNamed", "the companion's main agent"],
     ])("%s draws %s, for %s", (path, component) => {
         expect(Sources[path]).toMatch(new RegExp(`\\b${component}\\b`));
         expect(Sources[path]).toMatch(/from "(?:\.\.?\/)+(?:suite\/)?account-tag"/);
@@ -285,7 +285,7 @@ describe("the tag stays off the startup JavaScript (FR-PERF-007)", () => {
 
     it("is imported by the surfaces of the chunk and by the lazy views, never by a file the entry loads", () => {
         const lazyViews = [
-            `${Shell}/companion/companion-hero.tsx`,
+            `${Shell}/companion/companion-place.tsx`,
             `${Shell}/header/header-account.tsx`,
             `${Shell}/settings/agent-accounts-identity.tsx`,
             `${Shell}/settings/agent-accounts-surfaces.tsx`,

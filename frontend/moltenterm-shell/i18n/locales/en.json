@@ -2179,9 +2179,9 @@
             }
         },
         "image": {
-            "alt": "Image {n}",
-            "open": "Show image {n} full size",
-            "loading": "Reading image {n}…",
+            "mark": "Image {n}",
+            "markNamed": "Image {n}, {name}",
+            "enlarge": "click: enlarge",
             "gone": "Image {n} could not be read"
         },
         "request": {
@@ -2431,9 +2431,11 @@
         },
         "composer": {
             "label": "Message to {name}",
-            "placeholder": "Ask {name} something",
+            "placeholder": "Write to {name}. @ for a file, / for a command",
+            "placeholderNarrow": "Write to {name}, with @ or /",
             "placeholderWorking": "Add a detail, {name} will read it",
             "send": "Send",
+            "sendWorking": "Add to its request",
             "sending": "Sending…",
             "stop": "Stop {name}",
             "stopQueued": "Stop {name}: the messages waiting for it are sent at once",
@@ -2471,20 +2473,13 @@
             "permissionGroup": "Permission request from {name}",
             "gone": "That request is no longer waiting for an answer, so nothing was sent.",
             "answerFailed": "MoltenTerm could not send your answer. The request may still be waiting in the terminal.",
-            "addMenu": "Add to the message",
-            "addImage": "Image",
-            "addImageHint": "paste or drop",
+            "addImage": "An image",
+            "addImageHint": "or paste it, or drop it",
             "addCapture": "Capture a page",
-            "addCaptureHint": "of the browser",
-            "addFile": "Project file",
-            "addFileHint": "@",
-            "imageOpen": "Enlarge image {n}",
-            "imageRemove": "Remove image {n}",
+            "addCaptureHint": "from MoltenTerm's browser",
             "imageAlt": "Image {n} of the message",
-            "imageStaging": "Preparing the image",
-            "imageWaiting": "The agent is taking the image",
-            "imageOpenPage": "Enlarge image {n}, the page {page}",
-            "imageList": "Images of the message",
+            "imagePicked": "{image}. Delete takes it out of the message.",
+            "imageCopied": "[Image {n}]",
             "imageTitle": "Image {n} of the message",
             "imageTitlePage": "Image {n} of the message: the page {page}",
             "imageSize": "{width} × {height}, {bytes}",
@@ -2496,6 +2491,8 @@
             "captureFailed": "The page could not be captured.",
             "listFiles": "Project files",
             "listCommands": "Commands",
+            "listCommandsOf": "Commands of {agent}",
+            "listAdd": "Add",
             "listEmpty": "Nothing matches what you typed.",
             "listMore": "More files match: type more of the name.",
             "listFailed": "The list could not be read.",
@@ -2504,10 +2501,9 @@
             "commandMenu": "Menu",
             "commandScopeProject": "Project",
             "commandScopeUser": "Yours",
-            "modelOpen": "{model}: change it in the terminal",
-            "modelLabel": "Model: {model}. Opens the terminal, where you change it.",
-            "contextUsed": "{percent} % of the context window is used",
-            "contextLabel": "Context used: {percent} %",
+            "contextLabel": "Context used: {percent} %. Opens the companion.",
+            "contextOpen": "How much of its context the agent uses. Opens the companion.",
+            "contextWord": "Context",
             "contextFigure": "{percent} %"
         },
         "tool": {
@@ -2530,6 +2526,21 @@
         }
     },
     "companion": {
+        "place": {
+            "project": "Project",
+            "worktree": "Folder",
+            "branch": "Branch",
+            "ci": "Checks",
+            "pr": "Pull request",
+            "account": "Account",
+            "isWorktree": "worktree",
+            "draft": "draft",
+            "checks": {
+                "success": "passed",
+                "failure": "failed",
+                "running": "running"
+            }
+        },
         "history": {
             "current": "Shown now",
             "live": "The agent's session now",

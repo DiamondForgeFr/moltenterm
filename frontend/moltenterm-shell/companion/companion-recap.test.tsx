@@ -1,6 +1,7 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AgentStateInfo } from "../agent-state-model";
@@ -18,6 +19,13 @@ vi.mock("@/app/store/global", async (importOriginal) => ({
     },
 }));
 vi.mock("@/app/store/wos", () => ({ makeORef: (t: string, id: string) => `${t}:${id}` }));
+// Where the agent works is read from its terminal, which these tests have none of (companion-place.test.tsx has its own).
+vi.mock("./companion-place", () => ({ CompanionPlace: () => null }));
+// One account only (companion-account.test.tsx has the others): the settings that name them are not loaded here.
+vi.mock("../settings/agent-accounts-view", () => ({
+    AgentAccountScope: ({ children }: { children: ReactNode }) => children,
+    useScopedAccount: (): null => null,
+}));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: () => () => {} }));
 vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: { wshRpcCall: vi.fn() } }));
 vi.mock("@/app/store/client-model", () => ({ ClientModel: { getInstance: () => ({ clientAtom: null }) } }));

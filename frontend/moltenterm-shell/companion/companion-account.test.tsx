@@ -114,14 +114,16 @@ beforeEach(() => {
 });
 
 describe("the account the main agent runs on (AC-8)", () => {
-    it("is its tag and its name, after the provider, on the line of its name", () => {
+    it("is its tag and its name, in a row of its card that opens the account's menu (#3159)", () => {
         pane("work", "work");
         const html = hero();
-        const line = html.slice(html.indexOf('class="mt-cdash-name-line"'));
-        expect(line).toContain('data-testid="companion-agent-main"');
-        expect(line.indexOf("mt-cdash-name")).toBeLessThan(line.indexOf('data-testid="companion-account"'));
-        expect(html).toMatch(
-            /<span[^>]*class="df-acct-named mt-cdash-account"[^>]*><span aria-label="Account: Work" class="df-acct-tag"[^>]*data-acct="2"[^>]*>W<\/span><span class="df-acct-name">Work<\/span><\/span>/
+        const start = html.indexOf('data-testid="companion-place-account"');
+        expect(start).toBeGreaterThan(html.indexOf('data-testid="companion-agent-main"'));
+        const row = html.slice(html.lastIndexOf("<", start), html.indexOf("</button>", start));
+        expect(row).toMatch(/^<button[^>]*class="mt-cdash-place-row"/);
+        expect(row).toContain(">Account</span>");
+        expect(row).toMatch(
+            /<span[^>]*class="df-acct-named"[^>]*><span aria-label="Account: Work" class="df-acct-tag"[^>]*data-acct="2"[^>]*>W<\/span><span class="df-acct-name">Work<\/span><\/span>/
         );
     });
 
@@ -168,11 +170,8 @@ describe("an agent on another account than its workspace (AC-8)", () => {
 });
 
 describe("the hero's stylesheet for the account", () => {
-    it("keeps the account in the provider's size, in tokens", () => {
-        const start = Css.indexOf("\n.mt-cdash-account {");
-        expect(start).toBeGreaterThanOrEqual(0);
-        const rule = Css.slice(start, Css.indexOf("}", start));
-        expect(rule).toContain("font-size: var(--mt-text-11);");
-        expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+    it("draws it as every other row of the place, with no recipe of its own", () => {
+        expect(Css).toContain("\n.mt-cdash-place-row {");
+        expect(Css).not.toContain("\n.mt-cdash-account {");
     });
 });
