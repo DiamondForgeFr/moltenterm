@@ -55,7 +55,11 @@ function draw(
 
 const row = (html: string, key: ContextRowKey) =>
     html.split(`data-testid="companion-context-row-${key}"`)[1].split("data-testid")[0];
-const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+const text = (html: string) =>
+    html
+        .replace(/<[^>]*>/g, " ")
+        .replace(/&#x27;/g, "'")
+        .replace(/\s+/g, " ");
 
 afterEach(() => {
     I18nModel.getInstance().setLanguageSetting("en");
@@ -268,7 +272,7 @@ describe("a change that waits for the next start (AC-5)", () => {
                     go: () => Promise.resolve(),
                 }),
         });
-        expect(html).toMatch(/role="alertdialog" aria-labelledby="([^"]+)"[\s\S]*<p id="\1">The services left running/);
+        expect(html).toMatch(/role="alertdialog" aria-label="The services left running/);
         expect(html).toContain("Restart anyway");
         expect(html).not.toContain('data-testid="companion-context-restart"');
     });
@@ -279,14 +283,14 @@ describe("making room (AC-6)", () => {
         const html = draw(fullContext(Asked));
         expect(html).toContain('data-testid="companion-context-compact"');
         expect(html).toContain('data-testid="companion-context-clear"');
-        expect(html).not.toContain("companion-context-clear-yes");
+        expect(html).not.toContain("companion-context-clear-ask-yes");
         const asking = draw(fullContext(Asked), {
             prepare: (model) => globalStore.set(model.clearingAtom, true),
         });
         expect(asking).toContain('role="alertdialog"');
         expect(asking).toContain("Empty the conversation? You can resume it later from the history.");
-        expect(asking).toContain('data-testid="companion-context-clear-yes"');
-        expect(asking).toContain('data-testid="companion-context-clear-no"');
+        expect(asking).toContain('data-testid="companion-context-clear-ask-yes"');
+        expect(asking).toContain('data-testid="companion-context-clear-ask-no"');
         expect(asking).not.toContain('data-testid="companion-context-clear"');
     });
 

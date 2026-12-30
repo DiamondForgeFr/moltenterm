@@ -25,7 +25,7 @@
     font-size: var(--mt-text-13);
 }
 
-.mt-cctx-total-none {
+.mt-cctx-total-untold {
     color: var(--mt-text-3);
 }
 
@@ -51,7 +51,7 @@
 .mt-cctx-gauge,
 .mt-cctx-bar {
     overflow: hidden;
-    border-radius: 2px;
+    border-radius: var(--mt-radius-control);
     background: color-mix(in srgb, var(--mt-veil) 11%, transparent);
 }
 
@@ -64,7 +64,7 @@
 .mt-cctx-bar > i {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: var(--mt-radius-control);
     background: var(--mt-text-2);
     transition: width var(--mt-duration-slow) var(--mt-ease);
 }
@@ -159,7 +159,7 @@ button.mt-cctx-row:focus-visible,
     white-space: nowrap;
 }
 
-.mt-cctx-value-none {
+.mt-cctx-value-untold {
     color: var(--mt-text-3);
     font-size: var(--mt-text-11);
     white-space: nowrap;
@@ -333,6 +333,31 @@ button.mt-cctx-name:hover {
     color: var(--mt-text-2);
     font-size: var(--mt-text-12);
     line-height: 1.4;
+}
+
+/* A question is the suite's inline confirm (suite/inline-confirm.tsx) laid flat, as a row of the block: no box in the box. */
+.mt-cctx-confirm {
+    position: relative;
+    min-height: 34px;
+    padding: 5px var(--mt-companion-inset);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    line-height: 1.4;
+}
+
+.mt-cctx-confirm > .df-confirm-body {
+    flex: 1 1 120px;
+}
+
+.mt-cctx-confirm[data-tone="warning"]::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--mt-state-warning);
 }
 
 /* The two answers of a question stay side by side: with no room beside the text, both go under it. */

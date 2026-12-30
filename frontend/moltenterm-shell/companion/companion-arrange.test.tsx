@@ -392,7 +392,7 @@ describe("arranging keeps the dashboard as it is (#2467)", () => {
             expect(html).toContain("Enregistre la disposition pour tous les compagnons");
             expect(html).toContain("Pleine largeur pour");
             expect(html).toContain("Réglages de");
-            expect(html).toContain("position 6 sur 9");
+            expect(html).toContain("position 7 sur 10");
             expect(html).toContain("Affiché quand l&#x27;agent demande une autorisation");
             const hidden = markup(setSectionHidden(DefaultCompanionLayout, "files", true));
             expect(hidden).toContain("Masqué. L&#x27;œil le remet à son rang.");
