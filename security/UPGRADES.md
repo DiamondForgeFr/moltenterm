@@ -111,7 +111,7 @@ Two dependency-specific overrides are deliberately bounded:
 minimatch and glob are moved by range overrides (#1913). GHSA-g3hv-75wg-m249 (minimatch `>=7.0.0 <11.0.1`) and
 GHSA-3g3m-2fjr-6pw4 (glob `>=9.0.0 <=14.0.1`) have no fix on the 9.x and 10.x lines, and no current release of a
 consumer asks for a fixed one. The root `package.json` overrides `minimatch@>=7.0.0 <12.0.0` to 11.0.4 and
-`glob@>=9.0.0 <15.0.0` to 14.0.6 (14.0.3 until #2720). npm applies a ranged key to every dependency whose requested range meets it: the
+`glob@>=9.0.0 <15.0.0` to 14.0.3 (both have moved since, as told below). npm applies a ranged key to every dependency whose requested range meets it: the
 `^9`/`^10` requests move, while the 3.x and 5.x copies (outside the advisory, on an older API) and glob 7 keep their
 versions. Each key's range must contain its own value: npm 10.9.2 matches a key against the edge's current spec,
 which is the override's value once applied, so a key bounded at the advisory's fix (`<11.0.1`) drops the override
@@ -168,13 +168,26 @@ The glob override moved to 14.0.9 (#3180: GHSA-hp5p-9wvv-f553, fixed in 14.0.8, 
 `minimatch ^11.0.8`, which the minimatch override meets. 14.0.6 and 14.0.9 gave the same result to 315 searches: 15
 patterns, the options the consumers pass (`cwd`, `ignore`, `nocase`, `mark`), over `docs/`, `security/` and a tree of
 directories named with glob characters. On both advisories' cases, 14.0.6 returned the ignored file and 14.0.9 did not.
-glob 15 also fixes GHSA-ph72-6qx5-m2gq, but it is another major, on path-scurry 4; `TRIAGE.md` reviews that advisory.
+14.0.9 keeps GHSA-ph72-6qx5-m2gq, fixed only in glob 15.
+
+The override then moved to 15.0.5, the first release that fixes it, and its key to `glob@>=9.0.0 <16.0.0` (#3181). glob 15
+removes the stream functions, changes what the iterators return and drops Node 18. The three consumers call only
+`glob()` and `hasMagic()`, which stay. 15.0.5 asks for `minimatch ^11.0.13`, which the 11.0.25 override meets, and for
+path-scurry 4, which only it uses and which needs no lru-cache: the lock moves path-scurry to 4.1.2, the version 15.0.5
+was built with, and loses the nested lru-cache 11.5.3. 14.0.9 and 15.0.5 gave the same workspaces (four workspace
+lists), the same package normalisation (`directories.bin`, `directories.man`, readme, `gypfile`), the same matches of 14
+patterns with and without `mark`, `nocase` and `ignore`, and the same unified-engine file search; only the order of the
+entries that `directories.bin` expands to changed. 15.0.6 and later change matching rules. Two more low advisories, not
+reported by npm on 2026-12-31, cover 15.0.5: GHSA-w4g8-mp59-hhc3 (a custom `ignore` object, fixed in 15.0.14) and
+GHSA-c239-qjhw-c3qg (`includeChildMatches: false`, fixed in 15.0.20); no consumer passes either option.
 
 js-yaml moved to 4.3.3 and ws to 8.23.2 and 7.5.15 in the lockfile alone (#3180), the first fixed release of each line.
 js-yaml 4.3.2 and 4.3.3 gave the same `loadAll` and `dump` results on the repository's 119 YAML documents and front
 matters; a 120 KB document of the advisory's shape gave 160 MB of keys on 4.3.2 and 1 KB on 4.3.3. Compressed and
 fragmented messages echo unchanged on both ws lines; the advisory's timed frames stopped a server on 8.23.0 with a
 `TypeError` and not on 8.23.2. They did not stop 7.5.14 in that check, so 7.5.15 rests on the advisory's own range.
+ws then moved to 8.23.4 and 7.5.16 (#3181, `TRIAGE.md`). 8.23.3 makes the opening handshake stricter about extension
+replies; wavesrv's upgrader negotiates no extension, so the application's connection does not meet those rules.
 
 semver 7 moved to 7.8.6 for GHSA-rfgr-cjwv-66j6 (#2991). Two consumers hold it back: electron-updater 6.8.9 and
 app-builder-lib 26.17.0 ask for `~7.7.3`, as their newest stable releases on 2026-12-16 do (6.8.12 and 26.18.1), and
