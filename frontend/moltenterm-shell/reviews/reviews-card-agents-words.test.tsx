@@ -107,6 +107,18 @@ describe("the local CI of the head", () => {
     it("holds the draft of a workflow with a human test too, and leaves a ready pull request its merge", () => {
         const human = ctx({ ...upcoming([], [], "yes"), drafts: [] });
         expect(cardState(cardInputOf(pr({ localrun: run }), null, human)).kind).toBe("ci-running");
+        // Its agent was asked to finish and stopped: interrupted, unless the run it left is still at work.
+        const task: Parameters<typeof cardInputOf>[1] = {
+            kind: "finish",
+            name: "Nadia",
+            blockId: "lead",
+            head: "old",
+            at: Now - 20 * Minute,
+            markReady: true,
+        };
+        const asked = { ...human, upcoming: { ...human.upcoming, agents: [sub({ kind: "panel", blockid: "lead" })] } };
+        expect(cardState(cardInputOf(pr(), task, asked)).kind).toBe("interrupted");
+        expect(cardState(cardInputOf(pr({ localrun: run }), task, asked)).kind).toBe("ci-running");
         const open = pr({ draft: false, threads: { read: true, unresolved: 0 } });
         const before = cardState(cardInputOf(open, null, human));
         const during = cardState(cardInputOf({ ...open, localrun: run }, null, human));
