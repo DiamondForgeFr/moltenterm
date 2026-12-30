@@ -137,8 +137,12 @@ describe("working indicators' CSS (#473)", () => {
     it("runs no infinite animation of their own", () => {
         expect(tabBar).not.toMatch(/infinite/);
         expect(header).not.toMatch(/infinite/);
-        const working = /\[data-mt-agent-state="working"\]::after \{([^}]*)\}/.exec(shell)[1];
-        expect(working).not.toContain("animation");
+        // The line under the bar is what shows an agent at work (#3159: the panel's glow is gone): the beat moves it.
+        const line = [...header.matchAll(/([^{}]*\.molten-header-working[^{]*)\{([^}]*)\}/g)];
+        expect(line.length).toBeGreaterThan(0);
+        for (const [, selector, body] of line) {
+            expect(body, selector.trim()).not.toMatch(/animation|transition/);
+        }
     });
 
     it("changes only opacity or a transform on the beat, never blur, shadow, filter or layout", () => {

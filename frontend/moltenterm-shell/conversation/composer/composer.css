@@ -158,7 +158,6 @@
     max-height: 200px;
     overflow-x: hidden;
     overflow-y: auto;
-    scrollbar-width: thin;
 }
 
 .mt-composer-field,
@@ -370,7 +369,6 @@
     max-height: min(340px, 46vh);
     padding-bottom: 6px;
     overflow-y: auto;
-    scrollbar-width: thin;
 }
 
 .mt-composer-list-head {
