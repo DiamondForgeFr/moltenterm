@@ -26,6 +26,37 @@ var errNoImageBase = errors.New("the session's highest image number is not known
 // rule and is tested with both values.
 const ModeStartWithSpace = false
 
+// imageMark stands in a message's text for one of its images, at the place the writer gave it (#3159): one per image, in the
+// order of ConversationRequest.Images. must match ImageSlot in
+// frontend/moltenterm-shell/conversation/composer/composer-marks.ts
+const imageMark = "\uFFFC"
+
+// placeImages reads where the images of a message go in its text. Their paths are pasted before the text, so the marks that
+// open it are where they belong once they are gone: lead is how many they were. The others stay in the text, for nameImages.
+// A text whose marks are not one per image says nothing of the places: it loses them, and follows the images.
+func placeImages(text string, images int) (rest string, lead int) {
+	if images == 0 {
+		return text, 0
+	}
+	if strings.Count(text, imageMark) != images {
+		return strings.TrimSpace(strings.ReplaceAll(text, imageMark, "")), images
+	}
+	for strings.HasPrefix(text, imageMark) {
+		text = strings.TrimSpace(strings.TrimPrefix(text, imageMark))
+		lead++
+	}
+	return text, lead
+}
+
+// nameImages puts in the place of each mark left in the text the placeholder the agent drew for its image (numbers, in the
+// order of the marks): the agent reads "[Image #N]" there as the image it already holds.
+func nameImages(text string, numbers []int) string {
+	for _, n := range numbers {
+		text = strings.Replace(text, imageMark, fmt.Sprintf("[Image #%d]", n), 1)
+	}
+	return strings.ReplaceAll(text, imageMark, "")
+}
+
 // modeStartText gives the text to type for a text that starts with a character that changes the agent's mode, and whether
 // it may be typed at all.
 func modeStartText(text string, allowed bool) (string, bool) {
@@ -177,20 +208,21 @@ type imageTyping struct {
 }
 
 // typeImages pastes each image's path into the prompt and waits for the agent to turn it into its placeholder, one after the
-// other: the next is not pasted before the last one is seen. It returns nil when every placeholder is on the screen and Enter
-// may be pressed; anything else is the refusal to give back, and Enter is never pressed here.
+// other: the next is not pasted before the last one is seen. It returns no refusal when every placeholder is on the screen and
+// Enter may be pressed, with the number of each image in the order of the paths; anything else is the refusal to give back,
+// and Enter is never pressed here.
 //
 // A way out after the first paste (a placeholder that does not come, the end of the images' time, a dialog, a human's key, a
 // failure of any key) leaves something in the prompt that the watch cannot follow to the end: the agent may still draw a
 // placeholder for a path it has not yet read. The prompt is then recorded as not known, and a later message needs the writer's
 // "clear and send" before it types anything.
-func (u *Updater) typeImages(t imageTyping) (rtn *ConversationResult) {
+func (u *Updater) typeImages(t imageTyping) (numbers []int, rtn *ConversationResult) {
 	baseCtx, cancel := baseContext(t.ctx)
 	floor, err := u.placeholderBase(baseCtx, t.blockId)
 	cancel()
 	if err != nil {
 		res := convRefusal(t.wrap(baseRefusal(t.name, err)), false)
-		return &res
+		return nil, &res
 	}
 	watch := u.env.Placeholders.Watch(t.blockId, floor)
 	defer watch.Release()
@@ -205,28 +237,28 @@ func (u *Updater) typeImages(t imageTyping) (rtn *ConversationResult) {
 		typed := i > 0
 		if typed {
 			if !u.env.Now().Before(end) {
-				return u.imageMissing(t, watch, true)
+				return nil, u.imageMissing(t, watch, true)
 			}
 			if r := t.key(true, " "); r != nil {
-				return r
+				return nil, r
 			}
 		}
 		watch.Expect(imageName(path))
 		pasted = true
 		if r := t.key(typed, pasteStart+path+pasteEnd); r != nil {
-			return r
+			return nil, r
 		}
 		full := imageWait(path)
 		wait := min(full, end.Sub(u.env.Now()))
 		done, late := u.awaitPlaceholders(wait, i+1, watch.Seen, func() *ConversationResult { return t.stillClear(true) })
 		if late != nil {
-			return late
+			return nil, late
 		}
 		if !done {
-			return u.imageMissing(t, watch, wait < full)
+			return nil, u.imageMissing(t, watch, wait < full)
 		}
 	}
-	return nil
+	return watch.Numbers(), nil
 }
 
 // imagesLeft says what a refusal inside typeImages left in the prompt: the paste of the images, never the text, which is typed

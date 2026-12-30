@@ -182,6 +182,70 @@ func TestAnImageAloneIsAMessage(t *testing.T) {
 	}
 }
 
+// #3159: the paths go first, as they always did, and the text names each image at the place the writer gave it, by the number
+// the agent drew for it. A mark that opens the text is where its image already is.
+func TestAnImageIsNamedAtItsPlaceInTheText(t *testing.T) {
+	img := func(name string) string { return pasteStart + imageDir + name + pasteEnd }
+	cases := []struct {
+		name string
+		text string
+		ids  []string
+		want string
+	}{
+		{"in the middle", "The basket says \uFFFC but the invoice \uFFFC, why?", []string{"img1", "img2"},
+			keys(img("img1.png"), " ", img("img2.jpg"), pasteStart+" The basket says [Image #5] but the invoice [Image #6], why?"+pasteEnd, "\r")},
+		{"at the start", "\uFFFC What is on it?", []string{"img1"},
+			keys(img("img1.png"), pasteStart+" What is on it?"+pasteEnd, "\r")},
+		{"one at the start, one after", "\uFFFC is not \uFFFC", []string{"img1", "img2"},
+			keys(img("img1.png"), " ", img("img2.jpg"), pasteStart+" is not [Image #6]"+pasteEnd, "\r")},
+		{"marks alone", "\uFFFC \uFFFC", []string{"img1", "img2"},
+			keys(img("img1.png"), " ", img("img2.jpg"), "\r")},
+		{"at the end, after a mention", "Like @src/cart.ts \uFFFC", []string{"img1"},
+			keys(img("img1.png"), pasteStart+" Like @src/cart.ts [Image #5]"+pasteEnd, "\r")},
+		{"as many marks as images or none", "One \uFFFC only", []string{"img1", "img2"},
+			keys(img("img1.png"), " ", img("img2.jpg"), pasteStart+" One  only"+pasteEnd, "\r")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := makeImageFixture()
+			out := imageSend(fx.updater(fx.agentDraws(firstNew)), tc.text, tc.ids...)
+			if out.Result != InputSent || !out.Submitted {
+				t.Fatalf("got %+v", out)
+			}
+			if got := typedKeys(fx.f); got != tc.want {
+				t.Fatalf("typed %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The agent may skip a number (a picture pasted and removed took it): the text names the one it drew.
+func TestAnImageIsNamedByTheNumberTheAgentDrew(t *testing.T) {
+	fx := makeImageFixture()
+	out := imageSend(fx.updater(fx.agentDraws(firstNew+2)), "Look at \uFFFC now", "img1")
+	if out.Result != InputSent || !strings.Contains(typedKeys(fx.f), " Look at [Image #7] now") {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
+	}
+}
+
+// A refusal inside the images types no text: the marks go back to the window with the rest of the message.
+func TestNoTextWithAMarkIsTypedWithoutItsImage(t *testing.T) {
+	fx := makeImageFixture()
+	fx.prime()
+	out := imageSend(fx.updater(fx.live(), fx.agentEchoes()), "Look at \uFFFC now", "img1")
+	if out.Reason != InputReasonImageMissing || strings.Contains(typedKeys(fx.f), "Look") {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
+	}
+}
+
+func TestAMessageWithoutImagesKeepsItsText(t *testing.T) {
+	fx := makeImageFixture()
+	out := imageSend(fx.updater(), "A \uFFFC of a document")
+	if out.Result != InputSent || typedKeys(fx.f) != keys(pasteStart+"A \uFFFC of a document"+pasteEnd, "\r") {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
+	}
+}
+
 func TestAPathWithASpaceIsTypedEscaped(t *testing.T) {
 	fx := makeImageFixture()
 	fx.paths["img1"] = "/Users/me/Library/Application Support/app/conversation-images/b1/img1.png"

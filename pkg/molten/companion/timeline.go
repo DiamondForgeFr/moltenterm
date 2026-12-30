@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
@@ -95,6 +97,33 @@ const (
 type ConvImage struct {
 	N  int   `json:"n"`
 	At int64 `json:"at,omitempty"`
+	// Pos: where its placeholder stood in the item's text (#3159), which holds none, in the UTF-16 units the window counts a
+	// text in; 0 at its start, and for an image the text did not name.
+	Pos int `json:"pos,omitempty"`
+}
+
+// placeConvImages takes the placeholders out of a message's text, and gives each image its place in what is left. A message
+// written in the conversation view names an image twice, where its path was pasted and where the writer put it: the last one
+// is its place.
+func placeConvImages(text string, images []ConvImage) (string, []ConvImage) {
+	var out strings.Builder
+	places := map[int]int{}
+	from := 0
+	for _, m := range imagePlaceholderRegex.FindAllStringSubmatchIndex(text, -1) {
+		out.WriteString(text[from:m[0]])
+		places[atoiSafe(text[m[2]:m[3]])] = out.Len()
+		from = m[1]
+	}
+	out.WriteString(text[from:])
+	whole := out.String()
+	rest := strings.TrimSpace(whole)
+	lead := len(whole) - len(strings.TrimLeftFunc(whole, unicode.IsSpace))
+	images = slices.Clone(images)
+	for i := range images {
+		at := min(max(places[images[i].N]-lead, 0), len(rest))
+		images[i].Pos = len(utf16.Encode([]rune(rest[:at])))
+	}
+	return rest, images
 }
 
 // ConvEdit is what one call changed in one file, as the diff the transcript records. Hidden characters in it are shown as
@@ -624,10 +653,10 @@ func (tl *Timeline) trim() {
 // viaQueue: it reaches the agent in the middle of its turn, so it belongs to that turn, whereas any other message
 // opens the next one.
 func (tl *Timeline) userMessage(text string, images []ConvImage, at int64, viaQueue bool) {
-	text = termtext.Message(text)
 	if len(images) > convMaxImages {
 		images = images[:convMaxImages]
 	}
+	text, images = placeConvImages(termtext.Plain(text), images)
 	if tl.skip || (text == "" && len(images) == 0) {
 		return
 	}
@@ -644,7 +673,7 @@ func (tl *Timeline) userMessage(text string, images []ConvImage, at int64, viaQu
 		return
 	}
 	item.Text, item.Cut = cutConvText(text, convUserBytes)
-	item.Images = slices.Clone(images)
+	item.Images = images
 	tl.settle(item)
 }
 

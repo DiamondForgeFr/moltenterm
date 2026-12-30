@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,6 +102,8 @@ type PasteWatch struct {
 	Expect func(name string)
 	// Seen is how many numbers were counted since the watch was armed.
 	Seen func() int
+	// Numbers is what was counted, one number per image in the order they were pasted.
+	Numbers func() []int
 	// Landed tells whether what was pasted shows in the agent's output: its name echoed, a placeholder counted, or a number
 	// above the base that is not the answer.
 	Landed func() bool
@@ -110,6 +113,7 @@ type PasteWatch struct {
 
 type placeholderHolder struct {
 	base, last, count, want int
+	numbers                 []int
 	name                    []byte
 	compact                 []byte
 	echoed, stray           bool
@@ -259,7 +263,7 @@ func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 	for _, n := range placeholderNumbers(text) {
 		counted := h != nil && h.count < h.want && n > h.last && n <= h.last+placeholderReach
 		if counted {
-			h.last, h.count = n, h.count+1
+			h.last, h.count, h.numbers = n, h.count+1, append(h.numbers, n)
 		} else if h != nil && n > h.base {
 			h.stray = true
 		}
@@ -363,6 +367,10 @@ func (w *inputWatch) watchPlaceholders(blockId string, base int) PasteWatch {
 		Seen: func() (n int) {
 			locked(func() { n = h.count })
 			return n
+		},
+		Numbers: func() (numbers []int) {
+			locked(func() { numbers = slices.Clone(h.numbers) })
+			return numbers
 		},
 		Landed: func() (landed bool) {
 			locked(func() { landed = h.count > 0 || h.echoed || h.stray })
