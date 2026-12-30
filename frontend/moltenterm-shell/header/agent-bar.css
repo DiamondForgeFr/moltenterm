@@ -135,6 +135,7 @@ button.mt-bar-model:focus-visible,
 .block.block-frame-default .block-frame-default-header .mt-bar-end {
     align-items: center;
     gap: var(--mt-space-8);
+    font-weight: var(--mt-weight-regular);
 }
 
 .mt-bar-icons {

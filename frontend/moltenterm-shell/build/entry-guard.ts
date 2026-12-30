@@ -83,6 +83,10 @@ export const HeavySources = [
     "moltenterm-shell/conversation/conversation-starts.tsx",
     "moltenterm-shell/conversation/conversation-step.tsx",
     "moltenterm-shell/conversation/conversation-turn.tsx",
+    // The mark of an image in a message (#3159), drawn by the conversation and by its message field.
+    "moltenterm-shell/conversation/image-mark.tsx",
+    // The model and effort menu of an agent's bar (#3159): opened by a click on the bar.
+    "moltenterm-shell/header/agent-model-menu.tsx",
     "moltenterm-shell/mission/cicd-view.tsx",
     "moltenterm-shell/mission/line-map-build.ts",
     "moltenterm-shell/mission/line-map-view.tsx",

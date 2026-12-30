@@ -17,10 +17,11 @@
 // ?files=29 the session's changed files, ?answer=long a long latest answer and ?unfold=files the blocks the layout starts
 // with unfolded (#2477), ?resources=busy|loaded|calm|unknown the reading the Resources block draws (#2769; ?hide=resources
 // leaves the block out), ?account=ok|mismatch the agent's account tag, and the warning when it is not the workspace's
-// (#2906).
+// (#2906), ?place=1|failed where the agent works, a row each, with checks that run or that failed (#3159).
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { mockObjectForPreview } from "@/app/store/wos";
+import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useEffect, useRef, useState } from "react";
 import type { AgentStateInfo, ResourcesView } from "../../moltenterm-shell/agent-state-model";
 import {
@@ -63,7 +64,10 @@ import { setUsageRowHidden } from "../../moltenterm-shell/companion/companion-us
 import { I18nModel, useT } from "../../moltenterm-shell/i18n/i18n";
 import { EmptyKeepAwakeState } from "../../moltenterm-shell/keepawake-model";
 import { KeepAwakeModel } from "../../moltenterm-shell/keepawake-store";
+import { MissionPaneCommand } from "../../moltenterm-shell/pane-status";
+import type { PaneState } from "../../moltenterm-shell/status-bar-model";
 import { installAgentAccountsMock } from "../mock/agent-accounts-mock";
+import { installPreviewRpc } from "../mock/preview-rpc";
 
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
@@ -661,6 +665,40 @@ function seedAccounts() {
 
 if (AccountFixture) {
     seedAccounts();
+}
+
+// ?place=1 (#3159): the terminal's folder answers its probe, a linked worktree with its branch, checks and pull request, so the
+// card lists where the agent works; ?place=failed for checks that failed.
+const PlaceFixture = query.get("place") ?? "";
+
+function seedPlace() {
+    const cwd = "/work/lantern-worktrees/settings-search";
+    mockObjectForPreview<Block>("block:preview-terminal", {
+        otype: "block",
+        oid: "preview-terminal",
+        version: 1,
+        meta: { view: "term", "cmd:cwd": cwd } as MetaType,
+    } as Block);
+    installPreviewRpc("preview-companion-tab");
+    const pane: PaneState = {
+        dir: cwd,
+        root: cwd,
+        project: "/work/lantern",
+        name: "lantern",
+        branch: "feature/812-settings-search",
+        sha: "4be1c0de9a51",
+        ahead: 2,
+        dirty: true,
+        worktree: true,
+        ci: PlaceFixture === "failed" ? "failure" : "running",
+        pr: { number: 816, title: "Settings: search the options", url: "https://example.test/pull/816", draft: true },
+        prknown: true,
+    };
+    TabRpcClient.wshRpcCall = async (command: string) => (command === MissionPaneCommand ? pane : null);
+}
+
+if (PlaceFixture) {
+    seedPlace();
 }
 
 // ?images=1: the messages the companion shows name pasted images.

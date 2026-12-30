@@ -243,11 +243,12 @@ export function AgentModelMenu({ blockId, agent, anchor, onClose }: AgentModelMe
     }
     return (
         <Popover
-            anchor={anchor}
+            // At the panel's edge, whatever the length of the agent's name: the lead spans the bar's height from there.
+            anchor={anchor?.closest(".mt-bar-lead") ?? anchor}
             onClose={onClose}
             placement="bottom-start"
             strategy="fixed"
-            gap={7}
+            gap={5}
             edge={8}
             slide
             flip={false}

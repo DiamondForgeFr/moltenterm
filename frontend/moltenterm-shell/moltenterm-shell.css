@@ -75,7 +75,7 @@
    header of its own marks such parts mt-focus-only. */
 .block.block-frame-default .block-frame-default-header .molten-header-context,
 .block.block-frame-default .block-frame-default-header .block-frame-textelems-wrapper,
-.block.block-frame-default .block-frame-default-header .block-frame-end-icons button,
+.block.block-frame-default .block-frame-default-header .block-frame-end-icons :is(button, .mt-look-switch),
 .block.block-frame-default .mt-focus-only {
     transition: opacity var(--mt-duration-fast) var(--mt-ease);
 }
@@ -85,7 +85,8 @@
    the header they all come back in place and take clicks, so the carpet stays one move away without focusing the
    panel; nothing moves, the faded ones kept their room. The browser panel's row keeps its tools shown (FR-BRW-025,
    #2489): only what it marks mt-focus-only (Share with the agent and Open in the browser) fades, and comes back while
-   the pointer is over the row or the keyboard focus is in it.
+   the pointer is over the row or the keyboard focus is in it. The Terminal / Conversation switch fades whole: its
+   segments alone left an empty frame in the bar (#3159).
    The carpet button stays shown while its chooser is open, which hangs from it. The Integration panel's owners funnel
    stays shown while a filter is on, so a narrowed list is never an invisible state (FR-REV-034 AC12). */
 .block.block-frame-default:not(.block-focused) .block-frame-default-header .molten-header-context,
@@ -93,7 +94,7 @@
 .block.block-frame-default:not(.block-focused)
     .block-frame-default-header:not(:hover)
     .block-frame-end-icons
-    :is(button, .wave-iconbutton, .iconbutton):not(
+    :is(button, .wave-iconbutton, .iconbutton, .mt-look-switch):not(
         .block-frame-default-close,
         .mt-carpet-button.is-open,
         .mt-owners-filter.is-on
