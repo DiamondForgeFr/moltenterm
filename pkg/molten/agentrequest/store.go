@@ -533,8 +533,12 @@ func (s *Store) Picture(blockId string, id string, n int) ([]byte, string, error
 	return nil, "", errNoRequest
 }
 
-// sweepOn sweeps at once, then at each tick, until ticks is closed.
+// sweepOn sweeps at once, then at each tick, until ticks is closed. Each sweep recovers by itself, so that one that fails
+// does not stop the next ones.
 func (s *Store) sweepOn(ticks <-chan time.Time) {
+	defer func() {
+		panichandler.PanicHandler("molten:agentrequest:sweeps", recover())
+	}()
 	for {
 		s.sweep()
 		if _, more := <-ticks; !more {
