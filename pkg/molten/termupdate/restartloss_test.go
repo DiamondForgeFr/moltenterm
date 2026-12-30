@@ -49,6 +49,8 @@ func carefulCodexTerm() (*inputTerm, Env) {
 	f := &inputTerm{fakeTerm: codexTerm(), state: AgentInputState{ShellKnown: true, Known: true, Precise: true}}
 	f.run.HookedAt = f.run.Started + 5000
 	f.session = companion.ResumeSession{Path: "/h/.codex/sessions/2026/01/01/rollout-2026-01-01T00-00-00-" + sessionId + ".jsonl", LinkedBy: companion.LinkHook, Sure: true}
+	// What a prompt known to be empty takes to exit.
+	f.exitOn = "\x1b\x15/exit\r"
 	env := currentShellEnv(f.fakeTerm)
 	env.InputState = func(string) AgentInputState { return f.state }
 	return f, env
@@ -73,7 +75,7 @@ func TestARestartAsksBeforeItDropsTheAgentsOptions(t *testing.T) {
 		{"unknown ones", false, []string{"claude", "--fence", startSecret, "--model", "opus"}, "restart.optionsmore restart.optionsonly",
 			[]string{"option:--model", "unknownoptions:1"}, []string{"may limit what Claude Code may do"}},
 		{"only unknown ones", false, []string{"claude", "--fence=" + startSecret}, "restart.optionsunknown restart.optionsonly", []string{"unknownoptions:1"}, []string{"may limit"}},
-		{"unreadable", false, []string{}, "restart.optionsunread", []string{"unreadoptions"}, []string{"cannot read", "may do more than now"}},
+		{"unreadable", false, []string{}, "restart.optionsunread", []string{"unreadoptions"}, []string{"cannot read", "may then do more than now"}},
 		{"written over", false, []string{"claude", "", ""}, "restart.optionsunread", []string{"unreadoptions"}, []string{"cannot read"}},
 		{"Codex's sandbox and approvals", true, []string{"codex", "--sandbox", "read-only", "--ask-for-approval", "untrusted"},
 			"restart.options restart.limits restart.optionsonly", []string{"option:--sandbox", "option:--ask-for-approval"}, []string{"can limit what Codex may do"}},
