@@ -35,7 +35,11 @@ export function imageName(image: DraftImage): string {
 }
 
 // The words said when the arrows stop on a mark: what it is, and how it goes.
-export function pickedWords(t: (key: string, vars?: Record<string, unknown>) => string, n: number, name: string): string {
+export function pickedWords(
+    t: (key: string, vars?: Record<string, unknown>) => string,
+    n: number,
+    name: string
+): string {
     const what = name ? t("conversation.image.markNamed", { n, name }) : t("conversation.image.mark", { n });
     return t("conversation.composer.imagePicked", { image: what });
 }
