@@ -381,7 +381,7 @@ func formatMoltenSchedule(snap scheduler.Snapshot) []string {
 		if row.Small {
 			who += ", a small run beside the places"
 		}
-		lines = append(lines, fmt.Sprintf("running%s %s (%s)", row.Id, moltenScheduleTaskName(row.Kind, row.Ticket, row.Dir), who))
+		lines = append(lines, fmt.Sprintf("running %s %s (%s)", row.Id, moltenScheduleTaskName(row.Kind, row.Ticket, row.Dir), who))
 	}
 	for _, row := range snap.Waiting {
 		line := fmt.Sprintf("%d. %s %s: %s, %s", row.Position, row.Id, moltenScheduleTaskName(row.Kind, row.Ticket, row.Dir), moltenScheduleWhere(row),
