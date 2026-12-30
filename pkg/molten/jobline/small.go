@@ -367,8 +367,10 @@ func goFlagsAreSafe(world SmallWorld) bool {
 const (
 	// testPrefix starts every test's name: a pattern made of a part of it names them all.
 	testPrefix = "Test"
-	// minTestName: a letter or two is in most names (`-run a`).
+	// minTestName: a letter or two is in most names (`-run a`), and starts many (`-run TestR`).
 	minTestName = 3
+	// maxTestNames bounds the alternatives: a long list of names is a large part of a package.
+	maxTestNames = 8
 )
 
 // namesTests: a -run pattern that says something of a test's name in each of its alternatives. `.`, `Test`, `^Test.*` and
@@ -392,7 +394,11 @@ func namesTests(pattern string) bool {
 		}
 	}
 	// `go test` cuts at the bars first: each alternative names its own test, then its subtest (`TestX/a|TestY`).
-	for _, alternative := range strings.Split(pattern, "|") {
+	alternatives := strings.Split(pattern, "|")
+	if len(alternatives) > maxTestNames {
+		return false
+	}
+	for _, alternative := range alternatives {
 		top, _, _ := strings.Cut(alternative, "/")
 		if strings.ContainsAny(top, `[]\{}`) || strings.Contains(top, "(?") || !namesOne(top) {
 			return false
@@ -401,11 +407,30 @@ func namesTests(pattern string) bool {
 	return true
 }
 
+// saysAName: enough of a test's own name. What follows "Test" counts alone: `TestR` runs every test whose name starts with R,
+// and so does `stR`, which is why an end of "Test" before a capital is taken off too.
+func saysAName(literal string) bool {
+	for i := range testPrefix {
+		name, cut := strings.CutPrefix(literal, testPrefix[i:])
+		if !cut || i > 0 && name != "" && name[0] >= 'a' && name[0] <= 'z' {
+			continue
+		}
+		letters := 0
+		for _, c := range name {
+			if c != '_' && (c < '0' || c > '9') {
+				letters++
+			}
+		}
+		return letters >= minTestName
+	}
+	return len(literal) >= minTestName && !strings.Contains(testPrefix, literal)
+}
+
 func namesOne(alternative string) bool {
 	literal := ""
 	named := false
 	end := func() {
-		named = named || len(literal) >= minTestName && !strings.Contains(testPrefix, literal)
+		named = named || saysAName(literal)
 		literal = ""
 	}
 	for i := 0; i < len(alternative); i++ {
