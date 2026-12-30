@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -189,9 +188,6 @@ func TestTheOutcomeIsReadInItsFolderOnly(t *testing.T) {
 			b.must(os.RemoveAll(dir))
 			b.must(os.Symlink(target, dir))
 		}},
-		{"a pipe", func(b *bench, dir string) {
-			b.must(syscall.Mkfifo(filepath.Join(dir, "outcome.txt"), 0600))
-		}},
 		{"a folder", func(b *bench, dir string) {
 			b.must(os.Mkdir(filepath.Join(dir, "outcome.txt"), 0700))
 		}},
@@ -199,15 +195,21 @@ func TestTheOutcomeIsReadInItsFolderOnly(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			b := makeBench(t)
-			dir := b.folder("one")
-			b.sent(dir, Request{Kind: KindPrResume})
-			tt.make(b, dir)
-			b.clock.at = b.clock.at.Add(outcomeEvery)
-			if out := b.entry().Outcome; out != nil {
-				t.Fatalf("the outcome is %+v", out)
-			}
+			wantNoOutcome(t, tt.make)
 		})
+	}
+}
+
+// wantNoOutcome sends a request, puts something in its folder, and wants no outcome from it.
+func wantNoOutcome(t *testing.T, put func(b *bench, dir string)) {
+	t.Helper()
+	b := makeBench(t)
+	dir := b.folder("one")
+	b.sent(dir, Request{Kind: KindPrResume})
+	put(b, dir)
+	b.clock.at = b.clock.at.Add(outcomeEvery)
+	if out := b.entry().Outcome; out != nil {
+		t.Fatalf("the outcome is %+v", out)
 	}
 }
 

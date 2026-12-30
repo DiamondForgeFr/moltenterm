@@ -140,7 +140,7 @@ svg.mt-conv-req-logo.lucide path {
     padding: 0;
     overflow: hidden;
     cursor: pointer;
-    transition: background 0.12s;
+    transition: background var(--mt-duration-fast) var(--mt-ease);
 }
 
 .mt-conv-req-mark[data-kind="image"]:hover {
