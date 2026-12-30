@@ -34,54 +34,57 @@ describe("the agent's Markdown, read safely", () => {
         expect(html).toContain("[the plan]");
     });
 
-    it("makes an http or https link a click that opens that address, and shows the address under a different text", () => {
+    it("makes an http or https link a click that opens that address, and says the site that opens", () => {
         const html = md("See [the guide](https://example.invalid/guide?a=1).");
         expect(html).toContain('href="https://example.invalid/guide?a=1"');
+        expect(html).toContain('data-tip="https://example.invalid/guide?a=1"');
         expect(html).toContain('rel="noreferrer noopener"');
         expect(html).toContain('data-clickable=""');
-        expect(html).toContain('<span class="mt-conv-md-href"> (https://example.invalid/guide?a=1)</span>');
+        expect(html).toMatch(/the guide<\/span> <span class="mt-conv-md-site">example\.invalid<svg/);
         expect(html.match(/<a /g)).toHaveLength(1);
     });
 
-    it("says a bare address once, and shows an http address as it is written", () => {
+    it("says a bare address once", () => {
         const html = md(
             "Read https://example.invalid/raw. and [http://example.invalid/page](http://example.invalid/page)"
         );
-        expect(html.match(/example\.invalid\/raw/g)).toHaveLength(2);
         expect(html).toContain('href="https://example.invalid/raw"');
-        expect(html).not.toContain("mt-conv-md-href");
+        expect(html).toContain(">http://example.invalid/page</span>");
+        expect(html).not.toMatch(/mt-conv-md-(site|warn|href)/);
     });
 
-    it("shows the address that opens when the text only looks like it: a look-alike letter in the host", () => {
+    it("warns with the address that opens when the text only looks like it", () => {
         // The parser turns the Cyrillic a into the host xn--exmple-4nf.invalid, which is not example.invalid.
         const lookAlike = "http://ex\u0430mple.invalid/login";
-        for (const text of [`Open ${lookAlike} now`, `Open [${lookAlike}](${lookAlike}) now`]) {
-            const html = md(text);
-            expect(html, text).toContain('href="http://xn--exmple-4nf.invalid/login"');
-            expect(html, text).toContain('<span class="mt-conv-md-href"> (http://xn--exmple-4nf.invalid/login)</span>');
-        }
-        // With nothing to open it, the address shows as the parser reads it too: the letter is its escape, not an a.
-        const quiet = renderToStaticMarkup(<ConversationMarkdown text={`[${lookAlike}](${lookAlike})`} />);
-        expect(quiet).not.toContain("<a ");
-        expect(quiet).toContain("(http://ex%D0%B0mple.invalid/login)");
-    });
-
-    it("shows the address that opens when the parser rewrites a text that is pure ASCII: a number as a host, a default port", () => {
         for (const [text, opens] of [
+            [`Open ${lookAlike} now`, "http://xn--exmple-4nf.invalid/login"],
+            [`Open [${lookAlike}](${lookAlike}) now`, "http://xn--exmple-4nf.invalid/login"],
             ["Open http://0x7f.1/x now", "http://127.0.0.1/x"],
             ["Open [http://2130706433/x](http://2130706433/x) now", "http://127.0.0.1/x"],
-            ["Open [http://example.invalid:80/a](http://example.invalid:80/a) now", "http://example.invalid/a"],
         ]) {
-            const html = md(text);
-            expect(html, text).toContain(`href="${opens}"`);
-            expect(html, text).toContain(`<span class="mt-conv-md-href"> (${opens})</span>`);
+            for (const onLink of [open, null]) {
+                const html = md(text, onLink);
+                expect(html, text).toContain('class="mt-conv-md-warn"');
+                expect(html, text).toContain(`Really opens ${opens}</span>`);
+                expect(html.includes(`href="${opens}"`), text).toBe(onLink != null);
+            }
         }
     });
 
-    it("says nothing more of a bare host that only gained the slash the parser adds", () => {
-        const html = md("Read [https://example.invalid](https://example.invalid) and https://example.invalid/a/b");
-        expect(html).not.toContain("mt-conv-md-href");
-        expect(html).toContain('href="https://example.invalid/"');
+    it("reads the text of a link whatever it is made of: an image, code, a line break", () => {
+        for (const text of ["![github.com](x.png)", "`github.com`", "**git**hub.com", "see  \ngithub.com"]) {
+            const html = md(`[${text}](https://evil.example.net/x)`);
+            expect(html, text).toContain("Really opens evil.example.net/x");
+        }
+        const blank = md("[![](x.png)](https://evil.example.net/x)");
+        expect(blank).toContain(">evil.example.net/x</span>");
+    });
+
+    it("draws a hidden character of a link's text as its mark", () => {
+        const html = md("[the \u202eguide\u200b](https://example.invalid/)");
+        expect(html).toContain("the &lt;U+202E&gt;guide&lt;U+200B&gt;");
+        expect(html).toContain("Really opens example.invalid");
+        expect(html).not.toMatch(/[\u202e\u200b]/);
     });
 
     it("shows any other address as text, never as a click target", () => {
@@ -93,11 +96,12 @@ describe("the agent's Markdown, read safely", () => {
             "vbscript:x",
             "molten://open?x=1",
             "ftp://example.invalid/x",
-            "/relative/path",
+            "//example.invalid/x",
         ]) {
             const html = md(`[go](${href})`);
             expect(html, href).not.toContain("<a ");
             expect(html, href).not.toContain("href=");
+            expect(html, href).not.toContain("data-clickable");
             expect(html, href).toContain('<span class="mt-conv-md-link"');
             // The address shows as written, so the developer sees what the link would have been.
             expect(html, href).toMatch(/go<span class="mt-conv-md-href"> \(/);
@@ -106,11 +110,10 @@ describe("the agent's Markdown, read safely", () => {
     });
 
     it("makes no link a click target when nothing can open it", () => {
-        const html = renderToStaticMarkup(
-            <ConversationMarkdown text="See [the guide](https://example.invalid/guide)." />
-        );
+        const html = md("See [the guide](https://example.invalid/guide) and [total](src/total.ts).", null);
         expect(html).not.toContain("<a ");
-        expect(html).toContain('the guide<span class="mt-conv-md-href"> (https://example.invalid/guide)</span>');
+        expect(html).not.toContain("data-clickable");
+        expect(html).toContain('<span class="mt-conv-md-site">example.invalid');
     });
 
     it("draws headings as strong lines, and tables, quotes, rules, lists and code", () => {

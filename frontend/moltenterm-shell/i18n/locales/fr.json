@@ -2185,6 +2185,31 @@
             "enlargeKey": "Entrée : en grand",
             "gone": "L'image {n} n'a pas pu être lue"
         },
+        "link": {
+            "pr": "PR #{number}",
+            "ticket": "Ticket #{number}",
+            "page": "Page locale {path}",
+            "really": "Ouvre en réalité {address}",
+            "prState": {
+                "open": "En cours",
+                "draft": "Brouillon",
+                "ready": "Prête à fusionner",
+                "merged": "Fusionnée",
+                "closed": "Fermée"
+            },
+            "ticketState": {
+                "open": "Ouvert",
+                "closed": "Fermé"
+            },
+            "mergedOn": "Fusionnée le {date}",
+            "checks": {
+                "one": "1 vérification verte",
+                "other": "{count} vérifications vertes"
+            },
+            "fileLine": "{path}, ligne {line}",
+            "opensFile": "S'ouvre dans le panneau de fichiers",
+            "opensPage": "S'ouvre dans le navigateur de MoltenTerm"
+        },
         "request": {
             "from": "Demande de {name}",
             "click": "à votre demande",

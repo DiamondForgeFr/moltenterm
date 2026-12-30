@@ -1,0 +1,336 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The form of a link of the agent's text (FR-CONV-009, #3172): what is shown is read from the address that opens, and a
+// text that names another place is a warning. Every address here is invented.
+
+import { describe, expect, it } from "vitest";
+import {
+    bareNumbersIn,
+    bareThing,
+    decideLink,
+    fileTargetOf,
+    LinkForm,
+    LinkProject,
+    ProjectThing,
+    shownAddress,
+} from "./conversation-links";
+
+const Shop = "https://github.com/acme/shop";
+const pr412: ProjectThing = {
+    kind: "pr",
+    number: 412,
+    url: `${Shop}/pull/412`,
+    title: "Fix the total",
+    state: "ready",
+    listed: true,
+};
+const ticket398: ProjectThing = { kind: "ticket", number: 398, url: `${Shop}/issues/398`, state: "open" };
+const project: LinkProject = {
+    url: Shop,
+    things: new Map([
+        [412, pr412],
+        [398, ticket398],
+    ]),
+};
+
+const decide = (label: string, href: string) => decideLink(label, href, project);
+
+function warns(label: string, href: string, address: string) {
+    expect(decide(label, href), `${label} -> ${href}`).toEqual({
+        form: "warning",
+        url: expect.any(String),
+        address,
+    } satisfies LinkForm);
+}
+
+function siteIs(label: string, href: string, site: string) {
+    expect(decide(label, href), `${label} -> ${href}`).toMatchObject({ form: "site", site });
+}
+
+describe("a link to another site", () => {
+    it("says the site that opens, from the address", () => {
+        siteIs("the discount guide", "https://docs.example.org/discounts", "docs.example.org");
+        siteIs("the guide", "https://docs.example.org:8443/x", "docs.example.org:8443");
+        siteIs("Our guide", "https://ex\u0430mple.org/", "xn--exmple-4nf.org");
+        siteIs("the guide", "http://0x08080808/x", "8.8.8.8");
+        siteIs("GitHub", "https://github.com.evil.example.net/", "github.com.evil.example.net");
+    });
+
+    it("says it once when the text is the address", () => {
+        for (const [label, href] of [
+            ["https://docs.example.org/a", "https://docs.example.org/a"],
+            ["https://docs.example.org", "https://docs.example.org"],
+            ["docs.example.org/a?b=1#c", "https://docs.example.org/a?b=1#c"],
+            ["www.example.org", "http://www.example.org"],
+            ["https://docs.example.org:443/a", "https://docs.example.org:443/a"],
+            ["https://en.example.org/wiki/Foo_(bar)", "https://en.example.org/wiki/Foo_(bar)"],
+            ["https://docs.example.org/\u00e9t\u00e9", "https://docs.example.org/\u00e9t\u00e9"],
+        ]) {
+            siteIs(label, href, "");
+        }
+    });
+
+    it("keeps the site when the text names it among other words, or shortens the address", () => {
+        siteIs("the docs (docs.example.org)", "https://docs.example.org/a", "docs.example.org");
+        siteIs("docs.example.org/guide/\u2026", "https://docs.example.org/guide/totals", "docs.example.org");
+        siteIs("See docs.example.org.", "https://docs.example.org/a", "docs.example.org");
+        siteIs("example.org", "https://www.example.org/a", "www.example.org");
+    });
+
+    it("says whose repository it is on a forge", () => {
+        siteIs("the library", "https://github.com/other/repo/blob/main/x.ts", "github.com/other/repo");
+        siteIs("PR #12", "https://github.com/other/repo/pull/12", "github.com/other/repo");
+        siteIs("PR #412", `${Shop}/commit/abc`, "github.com/acme/shop");
+    });
+
+    it("does not take a file's name, a version or a sentence for a site", () => {
+        siteIs("README.md", "https://github.com/other/repo/blob/main/README.md", "github.com/other/repo");
+        siteIs("version 1.2.3, e.g. Node.js", "https://docs.example.org/", "docs.example.org");
+        siteIs("package.json", "https://docs.example.org/", "docs.example.org");
+        siteIs("C'est fini.\u00c9lan", "https://docs.example.org/", "docs.example.org");
+    });
+
+    it("shows the address when the text shows nothing", () => {
+        for (const label of ["", "  ", "\u200b\u2060"]) {
+            siteIs(label, "https://docs.example.org/a", "docs.example.org/a");
+        }
+    });
+});
+
+describe("a text that names another place than the one that opens", () => {
+    it("is a warning with the real address", () => {
+        warns("github.com/acme/shop", "https://evil.example.net/acme", "evil.example.net/acme");
+        warns("https://github.com/acme/shop", "https://evil.example.net/acme", "evil.example.net/acme");
+        warns("see (github.com)", "https://evil.example.net", "evil.example.net");
+        warns("GITHUB.COM", "https://evil.example.net", "evil.example.net");
+        warns("me@github.com", "https://evil.example.net", "evil.example.net");
+        warns("localhost:5173", "https://evil.example.net", "evil.example.net");
+        warns("127.0.0.1", "https://evil.example.net", "evil.example.net");
+    });
+
+    it("sees a sub-domain that begins like a known site, and one that only ends like it", () => {
+        warns("github.com", "https://github.com.evil.example.net/x", "github.com.evil.example.net/x");
+        warns("github.com", "https://notgithub.com/", "notgithub.com");
+        warns("https://www.github.com", "https://www.evil.example.net", "www.evil.example.net");
+    });
+
+    it("sees look-alike letters on either side", () => {
+        warns("github.com", "https://g\u0456thub.com/", "xn--gthub-n4a.com");
+        warns("g\u0456thub.com", "https://github.com/x/y", "github.com/x/y");
+        warns("https://g\u0456thub.com", "https://g\u0456thub.com", "xn--gthub-n4a.com");
+        warns("github.\u0441om", "https://evil.example.net", "evil.example.net");
+        warns("github.c\u00f3m", "https://evil.example.net", "evil.example.net");
+        warns("\uff47ithub\uff0ecom", "https://evil.example.net", "evil.example.net");
+        warns("github\u3002com", "https://evil.example.net", "evil.example.net");
+        warns("git\u200bhub.com", "https://evil.example.net", "evil.example.net");
+    });
+
+    it("sees a name before an @, and opens the address without it", () => {
+        const href = "https://github.com@evil.example.net/login";
+        warns("GitHub", href, "evil.example.net/login");
+        warns(href, href, "evil.example.net/login");
+        expect(decide("GitHub", "https://github.com:x@evil.example.net/login")).toMatchObject({
+            url: "https://evil.example.net/login",
+        });
+    });
+
+    it("sees a rewritten host, port, scheme and path", () => {
+        warns("http://0x7f.1/x", "http://0x7f.1/x", "http://127.0.0.1/x");
+        warns("http://2130706433/x", "http://2130706433/x", "http://127.0.0.1/x");
+        warns("https://docs.example.org", "https://docs.example.org:8443", "docs.example.org:8443");
+        warns("docs.example.org:443", "https://docs.example.org:8443", "docs.example.org:8443");
+        warns("https://docs.example.org", "http://docs.example.org", "http://docs.example.org");
+        warns("docs.example.org", "https://docs.example.org./", "docs.example.org.");
+        warns("github.com/acme/shop", "https://github.com/evil/shop", "github.com/evil/shop");
+        warns("github.com/acme/shop", "https://github.com/acme/shop-evil", "github.com/acme/shop-evil");
+        warns("https://github.com/acme/../evil", "https://github.com/acme/../evil", "github.com/evil");
+        warns("https://github.com/acme/%2e%2e/evil", "https://github.com/acme/%2e%2e/evil", "github.com/evil");
+    });
+
+    it("sees a character that changes the direction of the text", () => {
+        for (const mark of ["\u202e", "\u202d", "\u2066", "\u2067", "\u200f", "\u061c"]) {
+            warns(`the ${mark}guide`, "https://docs.example.org/", "docs.example.org");
+        }
+    });
+
+    it("does not read a text made to be long", () => {
+        warns(")".repeat(200_000), "https://docs.example.org/", "docs.example.org");
+    });
+});
+
+describe("a pull request or a ticket of the project", () => {
+    it("is its mark when the text and the address agree", () => {
+        for (const label of ["PR #412", "#412", "pull request 412", "acme/shop#412", `${Shop}/pull/412`]) {
+            expect(decide(label, `${Shop}/pull/412`), label).toEqual({
+                form: "thing",
+                thing: pr412,
+                before: "",
+                after: "",
+            });
+        }
+        expect(decide("Ticket #398", "https://github.com/Acme/Shop/issues/398/")).toMatchObject({
+            form: "thing",
+            thing: { kind: "ticket", state: "open" },
+        });
+    });
+
+    it("keeps the words around the number", () => {
+        expect(decide("the fix (PR #412) of the total", `${Shop}/pull/412`)).toMatchObject({
+            form: "thing",
+            before: "the fix (",
+            after: ") of the total",
+        });
+    });
+
+    it("shows no state for one MoltenTerm does not know", () => {
+        expect(decide("PR #7", `${Shop}/pull/7`)).toEqual({
+            form: "thing",
+            thing: { kind: "pr", number: 7, url: `${Shop}/pull/7` },
+            before: "",
+            after: "",
+        });
+    });
+
+    it("says what it is, whatever the text calls it", () => {
+        expect(decide("Ticket #412", `${Shop}/issues/412`)).toMatchObject({ thing: { kind: "pr", number: 412 } });
+    });
+
+    it("is a warning when the number or the repository is another one", () => {
+        warns("PR #412", `${Shop}/pull/413`, "github.com/acme/shop/pull/413");
+        warns("Ticket 398", `${Shop}/issues/39`, "github.com/acme/shop/issues/39");
+        warns("acme/shop#412", "https://github.com/evil/shop/pull/412", "github.com/evil/shop/pull/412");
+        warns("PR #412", "https://github.com/evil/shop/pull/1", "github.com/evil/shop/pull/1");
+        warns(`${Shop}/pull/412`, `${Shop}/pull/413`, "github.com/acme/shop/pull/413");
+    });
+
+    it("is never the mark of another host, scheme, port, page or repository", () => {
+        for (const href of [
+            "https://github.com.evil.example.net/acme/shop/pull/412",
+            "http://github.com/acme/shop/pull/412",
+            "https://github.com:8443/acme/shop/pull/412",
+            "https://github.com/evil/shop/pull/412",
+            "https://github.com/acme/shop/pull/412/files",
+            "https://github.com/acme/shop/pull/412?x=1",
+            "https://github.com/acme/shop/pull/412#discussion",
+        ]) {
+            expect(decide("PR #412", href).form, href).toBe("site");
+        }
+        expect(decideLink("PR #412", `${Shop}/pull/412`).form).toBe("site");
+    });
+
+    it("stays a link to the site when the text names no number", () => {
+        siteIs("the fix", `${Shop}/pull/412`, "github.com/acme/shop");
+    });
+});
+
+describe("a local page", () => {
+    it("is named by its path", () => {
+        const url = "http://localhost:5173/cart";
+        expect(decide(url, url)).toEqual({ form: "page", url, name: "/cart", before: "", after: "" });
+        expect(decide("the cart", url)).toMatchObject({ form: "page", name: "/cart", before: "the cart " });
+        expect(decide("x", "http://127.0.0.1:3000")).toMatchObject({ form: "page", name: "127.0.0.1:3000" });
+        expect(decide("x", "http://[::1]:3000/a?b=1")).toMatchObject({ form: "page", name: "/a\u2026" });
+        expect(decide("x", "http://shop.localhost/a")).toMatchObject({ form: "page" });
+    });
+
+    it("is not a site that only begins like one", () => {
+        siteIs("the cart", "http://localhost.evil.example.net/cart", "localhost.evil.example.net");
+        siteIs("the cart", "http://127.0.0.1.evil.example.net/cart", "127.0.0.1.evil.example.net");
+    });
+});
+
+describe("a file", () => {
+    it("is read from an address without a scheme, with its line", () => {
+        expect(fileTargetOf("src/cart/total.ts")).toEqual({ path: "src/cart/total.ts" });
+        expect(fileTargetOf("src/cart/total.ts:42:5")).toEqual({ path: "src/cart/total.ts", line: 42, col: 5 });
+        expect(fileTargetOf("/work/shop/total.ts#L42-L50")).toEqual({ path: "/work/shop/total.ts", line: 42 });
+        expect(fileTargetOf("docs/my%20plan.md#totals")).toEqual({ path: "docs/my plan.md" });
+        expect(fileTargetOf("README.md")).toEqual({ path: "README.md" });
+        expect(fileTargetOf("LICENSE")).toEqual({ path: "LICENSE" });
+        expect(fileTargetOf("total.ts:42")).toEqual({ path: "total.ts", line: 42 });
+    });
+
+    it("is nothing that could be another thing", () => {
+        for (const href of [
+            "",
+            null,
+            "#top",
+            "?a=1",
+            "//server/share",
+            "/%2Fserver/share",
+            "\\\\server\\share",
+            "javascript:alert(1)",
+            "javascript%3Aalert(1)",
+            "data:text/html,x",
+            "file:///etc/hosts",
+            "mailto:me@example.org",
+            "tel:123",
+            "evil.example.net/acme",
+            "evil.com",
+            "src/\u202etxt.exe",
+            "src/%E2%80%AEtxt.exe",
+            "src/a%0Ab",
+            "src/a#x\u2028y",
+            "src/a%E2%80%A8b",
+            "src/%",
+            "..",
+            "/",
+            "a".repeat(2000),
+        ]) {
+            expect(fileTargetOf(href), String(href)).toBeNull();
+        }
+    });
+
+    it("is its mark, with the words of a text that names it otherwise", () => {
+        for (const label of ["total.ts:42", "total.ts", "src/cart/total.ts:42"]) {
+            expect(decide(label, "src/cart/total.ts:42"), label).toMatchObject({
+                form: "file",
+                name: "total.ts:42",
+                before: "",
+            });
+        }
+        expect(decide("safe.ts", "src/secrets.env")).toMatchObject({ name: "secrets.env", before: "safe.ts " });
+        expect(decide("the folder", "src/cart/")).toMatchObject({ name: "cart", folder: true });
+    });
+});
+
+describe("an address that is never opened", () => {
+    it("shows as it is written, with its hidden characters as marks", () => {
+        for (const href of ["javascript:alert(1)", "data:text/html,x", "file:///etc/hosts", "molten://open"]) {
+            expect(decide("go", href), href).toEqual({ form: "text", address: href });
+        }
+        expect(decide("go", "javascript:\u202ex")).toEqual({ form: "text", address: "javascript:<U+202E>x" });
+        expect(decide("me@example.org", "mailto:me@example.org")).toEqual({ form: "text", address: "" });
+    });
+});
+
+describe("a number in the agent's prose", () => {
+    const found = (text: string) => bareNumbersIn(text).map((bare) => text.slice(bare.start, bare.end));
+
+    it("is found alone or with the word before it", () => {
+        expect(found("PR #412 closes #398, then (#7) and Ticket #9.")).toEqual(["PR #412", "#398", "#7", "Ticket #9"]);
+        expect(bareNumbersIn("issue #398")).toEqual([{ start: 0, end: 10, number: 398, kind: "ticket" }]);
+        expect(found("PRs #1 and #2")).toEqual(["#1", "#2"]);
+    });
+
+    it("is not a colour, an anchor, a decimal, or another repository's", () => {
+        expect(found("#fff #12ab #0 a#12 x/#12 other/repo#12 other/repo #12 ##12 #12.5 &#12; #12-3")).toEqual([]);
+        expect(found("")).toEqual([]);
+    });
+
+    it("is a thing only when MoltenTerm knows it as that", () => {
+        expect(bareThing(412, "pr", project)).toBe(pr412);
+        expect(bareThing(412, undefined, project)).toBe(pr412);
+        expect(bareThing(412, "ticket", project)).toBeNull();
+        expect(bareThing(5, "pr", project)).toBeNull();
+        expect(bareThing(412, "pr", undefined)).toBeNull();
+    });
+});
+
+describe("the address as it is shown", () => {
+    it("drops only what every web address has", () => {
+        expect(shownAddress("https://evil.example.net/")).toBe("evil.example.net");
+        expect(shownAddress("http://evil.example.net/a/")).toBe("http://evil.example.net/a/");
+    });
+});

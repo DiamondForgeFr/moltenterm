@@ -13,6 +13,11 @@ import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { CompanionImage } from "../../moltenterm-shell/companion/companion-tips-model";
 import { listFoldOf } from "../../moltenterm-shell/conversation/conversation-folds";
 import { Folds, ScrollMemory } from "../../moltenterm-shell/conversation/conversation-kept";
+import { ProjectThing } from "../../moltenterm-shell/conversation/conversation-links";
+import {
+    ConversationLinks,
+    ConversationLinksContext,
+} from "../../moltenterm-shell/conversation/conversation-links-env";
 import {
     conversationRows,
     ConversationState,
@@ -376,6 +381,73 @@ const compacted: ConversationState = ready(
     { ended: true }
 );
 
+// What the links of an answer say (FR-CONV-009, #3172), over an invented project.
+const Shop = "https://github.com/acme/shop";
+const linkThing = (
+    kind: ProjectThing["kind"],
+    number: number,
+    extra: Partial<ProjectThing>
+): [number, ProjectThing] => [
+    number,
+    { kind, number, url: `${Shop}/${kind === "pr" ? "pull" : "issues"}/${number}`, ...extra },
+];
+const links: ConversationLinks = {
+    project: {
+        url: Shop,
+        things: new Map([
+            linkThing("pr", 412, {
+                title: say("Fix the total with a promo code", "Corriger le total avec un code promo"),
+                state: "ready",
+                checks: 4,
+                listed: true,
+            }),
+            linkThing("pr", 405, {
+                title: say("Split the shipping from the total", "Séparer la livraison du total"),
+                state: "merged",
+                mergedat: "2026-12-29T10:00:00Z",
+            }),
+            linkThing("pr", 415, {
+                title: say("Show the discount", "Afficher la remise"),
+                state: "draft",
+                listed: true,
+            }),
+            linkThing("pr", 390, { title: say("Another way", "Une autre piste"), state: "closed" }),
+            linkThing("ticket", 398, {
+                title: say("The cart total ignores the promo code", "Le total du panier ignore le code promo"),
+                state: "open",
+                status: "In review",
+            }),
+            linkThing("ticket", 377, { title: say("Round the amounts", "Arrondir les montants"), state: "closed" }),
+        ]),
+    },
+    openThing: (thing) => console.log("open", thing.kind, thing.number),
+    openFile: (target) => console.log("open", target.path, target.line),
+};
+
+const withLinks: ConversationState = ready([
+    turn(
+        [
+            question(),
+            said(
+                say(
+                    `The fix is ready to read:\n\n- [PR #412](${Shop}/pull/412) is ready to merge, and closes #398.\n` +
+                        "- It follows PR #405, already merged. PR #415 is open, #390 and #377 are closed, and #12 is a number MoltenTerm does not know.\n" +
+                        "- The total is in [total.ts:42](src/cart/total.ts:42), and the page runs here: http://localhost:5173/cart\n" +
+                        "- I followed [the discount guide](https://docs.example.org/discounts), and https://docs.example.org/rounding for the amounts.\n" +
+                        "- The code is at [github.com/acme/shop](https://evil.example.net/acme).",
+                    `La correction est prête à relire :\n\n- La [PR #412](${Shop}/pull/412) est prête à fusionner, et ferme #398.\n` +
+                        "- Elle suit la PR #405, déjà fusionnée. La PR #415 est en cours, #390 et #377 sont fermés, et #12 est un numéro que MoltenTerm ne connaît pas.\n" +
+                        "- Le calcul est dans [total.ts:42](src/cart/total.ts:42), et l'aperçu tourne ici : http://localhost:5173/cart\n" +
+                        "- J'ai suivi [la documentation des remises](https://docs.example.org/discounts), et https://docs.example.org/rounding pour les montants.\n" +
+                        "- Le code est sur [github.com/acme/shop](https://evil.example.net/acme)."
+                ),
+                4
+            ),
+        ],
+        { ended: true, end: sec(5) }
+    ),
+]);
+
 // Earlier messages that were read before the window (conversation-earlier.ts): a few of them above, and more still.
 const earlierTurns: ConvTurn[] = [
     turn(
@@ -488,6 +560,7 @@ const frames: FrameSpec[] = [
         terminal: true,
     },
     { name: "turns", state: finished, agent: agentOf("idle"), terminal: true },
+    { name: "links", state: withLinks, agent: agentOf("idle") },
     { name: "images", state: withImages, agent: agentOf("idle"), images: true },
     { name: "subagents", state: withSubagents, agent: agentOf("working"), earlier: earlierHeld },
     { name: "earlier", state: finished, agent: agentOf("idle"), earlier: earlierEnd, terminal: true },
@@ -537,18 +610,20 @@ function Frame({ spec }: { spec: FrameSpec }) {
                 style={{ width: Width, height: Height }}
                 data-testid={`conversation-frame-${spec.name}`}
             >
-                <ConversationView
-                    state={spec.state}
-                    agent={spec.agent}
-                    earlier={spec.earlier}
-                    memory={spec.memory}
-                    blockId="preview-terminal"
-                    loadImage={spec.images ? syntheticImage : undefined}
-                    onLink={(url) => console.log("open", url)}
-                    onShowTerminal={spec.terminal ? () => console.log("show the terminal") : undefined}
-                    onLoadEarlier={() => console.log("load earlier")}
-                    onStart={spec.starts ? (text) => console.log("start", text) : undefined}
-                />
+                <ConversationLinksContext.Provider value={links}>
+                    <ConversationView
+                        state={spec.state}
+                        agent={spec.agent}
+                        earlier={spec.earlier}
+                        memory={spec.memory}
+                        blockId="preview-terminal"
+                        loadImage={spec.images ? syntheticImage : undefined}
+                        onLink={(url) => console.log("open", url)}
+                        onShowTerminal={spec.terminal ? () => console.log("show the terminal") : undefined}
+                        onLoadEarlier={() => console.log("load earlier")}
+                        onStart={spec.starts ? (text) => console.log("start", text) : undefined}
+                    />
+                </ConversationLinksContext.Provider>
             </div>
         </div>
     );

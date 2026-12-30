@@ -51,7 +51,7 @@ export function getHoveredFileLink(termWrap: TermWrap): HoveredFileLink {
 
 type BlockPlace = { conn: string; cwd: string };
 
-function blockPlace(blockId: string): BlockPlace {
+export function blockPlace(blockId: string): BlockPlace {
     const block = globalStore.get(getWaveObjectAtom<Block>(makeORef("block", blockId)));
     const conn = block?.meta?.connection ?? "";
     return { conn: conn === "local" ? "" : conn, cwd: block?.meta?.["cmd:cwd"] ?? "" };
