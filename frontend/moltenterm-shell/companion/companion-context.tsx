@@ -700,11 +700,18 @@ function Outcome({ model, who }: { model: ContextModel; who: string }) {
     const t = useT();
     const note = useAtomValue(model.noteAtom);
     const question = useAtomValue(model.questionAtom);
+    const askId = useId();
     if (question != null) {
         return (
-            <Callout tone="warning" plain role="alertdialog" data-testid="companion-context-question">
+            <Callout
+                tone="warning"
+                plain
+                role="alertdialog"
+                aria-labelledby={askId}
+                data-testid="companion-context-question"
+            >
                 <div className="mt-cctx-note">
-                    <p>{question.text}</p>
+                    <p id={askId}>{question.text}</p>
                     <MoltenButton
                         variant="primary"
                         size="sm"

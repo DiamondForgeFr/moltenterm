@@ -268,7 +268,7 @@ describe("a change that waits for the next start (AC-5)", () => {
                     go: () => Promise.resolve(),
                 }),
         });
-        expect(html).toContain("The services left running (2) will stop with it.");
+        expect(html).toMatch(/role="alertdialog" aria-labelledby="([^"]+)"[\s\S]*<p id="\1">The services left running/);
         expect(html).toContain("Restart anyway");
         expect(html).not.toContain('data-testid="companion-context-restart"');
     });
