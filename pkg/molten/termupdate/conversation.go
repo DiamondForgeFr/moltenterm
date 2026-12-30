@@ -215,6 +215,14 @@ func endsWithMention(text string) bool {
 	return len(words) > 0 && strings.HasPrefix(words[len(words)-1], "@")
 }
 
+// closesMention tells whether the window closed the mention that ends its message with a space, which it does for an agent of
+// MoltenTerm the writer chose (#842, "ask @Zoé"): the word is whole, so nothing is left for the agent to complete, and the
+// space typed after it leaves its list of files closed when Enter comes (what its prompt does with an "@" and a space, to be
+// seen once more in a real session). The window sends every other text without the spaces around it. must match endsOnAgent in frontend/moltenterm-shell/conversation/composer/composer-marks.ts
+func closesMention(raw string) bool {
+	return strings.HasSuffix(raw, " ") && endsWithMention(raw)
+}
+
 // TypeConversationMessage types a message written in a conversation view into the agent's terminal and presses Enter, or
 // types nothing and says why (see above).
 func TypeConversationMessage(ctx context.Context, req ConversationRequest) ConversationResult {
@@ -298,7 +306,9 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			kind = KindMenu
 		}
 	}
-	if text != "" && endsWithMention(text) {
+	if text != "" && closesMention(req.Text) {
+		text += " "
+	} else if text != "" && endsWithMention(text) {
 		return convRefusal(base(refused(InputReasonMentionEnd, uimsg.Make("termupdate.conversation.mentionend", "agent", name),
 			fmt.Sprintf("A message that ends with an @ mention is completed by %s instead of sent: add a word after it. Nothing was typed.", name))), false)
 	}

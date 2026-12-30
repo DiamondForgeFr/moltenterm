@@ -1,22 +1,35 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The marks in the text of a message being written (FR-CONV-003, #3159): an image is one character of the text, a private one
-// that is its own, so that the field stays a plain text field. Typing, undo, a selection, an input method, a cut and a delete
-// treat a mark as they treat a letter, and the draft that is kept, sent or given back is a string that holds the places of its
-// images. The character is drawn as a blank as wide as a mark (composer-mark.ttf, scripts/moltenterm-mark-font.mjs) and the
-// picture stands over it (composer-field.tsx). Pure: what a text holds, what a key does beside a mark, and the texts that
-// leave the field.
+// The marks in the text of a message being written (FR-CONV-003, #3159, #842): an image or an agent is one character of the
+// text, a private one that is its own, so that the field stays a plain text field. Typing, undo, a selection, an input method,
+// a cut and a delete treat a mark as they treat a letter, and the draft that is kept, sent or given back is a string that holds
+// the places of its images and of the agents it names. The character is drawn as a blank as wide as the mark (composer-mark.ttf,
+// scripts/moltenterm-mark-font.mjs) and the picture or the name stands over it (composer-field.tsx). Pure: what a text holds,
+// what a key does beside a mark, and the texts that leave the field.
 
 // must match scripts/moltenterm-mark-font.mjs. The end of the last private plane: no icon font of a terminal goes there.
 export const FirstMark = 0x10f000;
 export const MarkCount = 256;
+// The marks of the agents, after those of the images. A name is as long as it is, so the character says how wide its blank is:
+// each run of AgentMarkWidths characters goes from the narrowest to the widest, and the runs are the same, so that several
+// agents have a mark of the same width each. In pixels, at the field's text size.
+export const FirstAgentMark = 0x10f100;
+export const AgentMarkWidths = 80;
+export const AgentMarkSlots = 16;
+export const AgentMarkMin = 44;
+export const AgentMarkStep = 2;
+// What an agent's mark is wide of besides its name: the pixel each side that parts two marks, the logo's tile and the space
+// around them. must match agent-mark.css
+export const AgentMarkChrome = 29;
 
 // What stands for an image in the text wavesrv is given, one per image, in their order. must match imageMark in
 // pkg/molten/termupdate/conversationimages.go
 export const ImageSlot = "\uFFFC";
 
-const Marks = /[\u{10F000}-\u{10F0FF}]/gu;
+const Marks = /[\u{10F000}-\u{10F5FF}]/gu;
+const ImageMarks = /[\u{10F000}-\u{10F0FF}]/gu;
+const AgentMarks = /[\u{10F100}-\u{10F5FF}]/gu;
 const Slots = /\uFFFC/g;
 // Every mark is outside the first plane: two units of a string.
 export const MarkLength = 2;
@@ -29,16 +42,42 @@ export function markOf(sequence: number): string {
     return String.fromCodePoint(FirstMark + (sequence % MarkCount));
 }
 
-export function isMark(ch: string): boolean {
-    if (ch?.length !== MarkLength) {
-        return false;
-    }
-    const code = ch?.codePointAt(0) ?? 0;
+// The mark of an agent whose name is drawn labelWidth pixels wide: the narrowest that holds it, else the widest, where the name
+// is cut. slot: which of the marks of that width.
+export function agentMarkOf(labelWidth: number, slot: number): string {
+    const wanted = Math.ceil((labelWidth + AgentMarkChrome - AgentMarkMin) / AgentMarkStep);
+    const width = Math.max(0, Math.min(AgentMarkWidths - 1, wanted));
+    return String.fromCodePoint(FirstAgentMark + slot * AgentMarkWidths + width);
+}
+
+function codeOf(ch: string): number {
+    return ch?.length === MarkLength ? ch.codePointAt(0) : 0;
+}
+
+export function isAgentMark(ch: string): boolean {
+    const code = codeOf(ch);
+    return code >= FirstAgentMark && code < FirstAgentMark + AgentMarkWidths * AgentMarkSlots;
+}
+
+export function isImageMark(ch: string): boolean {
+    const code = codeOf(ch);
     return code >= FirstMark && code < FirstMark + MarkCount;
+}
+
+export function isMark(ch: string): boolean {
+    return isImageMark(ch) || isAgentMark(ch);
 }
 
 export function marksOf(text: string): string[] {
     return text.match(Marks) ?? [];
+}
+
+export function imageMarksOf(text: string): string[] {
+    return text.match(ImageMarks) ?? [];
+}
+
+export function agentMarksOf(text: string): string[] {
+    return text.match(AgentMarks) ?? [];
 }
 
 export function partsOf(text: string): TextPart[] {
@@ -57,15 +96,17 @@ export function partsOf(text: string): TextPart[] {
     return parts;
 }
 
-// The text with only the marks that stand for something, once each: a mark that came from another field, or one whose image is
-// gone, is a blank that means nothing.
+// The text with only the marks that stand for something: a mark that came from another field, or one whose image is gone, is a
+// blank that means nothing. An image is in a message once; an agent is named as often as the writer likes.
 export function keepMarks(text: string, known: (mark: string) => boolean): string {
     const seen = new Set<string>();
     return text.replace(Marks, (mark) => {
         if (seen.has(mark) || !known(mark)) {
             return "";
         }
-        seen.add(mark);
+        if (!isAgentMark(mark)) {
+            seen.add(mark);
+        }
         return mark;
     });
 }
@@ -80,9 +121,29 @@ export function blankMarks(text: string): string {
     return text.replace(Marks, (mark) => " ".repeat(mark.length));
 }
 
-// The text as wavesrv is given it. A slot the writer pasted from a document is not one of an image: it goes first.
-export function textToSend(text: string): string {
-    return text.replace(Slots, "").replace(Marks, ImageSlot);
+const EndsInWord = /[\p{L}\p{N}_\uFFFC\u{10F000}-\u{10F0FF}]$/u;
+const StartsWithWord = /^[\p{L}\p{N}_\uFFFC\u{10F000}-\u{10F5FF}]/u;
+
+// The agents' marks in words ("@Zoé"). A mark shows where the name ends and words do not: one that touches a word, an image or
+// another mark is parted from it, so that the name that is read is the agent's.
+function spellAgents(text: string, words: (mark: string) => string): string {
+    return text.replace(AgentMarks, (mark, at: number) => {
+        const before = EndsInWord.test(text.slice(0, at)) ? " " : "";
+        const after = StartsWithWord.test(text.slice(at + MarkLength)) ? " " : "";
+        return before + words(mark) + after;
+    });
+}
+
+// The text as wavesrv is given it: a slot for each image, and each agent by the words the caller says. A slot the writer pasted
+// from a document is not one of an image: it goes first.
+export function textToSend(text: string, words: (mark: string) => string = () => ""): string {
+    return spellAgents(text.replace(Slots, ""), words).replace(ImageMarks, ImageSlot);
+}
+
+// The message ends on an agent's name, whatever punctuation follows it.
+export function endsOnAgent(text: string): boolean {
+    const last = agentMarksOf(text).pop();
+    return last != null && !/\s/.test(text.trimEnd().slice(text.lastIndexOf(last)));
 }
 
 // The words of a text that was sent (textToSend), its images out: what the session's record of it is compared with.
@@ -92,7 +153,7 @@ export function wordsSent(sent: string): string {
 
 // The text as another application is given it: a mark reads as words there, never as a blank.
 export function textToCopy(text: string, words: (mark: string) => string): string {
-    return text.replace(Marks, (mark) => words(mark));
+    return spellAgents(text, words).replace(ImageMarks, (mark) => words(mark));
 }
 
 export function markBefore(text: string, pos: number): MarkRange {
@@ -151,8 +212,9 @@ const ComposingKeyCode = 229;
 
 // What a key does beside a mark, before the field does what it does with every key. An arrow stops on the mark (pick), and the
 // next one passes it, which the field does by itself: it leaves a selection by the side of the arrow. Enter shows the image it
-// stopped on full size, as a click does, and sends nothing. A key that writes leaves the mark first, since it would replace the
-// selection, and so the image. A delete takes the selection, as it takes a letter.
+// stopped on full size, as a click does, and sends nothing; an agent has nothing more to show, and Enter there is the field's.
+// A key that writes leaves the mark first, since it would replace the selection, and so the image or the agent. A delete takes
+// the selection, as it takes a letter.
 export function markKeyIntent(
     e: MarkKeyFacts,
     text: string,
@@ -161,7 +223,7 @@ export function markKeyIntent(
 ): MarkKeyIntent {
     const composing = e.isComposing === true || e.keyCode === ComposingKeyCode;
     if (isPickedMark(selection, picked)) {
-        if (e.key === "Enter" && !composing && e.shiftKey !== true && e.altKey !== true) {
+        if (e.key === "Enter" && isImageMark(picked.mark) && !composing && e.shiftKey !== true && e.altKey !== true) {
             return { kind: "open", mark: picked.mark };
         }
         const writes =

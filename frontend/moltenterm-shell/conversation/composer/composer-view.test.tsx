@@ -75,7 +75,7 @@ describe("the field", () => {
         const html = draw(model);
         expect(html).toContain('data-testid="composer-field"');
         expect(html).toContain('aria-label="Message to Jules"');
-        expect(html).toContain('placeholder="Write to Jules. @ for a file, / for a command"');
+        expect(html).toContain('placeholder="Write to Jules. @ for an agent or a file, / for a command"');
         expect(html).toContain('data-conv-input=""');
         expect(html).not.toContain('data-testid="composer-send"');
         expect(html).not.toContain('data-testid="composer-stop"');
@@ -758,7 +758,7 @@ describe("the lists of files and of commands (AC-9)", () => {
 
     it("says it is being read with the domino, says nothing matches, and says why a list was refused", () => {
         expect(render({ ...base, status: "loading" })).toContain("df-domino-loader");
-        expect(render({ ...base, token: { ...base.token, query: "zz" } })).toContain("Nothing matches what you typed.");
+        expect(render({ ...base, token: { ...base.token, query: "zz" } })).toContain("No agent or file for “zz”");
         const refused = render({
             ...base,
             status: "refused",
@@ -832,7 +832,7 @@ describe("in French", () => {
         expect(html).toContain('aria-label="Message à Jules"');
         expect(html).toContain('placeholder="Ajoutez une précision, Jules la lira"');
         expect(draw(makeModel().model)).toContain(
-            'placeholder="Écrivez à Jules. @ pour un fichier, / pour une commande"'
+            'placeholder="Écrivez à Jules. @ pour un agent ou un fichier, / pour une commande"'
         );
         expect(html).toContain('aria-label="Arrêter Jules"');
         expect(html).toContain('aria-label="Ajouter à sa demande"');

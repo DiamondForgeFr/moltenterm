@@ -1,10 +1,12 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Writes the font of the message field's image marks (FR-CONV-003, #3159): 256 characters of the last private plane, each
-// a blank as wide as a mark. A mark is one character of the field's text, so typing, undo, a selection, an input method and a
-// delete treat it as one; its picture is drawn over the blank (composer-field.tsx). The first character and the count must
-// match composer-marks.ts, and the width the one of .mt-composer-slot in composer.css: composer-marks.test.ts reads the file.
+// Writes the font of the message field's marks (FR-CONV-003, #3159, #842): characters of the last private plane, each a blank
+// as wide as a mark. A mark is one character of the field's text, so typing, undo, a selection, an input method and a delete
+// treat it as one; what it stands for is drawn over the blank (composer-field.tsx). An image's marks are 256, all as wide. An
+// agent's is as wide as its name: 80 widths, 2 px apart, and 16 characters of each, one per agent whose name is that wide. The
+// first characters, the counts and the widths must match composer-marks.ts and .mt-composer-slot in composer.css:
+// composer-marks.test.ts reads the file.
 //
 //   node scripts/moltenterm-mark-font.mjs            writes the font
 //   node scripts/moltenterm-mark-font.mjs --check    fails when the file is not what this script writes
@@ -24,9 +26,18 @@ const Count = 256;
 // 1500 units at the field's 15 px: 100 units are a pixel, and a mark is 50 px wide.
 const UnitsPerEm = 1500;
 const Advance = 5000;
+const AgentFirst = 0x10f100;
+const AgentWidths = 80;
+const AgentSlots = 16;
+const AgentMin = 4400;
+const AgentStep = 200;
+const AgentMax = AgentMin + AgentStep * (AgentWidths - 1);
 const Ascent = 1200;
 const Descent = -300;
-const GlyphCount = Count + 1;
+// The missing glyph, one glyph for each width of an agent's mark, then those of the images, which end the file since a run of
+// glyphs of one width is written once there.
+const ImageGlyph = 1 + AgentWidths;
+const GlyphCount = ImageGlyph + Count;
 const Family = "mt-mark";
 
 const u8 = (...n) => Buffer.from(n);
@@ -53,9 +64,15 @@ function notdef() {
 }
 
 function cmap() {
-  const groups = Buffer.concat([u16(12, 0), u32(16 + 12, 0, 1), u32(First, First + Count - 1, 1)]);
+  // The characters of an agent's mark come width by width, 16 times: each run of 80 is drawn by the same 80 glyphs.
+  const runs = Array.from({ length: AgentSlots }, (_, i) => AgentFirst + i * AgentWidths);
+  const groups = [
+    u32(First, First + Count - 1, ImageGlyph),
+    ...runs.map((first) => u32(first, first + AgentWidths - 1, 1)),
+  ];
+  const table = Buffer.concat([u16(12, 0), u32(16 + 12 * groups.length, 0, groups.length), ...groups]);
   const at = 4 + 8 * 2;
-  return Buffer.concat([u16(0, 2), u16(0, 4), u32(at), u16(3, 10), u32(at), groups]);
+  return Buffer.concat([u16(0, 2), u16(0, 4), u32(at), u16(3, 10), u32(at), table]);
 }
 
 function nameTable() {
@@ -96,7 +113,12 @@ function os2() {
 
 function buildFont() {
   const glyf = notdef();
-  const metrics = [u16(Advance, 0), u16(Advance, 0), u16(...Array.from({ length: Count - 1 }, () => 0))];
+  const metrics = [
+    u16(Advance, 0),
+    ...Array.from({ length: AgentWidths }, (_, i) => u16(AgentMin + AgentStep * i, 0)),
+    u16(Advance, 0),
+    u16(...Array.from({ length: Count - 1 }, () => 0)),
+  ];
   const tables = {
     "OS/2": os2(),
     cmap: cmap(),
@@ -108,7 +130,7 @@ function buildFont() {
       Buffer.alloc(16),
       u16(0, 0, 100, 100, 0, 8, 2, 0, 0),
     ]),
-    hhea: Buffer.concat([u16(1, 0, Ascent, Descent, 0, Advance, 0, 0, 100, 1, 0, 0, 0, 0, 0, 0, 0, 2)]),
+    hhea: Buffer.concat([u16(1, 0, Ascent, Descent, 0, AgentMax, 0, 0, 100, 1, 0, 0, 0, 0, 0, 0, 0, ImageGlyph + 1)]),
     hmtx: Buffer.concat(metrics),
     loca: Buffer.concat([u16(0), u16(...Array.from({ length: GlyphCount }, () => glyf.length / 2))]),
     maxp: Buffer.concat([u16(1, 0, GlyphCount, 4, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)]),

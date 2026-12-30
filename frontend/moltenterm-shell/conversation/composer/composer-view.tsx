@@ -1,12 +1,12 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The message field under a terminal's conversation (FR-CONV-003, #3070, #3159): the text being written with the marks of its
-// images, the messages on their way, the reason a message was refused, and, when the agent asks for something in its terminal,
-// a line that says so in the field's place. A message goes with Enter (Shift+Enter starts a line, and Enter that ends an input
-// method's composition sends nothing) or the square control at the right of its foot; the agent's stop stands beside it as long
-// as the agent works. What sends or stops is a key or a click handler of this file, named on...: composer-guard.test.ts fails
-// otherwise.
+// The message field under a terminal's conversation (FR-CONV-003, #3070, #3159, #842): the text being written with the marks of
+// its images and of the agents it names, the messages on their way, the reason a message was refused, and, when the agent asks
+// for something in its terminal, a line that says so in the field's place. A message goes with Enter (Shift+Enter starts a line,
+// and Enter that ends an input method's composition sends nothing) or the square control at the right of its foot; the agent's
+// stop stands beside it as long as the agent works. What sends or stops is a key or a click handler of this file, named on...:
+// composer-guard.test.ts fails otherwise.
 
 import { useAtomValue } from "jotai";
 import { ArrowUp, Square, X } from "lucide-react";
@@ -21,8 +21,9 @@ import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
 import { holdsQueued, waitingQuestions, type ConversationState } from "../conversation-model";
 import { ImageMark } from "../image-mark";
+import { AgentMark } from "./agent-mark";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
-import type { Chosen } from "./composer-attach";
+import { visibleOf, type Chosen } from "./composer-attach";
 import { ContextButton } from "./composer-chips";
 import { editorOf, FieldText, imageName, MarkedText } from "./composer-field";
 import { useKeyClock } from "./composer-fresh";
@@ -30,7 +31,16 @@ import { FocusHandoff } from "./composer-handoff";
 import { EnlargedImage } from "./composer-images";
 import { keyIntent } from "./composer-keys";
 import { optionId } from "./composer-list-id";
-import { isMark, isPickedMark, markKeyIntent, marksOf, textToCopy, type PickedMark } from "./composer-marks";
+import {
+    imageMarksOf,
+    isAgentMark,
+    isMark,
+    isPickedMark,
+    markKeyIntent,
+    marksOf,
+    textToCopy,
+    type PickedMark,
+} from "./composer-marks";
 import { ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
 import { PermissionSlot } from "./composer-permission";
 import { QuestionCard } from "./composer-question";
@@ -83,7 +93,7 @@ function useNarrow(box: HTMLElement): boolean {
 type Say = (key: string, vars?: Record<string, string>) => string;
 
 function noticeText(t: Say, notice: ComposerNotice): string {
-    return notice.localKey ? t(notice.localKey) : serverText(notice.messagetext, notice.message);
+    return notice.localKey ? t(notice.localKey, notice.localVars) : serverText(notice.messagetext, notice.message);
 }
 
 // What a refusal says waits in the agent's prompt after it, and what sending again does with it. The text alone is the prompt
@@ -135,7 +145,12 @@ function Sent({
     return (
         <div className="mt-composer-sent" data-testid="composer-sent" data-phase={message.phase}>
             <div className="mt-composer-sent-text">
-                <MarkedText text={message.text} images={images}>
+                <MarkedText
+                    text={message.text}
+                    images={images}
+                    mentions={message.mentions}
+                    agent={(mention) => <AgentMark mention={mention} />}
+                >
                     {(image, n, mark) => (
                         <ImageMark
                             n={n}
@@ -188,6 +203,7 @@ function Notice({
     notice,
     name,
     onClearAndSend,
+    onSendAnyway,
     onStop,
     onGoToTerminal,
     onClose,
@@ -195,6 +211,7 @@ function Notice({
     notice: ComposerNotice;
     name: string;
     onClearAndSend: () => void;
+    onSendAnyway: () => void;
     onStop: () => void;
     onGoToTerminal: () => void;
     onClose: () => void;
@@ -227,6 +244,17 @@ function Notice({
                         data-testid="composer-clear"
                     >
                         {t("conversation.composer.clearAndSend")}
+                    </MoltenButton>
+                ) : null}
+                {notice.offer === "anyway" ? (
+                    <MoltenButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={onSendAnyway}
+                        data-testid="composer-anyway"
+                    >
+                        {t("conversation.composer.sendAnyway")}
                     </MoltenButton>
                 ) : null}
                 {notice.offer === "interrupt" ? (
@@ -433,6 +461,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const slot = useAtomValue(model.slotAtom);
     const control = useAtomValue(model.controlAtom);
     const images = useAtomValue(model.attach.imagesAtom);
+    const mentions = useAtomValue(model.attach.mentionsAtom);
     const viewing = useAtomValue(model.attach.viewerAtom);
     const picker = useAtomValue(model.attach.pickerAtom);
     const caret = useAtomValue(model.attach.caretAtom);
@@ -442,7 +471,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const listId = useId();
     const [box, setBox] = useState<HTMLDivElement>(null);
     const [dragging, setDragging] = useState(false);
-    // The mark the arrows stopped on: the field's selection is that one character, and the picture shows.
+    // The mark the arrows stopped on: the field's selection is that one character, and its preview shows.
     const [picked, setPicked] = useState<PickedMark>(null);
     const narrow = useNarrow(box);
     const imageInput = useRef<HTMLInputElement>(null);
@@ -572,7 +601,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         leaveMark();
         model.attach.closePicker();
     };
-    // What is copied is words anywhere else ("[Image 1]"), and the images themselves in this field.
+    // What is copied is words anywhere else ("[Image 1]", "@Zoé"), and the images and the agents themselves in this field.
     const copySelection = (e: React.ClipboardEvent<HTMLTextAreaElement>): boolean => {
         const el = e.currentTarget;
         const text = el.value.slice(el.selectionStart, el.selectionEnd);
@@ -580,8 +609,11 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             return false;
         }
         e.preventDefault();
-        const order = marksOf(el.value);
-        const words = (mark: string) => t("conversation.composer.imageCopied", { n: order.indexOf(mark) + 1 });
+        const order = imageMarksOf(el.value);
+        const words = (mark: string) =>
+            isAgentMark(mark)
+                ? model.attach.wordsOfAgent(mark)
+                : t("conversation.composer.imageCopied", { n: order.indexOf(mark) + 1 });
         e.clipboardData.setData("text/plain", textToCopy(text, words));
         e.clipboardData.setData(FieldTextType, JSON.stringify({ field: model.blockId, text }));
         return true;
@@ -650,6 +682,10 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const onPointOption = (index: number) => model.attach.pointPicker(index);
     const onContextClick = () => model.showContext();
     const onOpenImage = (mark: string) => model.attach.openViewer(mark);
+    const onPlaceCaret = (at: number) => {
+        field.current?.focus();
+        field.current?.setSelectionRange(at, at);
+    };
     const onCloseViewer = () => {
         model.attach.closeViewer();
         field.current?.focus();
@@ -733,6 +769,10 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         model.sendFromFieldAfterClearing();
         field.current?.focus();
     };
+    const onSendAnywayClick = () => {
+        model.sendFromFieldAnyway();
+        field.current?.focus();
+    };
     const onGoToTerminalClick = () => model.goToTerminal();
     const onBackClick = () => model.leaveMenu();
     const onCloseNoticeClick = () => model.dismissNotice();
@@ -757,6 +797,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         notice={notice}
                         name={name}
                         onClearAndSend={onClearAndSendClick}
+                        onSendAnyway={onSendAnywayClick}
                         onStop={onStopClick}
                         onGoToTerminal={onGoToTerminalClick}
                         onClose={onCloseNoticeClick}
@@ -804,8 +845,10 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                             fieldRef={fieldRef}
                             text={draft}
                             images={images}
-                            picked={picked?.mark ?? ""}
+                            mentions={mentions}
+                            picked={picked}
                             onOpenImage={onOpenImage}
+                            onPlaceCaret={onPlaceCaret}
                             onChange={onChange}
                             onSelect={onSelect}
                             onBlur={onBlur}
@@ -827,7 +870,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                             aria-autocomplete={picker != null ? "list" : undefined}
                             aria-controls={picker != null ? listId : undefined}
                             aria-activedescendant={
-                                picker != null && picker.status === "ready" ? optionId(listId, picker.index) : undefined
+                                visibleOf(picker).length > 0 ? optionId(listId, picker.index) : undefined
                             }
                             data-conv-input=""
                             data-testid="composer-field"
