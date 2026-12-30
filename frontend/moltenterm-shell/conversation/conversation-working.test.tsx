@@ -246,6 +246,21 @@ describe("the conversation says once that the agent works (#3070, #3159)", () =>
         expect(stopped).toContain("Usage limit reached.");
     });
 
+    // #3104: Codex's state outlives its turn: a sub-agent's dialog just answered still works, the plan's dialog waits.
+    it("says it once, in the strip, for a Codex whose turn ended while its state still works or waits", () => {
+        for (const turn of [textOnly(), inAStep()]) {
+            const ended = { ...turn, ended: true };
+            const html = screen(ended, agent({ agent: "codex", state: "working", since: 5000 }));
+            expect(says(html)).toBe(1);
+            expect(loaders(html)).toBe(1);
+            expect(html).toContain('data-testid="conversation-state"');
+            const plan = agent({ agent: "codex", state: "waiting", message: "Implement this plan?", since: 5000 });
+            const waiting = screen(ended, plan);
+            expect(says(waiting) + loaders(waiting)).toBe(0);
+            expect(waiting).toContain("Implement this plan?");
+        }
+    });
+
     // Point 13 of the review of #3102: a question waits in the terminal and its call is not written yet. Only the agent's state
     // is true: the turn does not say "Working" under "Waiting for you".
     it("says nothing of work in the turn while the agent waits for the developer", () => {
