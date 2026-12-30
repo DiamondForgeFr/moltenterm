@@ -90,6 +90,7 @@ function PictureMark({ request, mark }: { request: ConvRequest; mark: RequestMar
             <span className="mt-conv-req-mark" data-kind="count" data-tip={comment || undefined}>
                 <Image aria-hidden />
                 <span className="mt-conv-req-n">{mark.n}</span>
+                {comment !== "" ? <span className="sr-only">{comment}</span> : null}
             </span>
         );
     }
@@ -142,6 +143,7 @@ export function RequestMarkView({ request, mark }: { request: ConvRequest; mark:
         return (
             <span className="mt-conv-req-mark" data-kind="file" data-tip={tip || undefined}>
                 <span className="mt-conv-req-label">@{mark.label}</span>
+                {tip !== "" ? <span className="sr-only">{tip}</span> : null}
             </span>
         );
     }

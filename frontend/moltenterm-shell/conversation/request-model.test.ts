@@ -305,7 +305,7 @@ describe("the words of a request", () => {
         expect(say("rebase", { pr: "51", merged: "52" })).toBe(
             "Bring the branch up to date: pull request #52 is merged."
         );
-        expect(say("tab")).toBe("Look at the tab you share.");
+        expect(say("tab")).toBe("Look at the page you share.");
     });
 
     it("are an agent's or the developer's own, as they wrote them", () => {
