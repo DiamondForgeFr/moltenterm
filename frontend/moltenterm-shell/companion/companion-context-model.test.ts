@@ -13,6 +13,7 @@ import {
     silentContext,
     skill,
     totalContext,
+    unsureContext,
     waitingContext,
 } from "./companion-context-fixture";
 import {
@@ -87,6 +88,9 @@ describe("the skills and the servers", () => {
         expect(onCount(fullContext(1).skills)).toBe(3);
         expect(onCount(waitingContext(1).skills)).toBe(3);
         expect(onCount(undefined)).toBe(0);
+        // One nobody can vouch for is not counted among those that are on.
+        expect(onCount(fullContext(1).servers)).toBe(3);
+        expect(onCount(unsureContext(1).servers)).toBe(2);
     });
 
     it("say the change that waits first, then why one is still on, why it has no switch, that it is off", () => {
@@ -119,6 +123,8 @@ describe("the skills and the servers", () => {
         const view = fullContext(1);
         expect(hasSwitch(view, skill("a"))).toBe(true);
         expect(hasSwitch(view, skill("a", { noswitch: "plugin" }))).toBe(false);
+        expect(hasSwitch(view, server("s", [], { noswitch: "unknown" }))).toBe(false);
+        expect(hasSwitch(view, skill("a", { noswitch: "alias" }))).toBe(false);
         expect(hasSwitch({ ...view, noswitch: "launcher" }, skill("a"))).toBe(false);
         expect(switchedOn(skill("a", { wantoff: true, waiting: true }))).toBe(false);
         expect(switchedOn(skill("a", { off: true, waiting: true }))).toBe(true);

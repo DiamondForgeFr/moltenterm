@@ -263,6 +263,33 @@ describe("bulk run", () => {
         ]);
     });
 
+    it("leaves a restart that would lose the agent's options to the developer's answer, for that session alone", async () => {
+        const losses = ["run:200:4000", "option:--disallowedTools"];
+        const runners = fakeRunners();
+        const requests: any[] = [];
+        runners.restart = vi.fn(async (req) => {
+            requests.push(req);
+            return req.blockid === "block-b" && req.accepted == null
+                ? { status: "needconfirm", message: "It loses --disallowedTools.", losses }
+                : { status: "restarted", message: "Restarted." };
+        });
+        const items = bulkItems("restart", [claude("a"), claude("b")]);
+        const results = await runBulk("restart", items, runners, { mode: "plan" }, () => {});
+        expect(results[1]).toEqual({ id: "b", kind: "asks", message: "It loses --disallowedTools.", losses });
+        expect(bulkSummary("restart", results)).toEqual({
+            title: "Restarted 1 of 2 sessions",
+            detail: "1 to confirm",
+            tone: "skipped",
+        });
+        const again = await runBulk("restart", [items[1]], runners, { mode: "plan", accepted: losses }, () => {});
+        expect(again.map((r) => r.kind)).toEqual(["done"]);
+        expect(requests).toEqual([
+            { blockid: "block-a", agent: "claude", mode: "plan" },
+            { blockid: "block-b", agent: "claude", mode: "plan" },
+            { blockid: "block-b", agent: "claude", mode: "plan", accepted: losses },
+        ]);
+    });
+
     it("reads wavesrv's answers", () => {
         expect(restartResult("a", null).kind).toBe("failed");
         expect(restartResult("a", { status: "agentstuck", message: "did not exit" }).kind).toBe("failed");

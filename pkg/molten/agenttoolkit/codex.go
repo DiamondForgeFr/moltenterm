@@ -7,13 +7,15 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/BurntSushi/toml"
 )
 
 // Codex's files (developers.openai.com/codex/config-reference, mcp, skills, plugins; read 2026-10-30):
 //   - $CODEX_HOME/config.toml (~/.codex): [mcp_servers.<name>] with command or url and enabled, and
-//     [plugins."<name>@<marketplace>"] with enabled. A project's .codex/config.toml adds its own servers.
+//     [plugins."<name>@<marketplace>"] with enabled. A project's .codex/config.toml is merged over it when Codex trusts
+//     the project (codexlayers.go).
 //   - skills: $CODEX_HOME/skills (its .system folder holds Codex's own), ~/.agents/skills, and a project's
 //     .agents/skills and .codex/skills.
 //   - plugins/cache/<marketplace>/<name>/<version>/: a plugin's .mcp.json and skills/, the newest version used.
@@ -39,6 +41,10 @@ func (s codexServer) transport() string {
 
 type codexPlugin struct {
 	Enabled *bool `toml:"enabled"`
+	// McpServers: what the settings restrict of the servers the plugin declares.
+	McpServers map[string]struct {
+		Enabled *bool `toml:"enabled"`
+	} `toml:"mcp_servers"`
 }
 
 type codexConfig struct {
@@ -48,6 +54,8 @@ type codexConfig struct {
 		// Config: rules by name or by path, the last that matches a skill wins (codex-rs/config/src/skills_config.rs).
 		Config []codexSkillRule `toml:"config"`
 	} `toml:"skills"`
+	Projects    map[string]codexProject `toml:"projects"`
+	RootMarkers *[]string               `toml:"project_root_markers"`
 }
 
 type codexSkillRule struct {
@@ -103,35 +111,30 @@ func offWhen(enabled *bool) string {
 // ReadCodex lists Codex's servers, skills and plugins for a session started in cwd.
 func ReadCodex(env Env, cwd string) Toolkit {
 	home := codexHome(env)
-	dirs := projectDirs(env, cwd)
+	config, _ := decodeToml(filepath.Join(home, codexConfigFile))
+	dirs := codexDirs(cwd, config.RootMarkers)
+	layers := codexLayers(home, config, dirs)
+	known, all := readCodexLayers(layers, false), readCodexLayers(layers, true)
 	var tk Toolkit
-	for _, dir := range dirs {
-		project, ok := decodeToml(filepath.Join(dir, ".codex", "config.toml"))
-		if !ok {
-			continue
-		}
-		for name, s := range project.McpServers {
-			tk.Servers = append(tk.Servers, McpServer{Name: name, Transport: s.transport(), Scope: ScopeProject, State: offWhen(s.Enabled)})
-		}
-	}
-	config, _ := decodeToml(filepath.Join(home, "config.toml"))
-	for name, s := range config.McpServers {
-		tk.Servers = append(tk.Servers, McpServer{Name: name, Transport: s.transport(), Scope: ScopeUser, State: offWhen(s.Enabled)})
+	for name, s := range all.servers {
+		tk.Servers = append(tk.Servers, McpServer{Name: name, Transport: s.transport, Scope: s.scope, State: agreed(known.servers[name].state(), s.state())})
 	}
 
 	tk.Skills = append(tk.Skills, readSkills(filepath.Join(home, "skills"), ScopeUser, "")...)
 	tk.Skills = append(tk.Skills, readSkills(filepath.Join(env.Home, ".agents", "skills"), ScopeUser, "")...)
-	for _, dir := range dirs {
+	// A project's skills are loaded whether it is trusted or not (codex-rs/ext/skills/src/host_roots.rs).
+	for _, dir := range slices.Backward(dirs) {
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(dir, ".agents", "skills"), ScopeProject, "")...)
-		tk.Skills = append(tk.Skills, readSkills(filepath.Join(dir, ".codex", "skills"), ScopeProject, "")...)
+		tk.Skills = append(tk.Skills, readSkills(filepath.Join(dir, codexProjectDir, "skills"), ScopeProject, "")...)
 	}
 	tk.Skills = append(tk.Skills, readSkills(filepath.Join(home, "skills", codexSystemSkills), ScopeSystem, "")...)
 
-	for key, p := range config.Plugins {
+	unsure := map[string]bool{}
+	for key, p := range all.plugins {
 		name, source := splitPluginKey(key)
-		enabled := p.Enabled == nil || *p.Enabled
-		tk.Plugins = append(tk.Plugins, Plugin{Name: name, Source: source, Scope: ScopeUser, Enabled: enabled})
-		if !enabled || source == "" {
+		enabled := known.plugins[key].state() != StateOff
+		tk.Plugins = append(tk.Plugins, Plugin{Name: name, Source: source, Scope: p.scope, Enabled: enabled})
+		if (!enabled && p.state() == StateOff) || source == "" {
 			continue
 		}
 		root := newestDir(filepath.Join(home, "plugins", "cache", source, name))
@@ -140,13 +143,18 @@ func ReadCodex(env Env, cwd string) Toolkit {
 		}
 		if m, ok := decodeCodexMcpJson(filepath.Join(root, claudeMcpJson)); ok {
 			for srvName, s := range m.McpServers {
-				tk.Servers = append(tk.Servers, McpServer{Name: srvName, Transport: s.transport(), Scope: ScopePlugin, Plugin: name, State: offWhen(s.Enabled), PluginKey: key})
+				state := agreed(known.pluginServerState(key, srvName, s.Enabled), all.pluginServerState(key, srvName, s.Enabled))
+				tk.Servers = append(tk.Servers, McpServer{Name: srvName, Transport: s.transport(), Scope: ScopePlugin, Plugin: name, State: state, PluginKey: key})
 			}
 		}
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(root, "skills"), ScopePlugin, name)...)
+		unsure[name] = agreed(known.plugins[key].state(), p.state()) == StateUnknown
 	}
 	for i, s := range tk.Skills {
 		tk.Skills[i].State = codexSkillState(s, config.Skills.Config)
+		if s.Plugin != "" && unsure[s.Plugin] && tk.Skills[i].State == "" {
+			tk.Skills[i].State = StateUnknown
+		}
 	}
 	return finish(tk)
 }

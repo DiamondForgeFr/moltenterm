@@ -17,7 +17,6 @@ import { t } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { AgentSession, AgentTab, OriginShared } from "./browser-agent";
 import { isStartPage, type BrowserTab } from "./browser-model";
-import { isPrivateStartPage, type PrivateMode } from "./private-page";
 import {
     reconnectPlan,
     reconnectRow,
@@ -25,6 +24,7 @@ import {
     type ReconnectPlan,
     type ReconnectRequestView,
 } from "./browser-reconnect";
+import { isPrivateStartPage, type PrivateMode } from "./private-page";
 
 export type ShareSession = AgentSession;
 
@@ -122,6 +122,8 @@ export type ReconnectLive = { request?: ReconnectRequestView; agentState?: strin
 export type ReconnectActions = {
     start: (agent: ShareAgent, plan: ReconnectPlan) => void;
     cancel: (agent: ShareAgent) => void;
+    // "Restart anyway": the developer agreed to what the restart said it would lose (#3041).
+    accept: (agent: ShareAgent) => void;
     // "Share and tell" once the tab is shared with the agent's new session.
     tell: (agent: ShareAgent, sessionId: string) => void;
     live: (blockId: string) => Atom<ReconnectLive>;
@@ -377,7 +379,11 @@ function reconnectEntries(agent: ShareAgent, plan: ReconnectPlan, reconnect: Rec
         linkReason: agent.linkReason,
         plan,
     };
-    const handlers = { start: () => reconnect.start(agent, plan), cancel: () => reconnect.cancel(agent) };
+    const handlers = {
+        start: () => reconnect.start(agent, plan),
+        cancel: () => reconnect.cancel(agent),
+        accept: () => reconnect.accept(agent),
+    };
     const row = (live: ReconnectLive) => reconnectRow(facts, live?.request, handlers);
     const tellLabel = t("browser.share.andTell", { name: agent.agentName });
     const tell = (live: ReconnectLive): ContextMenuItem => {

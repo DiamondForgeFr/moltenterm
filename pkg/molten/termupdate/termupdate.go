@@ -78,6 +78,8 @@ type Request struct {
 	BlockId string `json:"blockid"`
 	// Confirmed: the user agreed to restart the agent running in the terminal.
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Accepted: the Losses of the question the user agreed to.
+	Accepted []string `json:"accepted,omitempty"`
 }
 
 // Outcome is what Update terminal found (check) or did (run).
@@ -98,6 +100,9 @@ type Outcome struct {
 	// Fresh: nothing was said in the agent's conversation yet, so it started again with nothing to resume (a careful
 	// restart, #3041).
 	Fresh bool `json:"fresh,omitempty"`
+	// Losses: what the restart would lose, which Message tells (needconfirm). The answer sends them back: it agrees to
+	// these, and to nothing else (restartloss.go).
+	Losses []string `json:"losses,omitempty"`
 }
 
 // ShellGeneration reads what a job knows of its shell's generation: the one it started with (0 before generations

@@ -6,10 +6,13 @@ package agentlaunch
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoices"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenttoolkit"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
@@ -27,6 +30,7 @@ const (
 	claudeSkillOverridesKey = "skillOverrides"
 	claudeDeniedServersKey  = "deniedMcpServers"
 	claudeSkillOff          = "off"
+	claudeSkillOn           = "on"
 
 	codexSkillsKey       = "skills"
 	codexSkillsConfigKey = "skills.config"
@@ -44,6 +48,15 @@ var (
 	}
 	offReasonManaged = say(uimsg.Make("integration.reason.offmanaged"), "your organization's settings keep it on")
 	offReasonGone    = say(uimsg.Make("integration.reason.offgone"), "it is no longer in the agent's configuration")
+	// offReasonAlias: Claude Code would turn off its own skill with it (agenttoolkit.ClaudeAliasOf).
+	offReasonAlias = func(own string) phrase {
+		return say(uimsg.Make("integration.reason.offalias", "own", "/"+own), "Claude Code also gives this name to its own /"+own+", which would go off with it")
+	}
+	// offReasonOtherAlias: writing the settings of another skill again would do that.
+	offReasonOtherAlias = func(name string, own string) phrase {
+		return say(uimsg.Make("integration.reason.offotheralias", "name", name, "own", "/"+own),
+			"your settings already set "+name+", which Claude Code also takes for its own /"+own+": /"+own+" would go off too")
+	}
 	// browserTurnedOff is why the browser server is not added.
 	browserTurnedOff = say(uimsg.Make("integration.reason.turnedoff"), "turned off for this agent")
 )
@@ -77,11 +90,11 @@ func (o claudeOff) empty() bool {
 
 // planClaudeOff makes the skillOverrides and the deniedMcpServers of the run. A list merges across Claude Code's settings
 // files, but a key of a higher level replaces the same key below (/docs/en/settings), and nothing says that an object such
-// as skillOverrides merges: the developer's own overrides are therefore written again, so that turning one skill off never
-// brings back another one he turned off himself.
-func planClaudeOff(off []agentchoices.Item, managed settingsSource, sources []settingsSource, plan *LaunchPlan) claudeOff {
+// as skillOverrides merges: what the developer's and the project's files restrict is therefore written again
+// (claudeOwnOverrides), so that turning one skill off never brings back another one.
+func planClaudeOff(off []agentchoices.Item, managed settingsSource, sources []settingsSource, hasSkill func(name string) bool, plan *LaunchPlan) claudeOff {
 	var rtn claudeOff
-	overrides, unreadable := claudeOwnOverrides(sources)
+	overrides, unable := claudeOwnOverrides(sources, hasSkill)
 	held := claudeOverridesOf(managed)
 	for _, it := range off {
 		if it.Kind == molten.AgentPartServer {
@@ -91,8 +104,12 @@ func planClaudeOff(off []agentchoices.Item, managed settingsSource, sources []se
 			plan.turnOff(it)
 			continue
 		}
-		if unreadable != "" {
-			plan.keepOn(it, say(uimsg.Make("integration.reason.fileunreadable", "where", unreadable), unreadable+" could not be read"))
+		if own := claudeAliasIn(it.Keys); own != "" {
+			plan.keepOn(it, offReasonAlias(own))
+			continue
+		}
+		if unable.english != "" {
+			plan.keepOn(it, unable)
 			continue
 		}
 		if claudeHeldOn(held, it.Keys) {
@@ -129,19 +146,52 @@ func claudeOverridesOf(src settingsSource) map[string]any {
 	return rtn
 }
 
-// claudeOwnOverrides joins the overrides of the developer's and the project's files, the highest level last. unreadable:
-// the file that could not be read, whose overrides would be lost.
-func claudeOwnOverrides(sources []settingsSource) (map[string]any, string) {
-	rtn := map[string]any{}
-	for i := len(sources) - 1; i >= 0; i-- {
-		if sources[i].unreadable {
-			return nil, sources[i].display
-		}
-		for name, value := range claudeOverridesOf(sources[i]) {
-			rtn[name] = value
+func claudeAliasIn(names []string) string {
+	for _, name := range names {
+		if own := agenttoolkit.ClaudeAliasOf(name); own != "" {
+			return own
 		}
 	}
-	return rtn, ""
+	return ""
+}
+
+// claudeOwnOverrides is what the run's settings must say again of the other skills: what the developer's and the project's
+// files restrict, the highest level winning, then his own --settings. unable: why it cannot be said again with the same
+// effect, "" when it can.
+//
+// In MoltenTerm's file an entry has one effect more than in those files: under an alias of a bundled skill, it restricts
+// that skill too. Such an entry is left out when no skill has the name, since it then does nothing where it is, and stops
+// the whole change when one has. "on" is not written: it is what a skill with no entry is, and the file that says it still
+// does.
+func claudeOwnOverrides(sources []settingsSource, hasSkill func(name string) bool) (map[string]any, phrase) {
+	files, flag := map[string]any{}, map[string]any{}
+	for i := len(sources) - 1; i >= 0; i-- {
+		if where := sources[i].display; sources[i].unreadable {
+			return nil, say(uimsg.Make("integration.reason.fileunreadable", "where", where), where+" could not be read")
+		}
+		into := files
+		if sources[i].flag {
+			into = flag
+		}
+		for name, value := range claudeOverridesOf(sources[i]) {
+			into[name] = value
+		}
+	}
+	rtn := map[string]any{}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if _, his := flag[name]; his || files[name] == claudeSkillOn {
+			continue
+		}
+		if own := agenttoolkit.ClaudeAliasOf(name); own != "" {
+			if hasSkill(name) {
+				return nil, offReasonOtherAlias(name, own)
+			}
+			continue
+		}
+		rtn[name] = files[name]
+	}
+	maps.Copy(rtn, flag)
+	return rtn, phrase{}
 }
 
 // writeTo adds what is off to the settings document; flag: the user's own --settings, whose denied servers are kept.
@@ -234,12 +284,24 @@ func codexOwnFlag(args codexArgs, keys ...string) string {
 	return ""
 }
 
+// codexKeyPath lists the -c keys that replace the value at a path: the path's own and each one above it. Codex cuts a key at
+// every dot, so a name that holds one is reached by none of the keys below it.
+func codexKeyPath(path ...string) []string {
+	var rtn []string
+	for i, part := range path {
+		if strings.Contains(part, ".") {
+			break
+		}
+		rtn = append(rtn, strings.Join(path[:i+1], "."))
+	}
+	return rtn
+}
+
 // codexServerOff is the inline table's entry that turns a server off. "" with no reason: the server is MoltenTerm's own,
 // which the launcher simply does not add.
 func codexServerOff(it agentchoices.Item, args codexArgs, config codexConfig) (string, phrase) {
 	name := it.Keys[0]
-	own := codexMcpServersKey + "." + name
-	if flag := codexOwnFlag(args, codexMcpServersKey, own, own+"."+codexEnabledKey); flag != "" {
+	if flag := codexOwnFlag(args, codexKeyPath(codexMcpServersKey, name, codexEnabledKey)...); flag != "" {
 		return "", offReasonOwnFlag(flag)
 	}
 	kind, onlyProject, held := "", true, false
@@ -283,18 +345,29 @@ func codexServerKind(server map[string]any) string {
 }
 
 func codexPluginServerOff(it agentchoices.Item, args codexArgs, config codexConfig) (string, phrase) {
-	if flag := codexOwnFlag(args, codexPluginsKey); flag != "" {
+	name := it.Keys[0]
+	if flag := codexOwnFlag(args, codexKeyPath(codexPluginsKey, it.PluginKey, codexMcpServersKey, name, codexEnabledKey)...); flag != "" {
 		return "", offReasonOwnFlag(flag)
 	}
-	found := false
+	found, held := false, false
 	for _, src := range config.sources {
 		plugins, _ := src.keys[codexPluginsKey].(map[string]any)
-		if _, ok := plugins[it.PluginKey]; ok && it.PluginKey != "" {
-			found = true
+		plugin, ok := plugins[it.PluginKey].(map[string]any)
+		if !ok || it.PluginKey == "" {
+			continue
+		}
+		found = true
+		servers, _ := plugin[codexMcpServersKey].(map[string]any)
+		server, _ := servers[name].(map[string]any)
+		if enabled, set := server[codexEnabledKey]; set && src.managed {
+			held = held || enabled != false
 		}
 	}
-	if !found {
+	switch {
+	case !found:
 		return "", offReasonGone
+	case held:
+		return "", offReasonManaged
 	}
-	return tomlString(it.Keys[0]) + "={" + codexEnabledKey + "=false}", phrase{}
+	return tomlString(name) + "={" + codexEnabledKey + "=false}", phrase{}
 }

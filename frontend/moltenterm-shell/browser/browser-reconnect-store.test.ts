@@ -46,7 +46,11 @@ function harness() {
     const sessions: BrowserSessionRef[] = [];
     const fake = {
         draft: false,
-        restart: vi.fn(async (): Promise<ActionResult> => ({ kind: "done" })),
+        restart: vi.fn(
+            async (_blockId: string, _agentId: string, _accepted?: string[]): Promise<ActionResult> => ({
+                kind: "done",
+            })
+        ),
         typeReconnect: vi.fn(async (): Promise<ActionResult> => ({ kind: "done" })),
         linkReconnect: vi.fn(async (): Promise<ActionResult> => ({ kind: "done" })),
         hasDraft: vi.fn(async () => fake.draft),
@@ -124,6 +128,80 @@ function harness() {
         live: () => timers.filter((t) => !t.off),
     };
 }
+
+// Review of #3041: "Restart and share" exists for the agents started with options such as --strict-mcp-config, which the
+// restart does not repeat.
+describe("a restart that would lose what the agent was started with", () => {
+    const losses = ["run:200:4000", "option:--strict-mcp-config"];
+    const asks: ActionResult = { kind: "asks", question: "It loses --strict-mcp-config.", losses };
+
+    it("stops at the question, and restarts with what it told once the developer agrees", async () => {
+        const h = harness();
+        h.fake.restart.mockResolvedValueOnce(asks);
+        const target = h.target();
+        h.coordinator.start(h.request({ target }));
+        await settle();
+        expect(h.view()).toMatchObject({ state: "asks", question: "It loses --strict-mcp-config." });
+        expect(h.fake.notify).toHaveBeenCalledWith(
+            expect.objectContaining({ blockId: Block, outcome: "asks", question: "It loses --strict-mcp-config." })
+        );
+        expect(h.live()).toEqual([]);
+        h.openSession();
+        h.coordinator.accept(Block);
+        await settle();
+        expect(h.fake.restart.mock.calls.map((c) => c[2])).toEqual([undefined, losses]);
+        expect(h.view()).toMatchObject({ state: "shared", question: undefined });
+        expect(target.share).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks again when the answer comes back with more to lose", async () => {
+        const h = harness();
+        h.fake.restart.mockResolvedValueOnce(asks);
+        h.fake.restart.mockResolvedValueOnce({
+            kind: "asks",
+            question: "And --tools.",
+            losses: [...losses, "option:--tools"],
+        });
+        h.coordinator.start(h.request());
+        await settle();
+        h.coordinator.accept(Block);
+        await settle();
+        expect(h.view()).toMatchObject({ state: "asks", question: "And --tools." });
+        expect(h.fake.restart).toHaveBeenCalledTimes(2);
+    });
+
+    it("waits for the agent before it restarts with the answer, and takes no answer twice", async () => {
+        const h = harness();
+        h.fake.restart.mockResolvedValueOnce(asks);
+        h.coordinator.start(h.request());
+        await settle();
+        h.setState("working");
+        h.coordinator.accept(Block);
+        h.coordinator.accept(Block);
+        await settle();
+        expect(h.view()).toMatchObject({ state: "queued", busy: "working" });
+        expect(h.fake.restart).toHaveBeenCalledTimes(1);
+        h.setState("idle");
+        await settle();
+        expect(h.fake.restart.mock.calls.map((c) => c[2])).toEqual([undefined, losses]);
+    });
+
+    it("asks from the start on a new request, and drops the question with the tab it was for", async () => {
+        const h = harness();
+        h.fake.restart.mockResolvedValue(asks);
+        const target = h.target();
+        h.coordinator.start(h.request({ target }));
+        await settle();
+        h.coordinator.start(h.request({ target }));
+        await settle();
+        expect(h.fake.restart.mock.calls.map((c) => c[2])).toEqual([undefined, undefined]);
+        h.coordinator.dropTarget(target.key);
+        expect(h.view()).toBeUndefined();
+        h.coordinator.accept(Block);
+        await settle();
+        expect(h.fake.restart).toHaveBeenCalledTimes(2);
+    });
+});
 
 describe("a reconnect that keeps the agent's session (Claude Code, #2724)", () => {
     it("types the reconnect, waits for the browser's link, then shares the tab once with the new session", async () => {

@@ -24,7 +24,7 @@ export type ToolkitServer = {
     transport?: string;
     scope: ToolkitScope;
     plugin?: string;
-    state?: "needsapproval" | "off";
+    state?: "needsapproval" | "off" | "unknown";
 };
 export type ToolkitSkill = { name: string; description?: string; scope: ToolkitScope; plugin?: string };
 export type ToolkitPlugin = { name: string; source?: string; scope: ToolkitScope; enabled: boolean };
@@ -47,7 +47,7 @@ export type ServerRow = {
     origin: ToolkitScope | "molten";
     plugin?: string;
     transport?: string;
-    state: LinkState | "needsapproval" | "off" | "configured";
+    state: LinkState | "needsapproval" | "off" | "unknown" | "configured";
 };
 
 // MoltenTerm's servers first (they are the ones it can vouch for), then the configured ones; a configured server

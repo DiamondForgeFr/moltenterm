@@ -240,6 +240,12 @@ func TestSkillItem(t *testing.T) {
 		{"codex's plugins", "codex", plugin, nil, []string{"kit:review"}, ""},
 		{"kimi", "kimi", plain, nil, nil, ReasonAgent},
 		{"a name no agent can be given", "claude", agenttoolkit.Skill{Name: "a\nb", Folder: "a"}, nil, nil, ReasonName},
+		{"nothing says whether it is there", "codex", agenttoolkit.Skill{Name: "x", Plugin: "kit", State: agenttoolkit.StateUnknown}, nil, nil, ReasonUnknown},
+		{"claude, an alias of its own", "claude", agenttoolkit.Skill{Name: "review", Folder: "review"}, nil, nil, ReasonAlias},
+		{"claude, a folder named as one", "claude", agenttoolkit.Skill{Name: "my-checks", Folder: "checkup"}, nil, nil, ReasonAlias},
+		{"claude, that folder's name being another skill's", "claude", agenttoolkit.Skill{Name: "my-checks", Folder: "checkup", Path: "/a"},
+			[]agenttoolkit.Skill{{Name: "checkup", Folder: "b", Path: "/b"}}, []string{"my-checks"}, ""},
+		{"codex has no such alias", "codex", agenttoolkit.Skill{Name: "review", Folder: "review"}, nil, []string{"review"}, ""},
 	} {
 		it, reason := SkillItem(tc.agent, tc.skill, tc.all)
 		if reason != tc.reason {
@@ -268,6 +274,7 @@ func TestServerItem(t *testing.T) {
 		{"codex's plugin", "codex", agenttoolkit.McpServer{Name: "docs", Plugin: "kit", PluginKey: "kit@shop"}, Item{Keys: []string{"docs"}, PluginKey: "kit@shop"}, ""},
 		{"off in the configuration", "codex", agenttoolkit.McpServer{Name: "docs", State: agenttoolkit.StateOff}, Item{}, ReasonConfig},
 		{"not approved yet", "claude", agenttoolkit.McpServer{Name: "docs", State: agenttoolkit.StateNeedsApproval}, Item{}, ReasonApproval},
+		{"nothing says whether it runs", "codex", agenttoolkit.McpServer{Name: "docs", State: agenttoolkit.StateUnknown}, Item{}, ReasonUnknown},
 		{"kimi", "kimi", agenttoolkit.McpServer{Name: "docs"}, Item{}, ReasonAgent},
 	} {
 		it, reason := ServerItem(tc.agent, tc.server)

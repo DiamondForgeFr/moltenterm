@@ -220,6 +220,7 @@ const ConfigMarks: Record<string, StateMarkKind> = {
     configured: "draft",
     needsapproval: "waiting",
     off: "draft",
+    unknown: "draft",
 };
 
 export type ToolkitLoad = { status: "loading" | "ready" | "failed"; toolkit?: AgentToolkit };
@@ -279,8 +280,9 @@ function ServerLine({ row }: { row: ServerRow }) {
     const t = useT();
     const live = row.origin === "molten";
     const stateText = live ? t(`agentInfo.mcpState.${row.state}`) : t(`agentInfo.toolkit.state.${row.state}`);
-    const short =
-        row.state === "needsapproval" || row.state === "off" ? t(`agentInfo.toolkit.stateShort.${row.state}`) : "";
+    const short = ["needsapproval", "off", "unknown"].includes(row.state)
+        ? t(`agentInfo.toolkit.stateShort.${row.state}`)
+        : "";
     return (
         <div className={Line} data-tip={stateText} data-testid="agent-info-server">
             <StateMark kind={(live ? McpMarks : ConfigMarks)[row.state] ?? "draft"} />

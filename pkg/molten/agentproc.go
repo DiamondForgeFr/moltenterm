@@ -31,6 +31,12 @@ func AgentProcessCandidate(command string) bool {
 	return versionNameRegex.MatchString(base) || agentRuntimes[base] || pythonNameRegex.MatchString(base)
 }
 
+// IsAgentRuntime tells whether a program is one that runs an agent written as a script (node, bun, deno, python).
+func IsAgentRuntime(program string) bool {
+	base := filepath.Base(program)
+	return agentRuntimes[base] || pythonNameRegex.MatchString(base)
+}
+
 // MatchAgentProcess returns the agent a process runs, from its executable path and arguments.
 func MatchAgentProcess(exe string, args []string) string {
 	text := exe + "\x00" + strings.Join(args, "\x00")

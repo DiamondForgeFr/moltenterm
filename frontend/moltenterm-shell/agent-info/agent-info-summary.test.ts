@@ -61,6 +61,9 @@ describe("the summary of what the agent can use (#2641)", () => {
         expect(toolkitSummary(Words, [{ origin: "user", state: "needsapproval" }], 0, 0, true)).toBe(
             "1 MCP server, 1 not connected · read only"
         );
+        expect(toolkitSummary(Words, [{ origin: "project", state: "unknown" }], 0, 0, true)).toBe(
+            "1 MCP server, 1 not connected · read only"
+        );
     });
 
     it("has no summary when it has nothing to say", () => {

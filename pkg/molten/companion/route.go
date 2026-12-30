@@ -229,11 +229,11 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 		}
 		return l.m.SwitchContextPart(req)
 	case molten.CompanionContextUndoCommand:
-		var req contextRequest
+		var req contextRun
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
-		return l.m.UndoContextSwitches(req.BlockId)
+		return l.m.UndoContextSwitches(req)
 	case molten.CompanionUsageCommand:
 		var req usageRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {

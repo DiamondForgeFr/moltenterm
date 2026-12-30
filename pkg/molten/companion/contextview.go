@@ -28,7 +28,8 @@ import (
 //
 // A server's command, address, environment and headers never reach here: agenttoolkit gives a name, a transport and a
 // state. The window asks for a switch by name, and the name is looked up in those lists: it cannot hand MoltenTerm one of
-// its own for the agent's command line.
+// its own for the agent's command line. It says for which agent and which run too: a choice made on the lists of one run is
+// not kept for the agent that replaced it meanwhile.
 
 // Why the whole block has no switch. must match frontend/moltenterm-shell/companion/companion-context-model.ts
 const (
@@ -117,6 +118,8 @@ type ContextView struct {
 	Rev       string `json:"rev"`
 	Agent     string `json:"agent,omitempty"`
 	AgentName string `json:"agentname,omitempty"`
+	// Run: which start of the agent this is, sent back with a change.
+	Run int64 `json:"run,omitempty"`
 	// Running: the agent runs now, so it can be restarted, or asked to compact.
 	Running bool         `json:"running,omitempty"`
 	Tells   ContextTells `json:"tells"`
@@ -143,9 +146,16 @@ type ContextView struct {
 
 // contextSwitchRequest turns a skill or a server of the block's agent off for its next start, or on again.
 type contextSwitchRequest struct {
-	BlockId string `json:"blockid"`
+	contextRun
 	molten.AgentPart
 	Off bool `json:"off"`
+}
+
+// contextRun names the run whose lists the window showed.
+type contextRun struct {
+	BlockId string `json:"blockid"`
+	Agent   string `json:"agent"`
+	Run     int64  `json:"run"`
 }
 
 type contextRequest struct {
@@ -163,6 +173,7 @@ type contextInventory struct {
 // contextState is what the block shows of a watcher, copied under its lock.
 type contextState struct {
 	agent   string
+	run     int64
 	cwd     string
 	running bool
 	report  *molten.AgentIntegrationReport
@@ -215,7 +226,7 @@ func (w *watcher) contextState() contextState {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	defer w.lockSession()()
-	st := contextState{agent: w.agent, running: w.hasRun && !w.ended && w.agent != "", report: w.integration, percent: w.contextPercentLocked(), rev: w.contextRevLocked()}
+	st := contextState{agent: w.agent, run: w.runStarted, running: w.hasRun && !w.ended && w.agent != "", report: w.integration, percent: w.contextPercentLocked(), rev: w.contextRevLocked()}
 	if w.session != nil {
 		st.facts = w.session.ContextFacts()
 		st.cwd = w.session.Cwd
@@ -331,7 +342,7 @@ func (m *Manager) chosenOff(blockId string, agent string) []agentchoices.Item {
 
 func (m *Manager) contextView(blockId string, st contextState, tk agenttoolkit.Toolkit) ContextView {
 	v := ContextView{
-		BlockId: blockId, Rev: st.rev, Agent: st.agent, Running: st.running, Tells: contextTells[st.agent], Percent: st.percent,
+		BlockId: blockId, Rev: st.rev, Agent: st.agent, Run: st.run, Running: st.running, Tells: contextTells[st.agent], Percent: st.percent,
 		ReadsBefore: st.facts.ReadsBefore, Compactions: st.facts.Compactions, Listed: tk.Supported, Online: tk.Online,
 	}
 	if st.agent == "" {
@@ -353,7 +364,7 @@ func (m *Manager) contextView(blockId string, st contextState, tk agenttoolkit.T
 	case st.report.StepAside != "":
 		v.NoSwitch, v.NoSwitchBy, v.NoSwitchText = noSwitchStepAside, st.report.StepAside, st.report.StepAsideText
 	}
-	run := contextRun{report: st.report, off: m.chosenOff(blockId, st.agent), switches: v.NoSwitch == ""}
+	run := contextChoice{report: st.report, off: m.chosenOff(blockId, st.agent), switches: v.NoSwitch == ""}
 	v.Skills = contextSkills(st, tk, run)
 	v.Servers = contextServers(st, tk, run)
 	for _, p := range slices.Concat(v.Skills, v.Servers) {
@@ -364,8 +375,8 @@ func (m *Manager) contextView(blockId string, st contextState, tk agenttoolkit.T
 	return v
 }
 
-// contextRun is what a part's switch is worked out from: what the start left out, and what the developer chose since.
-type contextRun struct {
+// contextChoice is what a part's switch is worked out from: what the start left out, and what the developer chose since.
+type contextChoice struct {
 	report   *molten.AgentIntegrationReport
 	off      []agentchoices.Item
 	switches bool
@@ -380,8 +391,27 @@ func findOff(parts []molten.AgentPartOff, part molten.AgentPart) *molten.AgentPa
 	return nil
 }
 
-func (r contextRun) settle(p *ContextPart, state string) {
-	p.Off = state != ""
+// settledState is the state of a part whose files do not say whether it is there, once something else does: this start left
+// it out, or the developer turned it off, which the next one applies whatever the files mean.
+func settledState(state string, part molten.AgentPart, report *molten.AgentIntegrationReport, off []agentchoices.Item) string {
+	if state == agenttoolkit.StateUnknown && (agentchoices.Has(off, part) || (report != nil && findOff(report.TurnedOff, part) != nil)) {
+		return ""
+	}
+	return state
+}
+
+func settledServer(s agenttoolkit.McpServer, report *molten.AgentIntegrationReport, off []agentchoices.Item) agenttoolkit.McpServer {
+	s.State = settledState(s.State, molten.AgentPart{Kind: molten.AgentPartServer, Name: s.Name, Plugin: s.Plugin}, report, off)
+	return s
+}
+
+func settledSkill(s agenttoolkit.Skill, report *molten.AgentIntegrationReport, off []agentchoices.Item) agenttoolkit.Skill {
+	s.State = settledState(s.State, molten.AgentPart{Kind: molten.AgentPartSkill, Name: s.Name, Plugin: s.Plugin}, report, off)
+	return s
+}
+
+func (r contextChoice) settle(p *ContextPart, state string) {
+	p.Off = state != "" && state != agenttoolkit.StateUnknown
 	if !r.switches || p.NoSwitch != "" {
 		return
 	}
@@ -402,10 +432,11 @@ func skillNames(s agenttoolkit.Skill) []string {
 	return []string{s.Name, s.Folder}
 }
 
-func contextSkills(st contextState, tk agenttoolkit.Toolkit, run contextRun) []ContextPart {
+func contextSkills(st contextState, tk agenttoolkit.Toolkit, run contextChoice) []ContextPart {
 	var rtn []ContextPart
 	known := map[string]bool{}
 	for _, s := range tk.Skills {
+		s = settledSkill(s, st.report, run.off)
 		item, reason := agentchoices.SkillItem(st.agent, s, tk.Skills)
 		p := ContextPart{AgentPart: item.AgentPart, Scope: s.Scope, Description: s.Description, Path: s.Path, NoSwitch: reason}
 		for _, name := range skillNames(s) {
@@ -451,7 +482,7 @@ func hasBrowserServer(report *molten.AgentIntegrationReport) bool {
 	return findOff(report.TurnedOff, molten.AgentPart{Kind: molten.AgentPartServer, Name: mcpbrowser.ServerName}) != nil
 }
 
-func contextServers(st contextState, tk agenttoolkit.Toolkit, run contextRun) []ContextPart {
+func contextServers(st contextState, tk agenttoolkit.Toolkit, run contextChoice) []ContextPart {
 	servers := slices.Clone(tk.Servers)
 	own := func(s agenttoolkit.McpServer) bool { return s.Name == mcpbrowser.ServerName && s.Plugin == "" }
 	if hasBrowserServer(st.report) && !slices.ContainsFunc(servers, own) {
@@ -472,6 +503,7 @@ func contextServers(st contextState, tk agenttoolkit.Toolkit, run contextRun) []
 	rooms := serverRooms(st.facts.Report, keys)
 	var rtn []ContextPart
 	for _, s := range servers {
+		s = settledServer(s, st.report, run.off)
 		item, reason := agentchoices.ServerItem(st.agent, s)
 		p := ContextPart{AgentPart: item.AgentPart, Scope: s.Scope, Transport: s.Transport, NoSwitch: reason}
 		key := serverKey(st.agent, s)
@@ -565,7 +597,7 @@ func serverRooms(report *ContextReport, keys []string) map[string]int64 {
 func contextItem(agent string, tk agenttoolkit.Toolkit, report *molten.AgentIntegrationReport, part molten.AgentPart) (agentchoices.Item, bool) {
 	if part.Kind == molten.AgentPartSkill {
 		for _, s := range tk.Skills {
-			if item, reason := agentchoices.SkillItem(agent, s, tk.Skills); reason == "" && item.AgentPart == part {
+			if item, reason := agentchoices.SkillItem(agent, settledSkill(s, report, nil), tk.Skills); reason == "" && item.AgentPart == part {
 				return item, true
 			}
 		}
@@ -576,7 +608,7 @@ func contextItem(agent string, tk agenttoolkit.Toolkit, report *molten.AgentInte
 		servers = append(slices.Clone(servers), agenttoolkit.McpServer{Name: mcpbrowser.ServerName})
 	}
 	for _, s := range servers {
-		if item, reason := agentchoices.ServerItem(agent, s); reason == "" && item.AgentPart == part {
+		if item, reason := agentchoices.ServerItem(agent, settledServer(s, report, nil)); reason == "" && item.AgentPart == part {
 			return item, true
 		}
 	}
@@ -587,13 +619,26 @@ func errNoContextPart(name string) error {
 	return uimsg.Errorf(uimsg.Make("companion.context.nopart", "name", name), "%q cannot be turned off for this agent", name)
 }
 
-// SwitchContextPart turns a skill or a server off for the block's agent at its next start, or on again.
-func (m *Manager) SwitchContextPart(req contextSwitchRequest) (ContextView, error) {
+// changedRun is the state of the run the window showed, or why its change cannot be kept: another agent, or another start of
+// the same one, whose skills and servers may be others, took its place.
+func (m *Manager) changedRun(req contextRun) (*watcher, contextState, error) {
 	w := m.watcher(req.BlockId)
 	if w == nil {
-		return ContextView{}, errNotOpen()
+		return nil, contextState{}, errNotOpen()
 	}
 	st := w.contextState()
+	if st.agent == "" || st.agent != req.Agent || st.run != req.Run {
+		return nil, contextState{}, uimsg.Errorf(uimsg.Make("companion.context.otherrun"), "this is not the agent the list was read for: nothing changed")
+	}
+	return w, st, nil
+}
+
+// SwitchContextPart turns a skill or a server off for the block's agent at its next start, or on again.
+func (m *Manager) SwitchContextPart(req contextSwitchRequest) (ContextView, error) {
+	w, st, err := m.changedRun(req.contextRun)
+	if err != nil {
+		return ContextView{}, err
+	}
 	tk := m.inventory(req.BlockId, st, false)
 	view := m.contextView(req.BlockId, st, tk)
 	if view.NoSwitch != "" || !req.AgentPart.Valid() {
@@ -624,15 +669,14 @@ func (m *Manager) contextChanged(w *watcher, tk agenttoolkit.Toolkit) (ContextVi
 }
 
 // UndoContextSwitches goes back to what the running agent was started with: nothing waits for its next start any more.
-func (m *Manager) UndoContextSwitches(blockId string) (ContextView, error) {
-	w := m.watcher(blockId)
-	if w == nil {
-		return ContextView{}, errNotOpen()
+func (m *Manager) UndoContextSwitches(req contextRun) (ContextView, error) {
+	w, st, err := m.changedRun(req)
+	if err != nil {
+		return ContextView{}, err
 	}
-	st := w.contextState()
-	tk := m.inventory(blockId, st, false)
+	tk := m.inventory(req.BlockId, st, false)
 	if st.report != nil && agentchoices.CanChoose(st.agent) {
-		chosen := m.chosenOff(blockId, st.agent)
+		chosen := m.chosenOff(req.BlockId, st.agent)
 		var back []agentchoices.Item
 		for _, part := range slices.Concat(st.report.TurnedOff, st.report.KeptOn) {
 			if i := slices.IndexFunc(chosen, func(it agentchoices.Item) bool { return it.AgentPart == part.AgentPart }); i >= 0 {
@@ -641,7 +685,7 @@ func (m *Manager) UndoContextSwitches(blockId string) (ContextView, error) {
 				back = append(back, item)
 			}
 		}
-		if _, err := agentchoices.Replace(m.choicesDir, blockId, st.agent, back); err != nil {
+		if _, err := agentchoices.Replace(m.choicesDir, req.BlockId, st.agent, back); err != nil {
 			return ContextView{}, errChoiceNotKept(err)
 		}
 	}

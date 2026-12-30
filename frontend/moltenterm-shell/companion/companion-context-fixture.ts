@@ -12,6 +12,9 @@ export const ContextFolder = "/work/lantern";
 
 const Window = 200_000;
 
+// The start of the invented agent.
+export const ContextRunAt = 1_759_990_000_000;
+
 export function contextRoom(at: number): ContextRoom {
     return {
         at,
@@ -72,6 +75,7 @@ export function fullContext(at: number): ContextView {
         rev: "1",
         agent: "claude",
         agentname: "Claude Code",
+        run: ContextRunAt,
         running: true,
         tells: { total: true, detail: true, files: true, skillsused: "all" },
         percent: 38,
@@ -134,6 +138,12 @@ export function filesContext(): ContextView {
         servers: [server("browser", [], { noswitch: "agent" })],
         noswitch: "agent",
     };
+}
+
+// Two parts whose switch is not offered: one MoltenTerm cannot tell about, one that would turn off something else too.
+export function unsureContext(at: number): ContextView {
+    const view = withPart(fullContext(at), "demo-database", { noswitch: "unknown" });
+    return withPart(view, "review", { noswitch: "alias" });
 }
 
 export function silentContext(): ContextView {

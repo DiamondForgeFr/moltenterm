@@ -17,6 +17,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenttoolkit"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -156,6 +157,8 @@ type settingsSource struct {
 	// unreadable: the file exists but could not be read or parsed; raw: its text, searched for MoltenTerm's commands.
 	unreadable bool
 	raw        string
+	// flag: the user's own --settings, which applies at the level of the file MoltenTerm passes.
+	flag bool
 }
 
 func readSettingsSource(env molten.AgentEnv, path string) (settingsSource, bool) {
@@ -225,7 +228,7 @@ func claudeSources(ctx LaunchContext, args claudeArgs, flag map[string]json.RawM
 	managed, _ := readSettingsSource(ctx.Env, managedPath)
 	var rtn []settingsSource
 	if flag != nil {
-		rtn = append(rtn, settingsSource{display: "your --settings", keys: flag})
+		rtn = append(rtn, settingsSource{display: "your --settings", keys: flag, flag: true})
 	}
 	if args.restricted {
 		return managed, rtn
@@ -479,7 +482,8 @@ func (claudeAdapter) Plan(ctx LaunchContext) (LaunchPlan, error) {
 	ownSessionHookBudget(ctx, hooks)
 	statusLine := planClaudeStatusLine(managed, sources, &plan)
 	readRule := planClaudePictures(ctx, managed, &plan)
-	off := planClaudeOff(ctx.Off, managed, sources, &plan)
+	hasSkill := func(name string) bool { return agenttoolkit.HasClaudeSkill(ctx.Env, ctx.Cwd, name) }
+	off := planClaudeOff(ctx.Off, managed, sources, hasSkill, &plan)
 	if len(hooks) > 0 || statusLine != nil || readRule != "" || !off.empty() {
 		data, err := claudeSettingsJSON(flag, hooks, statusLine, readRule, off)
 		if err != nil {

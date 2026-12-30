@@ -55,10 +55,13 @@ export type ContextNote = { tone: "success" | "warning" | "danger" | "info"; key
 // What the developer has to answer before the action goes on: wavesrv's own question, and what goes on when he agrees.
 export type ContextQuestion = { text: string; what: "restart" | "draft"; go: () => Promise<void> };
 
+// The run whose lists the block shows. must match contextRun of pkg/molten/companion/contextview.go
+export type ContextRun = { blockid: string; agent: string; run: number };
+
 export type ContextDeps = {
     read: (blockId: string, refresh: boolean) => Promise<ContextView>;
-    switchPart: (blockId: string, part: ContextPart, off: boolean) => Promise<ContextView>;
-    undo: (blockId: string) => Promise<ContextView>;
+    switchPart: (of: ContextRun, part: ContextPart, off: boolean) => Promise<ContextView>;
+    undo: (of: ContextRun) => Promise<ContextView>;
     restart: (req: AgentRestartRequest) => Promise<AgentRestartOutcome>;
     input: (req: AgentInputRequest) => Promise<AgentInputResult>;
     later: (ms: number, fn: () => void) => () => void;
@@ -71,18 +74,14 @@ const WindowDeps: ContextDeps = {
             { blockid, refresh },
             { route: CompanionRoute, timeout: ReadTimeoutMs }
         ),
-    switchPart: (blockid, part, off) =>
+    switchPart: (of, part, off) =>
         TabRpcClient.wshRpcCall(
             CompanionContextSwitchCommand,
-            { blockid, kind: part.kind, name: part.name, plugin: part.plugin, off },
+            { ...of, kind: part.kind, name: part.name, plugin: part.plugin, off },
             { route: CompanionRoute, timeout: ReadTimeoutMs }
         ),
-    undo: (blockid) =>
-        TabRpcClient.wshRpcCall(
-            CompanionContextUndoCommand,
-            { blockid },
-            { route: CompanionRoute, timeout: ReadTimeoutMs }
-        ),
+    undo: (of) =>
+        TabRpcClient.wshRpcCall(CompanionContextUndoCommand, of, { route: CompanionRoute, timeout: ReadTimeoutMs }),
     restart: (req) =>
         TabRpcClient.wshRpcCall(AgentRestartCommand, req, { route: AgentRestartRoute, timeout: RestartTimeoutMs }),
     input: (req) =>
@@ -221,40 +220,43 @@ export class ContextModel {
         this.say(note);
     }
 
-    async change(work: () => Promise<ContextView>): Promise<void> {
+    async change(work: (of: ContextRun) => Promise<ContextView>): Promise<void> {
+        const shown = globalStore.get(this.viewAtom);
         this.say(null);
         globalStore.set(this.questionAtom, null);
         try {
-            const view = await work();
+            const view = await work({ blockid: this.blockId, agent: shown?.agent ?? "", run: shown?.run ?? 0 });
             this.epoch++;
             this.accept(view);
         } catch (e) {
             this.say({ tone: "danger", text: serverErrorText(e) });
+            // It may be refused because the lists are no longer this agent's.
+            void this.read(true);
         }
     }
 
     switchPart(part: ContextPart, off: boolean): Promise<void> {
-        return this.change(() => this.deps.switchPart(this.blockId, part, off));
+        return this.change((of) => this.deps.switchPart(of, part, off));
     }
 
     undo(): Promise<void> {
-        return this.change(() => this.deps.undo(this.blockId));
+        return this.change((of) => this.deps.undo(of));
     }
 
-    async restart(confirmed = false): Promise<void> {
+    async restart(accepted: string[] = []): Promise<void> {
         const view = globalStore.get(this.viewAtom);
         if (globalStore.get(this.busyAtom) !== "" || !view?.agent) {
             return;
         }
         this.start("restart");
         try {
-            const out = await this.deps.restart({ blockid: this.blockId, agent: view.agent, careful: true, confirmed });
-            if (out?.status === "needconfirm" && !confirmed) {
+            const out = await this.deps.restart({ blockid: this.blockId, agent: view.agent, careful: true, accepted });
+            if (out?.status === "needconfirm") {
                 this.settle(null);
                 globalStore.set(this.questionAtom, {
                     text: termupdateMessage(out),
                     what: "restart",
-                    go: () => this.restart(true),
+                    go: () => this.restart(out.losses),
                 });
                 return;
             }

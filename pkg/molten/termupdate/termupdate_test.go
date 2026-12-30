@@ -97,6 +97,26 @@ type fakeTerm struct {
 	attached  int
 	sendErr   error
 	ended     []string
+	// args: what the agent (process 200) was started with; its name alone when nil.
+	args []string
+}
+
+// readArgs answers for the agent's process, which runs the program of its own name.
+func (f *fakeTerm) readArgs(pid int32) (string, []string) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if pid != 200 {
+		return "", nil
+	}
+	for _, p := range f.procs {
+		if p.Pid == pid {
+			if f.args == nil {
+				return "/opt/" + p.Name, []string{p.Name}
+			}
+			return "/opt/" + p.Name, f.args
+		}
+	}
+	return "", nil
 }
 
 func (f *fakeTerm) table() (*proctree.Table, error) {
@@ -148,7 +168,7 @@ func (f *fakeTerm) env() Env {
 			f.ended = append(f.ended, blockId)
 		},
 		ReadTable: f.table,
-		ReadArgs:  func(pid int32) (string, []string) { return "", nil },
+		ReadArgs:  f.readArgs,
 		Cwd:       func(pid int32) string { return map[int32]string{100: "/work/shell", 200: "/work/agent"}[pid] },
 		AgentRun: func(blockId string) (molten.AgentRunInfo, bool) {
 			return f.run, f.run.Agent != ""

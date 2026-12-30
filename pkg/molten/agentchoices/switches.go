@@ -19,6 +19,10 @@ const (
 	ReasonConfig = "config"
 	// ReasonApproval: Claude Code asks before it uses a project's server, and it was not approved yet.
 	ReasonApproval = "approval"
+	// ReasonUnknown: its files do not tell MoltenTerm whether it runs (agenttoolkit.StateUnknown).
+	ReasonUnknown = "unknown"
+	// ReasonAlias: Claude Code also calls one of its own skills by this name, and a start's settings would turn off both.
+	ReasonAlias = "alias"
 	// ReasonName: its name cannot be handed to the agent as it is.
 	ReasonName = "name"
 	// ReasonUnlisted: the conversation used it, and none of the agent's files names it (an online connector).
@@ -40,8 +44,12 @@ func SkillItem(agent string, s agenttoolkit.Skill, all []agenttoolkit.Skill) (It
 		return it, ReasonAgent
 	case s.State == agenttoolkit.StateOff:
 		return it, ReasonConfig
+	case s.State == agenttoolkit.StateUnknown:
+		return it, ReasonUnknown
 	case agent == molten.AgentIdClaude && s.Plugin != "":
 		return it, ReasonPlugin
+	case agent == molten.AgentIdClaude && agenttoolkit.ClaudeAliasOf(s.Name) != "":
+		return it, ReasonAlias
 	}
 	it.Keys = []string{s.Name}
 	switch {
@@ -50,6 +58,9 @@ func SkillItem(agent string, s agenttoolkit.Skill, all []agenttoolkit.Skill) (It
 	case agent == molten.AgentIdClaude && s.Folder != "" && s.Folder != s.Name && !nameTaken(s, all):
 		// Claude Code calls a skill by its name and by its folder's, and its documentation does not say which of the two
 		// skillOverrides reads.
+		if agenttoolkit.ClaudeAliasOf(s.Folder) != "" {
+			return Item{AgentPart: it.AgentPart}, ReasonAlias
+		}
 		it.Keys = append(it.Keys, s.Folder)
 	}
 	if !it.valid() {
@@ -77,6 +88,8 @@ func ServerItem(agent string, s agenttoolkit.McpServer) (Item, string) {
 		return it, ReasonConfig
 	case s.State == agenttoolkit.StateNeedsApproval:
 		return it, ReasonApproval
+	case s.State == agenttoolkit.StateUnknown:
+		return it, ReasonUnknown
 	}
 	it.Keys = []string{s.Name}
 	if s.Plugin != "" {

@@ -13,6 +13,8 @@ import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
 import { DominoLoader } from "../suite/suite";
+import type { TermUpdateOutcome } from "../termupdate/termupdate-model";
+import { termupdateMessage } from "../termupdate/termupdate-text";
 import { workspaceShownName } from "../workspace-default-name";
 import {
     BulkAction,
@@ -134,7 +136,8 @@ export function EndSessionDialog({
     );
 }
 
-// Update the session (#933): the confirmation names it and says what restarts; a busy agent is left to its turn.
+// Update the session (#933): the confirmation names it and says what restarts; a busy agent is left to its turn. An update
+// that would lose something stays here and says it, and goes on only with the developer's answer (#3041).
 export function UpdateSessionDialog({
     session,
     home,
@@ -144,17 +147,23 @@ export function UpdateSessionDialog({
     session: DurableSession;
     home: string;
     onKeep: () => void;
-    onUpdate: () => Promise<void>;
+    // Answers the question to ask first, null once the update went on.
+    onUpdate: (accepted?: string[]) => Promise<TermUpdateOutcome>;
 }) {
     const t = useT();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>(null);
+    const [question, setQuestion] = useState<TermUpdateOutcome>(null);
     const text = updateConfirmText(session, home);
     const confirm = async () => {
         setBusy(true);
         setError(null);
         try {
-            await onUpdate();
+            const asked = await onUpdate(question?.losses);
+            if (asked != null) {
+                setQuestion(asked);
+                setBusy(false);
+            }
         } catch (e) {
             setError(serverErrorText(e));
             setBusy(false);
@@ -168,7 +177,8 @@ export function UpdateSessionDialog({
             subtitle={text.subtitle}
             buttons={
                 <DialogButtons
-                    confirm={text.confirm}
+                    key={question == null ? "confirm" : "question"}
+                    confirm={question == null ? text.confirm : t("sessions.bulk.restartAnyway")}
                     busy={busy}
                     onKeep={onKeep}
                     onConfirm={confirm}
@@ -177,6 +187,11 @@ export function UpdateSessionDialog({
                 />
             }
         >
+            {question != null ? (
+                <div className="text-warning" role="status" data-testid="session-update-losses">
+                    {termupdateMessage(question)}
+                </div>
+            ) : null}
             {text.warning ? <div className="text-warning">{text.warning}</div> : null}
             {error ? <div className="text-danger">{error}</div> : null}
         </DialogFrame>
@@ -312,12 +327,14 @@ const ResultIcons: Record<BulkResultKind, string> = {
     done: "circle-check",
     skipped: "circle-minus",
     failed: "circle-xmark",
+    asks: "circle-question",
 };
 
 const ResultTones: Record<BulkResultKind, string> = {
     done: "text-success",
     skipped: "text-warning",
     failed: "text-error",
+    asks: "text-warning",
 };
 
 // The state of a row is told by its icon's shape and its label, never by colour alone (NFR-SHELL-026).
@@ -385,6 +402,7 @@ export function BulkDialog({
     const [mode, setMode] = useState<string>("");
     const [results, setResults] = useState<Record<string, BulkResult>>({});
     const [done, setDone] = useState<BulkResult[]>([]);
+    const [answering, setAnswering] = useState<string>(null);
     // The list is frozen at the confirmation: a session that ends during the run keeps its row and its result.
     const [frozen, setFrozen] = useState<BulkItem[]>(null);
     const command = action === "send" ? BulkCommands.find((c) => c.id === commandId) : undefined;
@@ -414,6 +432,19 @@ export function BulkDialog({
         }
         setDone(all);
         setPhase("results");
+    };
+    // One session's question answered yes: that session alone runs again, with what the question told.
+    const restartAnyway = async (item: BulkItem, asked: BulkResult) => {
+        setAnswering(asked.id);
+        const again = await run([item], { command, mode, accepted: asked.losses }, (r) => {
+            setResults((prev) => ({ ...prev, [r.id]: r }));
+        });
+        if (!mounted.current) {
+            onUnseen?.(again);
+            return;
+        }
+        setDone((prev) => prev.map((r) => again.find((a) => a.id === r.id) ?? r));
+        setAnswering(null);
     };
     const summary = phase === "results" ? bulkSummary(action, done) : null;
     const buttons =
@@ -497,7 +528,10 @@ export function BulkDialog({
                                         }
                                     />
                                 ) : (
-                                    <ResultMark result={result} running={pending === s.id} />
+                                    <ResultMark
+                                        result={answering === s.id ? null : result}
+                                        running={pending === s.id || answering === s.id}
+                                    />
                                 )}
                                 <span className={cn("shrink-0 font-medium", item.skip ? "text-muted" : "text-primary")}>
                                     {sessionName(s, home)}
@@ -521,6 +555,20 @@ export function BulkDialog({
                                     data-bulk-result={result.kind}
                                 >
                                     {bulkKindLabel(result.kind)}: {result.message}
+                                    {result.kind === "asks" && phase === "results" ? (
+                                        <MoltenButton
+                                            type="button"
+                                            size="sm"
+                                            className="mt-1.5 flex w-fit"
+                                            disabled={answering != null}
+                                            aria-label={t("sessions.bulk.restartAnywayOf", {
+                                                session: sessionName(s, home),
+                                            })}
+                                            onClick={() => void restartAnyway(item, result)}
+                                        >
+                                            {t("sessions.bulk.restartAnyway")}
+                                        </MoltenButton>
+                                    ) : null}
                                 </div>
                             ) : note ? (
                                 <div className="pl-6 text-muted">{note}</div>

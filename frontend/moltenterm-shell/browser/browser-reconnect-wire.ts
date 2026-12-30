@@ -74,10 +74,10 @@ async function hasDraft(blockId: string): Promise<boolean> {
     return info?.draft === true;
 }
 
-async function restart(blockId: string, agentId: string): Promise<ActionResult> {
+async function restart(blockId: string, agentId: string, accepted?: string[]): Promise<ActionResult> {
     const out: AgentRestartOutcome = await TabRpcClient.wshRpcCall(
         AgentRestartCommand,
-        { blockid: blockId, agent: agentId },
+        { blockid: blockId, agent: agentId, accepted },
         { route: AgentRestartRoute, timeout: RestartTimeoutMs }
     );
     return restartActionResult(out);
@@ -97,8 +97,8 @@ async function linkReconnect(blockId: string, linkKey: string): Promise<ActionRe
     return { kind: "done" };
 }
 
-// The outcome, seen with the menu closed (or in a native menu, which shows no change in place): shared, or failed with a
-// way to try again.
+// The outcome, seen with the menu closed (or in a native menu, which shows no change in place): shared, a question about what
+// the restart would lose, or failed with a way to try again.
 function notify(outcome: ReconnectOutcome): void {
     const name = outcome.agentName;
     if (outcome.outcome === "shared") {
@@ -106,6 +106,21 @@ function notify(outcome: ReconnectOutcome): void {
             kind: "info",
             title: t("browser.share.reconnect.toastShared", { name }),
             message: outcome.guessed ? t("browser.share.reconnect.sharedGuessed") : undefined,
+        });
+        return;
+    }
+    if (outcome.outcome === "asks") {
+        showToast({
+            kind: "warning",
+            title: t("browser.share.reconnect.toastAsks", { name }),
+            message: outcome.question,
+            actions: [
+                {
+                    id: "accept",
+                    label: t("browser.share.reconnect.restartAnyway"),
+                    run: () => browserReconnects().accept(outcome.blockId),
+                },
+            ],
         });
         return;
     }
@@ -183,6 +198,7 @@ export function reconnectActionsFor(panel: ReconnectPanel): ReconnectActions {
                 },
             }),
         cancel: (agent) => coordinator.cancel(agent.blockId),
+        accept: (agent) => coordinator.accept(agent.blockId),
         tell: (agent, sessionId) => panel.share(agent, sessionId, true),
         live: liveAtom,
     };
