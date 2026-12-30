@@ -279,7 +279,7 @@ describe("the restart fallback", () => {
         h.coordinator.start(h.request({ target }));
         await settle();
         expect(h.fake.restart).toHaveBeenCalledTimes(1);
-        expect(h.fake.restart).toHaveBeenCalledWith(Block, "claude");
+        expect(h.fake.restart).toHaveBeenCalledWith(Block, "claude", undefined);
         expect(h.view().state).toBe("restarting");
 
         restart.resolve({ kind: "done", guessed: false });
@@ -605,8 +605,8 @@ describe("one request per agent", () => {
         h.coordinator.start(h.request({ blockId: "term-a", agentName: "Albane" }));
         h.coordinator.start(h.request({ blockId: "term-b", agentName: "Gaspard", agentId: "codex" }));
         await settle();
-        expect(h.fake.restart).toHaveBeenCalledWith("term-a", "claude");
-        expect(h.fake.restart).toHaveBeenCalledWith("term-b", "codex");
+        expect(h.fake.restart).toHaveBeenCalledWith("term-a", "claude", undefined);
+        expect(h.fake.restart).toHaveBeenCalledWith("term-b", "codex", undefined);
         h.coordinator.cancel("term-a");
         expect(h.view()?.state).toBe("waitingsession");
     });
