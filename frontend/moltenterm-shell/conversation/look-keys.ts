@@ -41,8 +41,7 @@ export function toggleFocusedLook(blockId: string = focusedBlockId()): boolean {
     if (next == null) {
         return false;
     }
-    LookPours.getInstance().ask(blockId, next);
-    void store.choose(blockId, next);
+    void LookPours.getInstance().choose(blockId, next, store);
     focusLook(blockId, next);
     return true;
 }

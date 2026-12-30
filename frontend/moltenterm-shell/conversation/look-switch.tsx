@@ -118,8 +118,7 @@ export function chooseOnSwitch(
     switchHasKeyboard: boolean,
     store: Pick<LookStore, "choose"> = LookStore.getInstance()
 ) {
-    LookPours.getInstance().ask(blockId, look);
-    void store.choose(blockId, look);
+    void LookPours.getInstance().choose(blockId, look, store);
     if (!switchHasKeyboard) {
         focusLook(blockId, look);
     }

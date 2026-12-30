@@ -43,7 +43,7 @@ describe("the CLI's own list of models, over a conversation", () => {
     it("comes in front once the command is typed", async () => {
         const f = answering(sent);
         expect(await f.handlers.run("model")).toBe("close");
-        expect(m.showTerminalOf.mock.calls).toEqual([[Blk]]);
+        expect(m.showTerminalOf.mock.calls).toEqual([[Blk, "developer"]]);
     });
 
     it("comes in front with the draft cleared for it, and not while the question is asked", async () => {
@@ -52,7 +52,7 @@ describe("the CLI's own list of models, over a conversation", () => {
         expect(m.showTerminalOf).not.toHaveBeenCalled();
         expect(await press(asked, "confirm")).toBe("close");
         expect(f.requests[1]).toMatchObject({ action: "model", confirmeddraft: true });
-        expect(m.showTerminalOf.mock.calls).toEqual([[Blk]]);
+        expect(m.showTerminalOf.mock.calls).toEqual([[Blk, "developer"]]);
     });
 
     it("comes in front when a level led to it", async () => {
@@ -60,7 +60,7 @@ describe("the CLI's own list of models, over a conversation", () => {
         const asked = await f.handlers.setEffort("low");
         expect(m.showTerminalOf).not.toHaveBeenCalled();
         await press(asked, "model");
-        expect(m.showTerminalOf.mock.calls).toEqual([[Blk]]);
+        expect(m.showTerminalOf.mock.calls).toEqual([[Blk, "developer"]]);
     });
 });
 

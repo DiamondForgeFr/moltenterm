@@ -17,7 +17,7 @@ import { keep, keptOf } from "./conversation-kept";
 import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model";
 import { ConversationView } from "./conversation-view";
 import { LookReason, refusalOf } from "./look-model";
-import { LookStore } from "./look-store";
+import { LookPours } from "./look-pour";
 import type { RequestReader } from "./request-model";
 import { useConversation } from "./use-conversation";
 
@@ -52,7 +52,7 @@ export function ConversationHostView({
         return kept == null ? undefined : { anchor: kept.anchor, sizes: kept.sizes, folds: kept.folds };
     }, [blockId]);
     const onStart = useCallback((text: string) => void fillDraft(blockId, text), [blockId]);
-    const onShowTerminal = useCallback(() => void LookStore.getInstance().choose(blockId, "terminal"), [blockId]);
+    const onShowTerminal = useCallback(() => void LookPours.getInstance().choose(blockId, "terminal"), [blockId]);
     return (
         <>
             <ConversationView

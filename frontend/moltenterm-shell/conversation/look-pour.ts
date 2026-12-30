@@ -1,8 +1,8 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// When a change of look pours (FR-CONV-008, #3171): only the one the developer asked for on the switch, by the shortcut or by
-// the command, on a panel that shows, without reduced motion. The look is a block's meta, which comes back from wavesrv, so the
+// When a change of look pours (FR-CONV-008, #3171): only the one the developer asked for (the switch, the shortcut, the
+// command, a button that goes to the terminal), on a panel that shows, without reduced motion. The look is a block's meta, which comes back from wavesrv, so the
 // gesture is noted when it is made and taken when the look changes; a change nobody asked for finds no note and shows at once.
 //
 // This is the little every terminal's view holds. What draws (pour/pour-play.ts) loads at a quiet moment once a conversation has
@@ -22,6 +22,9 @@ export type Pour = {
     // The lava has left the panel: only the steam is still there.
     poured: boolean;
 };
+
+// A gesture of the developer, told apart from a later one for the same look.
+export type Ask = { look: Look };
 
 export type PourEffect = Pick<typeof PourPlay, "playPour">;
 
@@ -65,7 +68,7 @@ export class LookPours {
 
     deps: PourDeps;
     // The look the developer asked for in each block, until the look changes.
-    asked = new Map<string, Look>();
+    asked = new Map<string, Ask>();
     // The pour each block plays now.
     playingAtom = atom({} as Record<string, Pour>) as PrimitiveAtom<Record<string, Pour>>;
     pourAtoms = new Map<string, Atom<Pour>>();
@@ -121,12 +124,28 @@ export class LookPours {
     }
 
     // The developer asks for a look. Said before the choice is made, since the look can change during it.
-    ask(blockId: string, look: Look) {
+    ask(blockId: string, look: Look): Ask {
         if (LookStore.getInstance().state(blockId).displayed === look) {
             this.asked.delete(blockId);
-            return;
+            return null;
         }
-        this.asked.set(blockId, look);
+        const ask = { look };
+        this.asked.set(blockId, ask);
+        return ask;
+    }
+
+    // The developer chose a look: the change it makes pours. A choice that could not be saved changes nothing, so its note goes
+    // too, or the next change nobody asked for would pour; a gesture made since keeps its own.
+    async choose(blockId: string, look: Look, store: Pick<LookStore, "choose"> = LookStore.getInstance()) {
+        const ask = this.ask(blockId, look);
+        try {
+            await store.choose(blockId, look);
+        } catch (e) {
+            if (ask != null && this.asked.get(blockId) === ask) {
+                this.asked.delete(blockId);
+            }
+            console.log("the look chosen was not saved", e);
+        }
     }
 
     // The look asked for cannot show now, or MoltenTerm changes the look itself: what comes is no longer that gesture's.
@@ -136,7 +155,7 @@ export class LookPours {
 
     // The look in front changed. Said before the page draws it, so that its first frame has the view that leaves.
     changed(blockId: string, to: Look, showing: boolean) {
-        const asked = this.asked.get(blockId) === to;
+        const asked = this.asked.get(blockId)?.look === to;
         this.asked.delete(blockId);
         if (!asked || !showing || this.effect == null || this.deps.reducedMotion()) {
             this.end(blockId);

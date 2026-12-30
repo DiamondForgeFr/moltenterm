@@ -99,13 +99,18 @@ export function focusLook(blockId: string, look: Look) {
 }
 
 // What waits for the developer is in the terminal itself (a list the agent opened there, a question it asks), which the
-// conversation hides: the terminal comes in front, with the keyboard.
-export function showTerminalOf(blockId: string) {
+// conversation hides: the terminal comes in front, with the keyboard. by: a press of the developer that goes to the terminal
+// is a switch they made, and pours; MoltenTerm showing it by itself changes the look at once.
+export function showTerminalOf(blockId: string, by: "developer" | "moltenterm") {
     if (!conversationInFront(blockId)) {
         return;
     }
-    LookPours.getInstance().forgetAsk(blockId);
-    void LookStore.getInstance().choose(blockId, "terminal");
+    if (by === "developer") {
+        void LookPours.getInstance().choose(blockId, "terminal");
+    } else {
+        LookPours.getInstance().forgetAsk(blockId);
+        void LookStore.getInstance().choose(blockId, "terminal");
+    }
     focusLook(blockId, "terminal");
 }
 

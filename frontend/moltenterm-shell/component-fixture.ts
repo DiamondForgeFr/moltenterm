@@ -79,6 +79,8 @@ const Hooks: Record<string, Hook> = {
     useCallback: (run, deps) => useMemoSlot(() => run, deps),
     useEffect: useEffectSlot,
     useLayoutEffect: useEffectSlot,
+    // The tree is drawn afresh each time it is read, so what the store holds then is what shows.
+    useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
     // Nothing is above the component: it reads the context's default.
     useContext: (context: { _currentValue: unknown }) => context._currentValue,
 };

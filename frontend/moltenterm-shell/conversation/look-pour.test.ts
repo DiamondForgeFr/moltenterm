@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Which changes of look pour (FR-CONV-008, #3171, AC-4, AC-5, AC-7): the ones the developer makes on a panel that shows,
-// without reduced motion and once the effect is loaded. Every other change is made at once.
+// without reduced motion and once the effect is loaded, and only when the choice is saved. Every other change is made at once.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { showConversation } from "./look-fixture";
@@ -67,13 +67,33 @@ describe("a change of look that pours", () => {
         expect(pours.pour(Blk)).toMatchObject({ to: "terminal" });
     });
 
+    it("is the one a button that goes to the terminal makes", () => {
+        const pours = readyPours();
+        showTerminalOf(Blk, "developer");
+        pours.changed(Blk, "terminal", true);
+        expect(pours.pour(Blk)).toMatchObject({ to: "terminal" });
+    });
+
+    it("is the last gesture's, even when an earlier one fails to be saved after it", async () => {
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
+        const pours = readyPours();
+        let fail: (e: Error) => void;
+        const failing = pours.choose(Blk, "terminal", { choose: () => new Promise((_, reject) => (fail = reject)) });
+        pours.ask(Blk, "terminal");
+        fail(new Error("no"));
+        await failing;
+        pours.changed(Blk, "terminal", true);
+        expect(pours.pour(Blk)).toMatchObject({ to: "terminal" });
+        log.mockRestore();
+    });
+
     it("starts another pour when it comes during one, which the first can no longer end", () => {
         const pours = readyPours();
         pours.ask(Blk, "terminal");
         pours.changed(Blk, "terminal", true);
         const first = pours.pour(Blk);
         pours.poured(Blk, first.id);
-        pours.asked.set(Blk, "conversation");
+        pours.asked.set(Blk, { look: "conversation" });
         pours.changed(Blk, "conversation", true);
         const second = pours.pour(Blk);
         expect(second).toMatchObject({ to: "conversation", poured: false });
@@ -96,9 +116,28 @@ describe("a change of look that is made at once", () => {
     it("is MoltenTerm uncovering the terminal, even just after a gesture", () => {
         const pours = readyPours();
         pours.ask(Blk, "terminal");
-        showTerminalOf(Blk);
+        showTerminalOf(Blk, "moltenterm");
         pours.changed(Blk, "terminal", true);
         expect(pours.pour(Blk)).toBeNull();
+    });
+
+    it("is one that comes after a choice that was not saved, from any of the gestures", async () => {
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
+        const gestures = [
+            () => chooseOnSwitch(Blk, "terminal", false),
+            () => void toggleFocusedLook(Blk),
+            () => showTerminalOf(Blk, "developer"),
+        ];
+        for (const gesture of gestures) {
+            const pours = readyPours();
+            LookStore.getInstance().deps.write = () => Promise.reject(new Error("no"));
+            gesture();
+            expect(pours.asked.size).toBe(1);
+            await vi.waitFor(() => expect(pours.asked.size).toBe(0), { timeout: 30000 });
+            pours.changed(Blk, "terminal", true);
+            expect(pours.pour(Blk)).toBeNull();
+        }
+        log.mockRestore();
     });
 
     it("is one on a panel that is not on screen, with reduced motion, or before the effect is loaded", () => {
@@ -138,10 +177,10 @@ describe("a terminal whose view goes away", () => {
     it("leaves no pour and no gesture, and touches no other terminal", () => {
         const pours = readyPours();
         for (const id of [Blk, "b2"]) {
-            pours.asked.set(id, "terminal");
+            pours.asked.set(id, { look: "terminal" });
             pours.changed(id, "terminal", true);
         }
-        pours.asked.set(Blk, "conversation");
+        pours.asked.set(Blk, { look: "conversation" });
         pours.forget(Blk);
         expect(pours.pour(Blk)).toBeNull();
         expect(pours.asked.size).toBe(0);
