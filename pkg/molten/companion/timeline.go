@@ -104,7 +104,7 @@ type ConvImage struct {
 
 // placeConvImages takes the placeholders out of a message's text, and gives each image its place in what is left. A message
 // written in the conversation view names an image twice, where its path was pasted and where the writer put it: the last one
-// is its place.
+// is its place. The text left is the one termtext.Message gives: a request is told from its message by it (pkg/molten/agentrequest).
 func placeConvImages(text string, images []ConvImage) (string, []ConvImage) {
 	var out strings.Builder
 	places := map[int]int{}

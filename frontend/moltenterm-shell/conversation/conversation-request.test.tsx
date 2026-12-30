@@ -148,8 +148,19 @@ describe("what is a request (AC-4)", () => {
         expect(rest).toMatch(new RegExp(`${Bubble}[^>]*>and check the invoice<`));
         const image = draw([message(Line, { images: [{ n: 1 }] })], { requests: [{ key: "o1", requests: [pull] }] });
         expect(image).toContain(Entry);
-        expect(image).toContain('data-testid="conversation-images"');
-        expect(image).not.toContain(Bubble);
+        expect(image.split('data-testid="image-mark"')).toHaveLength(2);
+        expect(image).not.toContain("conversation-copy-message");
+    });
+
+    it("keeps an image where the developer put it in the words they wrote after the line (#3159)", () => {
+        const own = "the total here is wrong";
+        const text = `${Line} ${own}`;
+        const pos = text.length - " is wrong".length;
+        const html = draw([message(text, { images: [{ n: 1, pos }] })], {
+            requests: [{ key: "o1", requests: [pull], rest: own }],
+        });
+        const bubble = html.slice(html.indexOf(Bubble));
+        expect(bubble).toMatch(/>the total here<button[^>]*data-testid="image-mark".*<\/button> is wrong</);
     });
 
     it("draws each request of a message that holds several", () => {
