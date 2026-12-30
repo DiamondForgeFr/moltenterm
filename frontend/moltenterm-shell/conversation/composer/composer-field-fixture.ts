@@ -143,6 +143,17 @@ export function openField(model: ComposerModel) {
         selected: () => el.value.slice(el.selectionStart, el.selectionEnd),
         press,
         type: (text: string) => Array.from(text).forEach((key) => press(key)),
+        // Words that come with no key: dictated or from the system's emoji (insert), or composed as they are said (compose).
+        insert: (text: string) => {
+            field().onBeforeInput();
+            put(text, "insertText");
+            settle();
+        },
+        compose: (text: string) => {
+            field().onCompositionStart();
+            put(text, "insertCompositionText");
+            settle();
+        },
         caretAt: (start: number, end = start) => {
             el.setSelectionRange(start, end);
             settle();
