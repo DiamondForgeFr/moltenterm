@@ -204,7 +204,8 @@ func readImageFile(path string) (ImageView, error) {
 }
 
 // scanTranscript hands each line of a transcript to visit until it returns false. A line longer than imageLineMax is
-// skipped whole, and no more than imageScanMax is read. The file is opened read-only, never through a link.
+// skipped whole, and no more than imageScanMax is read, with no sign of either: it is for finding an image, never for telling
+// that there is none (imagemax.go reads for that). The file is opened read-only, never through a link.
 func scanTranscript(path string, visit func(line []byte) bool) error {
 	li, err := os.Lstat(path)
 	if err != nil || li.Mode()&os.ModeSymlink != 0 || !li.Mode().IsRegular() {

@@ -1,0 +1,256 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package companion
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// #3157: the highest image number of a transcript of any length, read once and then only where it grew.
+
+func pasteRecord(n int) string {
+	return fmt.Sprintf(`{"type":"user","imagePasteIds":[%d],"message":{"content":[]}}`, n)
+}
+
+func pasteTranscript(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	writePastes(t, path, text)
+	return path
+}
+
+func writePastes(t *testing.T, path string, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func appendPastes(t *testing.T, path string, text string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func smallPasteNumbers() *pasteNumbers {
+	c := makePasteNumbers()
+	c.lineMax, c.bufSize = 256, 16
+	return c
+}
+
+func wantHighest(t *testing.T, c *pasteNumbers, path string, want int) {
+	t.Helper()
+	if got, err := c.highest(context.Background(), path); err != nil || got != want {
+		t.Fatalf("got %d, %v, want %d", got, err, want)
+	}
+}
+
+// cutContext ends after it was looked at a number of times: a read that runs out of time at a known place.
+type cutContext struct {
+	context.Context
+	left int
+}
+
+func (c *cutContext) Err() error {
+	if c.left <= 0 {
+		return context.DeadlineExceeded
+	}
+	c.left--
+	return nil
+}
+
+func TestImageMaxCountsTheDevelopersMessagesOnly(t *testing.T) {
+	path := pasteTranscript(t, strings.Join([]string{
+		pasteRecord(3),
+		`{"type":"user","isSidechain":true,"imagePasteIds":[40]}`,
+		`{"type":"assistant","imagePasteIds":[41]}`,
+		`{"type":"user","message":{"content":"it says \"imagePasteIds\":[42]"}}`,
+		`{"type":"user","imagePasteIds":[4,6,5]}`,
+	}, "\n")+"\n")
+	wantHighest(t, makePasteNumbers(), path, 6)
+}
+
+// What was read is not read again: the first record is changed in place, which a second read of it would see.
+func TestImageMaxReadsOnlyWhatWasAppended(t *testing.T) {
+	filler := strings.Repeat(`{"type":"assistant","message":{"content":"work"}}`+"\n", 20)
+	path := pasteTranscript(t, pasteRecord(5)+"\n"+filler)
+	c := smallPasteNumbers()
+	wantHighest(t, c, path, 5)
+	f, err := os.OpenFile(path, os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte(pasteRecord(9)), 0); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	wantHighest(t, c, path, 5)
+	appendPastes(t, path, pasteRecord(6)+"\n")
+	wantHighest(t, c, path, 6)
+}
+
+func TestImageMaxStartsAgainWhenTheTranscriptIsNotTheSame(t *testing.T) {
+	filler := strings.Repeat(`{"type":"assistant"}`+"\n", 40)
+	before := pasteRecord(50) + "\n" + filler
+	for name, change := range map[string]func(t *testing.T, path string){
+		"shorter": func(t *testing.T, path string) { writePastes(t, path, pasteRecord(7)+"\n") },
+		"replaced by a longer file": func(t *testing.T, path string) {
+			other := path + ".new"
+			writePastes(t, other, pasteRecord(7)+"\n"+filler+filler)
+			if err := os.Rename(other, path); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"written again, longer, in the same file": func(t *testing.T, path string) {
+			writePastes(t, path, pasteRecord(7)+"\n"+strings.Repeat(`{"type":"system"}`+"\n", 200))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := pasteTranscript(t, before)
+			c := smallPasteNumbers()
+			wantHighest(t, c, path, 50)
+			change(t, path)
+			wantHighest(t, c, path, 7)
+		})
+	}
+}
+
+// A line longer than what is held gives its numbers, wherever they are in it, and the lines after it are read.
+func TestImageMaxReadsALineTooLongToHold(t *testing.T) {
+	data := strings.Repeat("A", 3*imageNumberCarry)
+	for name, line := range map[string]string{
+		"at its end":   `{"type":"user","message":{"content":"` + data + `"},"imagePasteIds":[11, 12]}`,
+		"at its start": `{"type":"user","imagePasteIds":[11,12],"message":{"content":"` + data + `"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := pasteTranscript(t, pasteRecord(3)+"\n"+line+"\n")
+			c := smallPasteNumbers()
+			wantHighest(t, c, path, 12)
+			appendPastes(t, path, pasteRecord(13)+"\n")
+			wantHighest(t, c, path, 13)
+		})
+	}
+}
+
+// A read that runs out of time gives no number, not the one it had come to, and the next goes on from there.
+func TestImageMaxNeverAnswersForAPartRead(t *testing.T) {
+	path := pasteTranscript(t, pasteRecord(1)+"\n"+pasteRecord(2)+"\n"+pasteRecord(3)+"\n")
+	c := makePasteNumbers()
+	got, err := c.highest(&cutContext{Context: context.Background(), left: 2}, path)
+	if !errors.Is(err, ErrImagesReading) || got != 0 {
+		t.Fatalf("a part read answered %d, %v", got, err)
+	}
+	if at := c.file(path).offset; at != int64(2*len(pasteRecord(1)+"\n")) {
+		t.Fatalf("the read is left at %d: the next one does not go on from the lines read", at)
+	}
+	wantHighest(t, c, path, 3)
+}
+
+// The last line is being written: its number may not be there yet, so the answer waits for the rest of it.
+func TestImageMaxWaitsForALineBeingWritten(t *testing.T) {
+	path := pasteTranscript(t, pasteRecord(1)+"\n"+`{"type":"user","message":{"content":[]},`)
+	c := makePasteNumbers()
+	c.settle = time.Hour
+	short, cancel := context.WithTimeout(context.Background(), 2*imageTailPoll)
+	defer cancel()
+	if got, err := c.highest(short, path); !errors.Is(err, ErrImagesReading) {
+		t.Fatalf("a line half written was taken for read: %d, %v", got, err)
+	}
+	appendPastes(t, path, `"imagePasteIds":[2]}`+"\n")
+	wantHighest(t, c, path, 2)
+}
+
+// A line cut by a stop stays as it is: it is taken for what it holds, and so is the line that is glued to it later.
+func TestImageMaxTakesALineCutForGood(t *testing.T) {
+	path := pasteTranscript(t, pasteRecord(1)+"\n"+`{"type":"user","imagePasteIds":[2],"mess`)
+	c := makePasteNumbers()
+	c.settle = 0
+	wantHighest(t, c, path, 2)
+	appendPastes(t, path, pasteRecord(3)+"\n")
+	wantHighest(t, c, path, 3)
+}
+
+func TestImageMaxTakesAWholeLastLineWithoutItsLineFeed(t *testing.T) {
+	path := pasteTranscript(t, pasteRecord(1)+"\n"+pasteRecord(2))
+	c := makePasteNumbers()
+	c.settle = time.Hour
+	wantHighest(t, c, path, 2)
+	appendPastes(t, path, "\n"+pasteRecord(3)+"\n")
+	wantHighest(t, c, path, 3)
+}
+
+func TestImageMaxConcurrentReadsAgree(t *testing.T) {
+	var text strings.Builder
+	for n := 1; n <= 300; n++ {
+		text.WriteString(pasteRecord(n) + "\n")
+	}
+	path := pasteTranscript(t, text.String())
+	c := smallPasteNumbers()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if got, err := c.highest(context.Background(), path); err != nil || got != 300 {
+				t.Errorf("got %d, %v", got, err)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func TestImageMaxRemembersABoundedNumberOfTranscripts(t *testing.T) {
+	c := makePasteNumbers()
+	c.maxFiles = 2
+	first := pasteTranscript(t, pasteRecord(1)+"\n")
+	second := pasteTranscript(t, pasteRecord(2)+"\n")
+	third := pasteTranscript(t, pasteRecord(3)+"\n")
+	wantHighest(t, c, first, 1)
+	wantHighest(t, c, second, 2)
+	wantHighest(t, c, first, 1)
+	wantHighest(t, c, third, 3)
+	if len(c.files) != 2 || c.files[first] == nil || c.files[third] == nil {
+		t.Fatalf("%d transcripts remembered: the one used longest ago goes first", len(c.files))
+	}
+}
+
+func TestImageMaxReadsNoLink(t *testing.T) {
+	path := pasteTranscript(t, pasteRecord(1)+"\n")
+	link := path + ".link"
+	if err := os.Symlink(path, link); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	if _, err := makePasteNumbers().highest(context.Background(), link); err == nil || errors.Is(err, ErrImagesReading) {
+		t.Fatalf("a link was read: %v", err)
+	}
+}
+
+// Run by hand for the speed of a first read: go test -run '^$' -bench ImageMaxFirstRead ./pkg/molten/companion
+func BenchmarkImageMaxFirstRead(b *testing.B) {
+	image := strings.Repeat("iVBORw0KGgo", 100_000)
+	block := `{"type":"user","imagePasteIds":[1],"message":{"content":[{"type":"image","source":{"type":"base64","data":"` + image + `"}}]}}` + "\n" +
+		strings.Repeat(`{"type":"assistant","message":{"content":[{"type":"text","text":"`+strings.Repeat("work ", 200)+`"}]}}`+"\n", 1000)
+	path := filepath.Join(b.TempDir(), "s.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Repeat(block, 16)), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(16 * len(block)))
+	for b.Loop() {
+		if _, err := makePasteNumbers().highest(context.Background(), path); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

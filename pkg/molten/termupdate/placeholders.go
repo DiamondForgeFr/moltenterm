@@ -51,6 +51,9 @@ const (
 	// the deadline, so that no paste is left in the prompt by a deadline that came in the middle of a wait.
 	imagesBudget  = 40 * time.Second
 	imagesReserve = 15 * time.Second
+	// imageBaseBudget is how long the session's transcript is read for its highest number before the first paste. A longer
+	// one is read further by the next send (#3157).
+	imageBaseBudget = 20 * time.Second
 
 	// placeholderTail is how much of the end of what the agent drew is kept, from its last open bracket, to find a
 	// placeholder that several chunks split (the styles inside it included).
@@ -68,6 +71,7 @@ const (
 	InputReasonImageUnsafe  = "imageunsafe"
 	InputReasonImageCommand = "imagecommand"
 	InputReasonImageBase    = "imagebase"
+	InputReasonImageReading = "imagereading"
 	InputReasonImageTooMany = "imagetoomany"
 )
 

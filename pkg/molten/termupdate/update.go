@@ -134,11 +134,11 @@ type Env struct {
 	// (companion.ConversationLook); nil: no record ever ends one.
 	TranscriptLook func(blockId string) companion.TranscriptLook
 	// ImagePath is the path of the private copy of an image of a message (convimage.Store.PathOf), and whether it is
-	// there; ImageMax the highest "[Image #N]" number the session's transcript holds (companion.ConversationImageMax), and
-	// whether the transcript could be read; Placeholders what the input watch saw of them. nil ImagePath: a message with
-	// images types nothing.
+	// there; ImageMax the highest "[Image #N]" number the session's transcript holds (companion.ConversationImageMax), or
+	// why it cannot be told; Placeholders what the input watch saw of them. nil ImagePath: a message with images types
+	// nothing.
 	ImagePath    func(blockId string, id string) (string, bool)
-	ImageMax     func(blockId string) (int, bool)
+	ImageMax     func(ctx context.Context, blockId string) (int, error)
 	Placeholders Placeholders
 	// SessionCommands: the commands and skills the agent's session has, read for the folder it runs in (never typed from
 	// the window's word); nil: only the commands the view knows (inlineCommands, menuCommands).
