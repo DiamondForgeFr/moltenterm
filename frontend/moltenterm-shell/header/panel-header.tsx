@@ -15,20 +15,9 @@ import { CircleCheck, CircleX } from "lucide-react";
 import type { ReactElement, RefObject } from "react";
 import { useEffect } from "react";
 import { AgentHookOfferHost } from "../agent-hooks-host";
-import { AgentNameLockMark } from "../agent-name-lock-mark";
-import {
-    agentEffortPart,
-    agentEffortTitle,
-    agentModelPart,
-    agentModelTitle,
-    agentStateTitle,
-    type AgentStateInfo,
-} from "../agent-state-model";
+import type { AgentStateInfo } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
 import { openCommandPanel } from "../command-panel/command-panel-store";
-import { sessionTooltipLine } from "../companion/companion-model";
-import { toggleCompanion } from "../companion/companion-open";
-import { CompanionSessions } from "../companion/companion-session-store";
 import { useContextOf } from "../contexts/context-store";
 import { useT } from "../i18n/i18n";
 import { usePaneStatus } from "../pane-status";
@@ -37,7 +26,6 @@ import { HeaderAccount } from "../settings/agent-accounts-lazy";
 import { hasMultiAccount, paneAccountView, type PaneAccountView } from "../settings/agent-accounts-model";
 import { usePaneAccount } from "../settings/agent-accounts-pane";
 import { useAccountsActive, useAgentAccounts } from "../settings/agent-accounts-store";
-import { formatShortcutById } from "../shortcuts/format";
 import { blockFolder, makePaneView } from "../status-bar-model";
 import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
@@ -46,6 +34,9 @@ import { useWorkingBeat } from "../working-beat";
 import { readWorktreeDismissed, readWorktreeLink, TreeMarker, treeMarker, worktreeOffer } from "../worktree-model";
 import { unlinkWorktree } from "../worktree-store";
 import { WorktreeChip } from "../worktree-ui";
+import { AgentBarLead } from "./agent-bar";
+import { agentBarPill, type AgentBarPill } from "./agent-bar-model";
+import { wearsAgentBar } from "./agent-ground";
 import { runContextClick } from "./context-click";
 import {
     agentErrorPill,
@@ -60,7 +51,6 @@ import {
     termHeaderTitle,
     waitingPill,
 } from "./header-model";
-import { HeaderModelEffort } from "./header-model-effort";
 import { HeaderProposals } from "./header-proposals";
 import "./header.css";
 import { Pill } from "./pill";
@@ -91,8 +81,6 @@ export type MoltenHeaderInput = {
 export type MoltenHeaderState = {
     blockId: string;
     title: string;
-    titleHint: string;
-    agentTitle: boolean;
     // The agent's first name is locked for a project (#2324): the folder of that project, "" when it is not locked.
     lockedFor: string;
     lockedName: string;
@@ -100,13 +88,12 @@ export type MoltenHeaderState = {
     remoteConnection: string;
     remoteTitle: string;
     context: HeaderContextPart[];
-    // The agent's model and effort ("Opus" and "high", #549), each its own click target (#573), "" when not reported.
-    model: string;
-    modelTitle: string;
-    // #2076: the account cannot use model; the model is the way out.
-    modelUnavailable: boolean;
-    effort: string;
-    effortTitle: string;
+    // The panel wears the bar of an agent (FR-CONV-001, #3159, agent-bar.tsx), the same over the terminal and over the
+    // conversation: agent, project and branch are what it says or tells in its tips.
+    agentBar?: boolean;
+    agent?: AgentStateInfo;
+    project?: string;
+    branch?: string;
     // The account of the pane's agent, once that agent has two accounts or more (#2688); null otherwise. Set as it is by
     // the preview; a live header sets accountPart instead.
     account?: PaneAccountView;
@@ -119,10 +106,6 @@ export type MoltenHeaderState = {
     preview: boolean;
     openConnection: () => void;
 };
-
-function companionShortcutLabel(): string {
-    return formatShortcutById("companion");
-}
 
 // The terminal's tree, project and branch from the status bar's probe (DS-SHELL-010), one call shared with the bar.
 function useTermTree(blockId: string) {
@@ -151,7 +134,15 @@ function useTermTree(blockId: string) {
 // mounted only while the setting gives an agent two accounts (#2702): with fewer, a header reads no list, no context and no
 // pane, and a change of the client's data does not draw it again. The pane's account is asked again when its agent starts,
 // not at each working and idle flip.
-export function PaneHeaderAccount({ blockId, agent }: { blockId: string; agent: AgentStateInfo }) {
+export function PaneHeaderAccount({
+    blockId,
+    agent,
+    onlyOff,
+}: {
+    blockId: string;
+    agent: AgentStateInfo;
+    onlyOff?: boolean;
+}) {
     const t = useT();
     const list = useAgentAccounts();
     const block = useAtomValue(blockId ? getWaveObjectAtom<Block>(makeORef("block", blockId)) : NullBlockAtom);
@@ -171,7 +162,7 @@ export function PaneHeaderAccount({ blockId, agent }: { blockId: string; agent: 
         contextAccounts: context?.accounts,
         t,
     });
-    return account == null ? null : <HeaderAccount blockId={blockId} account={account} />;
+    return account == null ? null : <HeaderAccount blockId={blockId} account={account} onlyOff={onlyOff} />;
 }
 
 // Called once by the header; both the lead and the pill draw from it.
@@ -179,9 +170,11 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const { blockId, viewModel, preview, termHeader, manageConnection, connection } = input;
     const t = useT();
     const termModel = viewModel as TermViewModelLike;
-    const agent = useBlockAgentState(termHeader && !preview ? blockId : null);
+    // The line of a working agent is all that says so on the panel (#3159): it runs under a command's header too, which
+    // names no agent.
+    const running = useBlockAgentState(preview ? null : blockId);
+    const agent = termHeader ? running : null;
     const tree = useTermTree(termHeader && !preview ? blockId : null);
-    const companionSession = useAtomValue(CompanionSessions.getInstance().sessionAtom(blockId ?? ""));
     const local = isLocalConnName(connection);
     const connStatus = useAtomValue(manageConnection && !local ? getConnStatusAtom(connection) : NullStatusAtom);
     const multiInput = useAtomValueSafe(termHeader ? termModel?.tabModel?.isTermMultiInput : null);
@@ -190,18 +183,6 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     const accountsActive = useAccountsActive();
 
     const title = termHeader ? termHeaderTitle(agent, input.frameTitle, "") : input.frameTitle || input.viewName;
-    const titleHint =
-        agent != null
-            ? [
-                  agentStateTitle(agent),
-                  sessionTooltipLine(companionSession, Date.now()),
-                  tree.folder,
-                  local && input.localHostName ? t("shell.header.onHost", { host: input.localHostName }) : "",
-                  t("shell.header.clickForCompanion", { shortcut: companionShortcutLabel() }),
-              ]
-                  .filter((s) => !!s)
-                  .join("\n")
-            : "";
     const context =
         termHeader && tree.pane != null
             ? termContextParts({
@@ -235,8 +216,6 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
     return {
         blockId,
         title,
-        titleHint,
-        agentTitle: agent != null,
         lockedFor: agent?.namelockedfor ?? "",
         lockedName: agent?.firstname ?? "",
         local,
@@ -248,14 +227,13 @@ export function useMoltenHeader(input: MoltenHeaderInput): MoltenHeaderState {
                     : t("shell.header.connectedTo", { connection })
                 : "",
         context,
-        model: agentModelPart(agent),
-        modelTitle: agentModelTitle(agent),
-        modelUnavailable: !!agent?.modelunavailable,
-        effort: agentEffortPart(agent),
-        effortTitle: agentEffortTitle(agent),
+        agentBar: wearsAgentBar(termHeader, agent, preview),
+        agent,
+        project: tree.pane?.projectName ?? "",
+        branch: tree.pane?.branch ?? "",
         accountPart: accountsActive && termHeader && !preview && blockId != null ? { agent } : null,
         pill,
-        working: agent?.state === "working",
+        working: running?.state === "working",
         termHeader,
         preview,
         openConnection,
@@ -271,6 +249,8 @@ type LeadProps = {
     localHostName: string;
     connBtnRef: RefObject<HTMLDivElement>;
     preIcon: ReactElement;
+    // The view of the pill's own actions, which the bar of an agent draws in its lead.
+    viewModel?: ViewModel;
 };
 
 // The CI verdict as the header's tag (#2740): the word CI with the state's mark, in the state's tone of the heat scale. A
@@ -362,8 +342,27 @@ function ContextPart({ part }: { part: HeaderContextPart }) {
     );
 }
 
+function LeadAccount({ state, onlyOff }: { state: MoltenHeaderState; onlyOff?: boolean }) {
+    if (state.preview) {
+        return null;
+    }
+    if (state.account != null) {
+        return <HeaderAccount blockId={state.blockId} account={state.account} onlyOff={onlyOff} />;
+    }
+    if (state.accountPart == null) {
+        return null;
+    }
+    return <PaneHeaderAccount blockId={state.blockId} agent={state.accountPart.agent} onlyOff={onlyOff} />;
+}
+
+// A check that failed comes up in an agent's bar; one that runs or that passed is in the companion.
+function FailedCheck({ state }: { state: MoltenHeaderState }) {
+    const part = state.context.find((p) => p.ci?.status === "failure");
+    return part == null ? null : <ContextPart part={part} />;
+}
+
 // The icon, the title and the context. A local panel that can switch connection keeps its switch on the icon: the
-// host name is in its tooltip, never a label (FR-SHELL-052-AC2).
+// host name is in its tooltip, never a label (FR-SHELL-052-AC2). A panel that runs an agent has the agent's bar instead.
 export function MoltenHeaderLead({
     state,
     iconElem,
@@ -373,8 +372,24 @@ export function MoltenHeaderLead({
     localHostName,
     connBtnRef,
     preIcon,
+    viewModel,
 }: LeadProps) {
     const t = useT();
+    if (state.agentBar) {
+        return (
+            <>
+                <AgentBarLead
+                    state={state}
+                    connBtnRef={connBtnRef}
+                    account={<LeadAccount state={state} onlyOff />}
+                    check={<FailedCheck state={state} />}
+                    pill={<MoltenHeaderPill state={state} viewModel={viewModel} />}
+                />
+                <AgentHookOfferHost blockId={state.blockId} />
+                <TermUpdateHost blockId={state.blockId} />
+            </>
+        );
+    }
     const localSwitch = manageConnection && state.local && !state.preview && iconName != null;
     const icon = localSwitch ? (
         <div
@@ -414,50 +429,12 @@ export function MoltenHeaderLead({
             {/* In a narrow panel the context gives way first, then the pill: the title keeps its room. */}
             <div className="block-frame-default-header-iconview !max-w-[45%] !shrink-0 !overflow-hidden">
                 {icon}
-                {!state.title ? null : state.agentTitle && !state.preview ? (
-                    <button
-                        type="button"
-                        className="block-frame-view-type molten-header-title px-1"
-                        data-tip={state.titleHint}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            toggleCompanion(blockId);
-                        }}
-                        data-testid="agent-header-label"
-                    >
-                        {state.title}
-                        {state.lockedFor ? (
-                            <AgentNameLockMark
-                                name={state.lockedName}
-                                folder={state.lockedFor}
-                                className="ml-1 align-middle"
-                            />
-                        ) : null}
-                    </button>
-                ) : (
-                    <div className="block-frame-view-type molten-header-title">{state.title}</div>
-                )}
-                {state.title && state.account != null && !state.preview ? (
-                    <HeaderAccount blockId={blockId} account={state.account} />
-                ) : null}
-                {state.title && state.account == null && state.accountPart != null && !state.preview ? (
-                    <PaneHeaderAccount blockId={blockId} agent={state.accountPart.agent} />
-                ) : null}
+                {state.title ? <div className="block-frame-view-type molten-header-title">{state.title}</div> : null}
+                {state.title ? <LeadAccount state={state} /> : null}
             </div>
             {preIcon}
-            {state.context.length > 0 || state.remoteConnection || (state.model && !state.preview) ? (
+            {state.context.length > 0 || state.remoteConnection ? (
                 <div className="molten-header-context" data-role="molten-header-context">
-                    {!state.preview ? (
-                        <HeaderModelEffort
-                            blockId={blockId}
-                            model={state.model}
-                            modelTitle={state.modelTitle}
-                            modelUnavailable={state.modelUnavailable}
-                            effort={state.effort}
-                            effortTitle={state.effortTitle}
-                        />
-                    ) : null}
                     {state.remoteConnection ? (
                         <div
                             ref={connBtnRef}
@@ -500,7 +477,7 @@ function stopMultiInput(viewModel: ViewModel) {
 // The one pill, at the end of the context (before the end buttons), so it never moves the title or the context.
 export function MoltenHeaderPill({ state, viewModel }: { state: MoltenHeaderState; viewModel: ViewModel }) {
     const t = useT();
-    const pill = state.pill;
+    const pill: AgentBarPill = state.agentBar ? agentBarPill(state.agent, state.pill) : state.pill;
     if (pill == null || state.preview) {
         return null;
     }
@@ -510,8 +487,8 @@ export function MoltenHeaderPill({ state, viewModel }: { state: MoltenHeaderStat
     let actionLabel: string = null;
     switch (pill.kind) {
         case "waiting":
-            onAction = () => refocusNode(blockId);
-            actionLabel = t("notif.goToTerminal");
+            // The pill itself goes to the question, in the terminal or in the conversation.
+            onClick = () => refocusNode(blockId);
             break;
         case "missingworktree":
             onAction = () => unlinkWorktree(blockId);
@@ -531,6 +508,7 @@ export function MoltenHeaderPill({ state, viewModel }: { state: MoltenHeaderStat
         <div className="molten-header-pill" data-role="molten-header-pill">
             <Pill
                 label={pill.label}
+                short={pill.short}
                 tone={pill.tone}
                 title={pill.title}
                 dot={pill.dot}

@@ -10,14 +10,16 @@
 
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { atoms } from "@/app/store/global";
+import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
 import { currentNewViewChoices } from "../newview/new-view";
 import { openAddAccount, openTerminalOnAccount, reopenOnAccount } from "../settings/agent-accounts-actions";
 import { accountTagProps, agentOf, PaneAccountView } from "../settings/agent-accounts-model";
+import { accountMenuRequestAtom } from "../settings/agent-accounts-pane";
 import { paneAccountMenuItems } from "../settings/agent-accounts-pane-menu";
 import { AccountSignIn } from "../settings/agent-accounts-signin";
 import { useAgentAccounts } from "../settings/agent-accounts-store";
@@ -25,17 +27,24 @@ import { agentCommandOf } from "../sidebar/plus-menu-model";
 import { AccountOffMark, AccountTag } from "../suite/account-tag";
 import { openWorkspaceEditor } from "../workspace-edit";
 
-export function HeaderAccount({ blockId, account }: { blockId: string; account: PaneAccountView }) {
+// onlyOff: the bar of an agent's panel (#3159) names the account only when it is not the one its workspace uses. The menu
+// still opens from it when another surface asks (requestAccountMenu), drawn or not.
+export function HeaderAccount({
+    blockId,
+    account,
+    onlyOff,
+}: {
+    blockId: string;
+    account: PaneAccountView;
+    onlyOff?: boolean;
+}) {
     const t = useT();
     const list = useAgentAccounts();
     const ws = useAtomValue(atoms.workspace);
     const [open, setOpen] = useState(false);
+    const request = useAtomValue(accountMenuRequestAtom);
     const agent = agentOf(list, account.agent);
-    if (agent == null) {
-        return null;
-    }
-    const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-        e.stopPropagation();
+    const openMenu = (event: React.MouseEvent) => {
         setOpen(true);
         const items = paneAccountMenuItems({
             list,
@@ -53,9 +62,22 @@ export function HeaderAccount({ blockId, account }: { blockId: string; account: 
             },
             t,
         });
-        ContextMenuModel.getInstance().showContextMenu(items, anchoredMenuEvent(e, buttonMenuAnchor(e.currentTarget)), {
-            onClose: () => setOpen(false),
-        });
+        ContextMenuModel.getInstance().showContextMenu(items, event, { onClose: () => setOpen(false) });
+    };
+    const asked = request?.blockId === blockId ? request : null;
+    useEffect(() => {
+        if (asked == null || agent == null) {
+            return;
+        }
+        globalStore.set(accountMenuRequestAtom, null);
+        openMenu(anchoredMenuEvent({ type: "click", detail: 0 } as React.MouseEvent, asked.under));
+    }, [asked, agent]);
+    if (agent == null || (onlyOff && !account.framed)) {
+        return null;
+    }
+    const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        openMenu(anchoredMenuEvent(e, buttonMenuAnchor(e.currentTarget)));
     };
     return (
         <span className="molten-header-account-run">

@@ -11,6 +11,7 @@ import {
     headerBadge,
     linkActions,
     LinkInfo,
+    linksToSee,
     needsAgentStep,
     openRequestFor,
     readLinksGestureArgs,
@@ -52,6 +53,13 @@ describe("agent links model", () => {
         expect(headerBadge(block([link({ outdated: true, updateblocked: "writable" })]), 0)).toBe("broken");
         expect(headerBadge(block([link({ state: "stopped" })]), 0)).toBeNull();
         expect(headerBadge(block([link({ state: "broken" })]), 1)).toBe("waiting");
+    });
+
+    it("counts what the badge says of one: each link to repair and each waiting request (#3159)", () => {
+        expect(linksToSee(null, 0)).toBe(0);
+        expect(linksToSee(block([link({}), link({ key: "k2", state: "stopped" })]), 0)).toBe(0);
+        const broken = link({ key: "k2", state: "broken", controllable: false });
+        expect(linksToSee(block([link({}), broken], [link({ key: "k3", state: "reconnecting" })]), 1)).toBe(3);
     });
 
     it("shows the icon with an agent or a link only", () => {

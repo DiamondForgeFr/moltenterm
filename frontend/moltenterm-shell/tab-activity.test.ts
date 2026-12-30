@@ -239,7 +239,7 @@ describe("gated values (sysinfo chart, AC3)", () => {
 describe("working animations stand still when the view is not active (AC4)", () => {
     const read = (rel: string) => readFileSync(path.join(__dirname, rel), "utf8");
 
-    it("covers the tab dot, the header segment, the heat glow, the rail dot and the ring of Brokk's avatar", () => {
+    it("covers the tab dot, the header segment, the rail dot and the ring of Brokk's avatar", () => {
         // #473: they all move on the working beat, whose every rule needs data-mt-motion="live".
         const beatRules = [read("moltenterm-shell.css"), read("header/header.css")]
             .join("\n")
@@ -249,8 +249,6 @@ describe("working animations stand still when the view is not active (AC4)", () 
         for (const line of beatRules) {
             expect(line).toContain(':root[data-mt-motion="live"][data-mt-beat');
         }
-        const shell = read("moltenterm-shell.css");
-        expect(shell).toContain(':root[data-mt-motion="still"] .block.block-frame-default[data-mt-agent-state]::after');
         expect(read("state-mark.tsx")).toContain('running && "mt-beat-turn"');
         expect(read("agent-state-ui.tsx")).toContain("<StateMark");
         expect(read("tab-identity-ui.tsx")).toContain('working && "mt-beat-turn"');

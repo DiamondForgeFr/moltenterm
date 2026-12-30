@@ -43,10 +43,11 @@ describe("waiting question (FR-SHELL-052-AC3)", () => {
         expect(cut).toBe("🙂".repeat(47) + "…");
     });
 
-    it("is an amber pill with Go and the whole question on hover", () => {
+    it("has the whole question on hover, and no button of its own: the pill is the button (#3159)", () => {
         const long = "Claude needs your permission to run the command npm run build:all --watch";
         const pill = waitingPill(agent("waiting", long));
-        expect(pill).toMatchObject({ kind: "waiting", tone: "waiting", action: "Go", dot: true });
+        expect(pill).toMatchObject({ kind: "waiting", tone: "waiting", dot: true });
+        expect(pill.action).toBeUndefined();
         expect(pill.label).toBe(truncateQuestion(long));
         expect(pill.title).toContain(long);
     });

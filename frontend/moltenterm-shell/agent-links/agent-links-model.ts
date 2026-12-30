@@ -123,6 +123,16 @@ export function headerBadge(links: BlockLinks, waitingRequests: number): HeaderB
     return null;
 }
 
+// How many connections of a pane ask for the developer (#3159): what the badge above says of one, counted. The bar of an
+// agent's panel has no icon of its own for them, its Commands and options says the number.
+export function linksToSee(links: BlockLinks, waitingRequests: number): number {
+    let rtn = waitingRequests;
+    for (const agent of links?.agents ?? []) {
+        rtn += (agent.links ?? []).filter(linkNeedsRepair).length;
+    }
+    return rtn;
+}
+
 // The icon shows on a terminal holding an agent, or a MoltenTerm MCP link (an agent MoltenTerm did not detect).
 export function showLinksIcon(hasAgent: boolean, links: BlockLinks): boolean {
     return hasAgent || blockHasLinks(links);

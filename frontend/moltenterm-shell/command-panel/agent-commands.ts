@@ -382,6 +382,11 @@ export function agentTakesModes(agent: string): boolean {
     return agentTable(agent)?.modes === true;
 }
 
+// How the agent takes an effort level, null for one that takes none.
+export function effortStyleOf(agent: string): EffortStyle {
+    return agentTable(agent)?.effort ?? null;
+}
+
 // Claude Code's permission modes in its Shift+Tab order; the last two show only once the agent drew them (they
 // depend on how it was started).
 export const PermissionModes: { id: string; labelKey: string; optional?: boolean }[] = [

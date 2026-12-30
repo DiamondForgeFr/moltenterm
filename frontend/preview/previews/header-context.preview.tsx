@@ -102,9 +102,7 @@ const Scenes: Scene[] = [
 function stateOf(scene: Scene): MoltenHeaderState {
     return {
         blockId: `preview-${scene.key}`,
-        title: Narrow ? "Terminal" : "Ada",
-        titleHint: "",
-        agentTitle: false,
+        title: "Terminal",
         lockedFor: "",
         lockedName: "",
         local: true,
@@ -123,11 +121,6 @@ function stateOf(scene: Scene): MoltenHeaderState {
             ci: ciVerdictView(scene.ci),
             pr: scene.pr ? { number: 128, title: "Cart totals", url: "https://example.test/pull/128" } : undefined,
         }),
-        model: Narrow ? "" : "Opus",
-        modelTitle: "Opus",
-        modelUnavailable: false,
-        effort: Narrow ? "" : "high",
-        effortTitle: "high",
         pill: null,
         working: false,
         termHeader: false,

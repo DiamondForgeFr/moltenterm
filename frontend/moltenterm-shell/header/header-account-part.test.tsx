@@ -56,19 +56,12 @@ function state(fields: Partial<MoltenHeaderState>): MoltenHeaderState {
     return {
         blockId: "blk-1",
         title: "Flore · Claude Code",
-        titleHint: "",
-        agentTitle: true,
         lockedFor: "",
         lockedName: "",
         local: true,
         remoteConnection: "",
         remoteTitle: "",
         context: [],
-        model: "",
-        modelTitle: "",
-        modelUnavailable: false,
-        effort: "",
-        effortTitle: "",
         pill: null,
         working: false,
         termHeader: true,
@@ -95,7 +88,8 @@ function render(s: MoltenHeaderState) {
     );
 }
 
-const agent = (over: Partial<AgentStateInfo>) => ({ agent: "claude", started: 1764500000000, ...over }) as AgentStateInfo;
+const agent = (over: Partial<AgentStateInfo>) =>
+    ({ agent: "claude", started: 1764500000000, ...over }) as AgentStateInfo;
 
 describe("the account part of a pane header (#2702)", () => {
     it("is not mounted while no agent has two accounts: no list, no context, no pane read", () => {

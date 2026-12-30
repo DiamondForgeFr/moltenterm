@@ -36,10 +36,19 @@ function rectAnchor(el: Element): PanelAnchor {
     return { kind: "rect", left: r.left, top: r.top, right: r.right, bottom: r.bottom };
 }
 
+function blockElement(blockId: string): Element {
+    return document.querySelector(`[data-blockid="${CSS.escape(blockId)}"]`);
+}
+
+// The panel's Commands and options button: where what one of its rows opens hangs from.
+export function optionsButtonOf(blockId: string): Element {
+    return blockElement(blockId)?.querySelector(TriggerSelector) ?? null;
+}
+
 // The anchor of a panel opened from the keyboard or the palette: its header trigger, else its header, else the
 // panel's top right corner.
 export function defaultAnchor(blockId: string): PanelAnchor {
-    const block = document.querySelector(`[data-blockid="${CSS.escape(blockId)}"]`);
+    const block = blockElement(blockId);
     const trigger = block?.querySelector(TriggerSelector);
     if (trigger != null) {
         return rectAnchor(trigger);

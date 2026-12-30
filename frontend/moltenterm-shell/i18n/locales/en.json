@@ -2035,11 +2035,8 @@
         },
         "stateLine": "{name}: {state}",
         "modelTitle": "Model: {model}",
-        "modelClick": "Click to change the model",
         "modelUnavailable": "{model} is not available with this sign-in: choose another model",
-        "modelUnavailableClick": "Click to choose another model",
         "effortTitle": "Effort: {effort}",
-        "effortClick": "Click to change the effort level",
         "viaProvider": "{agent} via {provider}",
         "providerTitle": "{agent} sends its requests to {host}, not to {native}",
         "providerHostTitle": "{agent} sends its requests to {host}",
@@ -2583,8 +2580,6 @@
             "notThis": "Not this session?"
         },
         "started": "started {time}",
-        "guessedSuffix": "(guessed)",
-        "sessionLine": "Session: {title}",
         "noPromptYet": "(no prompt yet)",
         "viewName": "Companion",
         "startHere": "Start {name} here",
@@ -4490,7 +4485,62 @@
             "copied": "Link copied"
         }
     },
+    "agentBar": {
+        "name": {
+            "onBranch": "{name}, in {project}, on {branch}",
+            "inProject": "{name}, in {project}"
+        },
+        "model": {
+            "click": "Click to choose the model and the effort",
+            "inTerminal": "{agent} is told its model in its terminal",
+            "unknown": "{name} has not said which model it runs on yet",
+            "choose": "Model and effort of {name}",
+            "ownList": "{agent} only takes its model from its own list, which opens in the terminal.",
+            "inTheTerminal": "in the terminal"
+        },
+        "effort": {
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "very high",
+            "max": "maximum"
+        },
+        "effortName": {
+            "low": "Low",
+            "medium": "Medium",
+            "high": "High",
+            "xhigh": "Very high",
+            "max": "Maximum"
+        },
+        "state": {
+            "approval": "waits for your approval",
+            "answer": "waits for your answer",
+            "waits": "waits",
+            "go": "Click to go to its question"
+        },
+        "links": {
+            "one": "{count} agent connection to look at",
+            "other": "{count} agent connections to look at"
+        }
+    },
     "cmdpanel": {
+        "thisPanel": {
+            "title": "This panel",
+            "connection": "Connection",
+            "local": "local",
+            "carpet": "Store on the carpet",
+            "pinned": "pinned",
+            "relaunch": "Restart the terminal",
+            "relaunchDetail": "ends {name}",
+            "relaunchAsk": "{name} runs in this terminal. Restarting it ends the agent; its session stays in its history.",
+            "relaunchDo": "Restart"
+        },
+        "agentConnections": {
+            "label": "Agent connections",
+            "one": "{count} to look at",
+            "other": "{count} to look at"
+        },
+        "changeAccount": "Change account",
         "agent": {
             "interrupt": "Interrupt",
             "newConversation": "New conversation",
@@ -9057,7 +9107,6 @@
             "waiting": "Waiting",
             "asks": "{name} asks: {question}",
             "waitingForYou": "{name} is waiting for you",
-            "go": "Go",
             "error": "Error",
             "stoppedOnError": "{name} stopped on an error",
             "missingWorktree": "Missing worktree",
@@ -9086,7 +9135,6 @@
                 "clickForOptions": "Click for the session's options."
             },
             "terminal": "Terminal",
-            "onHost": "on {host}",
             "clickForCompanion": "Click for the agent companion ({shortcut})",
             "connectedTo": "Connected to {connection}",
             "connectedLocal": "Connected to this computer",

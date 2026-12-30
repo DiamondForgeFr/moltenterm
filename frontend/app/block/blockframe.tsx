@@ -21,7 +21,7 @@ import clsx from "clsx";
 import * as jotai from "jotai";
 import * as React from "react";
 import { useBlockAgentState } from "../../moltenterm-shell/agent-state-ui"; // MOLTENTERM-PATCH (#112)
-import { isDarkSurface } from "../../moltenterm-shell/dark-surface"; // MOLTENTERM-PATCH (#1341)
+import { useFrameGround } from "../../moltenterm-shell/header/agent-ground"; // MOLTENTERM-PATCH (#1341, #3159)
 import { CssTreeLoadedAtom } from "../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
 import { PanelArrivalEdge } from "../../moltenterm-shell/panel-motion/panel-arrival"; // MOLTENTERM-PATCH (#1349)
 import { openBlockBodyMenu } from "../../moltenterm-shell/split/split-body-menu"; // MOLTENTERM-PATCH (#370)
@@ -125,6 +125,7 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
     const iconColor = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "icon:color"));
     const noHeader = util.useAtomValueSafe(viewModel?.noHeader);
     const agentState = useBlockAgentState(preview ? null : nodeModel.blockId); // MOLTENTERM-PATCH (#112)
+    const ground = useFrameGround(nodeModel.blockId, viewModel, customBg, agentState, preview); // MOLTENTERM-PATCH (#3159)
     jotai.useAtomValue(CssTreeLoadedAtom); // MOLTENTERM-PATCH (#2846): a background with a URL draws once css-tree has loaded
 
     React.useEffect(() => {
@@ -166,7 +167,7 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
     const viewIconElem = getViewIconElem(viewIconUnion, iconColor);
     let innerStyle: React.CSSProperties = {};
     if (!preview) {
-        innerStyle = computeBgStyleFromMeta(customBg);
+        innerStyle = computeBgStyleFromMeta(ground.bg); // MOLTENTERM-PATCH (#3159)
     }
     const previewElem = <div className="block-frame-preview">{viewIconElem}</div>;
     const headerElem = (
@@ -184,7 +185,7 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
             })}
             data-blockid={nodeModel.blockId}
             data-mt-agent-state={agentState?.state} // MOLTENTERM-PATCH (#112): heat states (moltenterm-shell.css)
-            data-mt-dark-surface={isDarkSurface(customBg?.bg) || undefined} // MOLTENTERM-PATCH (#1341): stays dark in light
+            data-mt-dark-surface={ground.dark || undefined} // MOLTENTERM-PATCH (#1341, #3159): stays dark in light
             onClick={blockModel?.onClick}
             onPointerEnter={blockModel?.onPointerEnter}
             onFocusCapture={blockModel?.onFocusCapture}

@@ -40,14 +40,28 @@ export function armOnPointerLeave(guard: UnmagnifyGuard) {
     guard.disarmedUntil = 0;
 }
 
-export function HeaderCloseButton({ magnified, onClose, className }: HeaderCloseButtonProps) {
-    const t = useT();
+// The guard of a close button, whatever draws it (the bar of an agent's panel has its own, agent-bar.tsx).
+export function useCloseGuard(magnified: boolean, onClose: () => void) {
     const guardRef = useRef<UnmagnifyGuard>({ disarmedUntil: 0 });
     const wasMagnifiedRef = useRef(magnified);
     useLayoutEffect(() => {
         noteMagnifiedChange(guardRef.current, wasMagnifiedRef.current, magnified, Date.now());
         wasMagnifiedRef.current = magnified;
     }, [magnified]);
+    return {
+        onClick: () => {
+            if (!closeAllowed(guardRef.current, Date.now())) {
+                return;
+            }
+            onClose();
+        },
+        onPointerLeave: () => armOnPointerLeave(guardRef.current),
+    };
+}
+
+export function HeaderCloseButton({ magnified, onClose, className }: HeaderCloseButtonProps) {
+    const t = useT();
+    const guard = useCloseGuard(magnified, onClose);
     if (magnified) {
         return null;
     }
@@ -55,15 +69,10 @@ export function HeaderCloseButton({ magnified, onClose, className }: HeaderClose
         elemtype: "iconbutton",
         icon: "xmark-large",
         title: t("common.close"),
-        click: () => {
-            if (!closeAllowed(guardRef.current, Date.now())) {
-                return;
-            }
-            onClose();
-        },
+        click: guard.onClick,
     };
     return (
-        <span className="contents" onPointerLeave={() => armOnPointerLeave(guardRef.current)}>
+        <span className="contents" onPointerLeave={guard.onPointerLeave}>
             <IconButton decl={decl} className={className} />
         </span>
     );
