@@ -148,14 +148,12 @@ function FormView({ form, label, shown, onLink }: { form: LinkForm; label: strin
     const body = (
         <>
             <span className="mt-conv-md-label">{blank ? form.site : shown}</span>
+            {site !== "" || warning !== "" ? <span className="mt-conv-md-gap"> </span> : null}
             {site !== "" ? (
-                <>
-                    {" "}
-                    <span className="mt-conv-md-site">
-                        {site}
-                        <ArrowUpRight aria-hidden />
-                    </span>
-                </>
+                <span className="mt-conv-md-site">
+                    {site}
+                    <ArrowUpRight aria-hidden />
+                </span>
             ) : null}
             {warning !== "" ? (
                 <span className="mt-conv-md-warn">

@@ -99,7 +99,7 @@ describe("a pull request and a ticket in the agent's text", () => {
             `<span class="mt-conv-md-raw" aria-hidden="true">${Shop}/pull/412</span>`
         );
         expect(md(`[the fix (PR #412) of it](${Shop}/pull/412)`)).toMatch(
-            /the fix \(<span class="mt-conv-md-raw" aria-hidden="true">PR #412<\/span><a .*<\/a>\) of it/
+            /the fix \(<span class="mt-conv-md-raw" aria-hidden="true">PR #412<\/span><a [^]*<\/a>\) of it/
         );
     });
 

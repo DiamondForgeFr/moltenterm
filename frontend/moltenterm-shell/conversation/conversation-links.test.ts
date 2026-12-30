@@ -116,9 +116,9 @@ describe("a text that names another place than the one that opens", () => {
     });
 
     it("sees look-alike letters on either side", () => {
-        warns("github.com", "https://g\u0456thub.com/", "xn--gthub-n4a.com");
+        warns("github.com", "https://g\u0456thub.com/", "xn--gthub-n2e.com");
         warns("g\u0456thub.com", "https://github.com/x/y", "github.com/x/y");
-        warns("https://g\u0456thub.com", "https://g\u0456thub.com", "xn--gthub-n4a.com");
+        warns("https://g\u0456thub.com", "https://g\u0456thub.com", "xn--gthub-n2e.com");
         warns("github.\u0441om", "https://evil.example.net", "evil.example.net");
         warns("github.c\u00f3m", "https://evil.example.net", "evil.example.net");
         warns("\uff47ithub\uff0ecom", "https://evil.example.net", "evil.example.net");
