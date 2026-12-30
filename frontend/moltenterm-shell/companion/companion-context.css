@@ -335,6 +335,16 @@ button.mt-cctx-name:hover {
     line-height: 1.4;
 }
 
+/* The two answers of a question stay side by side: with no room beside the text, both go under it. */
+.mt-cctx-buttons {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+}
+
 .mt-cctx-make {
     padding-bottom: 6px;
 }
