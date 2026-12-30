@@ -954,16 +954,55 @@ describe("a message with images (AC-7, #3159)", () => {
         expect(f.draft().endsWith(`\n${later} `)).toBe(true);
     });
 
-    it("keeps no more images than a message holds when a text comes back over others", async () => {
+    it("loses no image when a full message comes back over another one, says so, and sends once enough are out", async () => {
         const f = await withImages(MaxImages);
         f.model.sendFromField();
         f.model.attach.addImagesFromGesture([pngBlob()]);
         await f.kept(1);
+        const [later] = f.marks();
         f.calls[0].answer(refusal("working"));
         await flush();
-        expect(f.images()).toHaveLength(MaxImages);
+        expect(f.images()).toHaveLength(MaxImages + 1);
         expect(f.images()[0].id).toBe("img1");
-        expect(f.marks()).toHaveLength(MaxImages);
+        expect(f.marks().at(-1)).toBe(later);
+        // Said with the refusal, which is what the writer reads first.
+        expect(f.notice()).toMatchObject({ reason: "working", images: MaxImages + 1 });
+
+        const whole = f.draft();
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+        expect(f.draft()).toBe(whole);
+        expect(f.notice()).toMatchObject({
+            reason: "imagetoomany",
+            localKey: "conversation.composer.imageNotSent",
+            images: MaxImages + 1,
+        });
+
+        f.model.edit(whole.replace(f.marks()[0], ""));
+        expect(f.notice()).toBeNull();
+        f.model.sendFromField();
+        expect(f.calls[1].req.images).toHaveLength(MaxImages);
+        expect(f.dropped).toEqual(["img1"]);
+    });
+
+    it("knows a message in the session by what was sent, without the slot the writer pasted", async () => {
+        const f = makeFixture();
+        f.model.edit(`from a page${ImageSlot} see it`);
+        f.model.sendFromField();
+        expect(f.calls[0].req.text).toBe("from a page see it");
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.observe(conversation(echo("user", "from a page see it", 100520)));
+        expect(f.pending()).toHaveLength(0);
+    });
+
+    it("has nothing to send in a pasted slot alone", () => {
+        const f = makeFixture();
+        f.model.edit(` ${ImageSlot} `);
+        expect(f.control()).toEqual({ send: null, stop: null });
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(0);
+        expect(f.pending()).toHaveLength(0);
     });
 
     it("keeps the images when a text comes from outside, and takes no mark that means nothing", async () => {

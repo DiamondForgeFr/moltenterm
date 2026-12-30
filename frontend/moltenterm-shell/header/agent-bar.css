@@ -74,7 +74,8 @@
     flex: 0 2 auto;
     padding: 1px 6px;
     background: color-mix(in srgb, var(--mt-state-warning) 14%, transparent);
-    color: var(--mt-state-warning);
+    /* The words of a tinted fill, as a pill's (header.css). */
+    color: color-mix(in srgb, var(--mt-state-warning) 70%, var(--mt-tone-ink, var(--mt-state-warning)));
     font-size: var(--mt-text-11);
 }
 

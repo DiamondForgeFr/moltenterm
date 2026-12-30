@@ -30,11 +30,12 @@ import type { ConversationState } from "../conversation-model";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
 import { echoText, findEchoes } from "./composer-echo";
-import { marksOf, textToSend, withoutMarks } from "./composer-marks";
+import { marksOf, textToSend, wordsSent } from "./composer-marks";
 import {
     ConversationKind,
     ConversationSendRequest,
     ConversationSendResult,
+    MaxImages,
     MaxMessageChars,
     StopResult,
 } from "./composer-types";
@@ -153,6 +154,8 @@ export type ComposerNotice = {
     messagetext?: ServerText;
     // A key of the window's own words, for what no server sentence says.
     localKey?: string;
+    // How many images the message holds: above what one message may, the notice says how many to take out.
+    images?: number;
     offer: NoticeOffer;
     // The text was typed into the agent's prompt, where it waits, but not sent.
     typed: boolean;
@@ -296,7 +299,7 @@ export class ComposerModel {
             }
             const busy = get(this.busyAtom) || get(this.stoppingAtom);
             const staging = get(this.attach.imagesAtom).some((image) => image.id === "");
-            const written = get(this.draftAtom).trim() !== "";
+            const written = textToSend(get(this.draftAtom)).trim() !== "";
             return {
                 send: written || get(this.busyAtom) ? { disabled: busy || staging } : null,
                 stop: facts.working ? { disabled: busy } : null,
@@ -457,10 +460,24 @@ export class ComposerModel {
             return;
         }
         const text = this.read(this.draftAtom).trim();
-        if (text === "") {
+        const sent = textToSend(text).trim();
+        if (sent === "") {
             return;
         }
-        if (charCount(text) > MaxMessageChars) {
+        if (this.attach.images().length > MaxImages) {
+            this.say({
+                reason: "imagetoomany",
+                message: "Nothing was sent.",
+                localKey: "conversation.composer.imageNotSent",
+                images: this.attach.images().length,
+                offer: "",
+                typed: false,
+                pasted: false,
+                run: facts.run,
+            });
+            return;
+        }
+        if (charCount(sent) > MaxMessageChars) {
             this.say({
                 reason: "toolong",
                 message: `This message is longer than ${MaxMessageChars} characters: shorten it. Nothing was typed.`,
@@ -475,12 +492,14 @@ export class ComposerModel {
         this.sequence++;
         const id = `m${this.sequence}`;
         const held = this.attach.takeImages();
-        const norm = echoText(withoutMarks(text));
+        // From what wavesrv is given, not from the draft: the record holds what was typed, without a slot the writer pasted.
+        const norm = echoText(wordsSent(sent));
         this.write(this.pendingAtom, [
             ...this.pending(),
             { id, text, norm, phase: "sending", sentAt: 0, run: facts.run, kind: "", images: held },
         ]);
         this.writeDraft("");
+        this.attach.closePicker();
         this.write(this.noticeAtom, null);
         this.write(this.busyAtom, true);
         noteSent(this.blockId);
@@ -489,7 +508,7 @@ export class ComposerModel {
             result = await this.deps.send({
                 blockid: this.blockId,
                 agent: facts.agent,
-                text: textToSend(text),
+                text: sent,
                 images: held.length > 0 ? held.map((i) => i.id) : undefined,
                 runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,
@@ -517,6 +536,7 @@ export class ComposerModel {
                 reason: result.reason ?? "refused",
                 message: result.message ?? "",
                 messagetext: result.messagetext,
+                images: this.attach.images().length,
                 offer: offerOf(result.offer),
                 typed: result.typed === true,
                 pasted: result.pasted === true,
@@ -540,10 +560,11 @@ export class ComposerModel {
         }
     }
 
-    // The refused text comes back with its images, before what the writer began meanwhile: nothing they wrote is lost.
+    // The refused text comes back with its images, before what the writer began meanwhile: nothing they wrote is lost. Together
+    // they may hold more images than one message does: all of them stay, and the writer says which go (ComposerNotice.images).
     private giveBack(text: string) {
         const meanwhile = this.read(this.draftAtom);
-        this.writeDraft(this.attach.withinLimit(meanwhile.trim() === "" ? text : `${text}\n${meanwhile}`));
+        this.writeDraft(meanwhile.trim() === "" ? text : `${text}\n${meanwhile}`);
     }
 
     private expire(id: string) {

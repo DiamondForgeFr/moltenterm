@@ -8,15 +8,16 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type ShownConversation, showConversation } from "./look-fixture";
 import {
     conversationInFront,
     focusConversation,
     focusLook,
     handOverFocus,
     registerConversationFocus,
+    showTerminalOf,
     takePendingFocus,
 } from "./look-focus";
-import { runKey } from "./look-model";
 import { LookStore } from "./look-store";
 
 const m = vi.hoisted(() => ({
@@ -39,38 +40,12 @@ vi.mock("../agent-state-store", () => ({ AgentStates: { getInstance: () => ({ bl
 const Blk = "b1";
 const Other = "b2";
 
-type Fixture = {
-    store: LookStore;
-    chosen: PrimitiveAtom<unknown>;
-    focused: PrimitiveAtom<{ data: { blockId: string } }>;
-};
+type Fixture = ShownConversation & { focused: PrimitiveAtom<{ data: { blockId: string } }> };
 
-// A terminal whose conversation is ready: wanted, and wavesrv says its session is there.
 async function makeFixture(): Promise<Fixture> {
-    const chosen = atom("conversation" as unknown) as PrimitiveAtom<unknown>;
-    const run = atom(runKey({ agent: "claude", started: 1, hooked: true }));
-    const store = new LookStore(
-        {
-            call: async () => ({ blockid: Blk, status: "available" }),
-            subscribe: () => () => {},
-            write: async () => {},
-            subscribeClose: () => () => {},
-        },
-        {
-            previewAtom: atom(true),
-            openAsAtom: atom([] as string[]),
-            chosenAtom: () => chosen,
-            connectionAtom: () => atom(""),
-            runKeyAtom: () => run,
-            activityAtom: () => atom(""),
-        }
-    );
-    (LookStore as unknown as { instance: LookStore }).instance = store;
     const focused = atom({ data: { blockId: Blk } }) as PrimitiveAtom<{ data: { blockId: string } }>;
     m.layout = { focusedNode: focused };
-    store.watch(Blk);
-    await vi.waitFor(() => expect(store.state(Blk).displayed).toBe("conversation"), { timeout: 30000 });
-    return { store, chosen, focused };
+    return { ...(await showConversation(Blk, "claude")), focused };
 }
 
 beforeEach(() => {
@@ -120,6 +95,25 @@ describe("where the keyboard goes after the developer chose a look", () => {
         focusLook(Blk, "terminal");
         focusLook(Blk, "conversation");
         expect(m.giveFocus).toHaveBeenCalledTimes(1);
+        expect(takePendingFocus(Blk, "terminal")).toBe(false);
+    });
+});
+
+describe("what waits for the developer in the terminal itself (#3159)", () => {
+    it("brings the terminal in front of the conversation, with the keyboard", async () => {
+        const f = await makeFixture();
+        showTerminalOf(Blk);
+        expect(f.write.mock.calls).toEqual([[Blk, "terminal"]]);
+        expect(takePendingFocus(Blk, "terminal")).toBe(true);
+    });
+
+    it("changes nothing when the terminal is in front already, nor in a terminal without a conversation", async () => {
+        const f = await makeFixture();
+        globalStore.set(f.chosen, "terminal");
+        showTerminalOf(Blk);
+        showTerminalOf("another");
+        expect(f.write).not.toHaveBeenCalled();
+        expect(m.giveFocus).not.toHaveBeenCalled();
         expect(takePendingFocus(Blk, "terminal")).toBe(false);
     });
 });

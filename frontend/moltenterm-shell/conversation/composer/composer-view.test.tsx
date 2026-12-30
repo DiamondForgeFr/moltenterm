@@ -12,11 +12,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { I18nModel, t } from "../../i18n/i18n";
 import { ConversationState, emptyConversation } from "../conversation-model";
+import { MarkPreview } from "../image-mark";
 import type { DraftImage, PickerState } from "./composer-attach";
 import { pickedWords } from "./composer-field";
 import { PickerRows } from "./composer-lists";
 import { markOf, marksOf } from "./composer-marks";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, NoGate } from "./composer-model";
+import { MaxImages } from "./composer-types";
 import { ComposerView } from "./composer-view";
 
 const Idle: ComposerFacts = { agent: "claude", name: "Jules", working: false, waiting: false, run: "claude|1|1" };
@@ -645,8 +647,36 @@ describe("the images in the text (AC-7, #3159)", () => {
     });
 
     it("says a mark the arrows stopped on, and how it goes", () => {
-        expect(pickedWords(t, 2, "")).toBe("Image 2. Delete takes it out of the message.");
-        expect(pickedWords(t, 2, "cart.png")).toBe("Image 2, cart.png. Delete takes it out of the message.");
+        expect(pickedWords(t, 2, "")).toBe("Image 2. Enter shows it full size, Delete takes it out of the message.");
+        expect(pickedWords(t, 2, "cart.png")).toBe(
+            "Image 2, cart.png. Enter shows it full size, Delete takes it out of the message."
+        );
+    });
+
+    it("says under a refusal how many images are too many, and nothing of it for a message that holds its number", () => {
+        const { model } = makeModel();
+        notice(model, { message: "Claude Code is working.", images: MaxImages + 2 });
+        const html = draw(model);
+        expect(html).toContain("Claude Code is working.");
+        expect(html).toContain("The message holds 12 images, 10 at most: take 2 out, then send it.");
+        notice(model, { reason: "imagetoomany", localKey: "conversation.composer.imageNotSent", images: 11 });
+        const alone = draw(model);
+        expect(alone).toContain(">Nothing was sent.</span>");
+        expect(alone).toContain("take 1 out");
+        notice(model, { images: MaxImages });
+        expect(draw(model)).not.toContain("composer-notice-over");
+        notice(model, {});
+        expect(draw(model)).not.toContain("composer-notice-over");
+    });
+
+    it("says what shows the image full size: the key for the keyboard, the click for the pointer", async () => {
+        const caption = (byKey: boolean) =>
+            renderToStaticMarkup(<MarkPreview n={1} src="blob:invented-1" name="cart.png" byKey={byKey} />);
+        expect(caption(true)).toContain("Enter: enlarge");
+        expect(caption(false)).toContain("click: enlarge");
+        I18nModel.getInstance().setLanguageSetting("fr");
+        await I18nModel.getInstance().whenReady();
+        expect(caption(true)).toContain("Entrée\u00a0: en grand");
     });
 
     it("draws the images of a message on its way at their place in its words, reached by the keyboard", () => {

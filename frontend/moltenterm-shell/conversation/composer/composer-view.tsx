@@ -30,10 +30,11 @@ import { FocusHandoff } from "./composer-handoff";
 import { EnlargedImage } from "./composer-images";
 import { keyIntent } from "./composer-keys";
 import { optionId } from "./composer-list-id";
-import { isMark, markKeyIntent, marksOf, textToCopy, type PickedMark } from "./composer-marks";
+import { isMark, isPickedMark, markKeyIntent, marksOf, textToCopy, type PickedMark } from "./composer-marks";
 import { ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
 import { PermissionSlot } from "./composer-permission";
 import { QuestionCard } from "./composer-question";
+import { MaxImages } from "./composer-types";
 import "./composer.css";
 
 const PickerList = lazy(() => import("./composer-lists").then((m) => ({ default: m.PickerList })));
@@ -99,6 +100,20 @@ function leftLine(t: Say, notice: ComposerNotice, name: string): { testid: strin
         return { testid: "composer-notice-typed", text: t("conversation.composer.typed", { name }) };
     }
     return null;
+}
+
+// What a message that holds more images than one may says of them, whatever it is being told about: nothing goes before the
+// writer chose which ones stay.
+function overLine(t: Say, notice: ComposerNotice): string {
+    const over = (notice.images ?? 0) - MaxImages;
+    if (over <= 0) {
+        return "";
+    }
+    return t("conversation.composer.imageOver", {
+        n: String(notice.images),
+        max: String(MaxImages),
+        over: String(over),
+    });
 }
 
 function Sent({
@@ -186,6 +201,7 @@ function Notice({
 }) {
     const t = useT();
     const left = leftLine(t, notice, name);
+    const over = overLine(t, notice);
     return (
         <Callout
             tone="warning"
@@ -199,6 +215,7 @@ function Notice({
             <span className="mt-composer-notice-text">
                 <span data-testid="composer-notice-text">{noticeText(t, notice)}</span>
                 {left != null ? <span data-testid={left.testid}>{left.text}</span> : null}
+                {over !== "" ? <span data-testid="composer-notice-over">{over}</span> : null}
             </span>
             <span className="mt-composer-actions">
                 {notice.offer === "clear" ? (
@@ -527,15 +544,29 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         model.edit(el.value, el.selectionStart);
         model.attach.followCaretFromGesture(el.value, el.selectionStart);
     };
+    const isPicked = (el: HTMLTextAreaElement) =>
+        isPickedMark({ start: el.selectionStart, end: el.selectionEnd }, picked);
+    // The caret goes back beside the mark the arrows stopped on: left as the selection, the image would go with the next letter,
+    // or with what comes in, and the picture that says so would be gone by then.
+    const leaveMark = () => {
+        const el = field.current;
+        if (el != null && isPicked(el)) {
+            el.setSelectionRange(picked.back, picked.back);
+        }
+        setPicked(null);
+    };
     const onSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
         const el = e.currentTarget;
-        if (picked != null && (el.selectionStart !== picked.from || el.selectionEnd !== picked.to)) {
-            setPicked(null);
+        // On a mark there is no word being written.
+        if (isPicked(el)) {
+            model.attach.closePicker();
+            return;
         }
+        setPicked(null);
         model.attach.followCaretFromGesture(el.value, el.selectionStart);
     };
     const onBlur = () => {
-        setPicked(null);
+        leaveMark();
         model.attach.closePicker();
     };
     // What is copied is words anywhere else ("[Image 1]"), and the images themselves in this field.
@@ -561,11 +592,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     };
     const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
         const el = e.currentTarget;
-        // What is pasted goes beside the mark the arrows stopped on: it never takes an image out by itself.
-        if (picked != null) {
-            el.setSelectionRange(picked.back, picked.back);
-            setPicked(null);
-        }
+        leaveMark();
         const own = fieldTextOf(e.clipboardData, model.blockId);
         if (own !== "") {
             e.preventDefault();
@@ -604,6 +631,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             return;
         }
         e.preventDefault();
+        leaveMark();
         model.attach.addImagesFromGesture(files);
     };
     const onChooseOption = (index: number) => {
@@ -675,6 +703,11 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             setPicked(beside.picked);
             return;
         }
+        if (beside.kind === "open") {
+            e.preventDefault();
+            model.attach.openViewer(beside.mark);
+            return;
+        }
         if (beside.kind === "leave") {
             el.setSelectionRange(beside.pos, beside.pos);
             setPicked(null);
@@ -683,7 +716,10 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             return;
         }
         e.preventDefault();
-        model.sendFromField();
+        // A key held down sends once, on its way down: held on a mark, it opens the image, closes it from there, and comes back here.
+        if (!e.repeat) {
+            model.sendFromField();
+        }
     };
     const onSendClick = () => {
         model.sendFromField();

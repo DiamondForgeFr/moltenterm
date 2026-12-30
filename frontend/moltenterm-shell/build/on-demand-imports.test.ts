@@ -78,6 +78,7 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../lazy/markdown-lazy.tsx", "@/app/element/markdown"],
         ["../lazy/markdown-lazy.tsx", "../boss/brokk-markdown"],
         ["../companion/companion-view.tsx", "./companion-dashboard"],
+        ["../companion/companion-view.tsx", "./companion-no-session"],
         ["../releases/release-notes-host.tsx", "./release-notes-window"],
         // The sign-in sheet of an AI account (#2904): the terminal and browser it hosts load with the first sign-in.
         ["../settings/agent-accounts-signin-sheet-host.tsx", "./agent-accounts-signin-sheet"],

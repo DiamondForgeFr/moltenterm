@@ -5,6 +5,7 @@
 // does next (FR-SHELL-048). The command panel's Agent section and the bar's model and effort choice (#3159) share it: the
 // same refusals, the same question before an unsent draft is cleared.
 
+import { showTerminalOf } from "../conversation/look-focus";
 import {
     type AgentCommandHandlers,
     EffortAction,
@@ -40,6 +41,11 @@ export async function runAgentAction(
         model: opts.model || undefined,
         confirmeddraft: opts.confirmedDraft || undefined,
     });
+    // A model command with no model opens the CLI's own list in its terminal, whichever button led to it (the menu's last row,
+    // "Clear and send", "Open the model list"): behind the conversation it would wait for an answer nobody sees.
+    if (action === ModelAction && !opts.model && result?.result === "sent") {
+        showTerminalOf(target.blockId);
+    }
     return feedbackFor(
         result,
         action,

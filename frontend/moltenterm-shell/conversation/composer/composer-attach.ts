@@ -19,7 +19,7 @@ import { arrayToBase64 } from "@/util/util";
 import { Atom, atom, PrimitiveAtom } from "jotai";
 import { t } from "../../i18n/i18n";
 import type { ServerText } from "../../i18n/server-text";
-import { keepMarks, MarkCount, markOf, marksOf, marksToInsert, placeOfMark } from "./composer-marks";
+import { isMark, keepMarks, MarkCount, markOf, marksOf, marksToInsert, placeOfMark } from "./composer-marks";
 import {
     AddEntry,
     PickerKind,
@@ -88,6 +88,8 @@ export type AttachSaid = {
     message: string;
     messagetext?: ServerText;
     localKey?: string;
+    // How many images the message holds, for a problem of their number.
+    images?: number;
 };
 
 export type PickerEntry = MentionFile | SlashCommandInfo | AddEntry;
@@ -256,6 +258,7 @@ export class AttachModel {
             reason: "imagetoomany",
             message: `A message holds ${MaxImages} images at most.`,
             localKey: "conversation.composer.imageTooMany",
+            images: this.images().length,
         });
     }
 
@@ -339,8 +342,11 @@ export class AttachModel {
         });
         const draft = this.draft();
         const { start, end } = this.editor?.selection() ?? { start: draft.length, end: draft.length };
+        // Words that are selected give their place, as to a paste. An image never does, and neither does what the writer selected
+        // while a page was being captured.
+        const from = late || isMark(draft.slice(start, end)) ? end : start;
         const marks = images.map((image) => image.mark);
-        this.splice(start, end, marksToInsert(marks, draft.slice(end)), late);
+        this.splice(from, end, marksToInsert(marks, draft.slice(end)), late);
         images.forEach((image, i) => {
             this.chain = this.chain.then(() => this.keepImage(image.mark, added[i].file));
         });
@@ -464,12 +470,6 @@ export class AttachModel {
     // A message that was refused gives its images back: its text, which comes next, holds their marks.
     restoreImages(images: DraftImage[]) {
         this.write(this.heldAtom, [...images, ...this.read(this.heldAtom)]);
-    }
-
-    // The text that comes back, before the one begun meanwhile, with the images a message may hold.
-    withinLimit(text: string): string {
-        const over = new Set(marksOf(text).slice(MaxImages));
-        return over.size === 0 ? text : keepMarks(text, (mark) => !over.has(mark));
     }
 
     // The copies of these images are no longer needed: the session shows them, or the message left without them.
@@ -644,7 +644,8 @@ export class AttachModel {
         }
     }
 
-    // The field lost the keyboard: the list closes, and opens again for the same word when the writer comes back to it.
+    // The field lost the keyboard, or its message left: the list closes, and opens again for the same word when the writer comes
+    // back to it.
     closePicker() {
         if (this.read(this.pickerAtom) != null) {
             this.closeWord();
@@ -661,11 +662,16 @@ export class AttachModel {
         this.closeWord();
     }
 
-    // Enter and Tab choose the highlighted entry, except for a command typed out whole: Enter then sends it.
+    // Enter and Tab choose the highlighted entry, except for a command typed out whole: Enter then sends it. Inside a message a
+    // word that starts with "/" is most often a path ("the 404 on /image"), and Enter means "send": it adds an image or a page
+    // only once the writer went to one in the list.
     pickerTakesEnter(): boolean {
         const picker = this.read(this.pickerAtom);
         const entry = visibleOf(picker)[picker?.index ?? 0];
         if (picker == null || entry == null || !choosable(entry)) {
+            return false;
+        }
+        if (picker.kind === "slash" && picker.token.from > 0 && picker.moved !== true) {
             return false;
         }
         return !("source" in entry && entry.name === `/${picker.token.query}`);

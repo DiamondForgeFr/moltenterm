@@ -85,6 +85,11 @@ export function textToSend(text: string): string {
     return text.replace(Slots, "").replace(Marks, ImageSlot);
 }
 
+// The words of a text that was sent (textToSend), its images out: what the session's record of it is compared with.
+export function wordsSent(sent: string): string {
+    return sent.replace(Slots, "");
+}
+
 // The text as another application is given it: a mark reads as words there, never as a blank.
 export function textToCopy(text: string, words: (mark: string) => string): string {
     return text.replace(Marks, (mark) => words(mark));
@@ -120,6 +125,11 @@ export function placeOfMark(text: string, mark: string): MarkRange {
 // A mark the arrows stopped on: it is the selection of the field, and `back` is where the caret came from.
 export type PickedMark = MarkRange & { back: number };
 
+// The selection of the field is still the mark the arrows stopped on.
+export function isPickedMark(selection: { start: number; end: number }, picked: PickedMark): boolean {
+    return picked != null && selection.start === picked.from && selection.end === picked.to;
+}
+
 export type MarkKeyFacts = {
     key: string;
     shiftKey?: boolean;
@@ -130,30 +140,38 @@ export type MarkKeyFacts = {
     keyCode?: number;
 };
 
-export type MarkKeyIntent = { kind: "pick"; picked: PickedMark } | { kind: "leave"; pos: number } | { kind: "none" };
+export type MarkKeyIntent =
+    | { kind: "pick"; picked: PickedMark }
+    | { kind: "leave"; pos: number }
+    | { kind: "open"; mark: string }
+    | { kind: "none" };
 
 const NoIntent: MarkKeyIntent = { kind: "none" };
 const ComposingKeyCode = 229;
 
 // What a key does beside a mark, before the field does what it does with every key. An arrow stops on the mark (pick), and the
-// next one passes it, which the field does by itself: it leaves a selection by the side of the arrow. A key that writes leaves
-// the mark first, since it would replace the selection, and so the image. A delete takes the selection, as it takes a letter.
+// next one passes it, which the field does by itself: it leaves a selection by the side of the arrow. Enter shows the image it
+// stopped on full size, as a click does, and sends nothing. A key that writes leaves the mark first, since it would replace the
+// selection, and so the image. A delete takes the selection, as it takes a letter.
 export function markKeyIntent(
     e: MarkKeyFacts,
     text: string,
     selection: { start: number; end: number },
     picked: PickedMark
 ): MarkKeyIntent {
-    if (picked != null && selection.start === picked.from && selection.end === picked.to) {
+    const composing = e.isComposing === true || e.keyCode === ComposingKeyCode;
+    if (isPickedMark(selection, picked)) {
+        if (e.key === "Enter" && !composing && e.shiftKey !== true && e.altKey !== true) {
+            return { kind: "open", mark: picked.mark };
+        }
         const writes =
-            e.isComposing === true ||
-            e.keyCode === ComposingKeyCode ||
+            composing ||
             e.key === "Dead" ||
-            (e.key === "Enter" && e.shiftKey === true) ||
+            e.key === "Enter" ||
             (Array.from(e.key).length === 1 && e.ctrlKey !== true && e.metaKey !== true);
         return writes ? { kind: "leave", pos: picked.back } : NoIntent;
     }
-    if (selection.start !== selection.end || e.isComposing === true || e.keyCode === ComposingKeyCode) {
+    if (selection.start !== selection.end || composing) {
         return NoIntent;
     }
     if (e.shiftKey === true || e.altKey === true || e.ctrlKey === true || e.metaKey === true) {

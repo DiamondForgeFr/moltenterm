@@ -16,7 +16,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "rea
 import { AgentHookOffers } from "../agent-hooks-store";
 import { AgentStartConfirm } from "../agent-start/agent-start-confirm";
 import { mayStart, StartPrompt } from "../agent-start/agent-start-model";
-import { agentProviderName } from "../agent-state-model";
+import { agentProviderName, type AgentStateInfo } from "../agent-state-model";
 import { useBlockAgentState } from "../agent-state-ui";
 import { CodingAgentModel } from "../coding-agent/coding-agent";
 import { EmptyState, EmptyStateAction } from "../empty-state";
@@ -334,12 +334,14 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
     }
     if (error && view == null) {
         return (
-            <EmptyState
-                icon="triangle-exclamation"
-                title={t("companion.unavailable")}
-                hint={t("companion.unavailableHint")}
-                details={error}
-            />
+            <WithAgent view={view} agentState={agentState}>
+                <EmptyState
+                    icon="triangle-exclamation"
+                    title={t("companion.unavailable")}
+                    hint={t("companion.unavailableHint")}
+                    details={error}
+                />
+            </WithAgent>
         );
     }
     // The plan usage stays in view while the companion asks which session is the terminal's (v7 D4).
@@ -386,35 +388,36 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
     }
     if (message != null) {
         const withUsage = view?.status === "searching" && usage != null;
-        const empty = (
-            <EmptyState
-                icon={StatusIcons[view?.status] ?? "book-open"}
-                loading={view?.status == null || view.status === "loading"}
-                title={message.title}
-                hint={message.detail}
-                secondary={
-                    view?.status === "searching"
-                        ? {
-                              label: t("companion.chooseSession"),
-                              onClick: () => setHistory(true),
-                              testId: "companion-history-open",
-                          }
-                        : null
-                }
-                details={message.raw}
-            >
-                <IntegrationNotice view={view} />
-                {integrationDetails ? (
-                    <IntegratedBadge
-                        onOpen={() => setIntegrationOpen(true)}
-                        persistent={!isIntegrated(view) && hookOffer?.persistent === true}
-                    />
-                ) : null}
-                {/* The plan usage section above already stands for usage while it shows. */}
-                {withUsage ? null : <UsageButton view={view} variant="button" />}
-            </EmptyState>
+        return (
+            <WithAgent view={view} agentState={agentState} usage={withUsage ? usage : null}>
+                <EmptyState
+                    icon={StatusIcons[view?.status] ?? "book-open"}
+                    loading={view?.status == null || view.status === "loading"}
+                    title={message.title}
+                    hint={message.detail}
+                    secondary={
+                        view?.status === "searching"
+                            ? {
+                                  label: t("companion.chooseSession"),
+                                  onClick: () => setHistory(true),
+                                  testId: "companion-history-open",
+                              }
+                            : null
+                    }
+                    details={message.raw}
+                >
+                    <IntegrationNotice view={view} />
+                    {integrationDetails ? (
+                        <IntegratedBadge
+                            onOpen={() => setIntegrationOpen(true)}
+                            persistent={!isIntegrated(view) && hookOffer?.persistent === true}
+                        />
+                    ) : null}
+                    {/* The plan usage section above already stands for usage while it shows. */}
+                    {withUsage ? null : <UsageButton view={view} variant="button" />}
+                </EmptyState>
+            </WithAgent>
         );
-        return withUsage ? <WithUsage usage={usage}>{empty}</WithUsage> : empty;
     }
     // The Arrange button is not drawn while the mode lasts (the hero's bar holds the mode's own, #2666): the focus goes back
     // to it once it is drawn again.
@@ -479,6 +482,36 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
 
 // The dashboard (#2441): the hero, the blocks' flow and the arranging mode, loaded on demand, out of the startup bundle.
 const CompanionDashboard = lazy(() => import("./companion-dashboard").then((m) => ({ default: m.CompanionDashboard })));
+
+// The main agent's card without a session (#3159), loaded on demand too.
+const CompanionNoSession = lazy(() =>
+    import("./companion-no-session").then((m) => ({ default: m.CompanionNoSession }))
+);
+
+// What the companion says when there is no session to show, under the card of the agent that runs: its branch, its checks,
+// its pull request and its folder do not wait for a session. The message itself never waits for the card.
+function WithAgent({
+    view,
+    agentState,
+    usage,
+    children,
+}: {
+    view: CompanionView;
+    agentState: AgentStateInfo;
+    usage?: React.ReactNode;
+    children: React.ReactNode;
+}) {
+    if (!agentState?.agent) {
+        return <WithUsage usage={usage}>{children}</WithUsage>;
+    }
+    return (
+        <Suspense fallback={children}>
+            <CompanionNoSession view={view} agentState={agentState} usage={usage}>
+                {children}
+            </CompanionNoSession>
+        </Suspense>
+    );
+}
 
 function WithUsage({ usage, children }: { usage: React.ReactNode; children: React.ReactNode }) {
     if (usage == null) {

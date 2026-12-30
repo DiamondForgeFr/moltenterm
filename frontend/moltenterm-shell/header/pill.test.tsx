@@ -40,7 +40,8 @@ describe("Pill (FR-SHELL-052, DS-SHELL-093)", () => {
         expect(rule(headerCss, ".molten-pill.is-danger .molten-pill-dot")).toContain("rotate(45deg)");
         const danger = rule(headerCss, ".molten-pill.is-danger");
         expect(danger).toContain("color-mix(in srgb, var(--mt-state-error) 15%, transparent)");
-        expect(danger).toContain("color: var(--mt-danger-text);");
+        // The words' contrast on these fills, in both themes, is agent-bar-contrast.test.ts.
+        expect(danger).toContain("color: color-mix(in srgb, var(--mt-danger-text) 70%, var(--mt-tone-ink,");
         expect(rule(headerCss, ".molten-pill-dot")).toContain("width: 6px;");
     });
 

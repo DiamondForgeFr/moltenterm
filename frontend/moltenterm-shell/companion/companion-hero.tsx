@@ -78,13 +78,56 @@ export type CompanionHeroProps = {
 };
 
 // The state on the heat scale, the mark the agent wears in the side panel too (#3159).
-function heroState(row: AgentRow): StateMarkKind {
+export function heroState(row: AgentRow): StateMarkKind {
     return row.state === "running" ? "running" : agentStateMark(row.state);
+}
+
+// What the block of the main agent says of it by its edges: the turning light at work, the violet border while it waits.
+export function heroAgent(state: StateMarkKind): "running" | "waiting" | "idle" {
+    return state === "running" || state === "waiting" ? state : "idle";
+}
+
+// Who the main agent is: its portrait with the tool's logo, its name, its tool and its state, then what the session adds.
+export function HeroIdentity({
+    row,
+    agent,
+    since = "",
+    children,
+}: {
+    row: AgentRow;
+    // The agent's id, whose logo the portrait wears.
+    agent: string;
+    // How long it has been at work.
+    since?: string;
+    children?: React.ReactNode;
+}) {
+    const name = mainName(row);
+    const tool = row.first ? (row.tool ?? "") : "";
+    const state = heroState(row);
+    return (
+        <div className="mt-cdash-id-head">
+            <AgentPortrait initial={initialOf(name)} agent={agent} mark={state} size="lg" />
+            <div className="mt-cdash-names">
+                <div className="mt-cdash-name-line">
+                    <span className="mt-cdash-name" data-testid="companion-agent-main">
+                        {name}
+                    </span>
+                    {tool ? <span className="mt-cdash-provider">{tool}</span> : null}
+                </div>
+                <div className="mt-cdash-badges">
+                    <span className="mt-cdash-state" data-state={state} data-testid="companion-agent-state">
+                        {[row.stateLabel, since].filter((s) => !!s).join(", ")}
+                    </span>
+                    {children}
+                </div>
+            </div>
+        </div>
+    );
 }
 
 // The words and the one way out when the agent runs on another account than its workspace names (AC-8): a reopening of its
 // terminal, done only by the click, and with the confirmation first while the agent works.
-function HeroAccountMismatch({ blockId }: { blockId: string }) {
+export function HeroAccountMismatch({ blockId }: { blockId: string }) {
     const t = useT();
     const view = useScopedAccount();
     if (view?.framed !== true) {
@@ -132,9 +175,8 @@ function CompanionHeroBody(props: CompanionHeroProps) {
     const session = view.session;
     const row = mainAgentRow(view, agentState);
     const first = mainName(row);
-    const tool = row.first ? (row.tool ?? "") : "";
     const state = heroState(row);
-    const agent = state === "running" ? "running" : state === "waiting" ? "waiting" : "idle";
+    const agent = heroAgent(state);
     const since = state === "running" && session?.lastprompt > 0 ? duration(now - session.lastprompt, "coarse") : "";
     const subject = sessionTitle(session);
     const started = startedLabel(session?.started, now);
@@ -213,45 +255,26 @@ function CompanionHeroBody(props: CompanionHeroProps) {
             <span className="mt-cdash-heat" aria-hidden="true" />
             <div className="mt-cdash-hero-grid" data-plan={hasPlan ? "" : undefined} inert={arranging}>
                 <div className="mt-cdash-id">
-                    <div className="mt-cdash-id-head">
-                        <AgentPortrait
-                            initial={initialOf(first)}
-                            agent={agentState?.agent || view.agent}
-                            mark={state}
-                            size="lg"
-                        />
-                        <div className="mt-cdash-names">
-                            <div className="mt-cdash-name-line">
-                                <span className="mt-cdash-name" data-testid="companion-agent-main">
-                                    {first}
-                                </span>
-                                {tool ? <span className="mt-cdash-provider">{tool}</span> : null}
-                            </div>
-                            <div className="mt-cdash-badges">
-                                <span className="mt-cdash-state" data-state={state} data-testid="companion-agent-state">
-                                    {[row.stateLabel, since].filter((s) => !!s).join(", ")}
-                                </span>
-                                {row.ticket ? (
-                                    <span className="mt-cdash-tag" data-testid="companion-agent-ticket">
-                                        {t("companion.agents.ticketComplexity", {
-                                            ticket: row.ticket,
-                                            complexity: row.complexity,
-                                        })}
-                                    </span>
-                                ) : null}
-                                {row.hint ? (
-                                    <span
-                                        className="text-11 text-muted"
-                                        data-tip={row.hint.title}
-                                        data-testid="companion-proportion"
-                                        data-proportion={row.hint.kind}
-                                    >
-                                        {row.hint.label}
-                                    </span>
-                                ) : null}
-                            </div>
-                        </div>
-                    </div>
+                    <HeroIdentity row={row} agent={agentState?.agent || view.agent} since={since}>
+                        {row.ticket ? (
+                            <span className="mt-cdash-tag" data-testid="companion-agent-ticket">
+                                {t("companion.agents.ticketComplexity", {
+                                    ticket: row.ticket,
+                                    complexity: row.complexity,
+                                })}
+                            </span>
+                        ) : null}
+                        {row.hint ? (
+                            <span
+                                className="text-11 text-muted"
+                                data-tip={row.hint.title}
+                                data-testid="companion-proportion"
+                                data-proportion={row.hint.kind}
+                            >
+                                {row.hint.label}
+                            </span>
+                        ) : null}
+                    </HeroIdentity>
                     <HeroAccountMismatch blockId={agentState?.blockid} />
                     {subject ? (
                         <p className="mt-cdash-subject" data-tip={subject} data-testid="companion-session-title">
