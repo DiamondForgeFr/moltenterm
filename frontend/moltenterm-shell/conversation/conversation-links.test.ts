@@ -85,7 +85,19 @@ describe("a link to another site", () => {
     });
 
     it("does not take a file's name, a version or a sentence for a site", () => {
-        siteIs("README.md", "https://github.com/other/repo/blob/main/README.md", "github.com/other/repo");
+        const blob = "https://github.com/other/repo/blob/main";
+        for (const [label, path] of [
+            ["src/main.rs", "/src/main.rs"],
+            ["the entry (./src/main.rs)", "/src/main.rs"],
+            ["src/main.rs:42", "/src/main.rs#L42"],
+            ["main.rs:42", "/src/main.rs#L42-L50"],
+            ["docs/README.md#install", "/docs/README.md#install"],
+            ["total.ts", "/src/total.ts"],
+            ["src/cart/total.ts:42", "/src/cart/total.ts#L42"],
+        ]) {
+            siteIs(label, blob + path, "github.com/other/repo");
+        }
+        siteIs("and/or, CI/CD, Node.js/Next.js", "https://docs.example.org/", "docs.example.org");
         siteIs("version 1.2.3, e.g. Node.js", "https://docs.example.org/", "docs.example.org");
         siteIs("package.json", "https://docs.example.org/", "docs.example.org");
         siteIs("C'est fini.\u00c9lan", "https://docs.example.org/", "docs.example.org");
@@ -124,6 +136,112 @@ describe("a text that names another place than the one that opens", () => {
         warns("\uff47ithub\uff0ecom", "https://evil.example.net", "evil.example.net");
         warns("github\u3002com", "https://evil.example.net", "evil.example.net");
         warns("git\u200bhub.com", "https://evil.example.net", "evil.example.net");
+    });
+
+    it("sees a site after any character that draws nothing or only over another", () => {
+        const href = "https://evil.example.net/x";
+        for (const unseen of [
+            "\u034f",
+            "\u200b",
+            "\u00ad",
+            "\u3164",
+            "\ufe0f",
+            "\u{e0061}",
+            "\u0001",
+            "\u0337",
+            "\u20dd",
+        ]) {
+            const name = `U+${unseen.codePointAt(0).toString(16)}`;
+            for (const label of [
+                `https:${unseen}//github.com/acme/shop`,
+                `https${unseen}://github.com`,
+                `git${unseen}hub.com`,
+                `github.c${unseen}om`,
+                `github${unseen}.com`,
+                `${unseen}/github.com`,
+            ]) {
+                expect(decide(label, href).form, `${name} in ${label}`).toBe("warning");
+            }
+        }
+        siteIs("https://docs.example.org/\u0939\u093f\u0928", "https://docs.example.org/\u0939\u093f\u0928", "");
+        siteIs("the gui\u034fde", "https://docs.example.org/", "docs.example.org");
+    });
+
+    it("sees a site behind any other words", () => {
+        const href = "https://evil.example.net/x";
+        for (const label of [
+            "Shop/https://github.com/acme/shop",
+            "a/b/github.com",
+            "a?github.com/acme",
+            "a#github.com",
+            "a\\github.com",
+            "total.ts:42/github.com",
+            "evil.example.net/x github.com",
+            "evil.example.net/x,github.com",
+            "github.com-login",
+            "github.com_",
+            "1https://github.com",
+        ]) {
+            warns(label, href, "evil.example.net/x");
+        }
+        // Another site inside the address that opens is a part of it when the text says that address.
+        const nested = "https://web.example.org/save/https://github.com/acme";
+        siteIs(nested, nested, "");
+        warns("web.example.org/github.com", nested, "web.example.org/save/https://github.com/acme");
+    });
+
+    it("sees a site whose ending is a file's too, even when the address holds that name", () => {
+        const evil = "https://evil.example.net";
+        warns("notion.so", `${evil}/notion.so`, "evil.example.net/notion.so");
+        warns("README.md", `${evil}/README.md`, "evil.example.net/README.md");
+        warns("notion.so:443", `${evil}/notion.so#L443`, "evil.example.net/notion.so#L443");
+        warns("notion.so:42", `${evil}/notion.so`, "evil.example.net/notion.so");
+        warns("https://notion.so", `${evil}/https://notion.so`, "evil.example.net/https://notion.so");
+        warns("//notion.so", `${evil}//notion.so`, "evil.example.net//notion.so");
+        warns("notion.so/login", `${evil}/notion.so/login`, "evil.example.net/notion.so/login");
+        warns("src/notion.so", `${evil}/x/notion.so`, "evil.example.net/x/notion.so");
+        warns("Shop/github.com", `${evil}/Shop/github.com`, "evil.example.net/Shop/github.com");
+    });
+
+    it("lets the end of a forge's path be named, on the forge itself only", () => {
+        siteIs("README.md", `${Shop}/blob/main/README.md`, "github.com/acme/shop");
+        siteIs("docs/README.md", `${Shop}/blob/main/docs/README.md`, "github.com/acme/shop");
+        siteIs("socketio/socket.io", "https://github.com/socketio/socket.io", "github.com/socketio/socket.io");
+        siteIs("socket.io", "https://gitlab.com/socketio/socket.io/", "gitlab.com/socketio/socket.io");
+        siteIs("notion.so", "https://github.com/acme/notion.so", "github.com/acme/notion.so");
+        for (const origin of [
+            "https://github.com.evil.example.net",
+            "https://notgithub.com",
+            "https://www.github.com",
+            "https://pages.github.com",
+            "https://g\u0456thub.com",
+            "https://github.com.",
+            "https://github.com:8443",
+            "https://github.com@evil.example.net",
+            "https://me@github.com",
+            "http://github.com",
+        ]) {
+            for (const label of ["notion.so", "README.md", "socketio/socket.io"]) {
+                expect(decide(label, `${origin}/x/${label}`).form, `${label} on ${origin}`).toBe("warning");
+            }
+        }
+        for (const [label, path] of [
+            ["see README.md", "/x/README.md"],
+            ["README.md", "/x/OLD-README.md"],
+            ["README.md", "/x/README.md/edit"],
+            ["README.md", "/x?file=/README.md"],
+            ["notion.so/login", "/x/notion.so/login"],
+            ["gitlab.com/acme/a.md", "/x/gitlab.com/acme/a.md"],
+            ["notion.so\\login", "/x/notion.so%5Clogin"],
+            ["notion.so?login", "/x/notion.so%3Flogin"],
+            ["https://notion.so", "/x/https:%2F%2Fnotion.so"],
+        ]) {
+            expect(decide(label, `https://github.com${path}`).form, `${label} at ${path}`).toBe("warning");
+        }
+    });
+
+    it("leaves a name nobody can open quiet", () => {
+        siteIs("github.com.login", "https://evil.example.net/x", "evil.example.net");
     });
 
     it("sees a name before an @, and opens the address without it", () => {

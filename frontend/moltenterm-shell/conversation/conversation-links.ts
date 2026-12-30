@@ -69,13 +69,18 @@ const DotSegmentRegex = /[/\\](?:\.|%2e){1,2}(?=[/\\?#]|$)/i;
 
 const TrailingPunctuationRegex = /[.,;:!?'"»”’)\]}>]+$/;
 
+// What draws nothing, by its Unicode property: a list of them always lacks one.
+const UnseenRegex = /[\p{Default_Ignorable_Code_Point}\p{Cf}]|(?![\t-\r])\p{Cc}/gu;
+
+// The marks left once each letter is composed with its own: they are drawn over a letter, or not at all.
+function withoutMarks(text: string): string {
+    return text.normalize("NFKC").replace(/\p{M}/gu, "");
+}
+
 // The text as it is compared: without the characters nobody sees, and with the letters that only are another drawing of a
 // plain one (full-width, the ideographic full stop) read as the address parser reads them.
 function comparable(text: string): string {
-    return Array.from(text)
-        .filter((ch) => !isHiddenCodePoint(ch.codePointAt(0)))
-        .join("")
-        .normalize("NFKC")
+    return withoutMarks(text.replace(UnseenRegex, ""))
         .replace(/(?<=[\x21-\x7e])\u3002(?=[\x21-\x7e])/g, ".")
         .trim();
 }
@@ -119,24 +124,40 @@ function isSite(named: NamedSite, text: string): boolean {
     return host.includes(".") && (host.startsWith("www.") || host.endsWith(".localhost") || endsAsSite(host));
 }
 
-// The sites a text names, as it writes them.
-function sitesIn(text: string): NamedSite[] {
+// "github.com-login" and "github.com_" read as github.com: no site's ending holds a dash or an underscore.
+function withoutTail(name: string): string {
+    const dot = name.lastIndexOf(".");
+    const ending = name.slice(dot + 1);
+    const cut = ending.search(/[-_]/);
+    return dot < 0 || cut <= 0 || /^(xn--|\d+[-_])/i.test(ending) ? name : name.slice(0, dot + 1 + cut);
+}
+
+// The sites a text names, all of them the one that opens; null when it names another one. The text is read name by name, and
+// the only words passed over are the ones checked against the address: what follows a name that is no site is read too.
+function sitesIn(text: string, url: URL): NamedSite[] {
     const found: NamedSite[] = [];
-    for (const match of text.matchAll(NameRegex)) {
-        const [whole, scheme = "", written, port = "", path = ""] = match;
+    const names = new RegExp(NameRegex);
+    for (let match = names.exec(text); match != null; match = names.exec(text)) {
+        const [whole, scheme = "", written] = match;
+        const name = scheme === "" ? withoutTail(written) : written;
+        const port = name === written ? (match[3] ?? "") : "";
+        const path = name === written ? (match[4] ?? "") : "";
+        const start = match.index;
+        const nameEnd = start + whole.indexOf(written, scheme === "" ? 0 : scheme.length + 3) + name.length;
         // A full stop after a site's name ends a sentence; one before a path or a port is part of the host.
-        const host = port === "" && path === "" ? written.replace(/\.$/, "") : written;
-        const named = {
-            scheme: scheme.toLowerCase(),
-            host: host.toLowerCase(),
-            port,
-            path,
-            start: match.index,
-            end: match.index + whole.length,
-        };
-        if (isSite(named, text)) {
-            found.push(named);
+        const host = port === "" && path === "" ? name.replace(/\.$/, "") : name;
+        const named = { scheme: scheme.toLowerCase(), host: host.toLowerCase(), port, path, start, end: nameEnd };
+        names.lastIndex = nameEnd;
+        if (!isSite(named, text) || namesFileOf(text, named, url)) {
+            continue;
         }
+        const checked = checkedSite(named, url);
+        if (checked == null) {
+            return null;
+        }
+        checked.end = nameEnd + (port === "" ? 0 : port.length + 1) + checked.path.length;
+        names.lastIndex = checked.end;
+        found.push(checked);
     }
     return found;
 }
@@ -160,7 +181,7 @@ function readable(path: string): string {
     } catch {
         // a percent sign that encodes nothing: compared as it is
     }
-    return text.normalize("NFKC").replace(/\/$/, "");
+    return withoutMarks(text).replace(/\/$/, "");
 }
 
 function pathOf(url: URL): string {
@@ -206,23 +227,43 @@ function matchSite(named: NamedSite, url: URL): PathMatch {
             return "other";
         }
     }
-    const whole = matchPath(named.path, url);
-    if (whole !== "other") {
-        return whole;
-    }
-    const trimmed = named.path.replace(TrailingPunctuationRegex, "");
-    return trimmed === named.path ? "other" : matchPath(trimmed, url);
+    return matchPath(named.path, url);
 }
 
-function namesFileOf(named: NamedSite, url: URL): boolean {
+// The site as far as the address that opens says the same, without the punctuation of the sentence; null when it does not.
+function checkedSite(named: NamedSite, url: URL): NamedSite {
+    if (matchSite(named, url) !== "other") {
+        return named;
+    }
+    const trimmed = { ...named, path: named.path.replace(TrailingPunctuationRegex, "") };
+    return trimmed.path === named.path || matchSite(trimmed, url) === "other" ? null : trimmed;
+}
+
+const WordStartRegex = /[\s([{<"'`«“‘]/;
+
+// A name with an ending that is a site's too (notion.so, main.rs) is a file only when the text writes what a site's name
+// never has, a folder before it or the line the address points at, and the address is that file's.
+function namesFileOf(text: string, named: NamedSite, url: URL): boolean {
     const ending = named.host.slice(named.host.lastIndexOf(".") + 1);
-    return (
-        named.scheme === "" &&
-        named.port === "" &&
-        named.path === "" &&
-        FileEndings.has(ending) &&
-        pathOf(url).toLowerCase().includes(named.host)
-    );
+    const anchor = named.path.replace(TrailingPunctuationRegex, "");
+    if (named.scheme !== "" || !FileEndings.has(ending) || (anchor !== "" && anchor !== url.hash)) {
+        return false;
+    }
+    let from = named.start;
+    while (from > 0 && !WordStartRegex.test(text[from - 1])) {
+        from--;
+    }
+    const folder = /^\.?\/?((?:[\p{L}\p{N}_.-]+\/)*)$/u.exec(text.slice(from, named.start))?.[1];
+    if (folder == null) {
+        return false;
+    }
+    const line = /^#L(\d+)/.exec(url.hash)?.[1];
+    // "notion.so:443" is how a site is written, whatever line the address points at.
+    const hasLine = named.port !== "" && named.port === line && !["80", "443"].includes(named.port);
+    if (named.port !== "" ? !hasLine : folder === "") {
+        return false;
+    }
+    return readable(url.pathname).toLowerCase().endsWith(`/${folder.toLowerCase()}${named.host}`);
 }
 
 type NamedNumber = { repo: string; number: number };
@@ -335,6 +376,20 @@ function numbersDisagree(numbers: NamedNumber[], page: ForgePage): boolean {
     return same.length === 0 || same.some((named) => named.repo !== "" && named.repo !== page.repo);
 }
 
+// "README.md" or "socketio/socket.io" on a forge: the whole text is the end of the address's path. An agent writes them all
+// day, and a warning seen every day is no longer read. Only on a forge itself, whose name shows beside the text, and only
+// the last name may read as a site: "gitlab.com/acme" is an address, wherever it is a folder.
+function endsForgePath(text: string, url: URL): boolean {
+    const names = text.split("/");
+    return (
+        url.protocol === "https:" &&
+        Forges.has(url.host) &&
+        names.every((name) => /^[\p{L}\p{N}_.-]+$/u.test(name)) &&
+        names.slice(0, -1).every((name) => !name.includes(".") || !endsAsSite(name)) &&
+        readable(url.pathname).endsWith(`/${text}`)
+    );
+}
+
 function decideAddress(label: string, address: string, project: LinkProject): LinkForm {
     const url = new URL(address);
     // https://github.com@evil.example opens evil.example: a name before the @ is only ever there to be misread.
@@ -350,9 +405,8 @@ function decideAddress(label: string, address: string, project: LinkProject): Li
     if (text === "") {
         return { form: "site", url: opens, site: shownAddress(opens) };
     }
-    const named = sitesIn(text);
-    const matches = named.map((site) => matchSite(site, url));
-    if (matches.some((match, i) => match === "other" && !namesFileOf(named[i], url))) {
+    const named = endsForgePath(text, url) ? [] : sitesIn(text, url);
+    if (named == null) {
         return warning;
     }
     let prose = text;
@@ -366,7 +420,7 @@ function decideAddress(label: string, address: string, project: LinkProject): Li
     }
     const isAddress =
         named.length === 1 &&
-        matches[0] === "same" &&
+        matchSite(named[0], url) === "same" &&
         named[0].start === 0 &&
         named[0].end === text.length &&
         named[0].host === url.hostname &&
