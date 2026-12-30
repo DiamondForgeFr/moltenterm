@@ -50,12 +50,12 @@ var (
 	offReasonGone    = say(uimsg.Make("integration.reason.offgone"), "it is no longer in the agent's configuration")
 	// offReasonAlias: Claude Code would turn off its own skill with it (agenttoolkit.ClaudeAliasOf).
 	offReasonAlias = func(own string) phrase {
-		return say(uimsg.Make("integration.reason.offalias", "own", "/"+own), "Claude Code also gives this name to its own /"+own+", which would go off with it")
+		return say(uimsg.Make("integration.reason.offalias", "own", "/"+own), "this is also a name of the agent's own /"+own+", which would go off with it")
 	}
 	// offReasonOtherAlias: writing the settings of another skill again would do that.
 	offReasonOtherAlias = func(name string, own string) phrase {
 		return say(uimsg.Make("integration.reason.offotheralias", "name", name, "own", "/"+own),
-			"your settings already set "+name+", which Claude Code also takes for its own /"+own+": /"+own+" would go off too")
+			"your settings already set "+name+", which is also a name of the agent's own /"+own+": /"+own+" would go off too")
 	}
 	// browserTurnedOff is why the browser server is not added.
 	browserTurnedOff = say(uimsg.Make("integration.reason.turnedoff"), "turned off for this agent")
