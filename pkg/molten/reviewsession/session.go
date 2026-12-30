@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoice"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpreview"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -474,14 +475,15 @@ func (m *Manager) Start(ctx context.Context, callerTab string, req mcpreview.Sta
 	m.addSession(s)
 	log.Printf("%s %s#%d started: %s in %s (%s worktree)\n", logPrefix, rec.Repo, rec.Number, agent, tree, kind)
 	m.publish(s, false)
-	go m.typeCommand(s)
+	go m.typeCommand(s, prompt)
 	info := m.infoOf(s)
 	return mcpreview.StartResult{Status: mcpreview.StatusStarted, Session: &info}, nil
 }
 
 // typeCommand starts the terminal and types the agent's command line at its first prompt. Without a prompt (the
-// developer's startup files ask a question, say), nothing is typed and the session says what to type.
-func (m *Manager) typeCommand(s *session) {
+// developer's startup files ask a question, say), nothing is typed and the session says what to type. first is the agent's
+// first prompt in that command, "" for none.
+func (m *Manager) typeCommand(s *session, first string) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("%s panic: %v\n", logPrefix, r)
@@ -492,11 +494,13 @@ func (m *Manager) typeCommand(s *session) {
 	if m.env.StartAndType == nil {
 		return
 	}
+	opening := agentrequest.Opening(about(ctx, s.rec, agentrequest.KindReview, nil, nil, agentrequest.Detail{}), s.rec.Agent, first)
 	if err := m.env.StartAndType(ctx, s.tabId, s.blockId, s.rec.Command); err != nil {
 		// The window words it with the session's Command (review.session.reason.notstarted); the message is its detail.
 		m.setState(s, mcpreview.StateFailed, mcpreview.ReasonNotStarted, err.Error())
 		return
 	}
+	opening.In(s.blockId)
 	m.setState(s, mcpreview.StateRunning, "", "")
 }
 

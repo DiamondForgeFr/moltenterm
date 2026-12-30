@@ -106,7 +106,7 @@ func (r *Restarter) ResumeUpcoming(ctx context.Context, req UpcomingResumeReques
 			Message: fmt.Sprintf("%s no longer runs: nothing was sent.", sub.leadName())}, nil
 	}
 	goal, text, closing := renderUpcomingResume(req, found.FirstName, sub.agent, done)
-	result := r.deliverRequest(ctx, found, req.Branch, agenthandoff.AppRequest{ToBlockId: found.BlockId, Goal: goal, Context: text,
+	result := r.deliverRequest(describe(ctx, aboutSubagent(req)), found, req.Branch, agenthandoff.AppRequest{ToBlockId: found.BlockId, Goal: goal, Context: text,
 		Closing: closing, Key: upcomingResumeKind + "|" + req.Dir + "|" + req.Branch})
 	result.Subagent, result.Worktree = true, sub.agent.Worktree
 	r.noteResumed(key, result)

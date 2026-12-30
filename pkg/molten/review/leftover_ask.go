@@ -199,7 +199,7 @@ func (a *LeftoverAsks) Ask(ctx context.Context, req LeftoverAskRequest) (Leftove
 		return ask.LeftoverAsk, nil
 	}
 	goal, context := leftoverRequestText(req, tree, owner)
-	sent, err := a.env.Send(ctx, agenthandoff.AppRequest{ToBlockId: owner.BlockId, Goal: goal, Context: context})
+	sent, err := a.env.Send(ctx, agenthandoff.AppRequest{ToBlockId: owner.BlockId, Goal: goal, Context: context, About: aboutLeftover(req)})
 	if err != nil {
 		a.env.Logf("%s leftover %s#%d: asking %s to remove %s failed: %v\n", logPrefix, req.Dir, req.Number,
 			ownerName(owner), tree.Path, err)

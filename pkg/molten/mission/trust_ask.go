@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 )
@@ -167,7 +168,7 @@ func (a *TrustAsks) Granted(dir string) {
 	}
 	sort.Strings(ids)
 	for _, blockId := range ids {
-		if !a.tell(ctx, blockId, trustReceipt(dir, blocks[blockId])) {
+		if !a.tell(agentrequest.With(ctx, aboutTrust(dir, blocks[blockId])), blockId, trustReceipt(dir, blocks[blockId])) {
 			log.Printf("molten: the agent in %s could not be told that %s is trusted\n", blockId, dir)
 		}
 	}

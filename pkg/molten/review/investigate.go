@@ -273,6 +273,7 @@ func pruneInvestigate(req *InvestigateRequest, now prNow) bool {
 }
 
 func (r *Restarter) handInvestigate(ctx context.Context, req InvestigateRequest, b blockers) (RestartResult, error) {
+	ctx = describe(ctx, aboutInvestigate(req, b))
 	rreq := req.restartRequest()
 	origin := r.origin(rreq, AgentOriginInvestigate)
 	var state State

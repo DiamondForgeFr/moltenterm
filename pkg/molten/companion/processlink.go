@@ -190,6 +190,7 @@ func (m *Manager) linkProcess(run molten.AgentRunInfo, adapter Adapter) (string,
 	if m.recordReport(run.BlockId, run.Agent, path, false, LinkProcess) != nil {
 		return "", false
 	}
+	m.reportedForRequests(run.BlockId, run.Agent, path)
 	return path, true
 }
 

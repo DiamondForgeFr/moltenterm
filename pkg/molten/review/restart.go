@@ -532,6 +532,7 @@ func (r *Restarter) Restart(ctx context.Context, req RestartRequest) (RestartRes
 	}
 	roundId := round.Id
 	ticket := restartTicket(req)
+	ctx = describe(ctx, aboutRound(req, roundNumber))
 	gate := r.gate(ctx, req)
 	verdict, owner := decideOwner(gate.rows)
 	if verdict == OwnerWorking {
@@ -701,7 +702,7 @@ func (r *Restarter) startAgent(ctx context.Context, req RestartRequest, origin A
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
 	}
-	blockId, err := r.env.OpenTerminal(ctx, tabId, "", meta, command)
+	blockId, err := r.openAgent(withBrief(ctx, result.BriefPath), tabId, meta, agent, line, command)
 	result.BlockId, result.Agent, result.AgentName = blockId, agent, molten.AgentDisplayName(agent)
 	result.TabId, result.Hidden = tabId, req.Mode == AgentModeBackground
 	if blockId == "" && r.env.CloseTab != nil {
@@ -769,7 +770,7 @@ func (r *Restarter) typeIntoIdle(ctx context.Context, run molten.AgentRunInfo, t
 		result.Status, result.Reason, result.Message = RestartFailed, RestartReasonTerminal, "MoltenTerm cannot type in terminals yet: nothing was sent."
 		return true
 	}
-	out := r.env.TypePrompt(ctx, run.BlockId, line)
+	out := r.env.TypePrompt(withBrief(ctx, result.BriefPath), run.BlockId, line)
 	if out.Gone {
 		return false
 	}

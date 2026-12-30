@@ -274,7 +274,7 @@ func (r *Restarter) sendWhenUp(req FinishRequest, blockId string, task *handoffT
 		log.Printf("%s the resumed lead in %s is not a local agent: the brief for PR #%d was not sent\n", logPrefix, blockId, req.Number)
 		return
 	}
-	if res := r.sendToLead(ctx, req, found, nil); res.Status == RestartFailed {
+	if res := r.sendToLead(describe(ctx, aboutFinish(req)), req, found, nil); res.Status == RestartFailed {
 		log.Printf("%s the brief for PR #%d was not sent to the resumed lead %s: %s\n", logPrefix, req.Number, found.FirstName, res.Message)
 	}
 }

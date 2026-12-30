@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"gopkg.in/yaml.v3"
 )
@@ -526,5 +527,5 @@ func DescribeJob(ctx context.Context, req JobDescribeRequest) (JobDescribeResult
 	if typeLine == nil {
 		return JobDescribeResult{Message: "MoltenTerm cannot type in terminals yet: nothing was sent.", MessageText: uimsg.Make("mission.jobs.cannotType")}, nil
 	}
-	return typeLine(ctx, req.BlockId, line), nil
+	return typeLine(agentrequest.With(ctx, aboutJob(req)), req.BlockId, line), nil
 }

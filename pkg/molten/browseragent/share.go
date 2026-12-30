@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -419,7 +420,7 @@ func (m *Manager) ShareTell(ctx context.Context, source string, req ShareTellReq
 	if !ok {
 		return ShareTellResult{}, shareError(errShareNoPage)
 	}
-	out := m.env.TypeLine(ctx, holder.blockId, line)
+	out := m.env.TypeLine(agentrequest.With(ctx, aboutShare(page, panel.Private)), holder.blockId, line)
 	m.logf("%s session=%s agent=%q sharetell=%v\n", logPrefix, shortId(holder.id), holder.agentName, out.Sent)
 	return ShareTellResult{Sent: out.Sent, Message: out.Message, MessageText: out.MessageText}, nil
 }
@@ -457,6 +458,20 @@ func shareTitle(title string, site string) string {
 		title = string(runes[:maxShareTitle-1]) + "…"
 	}
 	return title
+}
+
+// aboutShare says what the line is for the agent's Conversation view (FR-CONV-007). A private page is never named there:
+// MoltenTerm keeps nothing of one.
+func aboutShare(page molten.BrowserPanelTab, private bool) agentrequest.Request {
+	req := agentrequest.Request{Kind: agentrequest.KindTab, Click: true, Whole: &agentrequest.Detail{}, Private: private}
+	if private {
+		return req
+	}
+	title := shareTitle(page.Title, siteOf(page.Url))
+	req.Params = map[string]string{"page": title}
+	link, _ := shareUrl(page.Url)
+	req.Marks = []agentrequest.Mark{{Kind: agentrequest.MarkPage, Label: title, Title: link}}
+	return req
 }
 
 func shareLine(page molten.BrowserPanelTab) (string, bool) {

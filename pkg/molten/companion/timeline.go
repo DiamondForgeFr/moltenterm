@@ -246,6 +246,8 @@ type Timeline struct {
 	// firstOff: where the first record read begins in the file. Past 0, the transcript was read from its tail only, and
 	// its start is earlier.
 	firstOff int64
+	// userFrom: every message of the developer from this offset on is held; the ones before left the memory (requests.go).
+	userFrom int64
 
 	// The record being parsed.
 	off         int64
@@ -562,6 +564,7 @@ func (tl *Timeline) drop(item *ConvItem) {
 	}
 	tl.bytes -= item.bytes
 	item.bytes = 0
+	tl.noteUserDropped(item)
 	if tl.lastUnknown == item {
 		tl.lastUnknown = nil
 	}
@@ -621,7 +624,7 @@ func (tl *Timeline) trim() {
 // viaQueue: it reaches the agent in the middle of its turn, so it belongs to that turn, whereas any other message
 // opens the next one.
 func (tl *Timeline) userMessage(text string, images []ConvImage, at int64, viaQueue bool) {
-	text = strings.TrimSpace(imagePlaceholderRegex.ReplaceAllString(termtext.Plain(text), ""))
+	text = termtext.Message(text)
 	if len(images) > convMaxImages {
 		images = images[:convMaxImages]
 	}

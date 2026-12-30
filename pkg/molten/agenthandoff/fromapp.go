@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 )
 
 // A request MoltenTerm itself writes to an agent (#1143): the developer's click in a window is its approval, so no
@@ -47,6 +48,9 @@ type AppRequest struct {
 	Applies func(ctx context.Context) bool
 	// Resend is the notification action that sends the request again, offered when it expired and still applies.
 	Resend *molten.NotificationAction
+	// About is what the Conversation view says of the request (FR-CONV-007); without one, what ctx carries
+	// (agentrequest.With), else the goal as it is.
+	About agentrequest.Request
 }
 
 // LeadQuery names the lead agent a piece of work belongs to (#1779). FirstName and Agent come from the work's
@@ -230,7 +234,7 @@ func (m *Manager) SendFromApp(ctx context.Context, req AppRequest) (AppSent, err
 		return AppSent{}, fmt.Errorf("MoltenTerm could not write the brief: %v", err)
 	}
 	d := &delivery{from: from, to: to, line: promptLine(from, brief, path), briefPath: path, queuedAt: m.now(),
-		key: req.Key, applies: req.Applies, resend: req.Resend}
+		key: req.Key, applies: req.Applies, resend: req.Resend, about: aboutApp(ctx, req, brief, path)}
 	res, err := m.deliver(ctx, d)
 	if err != nil {
 		return AppSent{}, err

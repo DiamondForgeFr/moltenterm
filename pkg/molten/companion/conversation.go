@@ -79,6 +79,8 @@ type ConversationView struct {
 	// (contextuse.go), or its own transcript says it (Codex's token_count, codexconv.go); absent otherwise, and the view then
 	// shows no gauge.
 	Context *ConversationContext `json:"context,omitempty"`
+	// Requests: the messages that are requests MoltenTerm typed, whole at every answer (requests.go).
+	Requests []ConvRequests `json:"requests,omitempty"`
 }
 
 // convMaxSubagents is how many sub-agents an answer lists, the ones at work first.
@@ -141,6 +143,7 @@ func (m *Manager) Conversation(blockId string, viewId string, since int64) (Conv
 	if !held {
 		w.poke()
 	}
+	w.syncRequests()
 	return w.conversation(since), nil
 }
 
@@ -224,13 +227,16 @@ func (w *watcher) conversationKey() (string, int64) {
 			own = strconv.Itoa(c.Percent)
 		}
 	}
-	return fmt.Sprintf("%d/%d/%d/%d/%s/%s", w.version, rev, sv, w.m.registry().Revision(w.blockId),
+	return fmt.Sprintf("%d/%d/%d/%d/%d/%s/%s", w.version, rev, sv, w.requests.rev, w.m.registry().Revision(w.blockId),
 		w.m.contexts.key(w.blockId, transcriptSessionId(w.path)), own), rev
 }
 
 func (w *watcher) publishConversationIfChanged() {
 	if w.m.publishConversation == nil {
 		return
+	}
+	if w.convWanted.Load() {
+		w.syncRequests()
 	}
 	key, rev := w.conversationKey()
 	if key == w.convPublished {
@@ -284,6 +290,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 	var cut bool
 	v.Turns, v.Keys, cut = tl.Turns(since, convReplyBytes)
 	v.Earlier = cut || tl.Earlier()
+	v.Requests = w.requestsNow()
 	v.Subagents = convSubagents(w.m.withLeadWork(w.blockId, s.Subagents()))
 	v.Context = w.m.contexts.of(w.blockId, transcriptSessionId(w.path))
 	if v.Context == nil {

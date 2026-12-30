@@ -140,6 +140,7 @@ func (r *Restarter) AskRebase(ctx context.Context, req RebaseRequest) (RestartRe
 	ctx = withTask(ctx, &handoffTask{kind: HandoffRebase, req: req.restartRequest(), head: req.HeadOid,
 		remains: remains,
 		resend:  resendAction(HandoffRebase, req.restartRequest(), false, nil)})
+	ctx = describe(ctx, aboutRebase(req))
 	origin := r.origin(req.restartRequest(), AgentOriginRebase)
 	origin.MergedPr = req.MergedPr
 	res := r.askOnBranch(ctx, req.restartRequest(), origin, func(tree string, result *RestartResult) (string, bool) {
