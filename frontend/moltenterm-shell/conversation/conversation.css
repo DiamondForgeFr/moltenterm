@@ -164,11 +164,67 @@
     color: var(--mt-text-3);
 }
 
+/* The text of a link is the agent's and the rest is the view's: each part is isolated, so a text that runs the other way
+   never moves the site's name or the warning beside it. */
+.mt-conv-md-link,
+.mt-conv-md-label {
+    unicode-bidi: isolate;
+    overflow-wrap: anywhere;
+}
+
 .mt-conv-md-link[data-clickable] {
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.mt-conv-md-link[data-clickable] .mt-conv-md-label {
     color: var(--mt-action-text);
     text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
+    text-underline-offset: 3px;
+}
+
+/* The site that opens: whole, on a line of its own when it is longer than what is left, never shortened. */
+.mt-conv-md-site {
+    display: inline-block;
+    max-width: 100%;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    direction: ltr;
+    unicode-bidi: isolate;
+    user-select: none;
+}
+
+.mt-conv-md-site svg {
+    display: inline;
+    width: 10px;
+    height: 10px;
+    margin-left: 2px;
+    vertical-align: baseline;
+}
+
+.mt-conv-md-warn {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    width: fit-content;
+    max-width: 100%;
+    color: var(--mt-state-warning);
+    font-size: var(--mt-text-12);
+    line-height: 18px;
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+.mt-conv-md-warn svg {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    margin-top: 2px;
+}
+
+/* The agent's text that a mark stands for: in the text for a selection, and drawn as nothing. */
+.mt-conv-md-raw {
+    font-size: 0;
 }
 
 .mt-conv-md-link[data-clickable]:focus-visible {

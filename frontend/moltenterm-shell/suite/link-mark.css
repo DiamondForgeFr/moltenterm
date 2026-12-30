@@ -1,0 +1,68 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The mark of a thing the app opens, inside a sentence (#3172). It reads only the --df-* slots. The mark's words are not the
+   text it stands for, so a selection leaves them out: the surface that holds the mark keeps the text beside it. */
+
+@layer theme, base, components, utilities;
+
+@layer components {
+    .df-link-mark {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        box-sizing: border-box;
+        max-width: 100%;
+        height: 21px;
+        padding: 0 7px 0 5px;
+        border: 1px solid var(--df-line);
+        border-radius: var(--df-radius-lg);
+        background: color-mix(in srgb, var(--df-veil) 6%, transparent);
+        color: var(--df-text);
+        font-size: var(--df-text-desc);
+        font-weight: var(--df-weight-medium);
+        line-height: 1;
+        text-decoration: none;
+        vertical-align: -3px;
+        white-space: nowrap;
+        direction: ltr;
+        unicode-bidi: isolate;
+        user-select: none;
+    }
+
+    .df-link-mark[data-clickable] {
+        cursor: pointer;
+    }
+
+    .df-link-mark[data-clickable]:hover {
+        background: color-mix(in srgb, var(--df-veil) 12%, transparent);
+    }
+
+    .df-link-mark[data-clickable]:focus-visible {
+        outline: 2px solid var(--df-accent-text);
+        outline-offset: 2px;
+    }
+
+    .df-link-mark > svg {
+        flex: none;
+        width: 13px;
+        height: 13px;
+        color: var(--df-text-muted);
+    }
+
+    .df-link-mark[data-state="ready"] > svg {
+        color: var(--df-state-ready);
+    }
+
+    .df-link-mark[data-state="merged"] > svg {
+        color: var(--df-state-waiting);
+    }
+
+    .df-link-mark-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        /* the ellipsis clips what goes under the line, which a line as high as the letters would cut */
+        line-height: 19px;
+    }
+}

@@ -2185,6 +2185,31 @@
             "enlargeKey": "Enter: enlarge",
             "gone": "Image {n} could not be read"
         },
+        "link": {
+            "pr": "PR #{number}",
+            "ticket": "Ticket #{number}",
+            "page": "Local page {path}",
+            "really": "Really opens {address}",
+            "prState": {
+                "open": "Open",
+                "draft": "Draft",
+                "ready": "Ready to merge",
+                "merged": "Merged",
+                "closed": "Closed"
+            },
+            "ticketState": {
+                "open": "Open",
+                "closed": "Closed"
+            },
+            "mergedOn": "Merged on {date}",
+            "checks": {
+                "one": "1 green check",
+                "other": "{count} green checks"
+            },
+            "fileLine": "{path}, line {line}",
+            "opensFile": "Opens in the file panel",
+            "opensPage": "Opens in MoltenTerm's browser"
+        },
         "request": {
             "from": "Request from {name}",
             "click": "at your request",

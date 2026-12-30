@@ -94,6 +94,12 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   - The count pill is `.df-count` (`BlockCount`, 24 px, tabular digits); a block's tag is that pill with its content.
   - The state colours and the secondary text are slots (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`,
     `--df-accent-wash`, `--df-badge-ring`) that an app maps once on its `:root`, like the rest of the kit.
+- `LinkMark` (`link-mark.tsx` over `link-mark.css`, #3172) is the mark of a thing the app opens, inside a sentence: a pull
+  request, a ticket, a file, a folder or a page (`kind`), 21 px on the veil with a hairline edge, the icon of its kind and
+  its name. `state` (open, ready, merged, closed) is the icon's shape and colour, given only when it is known, with its
+  words in `stateLabel`; `tip` says the rest on hover and focus. It is a link (`href`, or Enter on one without) when
+  `onOpen` is given and a plain mark otherwise. The words are the caller's, and a selection leaves them out: a surface that
+  puts a mark in the place of a text keeps that text beside it for the copy. A static label stays a `Tag`.
 - Panel bars, group heads and tiles (`panel-toolbar.tsx`, `group-header.tsx`, `option-tile.tsx` over `suite-surfaces.css`,
   #2656), each drawn once and read by every surface; the words, the text colour and the data stay the caller's:
   - `PanelToolbar` is the bar under a panel's own header: `layout` (`line`, `wrap` by words, `chips` by chips),

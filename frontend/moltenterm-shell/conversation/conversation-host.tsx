@@ -14,6 +14,7 @@ import type { ImageLoader } from "../companion/companion-tips";
 import { ConversationComposer, useCardInSlot } from "./composer/composer";
 import { fillDraft, useDraftField, useSentCount } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
+import { ConversationLinksProvider } from "./conversation-links-provider";
 import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model";
 import { ConversationView } from "./conversation-view";
 import { LookReason, refusalOf } from "./look-model";
@@ -96,12 +97,14 @@ export function ConversationHost({
         return null;
     }
     return (
-        <ConversationHostView
-            blockId={blockId}
-            state={state}
-            earlier={earlier}
-            onLoadEarlier={loadEarlier}
-            requestReader={requestReader}
-        />
+        <ConversationLinksProvider blockId={blockId} openAddress={openAddress}>
+            <ConversationHostView
+                blockId={blockId}
+                state={state}
+                earlier={earlier}
+                onLoadEarlier={loadEarlier}
+                requestReader={requestReader}
+            />
+        </ConversationLinksProvider>
     );
 }
