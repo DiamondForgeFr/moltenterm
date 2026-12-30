@@ -107,7 +107,8 @@ export function reconnectPlan(facts: ReconnectFacts): ReconnectPlan {
     return "none";
 }
 
-export type ReconnectState = "queued" | "reconnecting" | "restarting" | "waitingsession" | "shared" | "failed";
+// asks: the restart would lose something, and waits for the developer's answer (#3041).
+export type ReconnectState = "queued" | "reconnecting" | "restarting" | "waitingsession" | "shared" | "failed" | "asks";
 
 // A request in these states runs or waits: a second click on its row does nothing more.
 export function reconnectInFlight(state: ReconnectState): boolean {
@@ -138,6 +139,8 @@ export type ReconnectRequestView = {
     // queued: what the agent does that holds the action back.
     busy?: "working" | "waiting";
     failure?: ReconnectFailure;
+    // asks: what the restart would lose, in words.
+    question?: string;
     // restarted: the conversation it resumed is the most recent one of its folder, not the one it was recorded with.
     guessed?: boolean;
     sessionId?: string;
@@ -145,9 +148,11 @@ export type ReconnectRequestView = {
 };
 
 // What an action of the request's run answered, whatever the route that ran it: done; the agent turned busy (working or
-// waiting: the action goes back to the queue); an unsent draft; or a refusal or failure with its words.
+// waiting: the action goes back to the queue); an unsent draft; a question, with what the restart would lose; or a refusal
+// or failure with its words.
 export type ActionResult =
     | { kind: "done"; guessed?: boolean }
+    | { kind: "asks"; question: string; losses: string[] }
     | { kind: "busy"; busy: "working" | "waiting" }
     | { kind: "draft" }
     | { kind: "failed"; reason: string };
@@ -163,6 +168,9 @@ export function restartActionResult(out: AgentRestartOutcome): ActionResult {
     }
     if (out.status === "agentbusy") {
         return { kind: "busy", busy: "working" };
+    }
+    if (out.status === "needconfirm") {
+        return { kind: "asks", question: termupdateMessage(out), losses: out.losses ?? [] };
     }
     return { kind: "failed", reason: termupdateMessage(out) || t("sessions.bulk.notRestarted") };
 }
@@ -235,7 +243,7 @@ export type ReconnectRowFacts = {
     plan: ReconnectPlan;
 };
 
-export type ReconnectRowHandlers = { start: () => void; cancel: () => void };
+export type ReconnectRowHandlers = { start: () => void; cancel: () => void; accept: () => void };
 
 const NoAction = () => {};
 
@@ -275,6 +283,14 @@ export function reconnectRow(
                 ...row,
                 sublabel: t(req.guessed ? "browser.share.reconnect.sharedGuessed" : "browser.share.reconnect.shared"),
                 action: { label: t("browser.share.reconnect.tagShared"), kind: "done" },
+            };
+        case "asks":
+            return {
+                ...row,
+                sublabel: req.question,
+                action: { label: t("browser.share.reconnect.restartAnyway"), kind: "primary", icon: "rotate" },
+                click: handlers.accept,
+                tooltip: reconnectTip(name, plan),
             };
         case "failed":
             return {

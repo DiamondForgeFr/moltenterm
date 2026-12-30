@@ -1061,8 +1061,8 @@ export function SessionsView({ blockId }: ViewComponentProps<SessionsViewModel>)
 
     // Update terminal (FR-SHELL-041) confirmed: the shell starts again on the current version; an idle agent exits and
     // resumes its conversation, with the guarantees of Restart with current settings (#389).
-    const updateOne = async (s: DurableSession) => {
-        const outcome = await termUpdates.run(s.blockid, true);
+    const updateOne = async (s: DurableSession, accepted?: string[]) => {
+        const outcome = await termUpdates.run(s.blockid, true, accepted);
         return { blockid: s.blockid, outcome };
     };
 
@@ -1348,9 +1348,14 @@ export function SessionsView({ blockId }: ViewComponentProps<SessionsViewModel>)
                     session={updateSession}
                     home={home}
                     onKeep={closeDialog}
-                    onUpdate={async () => {
-                        reportUpdates([await updateOne(updateSession)]);
+                    onUpdate={async (accepted) => {
+                        const result = await updateOne(updateSession, accepted);
+                        if (result.outcome?.losses?.length > 0) {
+                            return result.outcome;
+                        }
+                        reportUpdates([result]);
                         closeDialog();
+                        return null;
                     }}
                 />
             ) : null}

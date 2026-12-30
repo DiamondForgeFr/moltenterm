@@ -158,7 +158,7 @@ func makeService() *service {
 	s.updater = MakeUpdater(Env{
 		LoadJob:     loadJob,
 		ReadTable:   proctree.Read,
-		ReadArgs:    attention.ReadProcessArgs,
+		ReadArgs:    readProcessArgs,
 		Cwd:         proctree.Cwd,
 		Repository:  projectRepository,
 		AgentRun:    attention.AgentRun,
@@ -215,10 +215,17 @@ func makeService() *service {
 	return s
 }
 
-func leftRunning(blockId string) (commands int, services int) {
+// readProcessArgs reads a process's executable and its arguments, blanks included: they tell a program that wrote over its
+// arguments (agentlaunch.ReadStartFlags), and a reader that drops them would run into the environment.
+func readProcessArgs(pid int32) (string, []string) {
+	args, _ := proctree.ReadArgs(pid)
+	return proctree.Exe(pid), args.Argv
+}
+
+func leftRunning(blockId string) (commands int, services []string) {
 	for _, c := range attention.BackgroundCommands(blockId) {
 		if c.Service {
-			services++
+			services = append(services, c.Id)
 		} else {
 			commands++
 		}

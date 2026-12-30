@@ -39,8 +39,9 @@ export type BrowserSessionRef = { blockid: string; sessionid: string };
 export type ReconnectOutcome = {
     blockId: string;
     agentName: string;
-    outcome: "shared" | "failed";
+    outcome: "shared" | "failed" | "asks";
     guessed?: boolean;
+    question?: string;
     failure?: ReconnectFailure;
 };
 
@@ -52,7 +53,8 @@ export type ReconnectDeps = {
     linkState: (blockId: string) => Atom<LinkState | undefined>;
     // An unsent message may be in the agent's prompt: what the share would clear (a restart's exit, a typed line).
     hasDraft: (blockId: string) => Promise<boolean>;
-    restart: (blockId: string, agentId: string) => Promise<ActionResult>;
+    // accepted: the losses of the question the developer agreed to.
+    restart: (blockId: string, agentId: string, accepted?: string[]) => Promise<ActionResult>;
     typeReconnect: (blockId: string, agentId: string) => Promise<ActionResult>;
     linkReconnect: (blockId: string, linkKey: string) => Promise<ActionResult>;
     // A route's error in the interface language.
@@ -84,6 +86,9 @@ type Run = {
     input: StartRequest;
     view: ReconnectRequestView;
     targets: Map<string, ShareTarget>;
+    // What the restart said it would lose, and what the developer agreed to of it.
+    losses?: string[];
+    accepted?: string[];
     cancels: (() => void)[];
     // Bumped by each stage: an answer that arrives after a later stage began, or after the run ended, is dropped.
     stage: number;
@@ -144,12 +149,26 @@ export class ReconnectCoordinator {
         this.runs.set(input.blockId, run);
         // The mcp reconnect and the restart type or end the agent's session; only the registry's own Reconnect is free
         // of that, and it needs no idle agent.
-        const busy = input.plan === "linkreconnect" ? null : this.busyOf(input.blockId);
+        this.runWhenIdle(run);
+    }
+
+    runWhenIdle(run: Run): void {
+        const busy = run.input.plan === "linkreconnect" ? null : this.busyOf(run.input.blockId);
         if (busy != null) {
             this.queue(run, busy);
             return;
         }
         void this.execute(run);
+    }
+
+    // "Restart anyway": the restart goes on with what its question told, and asks again about anything more.
+    accept(blockId: string): void {
+        const run = this.runs.get(blockId);
+        if (run == null || run.view.state !== "asks") {
+            return;
+        }
+        run.accepted = run.losses;
+        this.runWhenIdle(run);
     }
 
     // "Cancel" of a request waiting for the agent: nothing was done, nothing is left.
@@ -164,11 +183,12 @@ export class ReconnectCoordinator {
     }
 
     // A tab that changed session (private, discreet or normal, #2727) no longer waits to be shared: the share queued for
-    // it ends here. A request that only waited for the agent to be idle, with no other tab to share, is withdrawn; one
-    // that already reconnects the agent goes on with that, and shares nothing.
+    // it ends here. A request that only waited, for the agent to be idle or for the developer's answer, with no other tab
+    // to share, is withdrawn; one that already reconnects the agent goes on with that, and shares nothing.
     dropTarget(targetKey: string): void {
         for (const [blockId, run] of Array.from(this.runs)) {
-            if (!run.targets.delete(targetKey) || run.targets.size > 0 || run.view.state !== "queued") {
+            const waits = run.view.state === "queued" || run.view.state === "asks";
+            if (!run.targets.delete(targetKey) || run.targets.size > 0 || !waits) {
                 continue;
             }
             this.end(run);
@@ -231,14 +251,14 @@ export class ReconnectCoordinator {
         this.stopStage(run);
         const stage = run.stage;
         const { blockId, agentId, plan, linkKey } = run.input;
-        run.view = { ...run.view, busy: undefined, failure: undefined };
+        run.view = { ...run.view, busy: undefined, failure: undefined, question: undefined };
         this.setState(run, plan === "restart" ? "restarting" : "reconnecting");
         let result: ActionResult;
         try {
             if (plan !== "linkreconnect" && (await this.deps.hasDraft(blockId))) {
                 result = { kind: "draft" };
             } else if (plan === "restart") {
-                result = await this.deps.restart(blockId, agentId);
+                result = await this.deps.restart(blockId, agentId, run.accepted);
             } else if (plan === "mcpreconnect") {
                 result = await this.deps.typeReconnect(blockId, agentId);
             } else {
@@ -263,8 +283,19 @@ export class ReconnectCoordinator {
             case "draft":
                 this.fail(run, { kind: "draft" });
                 return;
+            case "asks":
+                this.ask(run, result.question, result.losses);
+                return;
         }
         this.fail(run, { kind: "failed", reason: result.reason });
+    }
+
+    ask(run: Run, question: string, losses: string[]): void {
+        this.stopStage(run);
+        run.losses = losses;
+        run.view = { ...run.view, question };
+        this.setState(run, "asks");
+        this.deps.notify({ blockId: run.input.blockId, agentName: run.input.agentName, outcome: "asks", question });
     }
 
     // The action answered: the agent's session shows up in the registry's event, in a slow poll, or not at all.

@@ -202,6 +202,35 @@ describe("a request through the window's coordinator", () => {
         ]);
     });
 
+    it("asks in a toast before a restart that would lose the agent's options, and sends back what was agreed to", async () => {
+        const losses = ["run:200:4000", "option:--strict-mcp-config"];
+        calls.answers.moltenagentinputinfo = { blockid: "term-a", draft: false };
+        calls.answers.moltenagentrestart = (req: any) =>
+            req.accepted == null
+                ? { status: "needconfirm", message: "It loses --strict-mcp-config.", losses }
+                : { status: "restarted", message: "" };
+        const web = panel();
+        const actions = reconnectActionsFor(web);
+        actions.start(agent, "restart");
+        await settle();
+        expect(web.share).not.toHaveBeenCalled();
+        expect(calls.toasts).toHaveLength(1);
+        expect(calls.toasts[0]).toMatchObject({
+            kind: "warning",
+            title: "Restart Albane?",
+            message: "It loses --strict-mcp-config.",
+            actions: [{ label: "Restart anyway" }],
+        });
+        calls.toasts[0].actions[0].run();
+        await settle();
+        const restarts = calls.rpc.filter((c) => c.command === "moltenagentrestart");
+        expect(restarts.map((c) => c.data)).toEqual([
+            { blockid: "term-a", agent: "claude" },
+            { blockid: "term-a", agent: "claude", accepted: losses },
+        ]);
+        expect(web.share).toHaveBeenCalledWith(agent, "s-new", false);
+    });
+
     it("says a failure in a toast with Try again, which runs the request once more", async () => {
         calls.answers.moltenagentinputinfo = { blockid: "term-a", draft: true };
         const web = panel();

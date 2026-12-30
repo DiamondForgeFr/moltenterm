@@ -51,6 +51,8 @@ export type TermUpdateOutcome = {
     program?: string;
     command?: string;
     guessed?: boolean;
+    // What restarting the agent would lose, which the message tells: the answer sends them back (#3041).
+    losses?: string[];
 };
 
 // A newer list replaces the one held; an older one (an event overtaken by the snapshot) is dropped.

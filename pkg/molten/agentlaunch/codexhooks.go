@@ -216,10 +216,18 @@ func planCodexNotifications(ctx LaunchContext, args codexArgs, config codexConfi
 		return nil
 	}
 	plan.Added = append(plan.Added, addedItem(molten.IntegrationNotifications, name))
+	var rtn []string
+	for _, override := range codexNotificationOverrides() {
+		rtn = append(rtn, codexConfigFlag, override)
+	}
+	return rtn
+}
+
+func codexNotificationOverrides() []string {
 	prefix := codexTuiKey + "."
 	return []string{
-		codexConfigFlag, prefix + codexTuiNotifications + "=" + tomlArray(codexWaitingNotifications),
-		codexConfigFlag, prefix + codexTuiMethod + "=" + tomlString("osc9"),
-		codexConfigFlag, prefix + codexTuiCondition + "=" + tomlString("always"),
+		prefix + codexTuiNotifications + "=" + tomlArray(codexWaitingNotifications),
+		prefix + codexTuiMethod + "=" + tomlString("osc9"),
+		prefix + codexTuiCondition + "=" + tomlString("always"),
 	}
 }

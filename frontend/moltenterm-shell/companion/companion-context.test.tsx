@@ -21,6 +21,7 @@ import {
     silentContext,
     skill,
     totalContext,
+    unsureContext,
     waitingContext,
     withPart,
 } from "./companion-context-fixture";
@@ -219,6 +220,20 @@ describe("the skills and the servers", () => {
             { open: ["servers"] }
         );
         expect(kept).toContain("Still on: your organization&#x27;s settings keep it on");
+    });
+
+    it("say what cannot be told of one, and what else would go off with another, with no switch for them", () => {
+        const html = draw(unsureContext(Asked), { open: ["skills", "servers"] });
+        const part = (name: string) => html.split(`data-part="${name}"`)[1].split("</li>")[0];
+        expect(part("demo-database")).toContain(
+            "May run or not: MoltenTerm cannot tell whether Claude Code applies this project&#x27;s settings"
+        );
+        expect(part("review")).toContain("Claude Code");
+        for (const name of ["demo-database", "review"]) {
+            expect(part(name)).not.toContain('role="switch"');
+            expect(part(name)).not.toContain("companion.context");
+        }
+        expect(part("calendar")).toContain('role="switch"');
     });
 
     it("have no switch at all, with the reason once, for an agent that cannot start without one", () => {

@@ -25,13 +25,14 @@ import { DurableSession, endRunningNote, SessionEndResult } from "./sessions-mod
 export const AgentRestartRoute = "molten:termupdate";
 export const AgentRestartCommand = "moltenagentrestart";
 
-// careful, confirmed: the Context block's restart (#3041), which refuses or asks before anything the agent runs or holds is lost.
+// careful: the Context block's restart (#3041), which refuses or asks before anything the agent runs or holds is lost.
+// accepted: the losses of the question the developer agreed to.
 export type AgentRestartRequest = {
     blockid: string;
     agent?: string;
     mode?: string;
     careful?: boolean;
-    confirmed?: boolean;
+    accepted?: string[];
 };
 
 export type AgentRestartOutcome = {
@@ -45,13 +46,16 @@ export type AgentRestartOutcome = {
     guessed?: boolean;
     // The conversation held nothing to pick up yet: the agent started a new one.
     fresh?: boolean;
+    // needconfirm: what the restart would lose, which the message tells. The answer sends them back.
+    losses?: string[];
 };
 
 export type BulkAction = "end" | "restart" | "send";
 
-export type BulkResultKind = "done" | "skipped" | "failed";
+// asks: nothing was done, the message says what the restart would lose, and the developer decides for that session.
+export type BulkResultKind = "done" | "skipped" | "failed" | "asks";
 
-export type BulkResult = { id: string; kind: BulkResultKind; message: string };
+export type BulkResult = { id: string; kind: BulkResultKind; message: string; losses?: string[] };
 
 // A selected session as an action sees it: skip says why the action leaves it alone.
 export type BulkItem = { session: DurableSession; skip?: string };
@@ -240,6 +244,8 @@ export function restartResult(id: string, out: AgentRestartOutcome): BulkResult 
         case "agentbusy":
         case "busy":
             return { id, kind: "skipped", message };
+        case "needconfirm":
+            return { id, kind: "asks", message, losses: out.losses };
     }
     return { id, kind: "failed", message: message || t("sessions.bulk.notRestarted") };
 }
@@ -283,7 +289,8 @@ export type BulkRunners = {
     }) => Promise<AgentInputResult>;
 };
 
-export type BulkOptions = { command?: BulkCommand; mode?: string };
+// accepted: the losses the developer agreed to, for the one session that asked.
+export type BulkOptions = { command?: BulkCommand; mode?: string; accepted?: string[] };
 
 // One session's run. A skipped item is reported without a call.
 export async function runBulkItem(
@@ -303,7 +310,12 @@ export async function runBulkItem(
             case "restart": {
                 // Only Claude Code takes a permission mode: the others keep their own settings.
                 const mode = agentTakesModes(s.agent) ? opts.mode || undefined : undefined;
-                const out = await runners.restart({ blockid: s.blockid, agent: s.agent, mode });
+                const out = await runners.restart({
+                    blockid: s.blockid,
+                    agent: s.agent,
+                    mode,
+                    accepted: opts.accepted,
+                });
                 const result = restartResult(s.id, out);
                 if (result.kind === "done" && opts.mode && !agentTakesModes(s.agent)) {
                     result.message += ` ${t("sessions.bulk.keptOwnMode", { agent: agentLabel(s) })}`;
@@ -349,14 +361,20 @@ export function bulkKindLabel(kind: BulkResultKind): string {
     return t(`sessions.bulk.kind.${kind}`);
 }
 
+export type BulkTone = Exclude<BulkResultKind, "asks">;
+
 export function bulkSummary(
     action: BulkAction,
     results: BulkResult[]
-): { title: string; detail: string; tone: BulkResultKind } {
+): { title: string; detail: string; tone: BulkTone } {
     const done = results.filter((r) => r.kind === "done").length;
+    const asks = results.filter((r) => r.kind === "asks").length;
     const skipped = results.filter((r) => r.kind === "skipped").length;
     const failed = results.filter((r) => r.kind === "failed").length;
     const parts = [];
+    if (asks > 0) {
+        parts.push(t("sessions.bulk.asksCount", { count: asks }));
+    }
     if (skipped > 0) {
         parts.push(t("sessions.bulk.skippedCount", { count: skipped }));
     }
@@ -369,7 +387,7 @@ export function bulkSummary(
             sessions: plural(results.length, "sessions.count.sessions"),
         }),
         detail: parts.join(" · "),
-        tone: failed > 0 ? "failed" : skipped > 0 ? "skipped" : "done",
+        tone: failed > 0 ? "failed" : skipped + asks > 0 ? "skipped" : "done",
     };
 }
 
@@ -379,7 +397,7 @@ export function unseenBulkSummary(
     action: BulkAction,
     results: BulkResult[],
     dialogOpen: boolean
-): { title: string; detail: string; tone: BulkResultKind } {
+): { title: string; detail: string; tone: BulkTone } {
     if (dialogOpen || results.length === 0) {
         return null;
     }

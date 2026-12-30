@@ -41,10 +41,11 @@ type AgentRestartRequest struct {
 	Agent   string `json:"agent,omitempty"`
 	Mode    string `json:"mode,omitempty"`
 	// Careful: the restart is for one change of this agent (the companion's Context block, FR-LRN-009, #3041), not one the
-	// developer asked for whatever it stops: it is refused while anything would be lost (careful), and what it would only
-	// stop or clear is asked first (StatusNeedConfirm), which Confirmed answers.
-	Careful   bool `json:"careful,omitempty"`
-	Confirmed bool `json:"confirmed,omitempty"`
+	// developer asked for whatever it stops: it is refused while work or a conversation would be lost (careful), and what it
+	// would only stop or clear is asked first.
+	Careful bool `json:"careful,omitempty"`
+	// Accepted: the Losses of the question the developer agreed to (StatusNeedConfirm).
+	Accepted []string `json:"accepted,omitempty"`
 }
 
 var restartTextsCurrent = restartTexts{
@@ -98,33 +99,36 @@ func (u *Updater) RestartAgent(ctx context.Context, req AgentRestartRequest) Out
 		extra = []string{claudePermissionModeFlag, req.Mode}
 	}
 	texts := restartTextsCurrent
-	texts.careful, texts.confirmed = req.Careful, req.Confirmed
+	texts.careful, texts.accepted = req.Careful, req.Accepted
 	return u.restartAgent(ctx, req.BlockId, st, texts, extra...)
 }
 
-// careful tells why a careful restart does not go on, nil when it does. It is asked last, right before the agent is asked
-// to exit. Refused: a conversation MoltenTerm cannot name, since the agent's latest one may be another; sub-agents or
-// commands at work, which would end with the agent. Asked first: services left running, and a text that may be in the
-// prompt.
-func (u *Updater) careful(blockId string, agent string, name string, session companion.ResumeSession, confirmed bool) *Outcome {
+// careful tells why a careful restart does not go on, nil when it does, with the services the agent left running, which the
+// developer is asked about. Refused: an agent at work, by its state or by a call of its transcript (rest) that still waits
+// for its result; a conversation MoltenTerm cannot name, since the agent's latest one may be another; sub-agents or
+// commands at work, which would end with the agent.
+func (u *Updater) careful(blockId string, agent string, name string, session companion.ResumeSession, rest string) ([]string, *Outcome) {
 	if busy := u.agentBusy(blockId, agent, name, restartTextsCurrent); busy != nil {
-		return busy
+		return nil, busy
+	}
+	if rest == companion.RestPending {
+		return nil, agentBusyOutcome(molten.AgentStateWorking, agent, name, restartTextsCurrent)
 	}
 	rtn := &Outcome{Status: StatusAgentBusy, Agent: agent, AgentName: name}
 	if !session.Sure || companion.SessionIdFromPath(agent, session.Path) == "" {
 		rtn.Status = StatusUnavailable
 		rtn.Message = fmt.Sprintf("MoltenTerm cannot tell which conversation %s has here, so it does not restart it: the conversation could be lost.", name)
 		rtn.MessageText = uimsg.Make("termupdate.restart.unsuresession", "agent", name)
-		return rtn
+		return nil, rtn
 	}
 	run, _ := u.env.AgentRun(blockId)
 	if run.Subagents > 0 {
 		count := strconv.Itoa(run.Subagents)
 		rtn.Message = fmt.Sprintf("%s has sub-agents at work (%s): they would stop with it. Restart it once they end.", name, count)
 		rtn.MessageText = uimsg.Make("termupdate.restart.subagents", "agent", name, "count", count)
-		return rtn
+		return nil, rtn
 	}
-	commands, services := 0, 0
+	commands, services := 0, []string(nil)
 	if u.env.LeftRunning != nil {
 		commands, services = u.env.LeftRunning(blockId)
 	}
@@ -132,26 +136,7 @@ func (u *Updater) careful(blockId string, agent string, name string, session com
 		count := strconv.Itoa(commands)
 		rtn.Message = fmt.Sprintf("%s left commands running in the background (%s): they would stop with it. Restart it once they end.", name, count)
 		rtn.MessageText = uimsg.Make("termupdate.restart.commands", "agent", name, "count", count)
-		return rtn
+		return nil, rtn
 	}
-	if confirmed {
-		return nil
-	}
-	rtn.Status = StatusNeedConfirm
-	draft := u.holdsDraft(blockId)
-	count := strconv.Itoa(services)
-	switch {
-	case services > 0 && draft:
-		rtn.Message = fmt.Sprintf("The services %s left running (%s) will stop with it, and an unsent message in its terminal will be cleared.", name, count)
-		rtn.MessageText = uimsg.Make("termupdate.restart.servicesdraft", "agent", name, "count", count)
-	case services > 0:
-		rtn.Message = fmt.Sprintf("The services %s left running (%s) will stop with it.", name, count)
-		rtn.MessageText = uimsg.Make("termupdate.restart.services", "agent", name, "count", count)
-	case draft:
-		rtn.Message = fmt.Sprintf("An unsent message in %s will be cleared.", name)
-		rtn.MessageText = uimsg.Make("termupdate.input.draft", "agent", name)
-	default:
-		return nil
-	}
-	return rtn
+	return services, nil
 }

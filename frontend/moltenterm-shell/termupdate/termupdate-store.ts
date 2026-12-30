@@ -111,8 +111,9 @@ export class TermUpdates {
         return call<TermUpdateOutcome>(TermUpdateCheckCommand, { blockid: blockId }, CheckTimeoutMs);
     }
 
-    run(blockId: string, confirmed: boolean): Promise<TermUpdateOutcome> {
-        return call<TermUpdateOutcome>(TermUpdateRunCommand, { blockid: blockId, confirmed }, RunTimeoutMs);
+    // accepted: the losses of the question the developer agreed to.
+    run(blockId: string, confirmed: boolean, accepted?: string[]): Promise<TermUpdateOutcome> {
+        return call<TermUpdateOutcome>(TermUpdateRunCommand, { blockid: blockId, confirmed, accepted }, RunTimeoutMs);
     }
 
     // The palette's "Update outdated terminals": every shell with no agent is updated (one by one: each may be busy);

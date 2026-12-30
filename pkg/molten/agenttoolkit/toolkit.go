@@ -41,6 +41,8 @@ const (
 const (
 	StateNeedsApproval = "needsapproval"
 	StateOff           = "off"
+	// StateUnknown: what the files say depends on something MoltenTerm cannot read, so it may run or not.
+	StateUnknown = "unknown"
 )
 
 const (

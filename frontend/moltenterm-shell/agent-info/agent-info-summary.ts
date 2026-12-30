@@ -30,7 +30,7 @@ export function pagesSummary(w: SummaryWords, name: string, pages: { shared: boo
     ]);
 }
 
-const NotConnected = new Set(["reconnecting", "broken", "stopped", "needsapproval", "off"]);
+const NotConnected = new Set(["reconnecting", "broken", "stopped", "needsapproval", "off", "unknown"]);
 
 // What the agent can use: its MCP servers and whether MoltenTerm's own are all connected, its skills and plugins, and that
 // the window only reads them. A server only configured has no live state to vouch for, so it says nothing of connection.

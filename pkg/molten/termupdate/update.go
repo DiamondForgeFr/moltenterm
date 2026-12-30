@@ -63,9 +63,10 @@ type restartTexts struct {
 	againLower string
 	done       string
 	doneStatus string
-	// careful, confirmed: AgentRestartRequest's.
-	careful   bool
-	confirmed bool
+	// careful: AgentRestartRequest's.
+	careful bool
+	// accepted: what the developer agreed to lose (restartloss.go).
+	accepted []string
 }
 
 var updateTexts = restartTexts{
@@ -155,9 +156,9 @@ type Env struct {
 	EffortLevels       func(agent string, model string) []string
 	EffortKeysRemapped func(agent string) bool
 	ClearEffort        func(blockId string, agent string)
-	// LeftRunning counts the commands the agent left running in the background: the ones that end by themselves, and the
-	// services, which do not. nil: none is known.
-	LeftRunning func(blockId string) (commands int, services int)
+	// LeftRunning tells the commands the agent left running in the background: how many end by themselves, and the ids of
+	// the services, which do not. nil: none is known.
+	LeftRunning func(blockId string) (commands int, services []string)
 	// Current is the app's shell generation (shellutil.MoltenShellGeneration when 0).
 	Current int
 	Sleep   func(d time.Duration)
@@ -312,6 +313,14 @@ func needConfirmOutcome(agent string, name string) Outcome {
 	}
 }
 
+// needConfirm asks before an agent is restarted: what the restart loses when it loses something, else the restart alone.
+func (u *Updater) needConfirm(blockId string, st shellState) Outcome {
+	if ask := askLosses(st.agent, st.adapter.Name(), u.optionLosses(blockId, st, nil), nil); ask != nil {
+		return *ask
+	}
+	return needConfirmOutcome(st.agent.Agent, st.adapter.Name())
+}
+
 // Check tells what Update terminal would do now, without doing anything.
 func (u *Updater) Check(ctx context.Context, req Request) Outcome {
 	st, out := u.inspect(ctx, req.BlockId)
@@ -323,7 +332,7 @@ func (u *Updater) Check(ctx context.Context, req Request) Outcome {
 		if busy := u.agentBusy(req.BlockId, st.agent.Agent, name, updateTexts); busy != nil {
 			return *busy
 		}
-		return needConfirmOutcome(st.agent.Agent, name)
+		return u.needConfirm(req.BlockId, st)
 	}
 	if st.busy != "" {
 		return *busyOutcome(st.busy)
@@ -349,9 +358,11 @@ func (u *Updater) Run(ctx context.Context, req Request) Outcome {
 	}
 	if st.adapter != nil {
 		if !req.Confirmed {
-			return needConfirmOutcome(st.agent.Agent, st.adapter.Name())
+			return u.needConfirm(req.BlockId, st)
 		}
-		return u.restartAgent(ctx, req.BlockId, st, updateTexts)
+		texts := updateTexts
+		texts.accepted = req.Accepted
+		return u.restartAgent(ctx, req.BlockId, st, texts)
 	}
 	if st.busy != "" {
 		return *busyOutcome(st.busy)
@@ -419,14 +430,21 @@ func (u *Updater) restartAgent(ctx context.Context, blockId string, st shellStat
 	session := u.env.FindSession(blockId, agent, resumeSessionWait)
 	command, guessed := ResumeCommand(st.adapter, agent, session)
 	fresh := false
+	losses := u.optionLosses(blockId, st, extraArgs)
 	if texts.careful {
-		if out := u.careful(blockId, agent, name, session, texts.confirmed); out != nil {
+		rest := u.rest(blockId)
+		services, out := u.careful(blockId, agent, name, session, rest)
+		if out != nil {
 			return *out
 		}
+		losses = append(u.leftLosses(blockId, name, services), losses...)
 		// Nothing was said yet, so no file holds the conversation: the agent has nothing to resume, and would not start.
-		if u.rest(blockId) == companion.RestNone {
+		if rest == companion.RestNone {
 			command, fresh = st.adapter.Executable(), true
 		}
+	}
+	if ask := askLosses(st.agent, name, losses, texts.accepted); ask != nil {
+		return *ask
 	}
 	if len(extraArgs) > 0 {
 		command += " " + strings.Join(extraArgs, " ")

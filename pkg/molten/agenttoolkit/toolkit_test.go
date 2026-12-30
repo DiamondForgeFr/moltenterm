@@ -161,6 +161,9 @@ enabled = true
 
 [plugins."sleepy@bundled"]
 enabled = false
+
+[projects.'`+resolved(t, project)+`']
+trust_level = "trusted"
 `)
 	write(t, filepath.Join(codex, "auth.json"), `{"OPENAI_API_KEY": "`+secret+`"}`)
 	write(t, filepath.Join(project, ".codex", "config.toml"), "[mcp_servers.projdb]\ncommand = \"db\"\n")

@@ -50,7 +50,7 @@ export type ContextPart = {
     off?: boolean;
     wantoff?: boolean;
     waiting?: boolean;
-    noswitch?: "agent" | "plugin" | "config" | "approval" | "name" | "unlisted";
+    noswitch?: "agent" | "plugin" | "config" | "approval" | "unknown" | "alias" | "name" | "unlisted";
     kepton?: string;
     keptontext?: ServerText;
     used?: boolean;
@@ -63,6 +63,8 @@ export type ContextView = {
     rev: string;
     agent?: string;
     agentname?: string;
+    // Which start of the agent the lists are of: a change says it, and is refused once another one runs.
+    run?: number;
     running?: boolean;
     tells: ContextTells;
     percent?: number;
@@ -144,8 +146,9 @@ export function partKey(part: Pick<ContextPart, "kind" | "name" | "plugin">): st
     return [part.kind, part.plugin ?? "", part.name].join("\u0000");
 }
 
+// Only the parts known to run count as on.
 export function onCount(parts: ContextPart[]): number {
-    return (parts ?? []).filter((p) => !p.off).length;
+    return (parts ?? []).filter((p) => !p.off && p.noswitch !== "unknown").length;
 }
 
 // The parts in the order the block lists them: the ones used in this conversation, then the others, each in the order

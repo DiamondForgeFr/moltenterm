@@ -91,7 +91,8 @@ func TestClaudeRunKeepsTheDevelopersOwnOverrides(t *testing.T) {
 	ctx := tree.ctx("--settings", `{"model":"opus","deniedMcpServers":[{"serverName":"his"}]}`)
 	ctx.Off = []agentchoices.Item{offSkill("tests"), offServer("docs")}
 	_, got := claudeOffPlan(t, ctx)
-	if want := map[string]any{"mine": "off", "shared": "on", "tests": "off"}; !reflect.DeepEqual(got.SkillOverrides, want) {
+	// "on" is what a skill with no entry is: the project's file still says it, and the run's need not.
+	if want := map[string]any{"mine": "off", "tests": "off"}; !reflect.DeepEqual(got.SkillOverrides, want) {
 		t.Errorf("skillOverrides %v, want %v", got.SkillOverrides, want)
 	}
 	if want := []map[string]string{{"serverName": "his"}, {"serverName": "docs"}}; !reflect.DeepEqual(got.DeniedMcpServers, want) {
@@ -99,6 +100,60 @@ func TestClaudeRunKeepsTheDevelopersOwnOverrides(t *testing.T) {
 	}
 	if got.Model != "opus" {
 		t.Errorf("the settings of the command line were lost: %+v", got)
+	}
+}
+
+// In a file of the developer's or the project's, an entry named as an alias of one of Claude Code's own skills reaches only a
+// skill of that name. In the settings of the run it would reach Claude Code's own too: turning another skill off must not
+// give it that.
+func TestAnOverrideOfAFileGainsNoEffect(t *testing.T) {
+	for _, where := range []string{"the project's", "the developer's"} {
+		tree := makeFakeTree(t)
+		path := filepath.Join(tree.project, ".claude", "settings.json")
+		if where == "the developer's" {
+			path = tree.userSettings()
+		}
+		tree.write(t, path, `{"skillOverrides":{"review":"off","checkup":"name-only","mine":"off"}}`)
+		ctx := tree.ctx()
+		ctx.Off = []agentchoices.Item{offSkill("tests")}
+		plan, got := claudeOffPlan(t, ctx)
+		if want := map[string]any{"mine": "off", "tests": "off"}; !reflect.DeepEqual(got.SkillOverrides, want) || len(plan.KeptOn) != 0 {
+			t.Errorf("%s: skillOverrides %v, want %v; kept %+v", where, got.SkillOverrides, want, plan.KeptOn)
+		}
+		// With a skill of that name, leaving the entry out could bring it back, and writing it would do more: nothing changes.
+		tree.write(t, filepath.Join(tree.project, ".claude", "skills", "review", "SKILL.md"), "---\nname: review\ndescription: x\n---\n")
+		plan, got = claudeOffPlan(t, ctx)
+		if got.SkillOverrides != nil || partNames(plan.KeptOn) != "tests" || plan.KeptOn[0].ReasonText.Code != "integration.reason.offotheralias" {
+			t.Errorf("%s, with the skill: %v, kept %+v", where, got.SkillOverrides, plan.KeptOn)
+		}
+	}
+}
+
+// His own --settings is at the level of the run's: what it says is said again as it is.
+func TestTheOverridesOfTheCommandLineStay(t *testing.T) {
+	tree := makeFakeTree(t)
+	tree.write(t, tree.userSettings(), `{"skillOverrides":{"mine":"off"}}`)
+	ctx := tree.ctx("--settings", `{"skillOverrides":{"review":"off","mine":"on"}}`)
+	ctx.Off = []agentchoices.Item{offSkill("tests")}
+	plan, got := claudeOffPlan(t, ctx)
+	if want := map[string]any{"review": "off", "mine": "on", "tests": "off"}; !reflect.DeepEqual(got.SkillOverrides, want) || len(plan.KeptOn) != 0 {
+		t.Errorf("skillOverrides %v, want %v; kept %+v", got.SkillOverrides, want, plan.KeptOn)
+	}
+}
+
+// A skill of the developer's named as an alias cannot go off alone: it stays on, and the report says why.
+func TestASkillNamedAsAnAliasIsNotTurnedOff(t *testing.T) {
+	tree := makeFakeTree(t)
+	ctx := tree.ctx()
+	ctx.Off = []agentchoices.Item{offSkill("review"), offSkill("my-checks", "checkup"), offSkill("tests")}
+	plan, got := claudeOffPlan(t, ctx)
+	if want := map[string]any{"tests": "off"}; !reflect.DeepEqual(got.SkillOverrides, want) || partNames(plan.KeptOn) != "review my-checks" {
+		t.Fatalf("skillOverrides %v, want %v; kept %+v", got.SkillOverrides, want, plan.KeptOn)
+	}
+	for i, own := range []string{"/code-review", "/doctor"} {
+		if text := plan.KeptOn[i].ReasonText; text.Code != "integration.reason.offalias" || text.Vars["own"] != own {
+			t.Errorf("%s: %+v", own, text)
+		}
 	}
 }
 
@@ -332,6 +387,47 @@ func TestCodexSecretsOfAServerNeverShow(t *testing.T) {
 	}
 }
 
+var offPluginServer = agentchoices.Item{AgentPart: molten.AgentPart{Kind: molten.AgentPartServer, Name: "db", Plugin: "kit"}, Keys: []string{"db"}, PluginKey: "kit@shop"}
+
+// A -c of the developer's own that reaches a plugin's server, at any depth, would be undone by MoltenTerm's, or undo it.
+func TestCodexPluginServerAndHisOwnFlags(t *testing.T) {
+	tree := makeFakeTree(t)
+	tree.write(t, tree.codexConfig(), "[plugins.\"kit@shop\"]\nenabled = true\n")
+	for flag, kept := range map[string]bool{
+		"plugins={}":                                       true,
+		"plugins.kit@shop={enabled=true}":                  true,
+		"plugins.kit@shop.mcp_servers={}":                  true,
+		"plugins.kit@shop.mcp_servers.db={enabled=true}":   true,
+		"plugins.kit@shop.mcp_servers.db.enabled=true":     true,
+		"plugins.kit@shop.enabled=true":                    false,
+		"plugins.kit@shop.mcp_servers.other.enabled=true":  false,
+		"plugins.other@shop.mcp_servers.db.enabled=true":   false,
+		"plugins.kit@shop.mcp_servers.db.tool_timeout=3.5": false,
+	} {
+		ctx := tree.codexCtx("-c", flag)
+		ctx.Off = []agentchoices.Item{offPluginServer}
+		plan, args := codexOffPlan(t, ctx)
+		if kept {
+			if len(plan.KeptOn) != 1 || plan.KeptOn[0].ReasonText.Code != "integration.reason.offownflag" || strings.Contains(strings.Join(args, " "), "enabled=false") {
+				t.Errorf("%s: off %+v, kept %+v", flag, plan.TurnedOff, plan.KeptOn)
+			}
+		} else if len(plan.TurnedOff) != 1 || len(plan.KeptOn) != 0 {
+			t.Errorf("%s: off %+v, kept %+v", flag, plan.TurnedOff, plan.KeptOn)
+		}
+	}
+	ctx := tree.codexCtx()
+	ctx.Off = []agentchoices.Item{offPluginServer}
+	managed := filepath.Join(filepath.Dir(ctx.CodexSystemConfig), codexManagedConfigFile)
+	tree.write(t, managed, "[plugins.\"kit@shop\".mcp_servers.db]\nenabled = true\n")
+	if plan, _ := codexOffPlan(t, ctx); len(plan.KeptOn) != 1 || plan.KeptOn[0].ReasonText.Code != "integration.reason.offmanaged" {
+		t.Errorf("managed: off %+v, kept %+v", plan.TurnedOff, plan.KeptOn)
+	}
+	tree.write(t, managed, "[plugins.\"kit@shop\".mcp_servers.db]\nenabled = false\n")
+	if plan, _ := codexOffPlan(t, ctx); len(plan.TurnedOff) != 1 {
+		t.Errorf("managed, off too: off %+v, kept %+v", plan.TurnedOff, plan.KeptOn)
+	}
+}
+
 func TestCodexRunSaysWhatItCouldNotTurnOff(t *testing.T) {
 	tree := makeFakeTree(t)
 	tree.write(t, tree.codexConfig(), codexTwoServers)
@@ -345,8 +441,7 @@ func TestCodexRunSaysWhatItCouldNotTurnOff(t *testing.T) {
 		{"his own flag for this server", []string{"-c", "mcp_servers.docs.enabled=true"}, offServer("docs"), "integration.reason.offownflag"},
 		{"his own skills", []string{"-c", "skills.config=[]"}, offSkill("tests"), "integration.reason.offownflag"},
 		{"a server that is gone", nil, offServer("gone"), "integration.reason.offgone"},
-		{"a plugin that is gone", nil, agentchoices.Item{AgentPart: molten.AgentPart{Kind: molten.AgentPartServer, Name: "db", Plugin: "kit"},
-			Keys: []string{"db"}, PluginKey: "kit@shop"}, "integration.reason.offgone"},
+		{"a plugin that is gone", nil, offPluginServer, "integration.reason.offgone"},
 	} {
 		ctx := tree.codexCtx(tc.args...)
 		ctx.Off = []agentchoices.Item{tc.off}

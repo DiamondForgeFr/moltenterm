@@ -116,7 +116,7 @@ const Actions: ShareActions = {
     stopSharing: () => {},
     openAgentSettings: () => {},
     holder: Holder,
-    reconnect: { start: () => {}, cancel: () => {}, tell: () => {}, live: liveAtom },
+    reconnect: { start: () => {}, cancel: () => {}, accept: () => {}, tell: () => {}, live: liveAtom },
 };
 
 type Cast = {

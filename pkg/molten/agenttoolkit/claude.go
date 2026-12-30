@@ -31,6 +31,29 @@ const (
 	claudeMcpJson       = ".mcp.json"
 )
 
+// claudeAliases: the other names Claude Code gives its own bundled skills (/docs/en/commands, read 2026-12-30). An entry of
+// skillOverrides under one of them reaches the bundled skill from managed settings and from a --settings file, and only a
+// skill of that very name from the user's, the project's and the local files (/docs/en/skills).
+var claudeAliases = map[string]string{
+	"review":       "code-review",
+	"ship:review":  "code-review",
+	"checkup":      "doctor",
+	"proactive":    "loop",
+	"ship:steward": "steward",
+}
+
+// ClaudeAliasOf is the bundled skill Claude Code also calls by this name, "" for none.
+func ClaudeAliasOf(name string) string {
+	return claudeAliases[name]
+}
+
+// HasClaudeSkill tells whether a session started in cwd has a personal or project skill of this name.
+func HasClaudeSkill(env Env, cwd string, name string) bool {
+	return slices.ContainsFunc(ReadClaude(env, cwd).Skills, func(s Skill) bool {
+		return s.Plugin == "" && (s.Name == name || s.Folder == name)
+	})
+}
+
 // rawServer is a server's declaration, decoded only as far as its transport: the values are dropped.
 type rawServer struct {
 	Type    string          `json:"type"`
@@ -195,6 +218,11 @@ func ReadClaude(env Env, cwd string) Toolkit {
 				st = StateOff
 			case approveAll || slices.Contains(approved, name):
 				st = ""
+			}
+			// One name is one server, and the project's definition ranks above the user's (/docs/en/mcp): nothing says
+			// whether one that is not approved leaves its place to the user's, which may then be the one that runs.
+			if _, own := state.McpServers[name]; own && st != "" {
+				st = StateUnknown
 			}
 			tk.Servers = append(tk.Servers, McpServer{Name: name, Transport: s.transport(), Scope: ScopeProject, State: stateOf(name, st)})
 		}

@@ -85,6 +85,10 @@ describe("typing and update outcomes in French (#656)", () => {
                 message: "MoltenTerm is already typing in this terminal: try again in a moment.",
                 messagetext: { code: "termupdate.input.busy" },
             })
-        ).toEqual({ id: "s1", kind: "skipped", message: "MoltenTerm tape déjà dans ce terminal\u00a0: réessayez dans un instant." });
+        ).toEqual({
+            id: "s1",
+            kind: "skipped",
+            message: "MoltenTerm tape déjà dans ce terminal\u00a0: réessayez dans un instant.",
+        });
     });
 });

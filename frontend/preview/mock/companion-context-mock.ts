@@ -12,11 +12,14 @@ import {
     fullContext,
     silentContext,
     totalContext,
+    unsureContext,
     waitingContext,
     withPart,
 } from "../../moltenterm-shell/companion/companion-context-fixture";
 import type { ContextPart, ContextView } from "../../moltenterm-shell/companion/companion-context-model";
 import { ContextModel, type ContextNote } from "../../moltenterm-shell/companion/companion-context-store";
+import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import { serverText, type ServerText } from "../../moltenterm-shell/i18n/server-text";
 
 const AnswerMs = 1800;
 
@@ -45,7 +48,27 @@ const Views: Record<string, (at: number) => ContextView> = {
         }),
     plugin: (at) => withPart(fullContext(at), "review", { plugin: "code-tools", noswitch: "plugin" }),
     outside: (at) => ({ ...fullContext(at), noswitch: "launcher" }),
+    unsure: unsureContext,
     danger: (at) => ({ ...fullContext(at), percent: 93 }),
+};
+
+// What wavesrv asks before a restart: what would stop with the agent, or the options it was started with, which the restart
+// does not repeat (termupdate/restartloss.go).
+const Questions: Record<string, ServerText> = {
+    question: { code: "termupdate.restart.services", vars: { agent: "Claude Code", count: "2" } },
+    lost: {
+        code: "termupdate.restart.both",
+        parts: {
+            first: {
+                code: "termupdate.restart.options",
+                vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
+            },
+            then: {
+                code: "termupdate.restart.limits",
+                vars: { agent: "Claude Code", options: "--disallowedTools, --permission-mode" },
+            },
+        },
+    },
 };
 
 const Notes: Record<string, ContextNote> = {
@@ -129,13 +152,18 @@ export function contextPreviewModel(state: string, now: number): ContextModel {
     if (state === "clearing") {
         globalStore.set(model.clearingAtom, true);
     }
-    if (state === "question") {
+    if (state in Questions) {
         globalStore.set(model.viewAtom, waitingContext(at));
-        globalStore.set(model.questionAtom, {
-            text: "The services Claude Code left running (2) will stop with it.",
-            what: "restart",
-            go: () => model.restart(true),
-        });
+        // The sentence is worded once, when wavesrv's answer comes: here, once the language is loaded.
+        void I18nModel.getInstance()
+            .whenReady()
+            .then(() =>
+                globalStore.set(model.questionAtom, {
+                    text: serverText(Questions[state], ""),
+                    what: "restart",
+                    go: () => model.restart([]),
+                })
+            );
     }
     if (state === "error") {
         globalStore.set(model.viewAtom, null);

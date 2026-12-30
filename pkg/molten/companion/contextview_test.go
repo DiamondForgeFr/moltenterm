@@ -229,9 +229,16 @@ func (e *contextEnv) mustContext(t *testing.T) ContextView {
 	return v
 }
 
+// shown is the run whose lists a window of b1 shows now.
+func (e *contextEnv) shown(t *testing.T) contextRun {
+	t.Helper()
+	v := e.mustContext(t)
+	return contextRun{BlockId: "b1", Agent: v.Agent, Run: v.Run}
+}
+
 func (e *contextEnv) mustSwitch(t *testing.T, kind string, name string, off bool) ContextView {
 	t.Helper()
-	v, err := e.m.SwitchContextPart(contextSwitchRequest{BlockId: "b1", AgentPart: molten.AgentPart{Kind: kind, Name: name}, Off: off})
+	v, err := e.m.SwitchContextPart(contextSwitchRequest{contextRun: e.shown(t), AgentPart: molten.AgentPart{Kind: kind, Name: name}, Off: off})
 	if err != nil {
 		t.Fatalf("%s %v: %v", name, off, err)
 	}
@@ -279,7 +286,7 @@ func TestAChoiceWaitsForTheNextStart(t *testing.T) {
 	if v = e.mustSwitch(t, molten.AgentPartServer, "docs", false); v.Waiting != 1 || partOf(t, v.Servers, "docs").WantOff {
 		t.Errorf("on again: %+v", v.Servers)
 	}
-	v, err = e.m.UndoContextSwitches("b1")
+	v, err = e.m.UndoContextSwitches(e.shown(t))
 	if err != nil || v.Waiting != 0 || !partOf(t, v.Servers, "docs").WantOff {
 		t.Errorf("undone: %+v %v", v.Servers, err)
 	}
@@ -292,7 +299,7 @@ func TestUndoBeforeAnyRestartForgetsEveryChoice(t *testing.T) {
 	e := makeContextEnv(t)
 	e.mustSwitch(t, molten.AgentPartServer, "docs", true)
 	e.mustSwitch(t, molten.AgentPartServer, mcpbrowser.ServerName, true)
-	v, err := e.m.UndoContextSwitches("b1")
+	v, err := e.m.UndoContextSwitches(e.shown(t))
 	if err != nil || v.Waiting != 0 {
 		t.Fatalf("%d wait, %v", v.Waiting, err)
 	}
@@ -313,7 +320,7 @@ func TestOnlyThePartsOfTheAgentCanBeSwitched(t *testing.T) {
 		{Kind: molten.AgentPartServer, Name: "docs\n"},
 		{Kind: molten.AgentPartServer, Name: `docs"`},
 	} {
-		_, err := e.m.SwitchContextPart(contextSwitchRequest{BlockId: "b1", AgentPart: part, Off: true})
+		_, err := e.m.SwitchContextPart(contextSwitchRequest{contextRun: e.shown(t), AgentPart: part, Off: true})
 		if err == nil || uimsg.TextOf(err).Code != "companion.context.nopart" {
 			t.Errorf("%+v: %v", part, err)
 		}
@@ -321,8 +328,68 @@ func TestOnlyThePartsOfTheAgentCanBeSwitched(t *testing.T) {
 	if off, _ := agentchoices.Load(e.m.choicesDir, "b1", "claude"); off != nil {
 		t.Errorf("kept: %+v", off)
 	}
-	if _, err := e.m.SwitchContextPart(contextSwitchRequest{BlockId: "b9", AgentPart: molten.AgentPart{Kind: molten.AgentPartServer, Name: "docs"}, Off: true}); err == nil {
+	other := e.shown(t)
+	other.BlockId = "b9"
+	if _, err := e.m.SwitchContextPart(contextSwitchRequest{contextRun: other, AgentPart: molten.AgentPart{Kind: molten.AgentPartServer, Name: "docs"}, Off: true}); err == nil {
 		t.Error("a terminal with no companion open was changed")
+	}
+}
+
+// The lists are those of one run: a click made on them after another agent, or another start, took its place changes nothing.
+func TestAChangeIsForTheRunTheWindowShows(t *testing.T) {
+	e := makeContextEnv(t)
+	docs := molten.AgentPart{Kind: molten.AgentPartServer, Name: "docs"}
+	e.mustSwitch(t, docs.Kind, docs.Name, true)
+	now := e.shown(t)
+	if now.Agent != "claude" || now.Run == 0 {
+		t.Fatalf("the window is not told which run it shows: %+v", now)
+	}
+	for name, run := range map[string]contextRun{
+		"another agent":    {BlockId: "b1", Agent: "codex", Run: now.Run},
+		"an earlier start": {BlockId: "b1", Agent: now.Agent, Run: now.Run - 1},
+		"no run told":      {BlockId: "b1"},
+	} {
+		_, errSwitch := e.m.SwitchContextPart(contextSwitchRequest{contextRun: run, AgentPart: docs, Off: false})
+		_, errUndo := e.m.UndoContextSwitches(run)
+		for _, err := range []error{errSwitch, errUndo} {
+			if err == nil || uimsg.TextOf(err).Code != "companion.context.otherrun" {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	}
+	if off, _ := agentchoices.Load(e.m.choicesDir, "b1", "claude"); len(off) != 1 {
+		t.Errorf("the choice made on the right run is lost: %+v", off)
+	}
+	if off, _ := agentchoices.Load(e.m.choicesDir, "b1", "codex"); off != nil {
+		t.Errorf("kept for the other agent: %+v", off)
+	}
+}
+
+// Files that do not say whether a server runs: the block says that it cannot tell, and shows it neither on nor off.
+func TestAServerWhoseFilesDoNotSay(t *testing.T) {
+	t.Parallel()
+	m := contextManager(t)
+	st := contextStateOf("codex")
+	docs := molten.AgentPart{Kind: molten.AgentPartServer, Name: "docs"}
+	tk := agenttoolkit.Toolkit{Supported: true, Servers: []agenttoolkit.McpServer{{Name: "docs", Scope: agenttoolkit.ScopeProject, State: agenttoolkit.StateUnknown}}}
+	if p := partOf(t, m.contextView("b1", st, tk).Servers, "docs"); p.Off || p.NoSwitch != agentchoices.ReasonUnknown {
+		t.Errorf("unknown: %+v", p)
+	}
+	if _, ok := contextItem("codex", tk, st.report, docs); ok {
+		t.Error("a switch nobody shows was taken")
+	}
+	// Once this start left it out, that much is known, and it can be turned on again.
+	st.report.TurnedOff = []molten.AgentPartOff{{AgentPart: docs}}
+	if p := partOf(t, m.contextView("b1", st, tk).Servers, "docs"); !p.Off || p.NoSwitch != "" || !p.Waiting {
+		t.Errorf("left out: %+v", p)
+	}
+	// So is what the next start does with one that is chosen off.
+	st.report.TurnedOff = nil
+	if _, err := agentchoices.Set(m.choicesDir, "b1", "codex", agentchoices.Item{AgentPart: docs, Keys: []string{"docs"}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if p := partOf(t, m.contextView("b1", st, tk).Servers, "docs"); !p.WantOff || p.NoSwitch != "" || !p.Waiting {
+		t.Errorf("chosen off: %+v", p)
 	}
 }
 

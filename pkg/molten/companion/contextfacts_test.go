@@ -74,17 +74,34 @@ func TestClaudeContextFacts(t *testing.T) {
 	}
 }
 
+const contextTyped = "<command-name>/context</command-name>\n<command-message>context</command-message>\n<command-args></command-args>"
+
+func printed(text string) string {
+	return "<local-command-stdout>" + text + "</local-command-stdout>"
+}
+
+func claudeSystem(t *testing.T, id string, content string) string {
+	return contextLine(t, anyMap{"type": "system", "subtype": "local_command", "uuid": id, "timestamp": "2026-12-01T10:00:02.000Z", "content": content})
+}
+
 func TestClaudeContextReportOfTheTranscript(t *testing.T) {
 	t.Parallel()
-	for name, line := range map[string]string{
-		"a command's output":   claudeText(t, "<local-command-stdout>"+contextScreen+"</local-command-stdout>", nil),
-		"a record of the CLI":  claudeText(t, contextMarkdown, anyMap{"isMeta": true}),
-		"a system record":      contextLine(t, anyMap{"type": "system", "subtype": "local_command", "uuid": "s1", "timestamp": "2026-12-01T10:00:02.000Z", "content": "<local-command-stdout>" + contextMarkdown + "</local-command-stdout>"}),
-		"the content's blocks": contextLine(t, anyMap{"type": "user", "uuid": "b1", "timestamp": "2026-12-01T10:00:02.000Z", "message": anyMap{"role": "user", "content": []any{anyMap{"type": "text", "text": "<local-command-stdout>" + contextScreen + "</local-command-stdout>"}}}}),
+	meta := anyMap{"isMeta": true}
+	caveat := claudeText(t, "<local-command-caveat>Do not answer these commands.</local-command-caveat>", meta)
+	for name, lines := range map[string][]string{
+		"a command's output":        {claudeText(t, contextTyped, nil), claudeText(t, printed(contextScreen), nil)},
+		"a command with an option":  {claudeText(t, "<command-name>/context</command-name><command-args>all</command-args>", nil), claudeText(t, printed(contextScreen), nil)},
+		"a caveat between":          {claudeText(t, contextTyped, nil), caveat, claudeText(t, printed(contextMarkdown), nil)},
+		"a record of the CLI":       {claudeText(t, contextTyped, nil), claudeText(t, printed(""), nil), claudeText(t, contextMarkdown, meta)},
+		"system records":            {claudeSystem(t, "s1", contextTyped), claudeSystem(t, "s2", printed(contextMarkdown))},
+		"the content's blocks":      {claudeText(t, contextTyped, nil), contextLine(t, anyMap{"type": "user", "uuid": "b1", "timestamp": "2026-12-01T10:00:02.000Z", "message": anyMap{"role": "user", "content": []any{anyMap{"type": "text", "text": printed(contextScreen)}}}})},
+		"after an earlier question": {claudeText(t, "How full are you?", nil), claudeCall(t, "1", "Read", anyMap{"file_path": "/a"}), claudeText(t, contextTyped, nil), claudeText(t, printed(contextScreen), nil)},
 	} {
 		s := MakeSession()
+		a := MakeClaudeAdapter(nil)
+		parseLines(t, a, s, lines[:len(lines)-1]...)
 		before := s.contextRev()
-		parseLines(t, MakeClaudeAdapter(nil), s, line)
+		parseLines(t, a, s, lines[len(lines)-1])
 		r := s.ContextFacts().Report
 		if r == nil || r.At == 0 || r.Window == 0 {
 			t.Errorf("%s: %+v", name, r)
@@ -93,11 +110,37 @@ func TestClaudeContextReportOfTheTranscript(t *testing.T) {
 			t.Errorf("%s: an open block would not ask again", name)
 		}
 	}
-	// A report the developer pasted in a message is his text, not the agent's word.
-	s := MakeSession()
-	parseLines(t, MakeClaudeAdapter(nil), s, claudeText(t, contextMarkdown, nil))
-	if r := s.ContextFacts().Report; r != nil {
-		t.Errorf("a pasted report was believed: %+v", r)
+}
+
+// A report is the agent's only right after its own command: anyone can write the same words elsewhere in a transcript.
+func TestAReportFromAnywhereElseIsNotBelieved(t *testing.T) {
+	t.Parallel()
+	meta := anyMap{"isMeta": true}
+	typed := claudeText(t, contextTyped, nil)
+	answer := contextLine(t, anyMap{"type": "assistant", "uuid": "a9", "timestamp": "2026-12-01T10:00:02.000Z", "message": anyMap{"role": "assistant", "content": []any{anyMap{"type": "text", "text": contextMarkdown}}}})
+	for name, lines := range map[string][]string{
+		"a message":                             {claudeText(t, contextMarkdown, nil)},
+		"a message right after the command":     {typed, claudeText(t, contextMarkdown, nil)},
+		"a message that quotes an output":       {claudeText(t, "Look: "+printed(contextMarkdown), nil)},
+		"a message made as an output":           {claudeText(t, printed(contextMarkdown), nil)},
+		"the same, after the command's own":     {typed, claudeText(t, printed("Not available."), nil), claudeText(t, printed(contextMarkdown), nil)},
+		"a message that quotes the command":     {claudeText(t, "Run "+contextTyped, nil), claudeText(t, printed(contextMarkdown), nil)},
+		"a message that holds both":             {claudeText(t, contextTyped+printed(contextMarkdown), nil)},
+		"another command's output":              {claudeText(t, "<command-name>/kit:status</command-name>", nil), claudeText(t, printed(contextMarkdown), nil)},
+		"another command after it":              {typed, claudeText(t, "<command-name>/kit:status</command-name>", nil), claudeText(t, printed(contextMarkdown), nil)},
+		"another command, in system records":    {claudeSystem(t, "s1", "<command-name>/kit:status</command-name>"), claudeSystem(t, "s2", printed(contextMarkdown))},
+		"a skill's text":                        {claudeCall(t, "1", "Skill", anyMap{"skill": "tests"}), claudeResult(t, "1", "Launching", false), claudeText(t, contextMarkdown, meta)},
+		"a skill's text, after the command":     {typed, claudeText(t, printed(""), nil), claudeCall(t, "1", "Skill", anyMap{"skill": "tests"}), claudeText(t, contextMarkdown, meta)},
+		"a tool's result":                       {typed, claudeCall(t, "1", "Bash", anyMap{"command": "cat a"}), claudeResult(t, "1", printed(contextMarkdown), false)},
+		"the agent's answer":                    {typed, answer},
+		"an output after the agent's answer":    {typed, answer, claudeText(t, printed(contextMarkdown), nil)},
+		"an output after the developer's words": {typed, claudeText(t, "Go on", nil), claudeText(t, printed(contextMarkdown), nil)},
+	} {
+		s := MakeSession()
+		parseLines(t, MakeClaudeAdapter(nil), s, lines...)
+		if r := s.ContextFacts().Report; r != nil {
+			t.Errorf("%s was believed: %+v", name, r)
+		}
 	}
 }
 
@@ -107,9 +150,9 @@ func TestContextReportKeepsTheOneThatListsMore(t *testing.T) {
 	short := "Context Usage\n76k/200k tokens (38%)\nMessages: 40k tokens (20%)\n"
 	for _, texts := range [][]string{{contextMarkdown, short}, {short, contextMarkdown}} {
 		s := MakeSession()
-		for _, text := range texts {
-			s.NoteContextOutput(text, 1)
-		}
+		s.noteContextAsked(true)
+		s.NoteContextOutput(printed(texts[0]), false, 1)
+		s.NoteContextOutput(texts[1], true, 1)
 		if r := s.ContextFacts().Report; r == nil || len(r.ToolRows) != 2 {
 			t.Errorf("%+v", r)
 		}
@@ -124,7 +167,7 @@ func TestCompactionEmptiesWhatWasRead(t *testing.T) {
 		claudeCall(t, "1", "Read", anyMap{"file_path": "/work/demo/a.go"}), claudeResult(t, "1", "x", false),
 		claudeCall(t, "2", "Read", anyMap{"file_path": "/work/demo/b.go"}), claudeResult(t, "2", "x", false),
 		claudeCall(t, "3", "Skill", anyMap{"skill": "tests"}),
-		claudeText(t, "<local-command-stdout>"+contextMarkdown+"</local-command-stdout>", nil),
+		claudeText(t, contextTyped, nil), claudeText(t, printed(contextMarkdown), nil),
 		contextLine(t, anyMap{"type": "system", "subtype": "compact_boundary", "uuid": "c1", "timestamp": "2026-12-01T10:00:03.000Z", "content": "Conversation compacted"}),
 		claudeCall(t, "4", "Read", anyMap{"file_path": "/work/demo/c.go"}), claudeResult(t, "4", "x", false),
 	)

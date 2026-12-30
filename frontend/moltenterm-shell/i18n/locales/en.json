@@ -2855,6 +2855,8 @@
                 "plugin": "From the {plugin} plugin: {name} has no way to turn this one skill off",
                 "config": "Off in your own {name} configuration",
                 "approval": "Waits for your approval in {name}",
+                "unknown": "May run or not: MoltenTerm cannot tell whether {name} applies this project's settings",
+                "alias": "{name} also has a skill of its own by this name: it would go off too",
                 "name": "{name} cannot be given this name",
                 "unlisted": "Used, but in none of {name}'s files here"
             },
@@ -4357,6 +4359,7 @@
                 "restarting": "Restarting its session…",
                 "waitingSession": "Waiting for its browser…",
                 "shared": "Tab shared",
+                "restartAnyway": "Restart anyway",
                 "sharedGuessed": "Tab shared: it resumed the most recent conversation of this folder",
                 "tagShared": "Shared",
                 "failedTimeout": "{name} did not come back with the browser within {seconds} s",
@@ -4364,6 +4367,7 @@
                 "failed": "Not reconnected: {reason}",
                 "buttonWaiting": "Reconnecting {name} to share this tab",
                 "toastShared": "Shared with {name} after its reconnection",
+                "toastAsks": "Restart {name}?",
                 "toastFailed": "{name} was not reconnected"
             }
         },
@@ -12295,8 +12299,12 @@
             "kind": {
                 "done": "Done",
                 "skipped": "Skipped",
-                "failed": "Failed"
+                "failed": "Failed",
+                "asks": "To confirm"
             },
+            "asksCount": "{count} to confirm",
+            "restartAnyway": "Restart anyway",
+            "restartAnywayOf": "Restart {session} anyway",
             "skippedCount": "{count} skipped",
             "failedCount": "{count} failed",
             "summary": {
@@ -14139,6 +14147,12 @@
                 "commands": "{agent} left commands running in the background ({count}): they would stop with it. Restart it once they end.",
                 "services": "The services {agent} left running ({count}) will stop with it.",
                 "servicesdraft": "The services {agent} left running ({count}) will stop with it, and an unsent message in its terminal will be cleared.",
+                "options": "The restart does not repeat the options {agent} was started with: {options}.",
+                "optionsmore": "The restart does not repeat the options {agent} was started with: {options}, and others that MoltenTerm does not know ({count}), which may limit what {agent} may do.",
+                "optionsunknown": "The restart does not repeat the options {agent} was started with. MoltenTerm does not know them ({count}): they may limit what {agent} may do.",
+                "optionsunread": "MoltenTerm cannot read which options {agent} was started with. The restart does not repeat them: {agent} may then do more than now.",
+                "limits": "{options} can limit what {agent} may do: once restarted, it may do more than now.",
+                "both": "{first} {then}",
                 "donefresh": "Restarted. {agent} had nothing to resume yet ({command}).",
                 "done": "Restarted. {agent} resumes its session ({command}).",
                 "doneguessed": "Restarted. MoltenTerm could not tell which {agent} session ran here, so {agent} reopens its most recent one in this folder ({command})."
@@ -14745,6 +14759,7 @@
             "nofilechange": "This file was not changed in the session.",
             "noimage": "This image is not in the session's transcript.",
             "context": {
+                "otherrun": "Another agent, or another start of this one, runs here now: nothing changed. The lists are its own again.",
                 "nopart": "{name} cannot be turned off for this agent.",
                 "notkept": "The change could not be kept: {detail}"
             }
@@ -14792,6 +14807,8 @@
                 "offownflag": "you passed your own {flag}: it runs as you set it",
                 "offmanaged": "your organization's settings keep it on",
                 "offgone": "it is no longer in the agent's configuration",
+                "offalias": "Claude Code also gives this name to its own {own}, which would go off with it",
+                "offotheralias": "your settings already set {name}, which Claude Code also takes for its own {own}: {own} would go off too",
                 "turnedoff": "turned off for this agent",
                 "alreadyyoursflag": "already yours, in your {flag}",
                 "alreadyyoursadddir": "already yours, in your --add-dir",
@@ -15840,10 +15857,12 @@
             },
             "state": {
                 "configured": "Configured",
+                "unknown": "May run or not: MoltenTerm cannot tell whether the agent applies this project's settings",
                 "needsapproval": "Needs your approval in the agent",
                 "off": "Turned off"
             },
             "stateShort": {
+                "unknown": "not known",
                 "needsapproval": "to approve",
                 "off": "off"
             },

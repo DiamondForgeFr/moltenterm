@@ -30,13 +30,13 @@ func carefulTerm() (*inputTerm, Env) {
 	return f, env
 }
 
-func restartCarefully(env Env, confirmed bool) Outcome {
-	return MakeUpdater(env).RestartAgent(context.Background(), AgentRestartRequest{BlockId: "b1", Agent: "claude", Careful: true, Confirmed: confirmed})
+func restartCarefully(env Env, accepted ...string) Outcome {
+	return MakeUpdater(env).RestartAgent(context.Background(), AgentRestartRequest{BlockId: "b1", Agent: "claude", Careful: true, Accepted: accepted})
 }
 
 func TestCarefulRestartResumesTheConversation(t *testing.T) {
 	f, env := carefulTerm()
-	out := restartCarefully(env, false)
+	out := restartCarefully(env)
 	want := "claude --resume " + sessionId
 	if out.Status != StatusRestarted || out.Command != want || out.Guessed || out.Fresh {
 		t.Fatalf("%+v, typed %q", out, f.input)
@@ -57,8 +57,11 @@ func TestCarefulRestartIsRefusedWhileSomethingWouldBeLost(t *testing.T) {
 		{"waiting for an answer", func(f *inputTerm, _ *Env) { f.run.State = molten.AgentStateWaiting }, StatusAgentBusy, "termupdate.restart.agentwaiting"},
 		{"sub-agents at work", func(f *inputTerm, _ *Env) { f.run.Subagents = 2 }, StatusAgentBusy, "termupdate.restart.subagents"},
 		{"commands left running", func(_ *inputTerm, env *Env) {
-			env.LeftRunning = func(string) (int, int) { return 1, 0 }
+			env.LeftRunning = func(string) (int, []string) { return 1, nil }
 		}, StatusAgentBusy, "termupdate.restart.commands"},
+		{"a call that waits for its result", func(_ *inputTerm, env *Env) {
+			env.ConversationRest = func(string) string { return companion.RestPending }
+		}, StatusAgentBusy, "termupdate.restart.agentworking"},
 		{"a guessed conversation", func(f *inputTerm, _ *Env) { f.session.Sure = false }, StatusUnavailable, "termupdate.restart.unsuresession"},
 		{"no conversation found", func(f *inputTerm, _ *Env) { f.session = companion.ResumeSession{} }, StatusUnavailable, "termupdate.restart.unsuresession"},
 		{"another agent's conversation", func(f *inputTerm, _ *Env) {
@@ -68,7 +71,11 @@ func TestCarefulRestartIsRefusedWhileSomethingWouldBeLost(t *testing.T) {
 		for _, confirmed := range []bool{false, true} {
 			f, env := carefulTerm()
 			tc.setup(f, &env)
-			out := restartCarefully(env, confirmed)
+			var accepted []string
+			if confirmed {
+				accepted = []string{agentRunKey, lossDraftKey, lossServiceKey + "dev"}
+			}
+			out := restartCarefully(env, accepted...)
 			if out.Status != tc.status || out.MessageText == nil || out.MessageText.Code != tc.code {
 				t.Errorf("%s (confirmed %v): %+v", tc.name, confirmed, out)
 			}
@@ -80,7 +87,9 @@ func TestCarefulRestartIsRefusedWhileSomethingWouldBeLost(t *testing.T) {
 }
 
 func TestCarefulRestartAsksBeforeItStopsOrClears(t *testing.T) {
-	services := func(_ *inputTerm, env *Env) { env.LeftRunning = func(string) (int, int) { return 0, 3 } }
+	services := func(_ *inputTerm, env *Env) {
+		env.LeftRunning = func(string) (int, []string) { return 0, []string{"a", "b", "c"} }
+	}
 	draft := func(f *inputTerm, _ *Env) { f.state.Draft = true }
 	for _, tc := range []struct {
 		name  string
@@ -96,13 +105,13 @@ func TestCarefulRestartAsksBeforeItStopsOrClears(t *testing.T) {
 		for _, setup := range tc.setup {
 			setup(f, &env)
 		}
-		out := restartCarefully(env, false)
+		out := restartCarefully(env)
 		if out.Status != StatusNeedConfirm || len(f.input) != 0 || len(f.replaced) != 0 {
 			t.Errorf("%s: %+v, typed %q", tc.name, out, f.input)
 			continue
 		}
 		checkText(t, tc.name, out.MessageText, tc.code, tc.vars)
-		if out := restartCarefully(env, true); out.Status != StatusRestarted {
+		if out := restartCarefully(env, out.Losses...); out.Status != StatusRestarted {
 			t.Errorf("%s, once agreed: %+v", tc.name, out)
 		}
 	}
@@ -112,7 +121,7 @@ func TestCarefulRestartAsksBeforeItStopsOrClears(t *testing.T) {
 func TestCarefulRestartAsksWhenThePromptIsNotKnown(t *testing.T) {
 	f, env := carefulTerm()
 	env.InputState = nil
-	if out := restartCarefully(env, false); out.Status != StatusNeedConfirm || len(f.input) != 0 {
+	if out := restartCarefully(env); out.Status != StatusNeedConfirm || len(f.input) != 0 {
 		t.Errorf("%+v, typed %q", out, f.input)
 	}
 }
@@ -121,7 +130,7 @@ func TestCarefulRestartAsksWhenThePromptIsNotKnown(t *testing.T) {
 func TestCarefulRestartOfAConversationNotStarted(t *testing.T) {
 	f, env := carefulTerm()
 	env.ConversationRest = func(string) string { return companion.RestNone }
-	out := restartCarefully(env, false)
+	out := restartCarefully(env)
 	if out.Status != StatusRestarted || !out.Fresh || out.Command != "claude" || f.input[len(f.input)-1] != "claude\r" {
 		t.Fatalf("%+v, typed %q", out, f.input)
 	}
@@ -132,7 +141,7 @@ func TestCarefulRestartOfAConversationNotStarted(t *testing.T) {
 // MoltenTerm's own file (agentchoices), and no shell sees it.
 func TestARestartTypesOnlyTheAgentAndItsSession(t *testing.T) {
 	f, env := carefulTerm()
-	restartCarefully(env, false)
+	restartCarefully(env)
 	if line := f.input[len(f.input)-1]; line != "claude --resume "+sessionId+"\r" {
 		t.Errorf("typed %q", line)
 	}
@@ -142,7 +151,7 @@ func TestARestartTypesOnlyTheAgentAndItsSession(t *testing.T) {
 func TestAPlainRestartIsNotCareful(t *testing.T) {
 	f, env := carefulTerm()
 	f.run.Subagents = 1
-	env.LeftRunning = func(string) (int, int) { return 1, 1 }
+	env.LeftRunning = func(string) (int, []string) { return 1, []string{"dev"} }
 	out := MakeUpdater(env).RestartAgent(context.Background(), AgentRestartRequest{BlockId: "b1", Agent: "claude"})
 	if out.Status != StatusRestarted {
 		t.Errorf("%+v", out)

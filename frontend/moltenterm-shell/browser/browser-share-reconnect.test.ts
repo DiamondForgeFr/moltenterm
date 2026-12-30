@@ -72,6 +72,7 @@ function harness(integration: ShareIntegration, states: AgentStateInfo[], sessio
         reconnect: {
             start: (agent, plan) => calls.push(`start ${agent.blockId} ${plan}`),
             cancel: (agent) => calls.push(`cancel ${agent.blockId}`),
+            accept: (agent) => calls.push(`accept ${agent.blockId}`),
             tell: (agent, sessionId) => calls.push(`reconnect-tell ${agent.blockId} ${sessionId}`),
             live,
         },

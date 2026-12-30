@@ -5,8 +5,8 @@
 // wavesrv's results carry a code beside their English (pkg/molten/termupdate/texts.go); a permission mode travels as
 // its id and shows with the command panel's label for it.
 
-import { hasKey } from "../i18n/i18n-core";
 import { t } from "../i18n/i18n";
+import { hasKey } from "../i18n/i18n-core";
 import { serverText, ServerText } from "../i18n/server-text";
 
 const ModeVars = ["mode", "target"];

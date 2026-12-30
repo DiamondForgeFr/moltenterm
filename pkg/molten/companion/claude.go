@@ -372,7 +372,7 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 			// A slash command's own echo and output: the trials of #3070 found it was noise, and the command shows in the
 			// terminal as it ran (#3097). It is the record of a command the prompt took, so no dialog was open then.
 			s.NoteDialogEnd(at)
-			s.NoteContextOutput(str(rec, "content"), at)
+			claudeContextOutput(s, str(rec, "content"), false, at)
 		default:
 			if claudeHoldsMessage(rec) || claudeSystemNotice(rec) {
 				s.NoteUnknown("system", sub, at)
@@ -612,6 +612,7 @@ func (a *ClaudeAdapter) parseEdits(result map[string]any, callId string, s *Sess
 
 func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64) {
 	msg := obj(rec, "message")
+	s.noteContextAsked(false)
 	if claudeAnswers(msg) {
 		s.NoteAgentRecord()
 	}
@@ -675,11 +676,16 @@ func claudeKeepUnanswered(s *Session, text string, unanswered bool) {
 	}
 }
 
-// claudeContextOutput reads the /context report of a user record: a command's output, or a record the CLI wrote itself. A
-// message the developer typed, which may hold a report he pasted, is never one.
+// claudeContextOutput follows /context and what comes right after it (NoteContextOutput). A message that quotes the record of
+// a command holds something else too, and is a message.
 func claudeContextOutput(s *Session, text string, isMeta bool, at int64) {
-	if isMeta || isCommandRecord(text) {
-		s.NoteContextOutput(text, at)
+	switch name := commandName(text); {
+	case name != "":
+		s.noteContextAsked(name == contextReportCommand && cleanUserText(text) == "")
+	case isMeta, isCommandRecord(text):
+		s.NoteContextOutput(text, isMeta, at)
+	default:
+		s.noteContextAsked(false)
 	}
 }
 

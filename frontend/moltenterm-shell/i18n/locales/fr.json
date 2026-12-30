@@ -2855,6 +2855,8 @@
                 "plugin": "Vient du plugin {plugin} : {name} ne sait pas éteindre cette skill seule",
                 "config": "Éteint dans votre propre configuration de {name}",
                 "approval": "Attend votre accord dans {name}",
+                "unknown": "Actif ou non : MoltenTerm ne peut pas savoir si {name} applique les réglages de ce projet",
+                "alias": "{name} a aussi une skill de ce nom : elle s'éteindrait en même temps",
                 "name": "Ce nom ne peut pas être donné à {name}",
                 "unlisted": "Utilisé, mais dans aucun fichier de {name} ici"
             },
@@ -4357,6 +4359,7 @@
                 "restarting": "Relance de sa session…",
                 "waitingSession": "En attente de son navigateur…",
                 "shared": "Onglet partagé",
+                "restartAnyway": "Relancer quand même",
                 "sharedGuessed": "Onglet partagé : la conversation la plus récente de ce dossier a été reprise",
                 "tagShared": "Partagé",
                 "failedTimeout": "{name} n'a pas retrouvé le navigateur dans les {seconds} s",
@@ -4364,6 +4367,7 @@
                 "failed": "Reconnexion impossible : {reason}",
                 "buttonWaiting": "Reconnexion de {name} pour lui partager cet onglet",
                 "toastShared": "Partagé avec {name} après sa reconnexion",
+                "toastAsks": "Relancer {name} ?",
                 "toastFailed": "La reconnexion de {name} a échoué"
             }
         },
@@ -12295,8 +12299,12 @@
             "kind": {
                 "done": "Fait",
                 "skipped": "Ignoré",
-                "failed": "Échec"
+                "failed": "Échec",
+                "asks": "À confirmer"
             },
+            "asksCount": "{count} à confirmer",
+            "restartAnyway": "Relancer quand même",
+            "restartAnywayOf": "Relancer {session} quand même",
             "skippedCount": "{count} ignorée(s)",
             "failedCount": "{count} en échec",
             "summary": {
@@ -14139,6 +14147,12 @@
                 "commands": "{agent} a laissé des commandes tourner en arrière-plan ({count}) : elles s'arrêteraient avec lui. Redémarrez-le une fois qu'elles ont fini.",
                 "services": "Les services que {agent} a laissés tourner ({count}) s'arrêteront avec lui.",
                 "servicesdraft": "Les services que {agent} a laissés tourner ({count}) s'arrêteront avec lui, et un message non envoyé dans son terminal sera effacé.",
+                "options": "Le redémarrage ne reprend pas les options avec lesquelles {agent} a été lancé : {options}.",
+                "optionsmore": "Le redémarrage ne reprend pas les options avec lesquelles {agent} a été lancé : {options}, et d'autres que MoltenTerm ne connaît pas ({count}), qui peuvent limiter ce que {agent} a le droit de faire.",
+                "optionsunknown": "Le redémarrage ne reprend pas les options avec lesquelles {agent} a été lancé. MoltenTerm ne les connaît pas ({count}) : elles peuvent limiter ce que {agent} a le droit de faire.",
+                "optionsunread": "MoltenTerm ne peut pas lire avec quelles options {agent} a été lancé. Le redémarrage ne les reprend pas : {agent} pourra alors peut-être faire plus que maintenant.",
+                "limits": "Ce que {agent} a le droit de faire peut dépendre de {options} : une fois redémarré, il pourra peut-être faire plus que maintenant.",
+                "both": "{first} {then}",
                 "donefresh": "Redémarré. {agent} n'avait encore rien à reprendre ({command}).",
                 "done": "Redémarré. {agent} reprend sa session ({command}).",
                 "doneguessed": "Redémarré. MoltenTerm n'a pas pu savoir quelle session de {agent} tournait ici, donc {agent} rouvre sa plus récente dans ce dossier ({command})."
@@ -14745,6 +14759,7 @@
             "nofilechange": "Ce fichier n'a pas été modifié dans la session.",
             "noimage": "Cette image n'est pas dans la transcription de la session.",
             "context": {
+                "otherrun": "Un autre agent, ou un autre démarrage de celui-ci, tourne maintenant ici : rien n'a changé. Les listes sont de nouveau les siennes.",
                 "nopart": "{name} ne peut pas être éteint pour cet agent.",
                 "notkept": "Le changement n'a pas pu être gardé : {detail}"
             }
@@ -14792,6 +14807,8 @@
                 "offownflag": "vous avez passé votre propre {flag} : il tourne comme vous l'avez réglé",
                 "offmanaged": "les réglages de votre organisation le gardent allumé",
                 "offgone": "il n'est plus dans la configuration de l'agent",
+                "offalias": "Claude Code donne aussi ce nom à sa propre skill {own}, qui s'éteindrait avec elle",
+                "offotheralias": "vos réglages fixent déjà {name}, un nom que Claude Code donne aussi à sa propre skill {own} : {own} s'éteindrait aussi",
                 "turnedoff": "éteint pour cet agent",
                 "alreadyyoursflag": "déjà présent chez vous, dans votre {flag}",
                 "alreadyyoursadddir": "déjà présent chez vous, dans votre --add-dir",
@@ -15840,10 +15857,12 @@
             },
             "state": {
                 "configured": "Configuré",
+                "unknown": "Actif ou non : MoltenTerm ne peut pas savoir si l'agent applique les réglages de ce projet",
                 "needsapproval": "À approuver dans l'agent",
                 "off": "Désactivé"
             },
             "stateShort": {
+                "unknown": "non connu",
                 "needsapproval": "à approuver",
                 "off": "désactivé"
             },

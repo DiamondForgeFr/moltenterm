@@ -23,7 +23,12 @@ const (
 	maxPendingReads  = 100
 	// The prefix of a server's tool, in every agent that has servers: mcp__<server>__<tool>.
 	mcpToolPrefix = "mcp__"
+
+	contextReportCommand = "/context"
 )
+
+// commandPrintedRegex is a record that holds what a command printed, and nothing else.
+var commandPrintedRegex = regexp.MustCompile(`(?s)^\s*<local-command-stdout>(.*)</local-command-stdout>\s*$`)
 
 type contextFacts struct {
 	// rev changes with anything below, so that an open block asks again only when it has something new to show.
@@ -40,6 +45,9 @@ type contextFacts struct {
 	commands []string
 	tools    []string
 	report   *ContextReport
+	// reportAsked: the last thing the prompt took is /context. reportPrinted: what it printed was read since.
+	reportAsked   bool
+	reportPrinted bool
 }
 
 // addRecent keeps one copy of a value, the latest last, and at most max of them; false when nothing changed.
@@ -133,31 +141,40 @@ func (s *Session) noteContextCompact() {
 	f.rev++
 }
 
-// NoteContextOutput reads the agent's /context report from the output of a command, when it is one.
-func (s *Session) NoteContextOutput(text string, at int64) {
-	if !strings.Contains(text, contextReportTitle) {
+// noteContextAsked: the prompt took a command or a message, or the agent answered. Only what comes right after /context can
+// be its report.
+func (s *Session) noteContextAsked(asked bool) {
+	s.ctx.reportAsked, s.ctx.reportPrinted = asked, false
+}
+
+// NoteContextOutput reads the report of /context, only from the records that come right after that command: the output it
+// printed, once, and those the CLI writes itself (meta) for the agent. The same words in the output of another command, in a
+// skill's text, in a message or in a tool's result are not the agent's own.
+func (s *Session) NoteContextOutput(text string, meta bool, at int64) {
+	f := &s.ctx
+	if !f.reportAsked {
 		return
 	}
-	outputs := []string{text}
-	if matches := commandOutputRegex.FindAllStringSubmatch(text, -1); len(matches) > 0 {
-		outputs = nil
-		for _, m := range matches {
-			outputs = append(outputs, m[1])
-		}
+	m := commandPrintedRegex.FindStringSubmatch(text)
+	switch {
+	case m != nil && !f.reportPrinted:
+		f.reportPrinted = true
+		text = m[1]
+	case m == nil && meta:
+	default:
+		return
 	}
-	for _, out := range outputs {
-		report, ok := parseContextReport(out)
-		if !ok {
-			continue
-		}
-		report.At = at
-		if old := s.ctx.report; old != nil && old.Used == report.Used && old.Window == report.Window && old.rows() > report.rows() {
-			// The same report in the agent's other form, which lists less.
-			continue
-		}
-		s.ctx.report = report
-		s.ctx.rev++
+	report, ok := parseContextReport(text)
+	if !ok {
+		return
 	}
+	report.At = at
+	if old := f.report; old != nil && old.Used == report.Used && old.Window == report.Window && old.rows() > report.rows() {
+		// The same report in the agent's other form, which lists less.
+		return
+	}
+	f.report = report
+	f.rev++
 }
 
 func (r *ContextReport) rows() int {

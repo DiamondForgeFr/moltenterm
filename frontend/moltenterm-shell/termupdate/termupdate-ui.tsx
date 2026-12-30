@@ -16,8 +16,8 @@ import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { OutdatedReason, restartDialogSubtitle, TermUpdateOutcome } from "./termupdate-model";
-import { termupdateMessage } from "./termupdate-text";
 import { TermUpdates } from "./termupdate-store";
+import { termupdateMessage } from "./termupdate-text";
 
 type DialogState = { kind: "confirm" | "result"; outcome: TermUpdateOutcome };
 
@@ -34,13 +34,16 @@ export function TermUpdateHost({ blockId }: { blockId: string }) {
         // An agent started between the check and the update: it still needs the user's yes.
         setDialog({ kind: outcome.status === "needconfirm" ? "confirm" : "result", outcome });
     };
-    const run = (confirmed: boolean) =>
+    const run = (confirmed: boolean, accepted?: string[]) =>
         fireAndForget(async () => {
             setPending(true);
             try {
-                finish(await store.run(blockId, confirmed));
+                finish(await store.run(blockId, confirmed, accepted));
             } catch (e) {
-                finish({ status: "failed", message: translate("termupdate.failedUpdate", { error: serverErrorText(e) }) });
+                finish({
+                    status: "failed",
+                    message: translate("termupdate.failedUpdate", { error: serverErrorText(e) }),
+                });
             } finally {
                 setPending(false);
             }
@@ -52,7 +55,10 @@ export function TermUpdateHost({ blockId }: { blockId: string }) {
             try {
                 outcome = await store.check(blockId);
             } catch (e) {
-                outcome = { status: "failed", message: translate("termupdate.failedCheck", { error: serverErrorText(e) }) };
+                outcome = {
+                    status: "failed",
+                    message: translate("termupdate.failedCheck", { error: serverErrorText(e) }),
+                };
             }
             setPending(false);
             if (outcome.status === "ready") {
@@ -74,13 +80,13 @@ export function TermUpdateHost({ blockId }: { blockId: string }) {
             state={dialog}
             reason={outdated?.reason}
             pending={pending}
-            onConfirm={() => run(true)}
+            onConfirm={() => run(true, dialog.outcome.losses)}
             onClose={() => setDialog(null)}
         />
     );
 }
 
-function TermUpdateDialog({
+export function TermUpdateDialog({
     state,
     reason,
     pending,
@@ -97,6 +103,8 @@ function TermUpdateDialog({
     const { outcome } = state;
     const name = outcome.agentname || outcome.agent || t("termupdate.theAgent");
     if (state.kind === "confirm") {
+        // What the restart would lose is read before it is agreed to: Enter then cancels.
+        const loses = outcome.losses?.length > 0;
         return (
             <DialogFrame
                 role="molten-termupdate-dialog"
@@ -106,16 +114,27 @@ function TermUpdateDialog({
                 trapFocus
                 buttons={
                     <>
-                        <MoltenButton type="button" onClick={onClose} disabled={pending}>
+                        <MoltenButton type="button" onClick={onClose} disabled={pending} autoFocus={loses}>
                             {t("common.cancel")}
                         </MoltenButton>
-                        <MoltenButton type="button" variant="primary" onClick={onConfirm} disabled={pending} autoFocus>
+                        <MoltenButton
+                            type="button"
+                            variant="primary"
+                            onClick={onConfirm}
+                            disabled={pending}
+                            autoFocus={!loses}
+                        >
                             {pending ? <DominoLoader className="mr-1.5" /> : null}
                             {t("termupdate.dialog.restart", { agent: name })}
                         </MoltenButton>
                     </>
                 }
             >
+                {loses ? (
+                    <p className="text-warning" data-role="molten-termupdate-losses">
+                        {termupdateMessage(outcome)}
+                    </p>
+                ) : null}
                 <p className="text-secondary">{t("termupdate.dialog.body", { agent: name })}</p>
                 <p className="text-muted">{t("termupdate.dialog.note", { agent: name })}</p>
             </DialogFrame>

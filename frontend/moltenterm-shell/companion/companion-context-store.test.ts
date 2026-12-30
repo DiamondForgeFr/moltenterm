@@ -8,9 +8,16 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentInputRequest, AgentInputResult } from "../command-panel/agent-commands";
 import type { AgentRestartOutcome, AgentRestartRequest } from "../sessions/sessions-bulk";
-import { contextRoom, ContextTerminal, fullContext, skill, waitingContext } from "./companion-context-fixture";
+import {
+    contextRoom,
+    ContextRunAt,
+    ContextTerminal,
+    fullContext,
+    skill,
+    waitingContext,
+} from "./companion-context-fixture";
 import type { ContextPart, ContextView } from "./companion-context-model";
-import { ContextModel } from "./companion-context-store";
+import { ContextModel, type ContextRun } from "./companion-context-store";
 
 function deferred<T>() {
     let resolve: (value: T) => void;
@@ -25,6 +32,7 @@ function deferred<T>() {
 function setup(view: ContextView = fullContext(1)) {
     const reads: { refresh: boolean; answer: ReturnType<typeof deferred<ContextView>> }[] = [];
     const switches: { part: ContextPart; off: boolean }[] = [];
+    const runs: ContextRun[] = [];
     const restarts: AgentRestartRequest[] = [];
     const inputs: AgentInputRequest[] = [];
     const timers: { ms: number; fn: () => void; stopped: boolean }[] = [];
@@ -43,11 +51,15 @@ function setup(view: ContextView = fullContext(1)) {
                 reads.push({ refresh, answer });
                 return answer.promise;
             },
-            switchPart: (_, part, off) => {
+            switchPart: (of, part, off) => {
+                runs.push(of);
                 switches.push({ part, off });
                 return given(answers.switched);
             },
-            undo: () => given(fullContext(1)),
+            undo: (of) => {
+                runs.push(of);
+                return given(fullContext(1));
+            },
             restart: (req) => {
                 restarts.push(req);
                 return given(answers.restart);
@@ -80,7 +92,7 @@ function setup(view: ContextView = fullContext(1)) {
             timer.fn();
         }
     };
-    return { model, reads, switches, restarts, inputs, timers, answers, get, ring };
+    return { model, reads, switches, runs, restarts, inputs, timers, answers, get, ring };
 }
 
 describe("the readings", () => {
@@ -142,6 +154,20 @@ describe("turning a skill or a server off", () => {
         await f.model.undo();
         expect(f.get.view().waiting).toBeUndefined();
     });
+
+    // wavesrv refuses a change of lists that are another run's: the block then shows the lists of the one that runs now.
+    it("says which run its lists are of, and reads them again when it was refused", async () => {
+        const f = setup();
+        const run = { blockid: ContextTerminal, agent: "claude", run: ContextRunAt };
+        f.answers.switched = new Error("This is not the agent the list was read for");
+        await f.model.switchPart(skill("browser-tests"), true);
+        expect(f.reads).toEqual([expect.objectContaining({ refresh: true })]);
+        f.reads[0].answer.resolve({ ...waitingContext(1), run: ContextRunAt + 1 });
+        await vi.waitFor(() => expect(f.get.view().run).toBe(ContextRunAt + 1));
+        expect(f.get.note()).toMatchObject({ tone: "danger" });
+        await f.model.undo();
+        expect(f.runs).toEqual([run, { ...run, run: ContextRunAt + 1 }]);
+    });
 });
 
 describe("restarting to apply it", () => {
@@ -151,7 +177,7 @@ describe("restarting to apply it", () => {
         expect(f.get.busy()).toBe("restart");
         void f.model.restart();
         await restart;
-        expect(f.restarts).toEqual([{ blockid: ContextTerminal, agent: "claude", careful: true, confirmed: false }]);
+        expect(f.restarts).toEqual([{ blockid: ContextTerminal, agent: "claude", careful: true, accepted: [] }]);
         expect(f.get.busy()).toBe("");
         expect(f.get.note()).toEqual({ tone: "success", key: "restarted" });
         f.ring();
@@ -160,16 +186,26 @@ describe("restarting to apply it", () => {
 
     it("stops at what wavesrv asks, and restarts only when the developer agrees", async () => {
         const f = setup(waitingContext(1));
-        f.answers.restart = { status: "needconfirm", message: "The services left running (2) will stop with it." };
+        const losses = ["run:200:4000", "service:a", "service:b"];
+        f.answers.restart = {
+            status: "needconfirm",
+            message: "The services left running (2) will stop with it.",
+            losses,
+        };
         await f.model.restart();
         expect(f.get.question()).toMatchObject({ what: "restart", text: expect.stringContaining("services left") });
         await f.model.answer(false);
         expect(f.restarts).toHaveLength(1);
         expect(f.get.question()).toBeNull();
         await f.model.restart();
+        // One more thing to lose since the question: it is asked again, with what it tells now.
+        f.answers.restart = { status: "needconfirm", message: "Three services.", losses: [...losses, "service:c"] };
+        await f.model.answer(true);
+        expect(f.get.question()).toMatchObject({ what: "restart", text: "Three services." });
+        expect(f.get.busy()).toBe("");
         f.answers.restart = { status: "restarted", message: "" };
         await f.model.answer(true);
-        expect(f.restarts.map((r) => r.confirmed)).toEqual([false, false, true]);
+        expect(f.restarts.map((r) => r.accepted)).toEqual([[], [], losses, [...losses, "service:c"]]);
         expect(f.get.note()).toEqual({ tone: "success", key: "restarted" });
     });
 

@@ -132,6 +132,13 @@ describe("the answers of a restart and of a typed line", () => {
             kind: "failed",
             reason: "It did not exit.",
         });
+        expect(
+            restartActionResult({
+                status: "needconfirm",
+                message: "It loses --tools.",
+                losses: ["run:1:2", "option:--tools"],
+            })
+        ).toEqual({ kind: "asks", question: "It loses --tools.", losses: ["run:1:2", "option:--tools"] });
         expect(restartActionResult(null).kind).toBe("failed");
     });
 
@@ -161,7 +168,11 @@ describe("the agent's row, in each state of its request", () => {
         plan: "restart",
     };
     const calls: string[] = [];
-    const handlers = { start: () => calls.push("start"), cancel: () => calls.push("cancel") };
+    const handlers = {
+        start: () => calls.push("start"),
+        cancel: () => calls.push("cancel"),
+        accept: () => calls.push("accept"),
+    };
     const view = (over: Partial<ReconnectRequestView>): ReconnectRequestView => ({
         blockId: "term-a",
         plan: "restart",
@@ -265,6 +276,20 @@ describe("the agent's row, in each state of its request", () => {
         );
     });
 
+    it("asks what the restart would lose in its own words, and goes on only from its own button", () => {
+        const question =
+            "--strict-mcp-config can limit what Claude Code may do: once restarted, it may do more than now.";
+        const item = row({ state: "asks", question });
+        expect(item).toMatchObject({
+            sublabel: question,
+            action: { label: "Restart anyway", kind: "primary" },
+            stays: true,
+        });
+        item.click();
+        expect(calls.splice(0)).toEqual(["accept"]);
+        expect(reconnectInFlight("asks")).toBe(false);
+    });
+
     it("counts a request as running until it is shared or failed", () => {
         expect(
             ["queued", "reconnecting", "restarting", "waitingsession"].map((s) => reconnectInFlight(s as any))
@@ -298,7 +323,7 @@ describe("the row in French (the validated mockup's words)", () => {
                 link: "without",
                 plan: "restart",
             };
-            const handlers = { start: vi.fn(), cancel: vi.fn() };
+            const handlers = { start: vi.fn(), cancel: vi.fn(), accept: vi.fn() };
             const at = (state: ReconnectRequestView["state"], over: Partial<ReconnectRequestView> = {}) =>
                 reconnectRow(facts, { blockId: "b", plan: "restart", state, targets: [], ...over }, handlers);
             const idle = reconnectRow(facts, undefined, handlers);
