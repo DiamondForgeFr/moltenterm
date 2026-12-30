@@ -82,6 +82,8 @@ export type BranchAgent = {
     effort?: string;
     description?: string;
     state?: SubagentState;
+    // #3169: a done sub-agent that was stopped before it finished; activeat is then the stop.
+    stopped?: boolean;
     // #3095: a running sub-agent whose turn ended and that waits only on background commands of its own.
     waiting?: boolean;
     // #1955: a sub-agent's id in its CLI, which its lead continues it by.
@@ -122,6 +124,9 @@ export type UpcomingAnswer = {
     target?: string;
     branches: UpcomingBranch[];
     agents: BranchAgent[];
+    // #3169: sub-agents that ended, on no branch, whose task names a ticket or a pull request; worktree is the project's
+    // folder they ran in, "" when only their lead ties them to the project.
+    taskagents?: BranchAgent[];
     drafts?: UpcomingDraft[];
     leftovers?: UpcomingLeftover[];
     prbranches?: UpcomingPrBranch[];
@@ -176,6 +181,8 @@ export type AgentBarFacts = {
     effort?: string;
     description?: string;
     subState?: SubagentState;
+    // A done sub-agent that was stopped, by its lead or the developer, before it finished (#3169).
+    stopped?: boolean;
     // A finished sub-agent while another sub-agent of the same branch or ticket runs (#2634): history, not the state.
     superseded?: boolean;
     // When the agent's state last changed, and whether it is in error (#954: a task's agent stopped since the ask).
@@ -649,6 +656,64 @@ function ticketlessSubagentNames(
     );
 }
 
+// The most past sub-agents a card adds to its lines: a ticket reviewed many times would bury the agents at work.
+export const MaxPastSubagents = 3;
+
+// pastSubagents (#3169): the sub-agents that worked on a pull request's ticket from a folder that is not its branch's and
+// ended: a reviewer in the main checkout or in a worktree of its own. The newest first. They are the card's history,
+// apart from branchAgents: whose turn the pull request is, its lead and Resume never read them. Only the task ties one to
+// the card, so it must be about this work alone (taskIsAbout), and the sub-agent must have run in one of the project's
+// folders, or its lead must be at work on the branch (#2297).
+export function pastSubagents(
+    upcoming: UpcomingAnswer,
+    states: AgentStatesData,
+    branch: string,
+    ticket: number,
+    pr: number,
+    prBranches?: ReadonlySet<string>,
+    delivery?: PrDelivery
+): AgentBarFacts[] {
+    if (upcoming == null || !branch || !(pr > 0)) {
+        return [];
+    }
+    const own = { ticket: ticket || branchTicketNumber(branch), pr };
+    const leads = leadsOnBranch(upcoming, branch);
+    const ownWorktree = (upcoming.agents ?? []).filter(
+        (a) => a.kind === "subagent" && !!a.branch && a.branch !== branch && branchTicketNumber(a.branch) === 0
+    );
+    return [...ownWorktree, ...(upcoming.taskagents ?? [])]
+        .filter(
+            (a) =>
+                a.state === "done" &&
+                !onOtherPr(a, prBranches) &&
+                (a.branch === branch || branchTicketNumber(a.branch) === 0) &&
+                (!!a.worktree || leads.has(a.parentblockid)) &&
+                taskIsAbout(a.description, own) &&
+                (a.branch === branch || workedForPr(a, branch, own, delivery))
+        )
+        .sort((a, b) => (b.activeat ?? 0) - (a.activeat ?? 0))
+        .slice(0, MaxPastSubagents)
+        .map((a) => subagentFacts(a, states));
+}
+
+// taskIsAbout (#3169): the task is about this ticket or pull request, it does not only mention it. The number a task
+// starts with is its subject ("#1821 independent review of PR #1824"); else every number it names must be this work's.
+// Either way, a pull request it names is this one.
+function taskIsAbout(text: string, own: { ticket: number; pr: number }): boolean {
+    const task = text ?? "";
+    const isOwn = (n: number) => n > 0 && (n === own.ticket || n === own.pr);
+    const prs = [...task.matchAll(/\bPR\s*#?(\d+)/gi)].map((m) => Number(m[1]));
+    if (prs.some((n) => n !== own.pr)) {
+        return false;
+    }
+    const subject = /^\s*#(\d+)/.exec(task);
+    if (subject != null) {
+        return isOwn(Number(subject[1]));
+    }
+    const named = [...task.matchAll(/(?:#|\bPR\s*#?)(\d+)/gi)].map((m) => Number(m[1]));
+    return named.length > 0 && named.every(isOwn);
+}
+
 // namesWork: a sub-agent's task names the ticket ("#1821") or the PR ("PR #1824", "#1824", "PR 1824").
 function namesWork(text: string, own: { ticket: number; pr: number }): boolean {
     return [own.ticket, own.pr].some((n) => n > 0 && new RegExp(`(?:#|\\bPR\\s*#?)${n}(?!\\d)`, "i").test(text ?? ""));
@@ -729,6 +794,7 @@ function subagentFacts(a: BranchAgent, states: AgentStatesData): AgentBarFacts {
         description: a.description,
         subState,
         ...(subState === "running" && a.waiting === true ? { leftover: true } : {}),
+        ...(subState === "done" && a.stopped === true ? { stopped: true } : {}),
     };
 }
 
@@ -811,9 +877,14 @@ export function barTimeText(t: TFunction, facts: AgentBarFacts, now: number): st
     }
     const elapsed = duration(now - facts.since, "coarse");
     if (facts.kind === "subagent" && facts.subState === "done") {
-        return t(facts.superseded ? "reviewsAgents.subagent.supersededAgo" : "reviewsAgents.subagent.finishedAgo", {
-            duration: elapsed,
-        });
+        const word = facts.stopped
+            ? facts.superseded
+                ? "stoppedSupersededAgo"
+                : "stoppedAgo"
+            : facts.superseded
+              ? "supersededAgo"
+              : "finishedAgo";
+        return t(`reviewsAgents.subagent.${word}`, { duration: elapsed });
     }
     if (facts.kind === "background" || facts.kind === "subagent") {
         return t("reviewsAgents.lastChange", { duration: elapsed });

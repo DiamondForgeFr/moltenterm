@@ -403,7 +403,7 @@ func TestCiRunKeepsTheReusedStatusesGitHubRefused(t *testing.T) {
 }
 
 // The CI/CD panel's history says which jobs were reused, and from which commit; a reused job adds nothing to the run's usual
-// time, and a run whose other jobs are all queued has just started.
+// time, and a run whose other jobs are all queued waits for its turn.
 func TestCiReusedJobsInTheHistory(t *testing.T) {
 	t.Parallel()
 	jobs := []CiJobRecord{{Name: "check", Status: CiStateSuccess, Reused: true, ReusedFrom: "abcdef1234"}, {Name: "unit", Status: CiStateQueued}}
@@ -417,7 +417,7 @@ func TestCiReusedJobsInTheHistory(t *testing.T) {
 	if got := ciUsualRunMs(jobs, map[string]int64{"unit": 3000}); got != 3000 {
 		t.Fatalf("a reused job has no usual time to add: %d", got)
 	}
-	if !ciRunJustStarted(CiRunRecord{Status: CiStateRunning, Jobs: jobs}) {
+	if !ciRunQueued(CiRunRecord{Status: CiStateRunning, Jobs: jobs}) {
 		t.Fatalf("a reused job is no sign of progress")
 	}
 	if carriedNote("", "b") != "green on the same tree "+ciPublishScopeNote || carriedNote("b", "b") != "already green on this commit "+ciPublishScopeNote {

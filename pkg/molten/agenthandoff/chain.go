@@ -23,11 +23,33 @@ func OpenChain(dataDir string) *agentchain.Registry {
 	return agentchain.Open(filepath.Join(dataDir, "molten", agentchain.FileName))
 }
 
+// RecordLaunch keeps that an agent (its terminal and its first name when it asked) had MoltenTerm start the one of the
+// terminal subBlockId, whose own hand-offs say nothing of it (#3169). false while the new agent has no first name yet:
+// the caller asks again.
+func RecordLaunch(leadBlockId string, leadName string, subBlockId string) bool {
+	Start()
+	m := sharedManager()
+	return m != nil && m.recordLaunch(leadBlockId, leadName, subBlockId)
+}
+
+func (m *Manager) recordLaunch(leadBlockId string, leadName string, subBlockId string) bool {
+	run, ok := m.env.Run(subBlockId)
+	if !ok || run.FirstName == "" {
+		return false
+	}
+	m.recordLink(Party{BlockId: leadBlockId, FirstName: leadName}, Party{BlockId: subBlockId, FirstName: run.FirstName}, agentchain.ViaLaunch)
+	return true
+}
+
 func (m *Manager) recordChain(from Party, to Party) {
+	m.recordLink(from, to, agentchain.ViaHandoff)
+}
+
+func (m *Manager) recordLink(from Party, to Party, via string) {
 	if m.chain == nil || from.App || from.FirstName == "" || to.FirstName == "" {
 		return
 	}
-	changed, err := m.chain.Record(from.FirstName, to.FirstName, from.BlockId, to.BlockId, agentchain.ViaHandoff)
+	changed, err := m.chain.Record(from.FirstName, to.FirstName, from.BlockId, to.BlockId, via)
 	if err != nil {
 		m.logf("%s no link kept: %v\n", logPrefix, err)
 		return

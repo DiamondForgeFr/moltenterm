@@ -10193,10 +10193,13 @@
                 "running": "working",
                 "quiet": "quiet",
                 "done": "finished",
+                "stopped": "stopped",
                 "waiting": "waiting for its background work"
             },
             "finishedAgo": "finished {duration} ago",
-            "supersededAgo": "finished {duration} ago, replaced by a later sub-agent"
+            "supersededAgo": "finished {duration} ago, replaced by a later sub-agent",
+            "stoppedAgo": "stopped {duration} ago",
+            "stoppedSupersededAgo": "stopped {duration} ago, replaced by a later sub-agent"
         },
         "upcoming": {
             "title": "Upcoming",
@@ -11554,6 +11557,8 @@
                 "idle": "Nothing runs · {why}",
                 "ci": "CI running · {done}/{total} · {names}",
                 "ciSince": "CI running · {done}/{total} · {names} · {elapsed}",
+                "localCi": "Local CI running · {elapsed}",
+                "localCiQueued": "Local CI waiting for its turn · {elapsed}",
                 "agent": "{name} is working on it",
                 "agentSince": "{name} is working on it · {elapsed}",
                 "agentProbably": "An agent is probably working on it",

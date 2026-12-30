@@ -3,7 +3,7 @@
 
 // Package agentchain is the responsibility chain of the agents (FR-REV-035): which agents a lead handed work to. The
 // Integration panel follows the agents of a view and the sub-agents they delegated to, at any depth (FR-REV-034). A
-// link is recorded where MoltenTerm sees a delegation (a hand-off to another agent by first name), never guessed from
+// link is recorded where MoltenTerm sees a delegation (a request to another agent by first name, a launch), never guessed from
 // names, and kept in a small file of MoltenTerm's data folder so it survives a restart and the closing of the
 // sub-agent's pane: its pull requests are signed with its first name long after.
 package agentchain
@@ -13,6 +13,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,11 @@ const (
 	// FileName is the chain's file, in MoltenTerm's data folder under molten/.
 	FileName = "agentchain.json"
 
-	// ViaHandoff: the lead handed work to the sub-agent by its first name (FR-CONT-015).
+	// ViaHandoff: the lead sent the other agent a request by its first name (FR-CONT-015). It makes a followed agent
+	// answer for that work, but never makes the receiver its sub-agent: any two agents may ask each other (#3169).
 	ViaHandoff = "handoff"
+	// ViaLaunch: the lead had MoltenTerm start the sub-agent (`molten agent queue add`).
+	ViaLaunch = "launch"
 
 	fileVersion = 1
 	// A first name is freed when its session ends and drawn again later: a link older than this has probably outlived
@@ -172,8 +176,9 @@ func (r *Registry) pruneLocked() {
 }
 
 // Record notes that lead handed work to sub. changed: the chain differs from before (a new link, or a link of a name a
-// new session holds). A link that would close a loop (sub already leads lead, at any depth) is refused, as is one
-// between an agent and itself.
+// new session holds, or a link that becomes a launch). A link that would close a loop (sub already leads lead, at any
+// depth) is refused, as is one between an agent and itself. A launch says more than a request: a later request between the
+// two leaves it a launch, and a request the new agent sent its lead before the launch was recorded gives way to it.
 func (r *Registry) Record(lead string, sub string, leadBlock string, subBlock string, via string) (bool, error) {
 	lead, sub = cleanName(lead), cleanName(sub)
 	if lead == "" || sub == "" {
@@ -187,21 +192,31 @@ func (r *Registry) Record(lead string, sub string, leadBlock string, subBlock st
 	r.pruneLocked()
 	r.dropStaleLocked(lead, leadBlock)
 	r.dropStaleLocked(sub, subBlock)
-	if containsFold(Subs(r.edges, sub), lead) {
+	against := r.edges
+	if via == ViaLaunch {
+		against = Launches(r.edges)
+	}
+	if containsFold(Subs(against, sub), lead) {
 		return false, errors.New("that link would make an agent lead its own lead")
 	}
+	if via == ViaLaunch {
+		r.edges = slices.DeleteFunc(r.edges, func(e Edge) bool { return Fold(e.Lead) == Fold(sub) && Fold(e.Sub) == Fold(lead) })
+	}
 	now := r.now().UnixMilli()
-	changed := true
+	changed, found := true, false
 	for i := range r.edges {
 		e := &r.edges[i]
 		if Fold(e.Lead) == Fold(lead) && Fold(e.Sub) == Fold(sub) {
+			if e.Via == ViaLaunch {
+				via = ViaLaunch
+			}
+			changed, found = e.Via != via, true
 			e.At, e.Via, e.Lead, e.Sub = now, via, lead, sub
 			e.LeadBlock, e.SubBlock = leadBlock, subBlock
-			changed = false
 			break
 		}
 	}
-	if changed {
+	if !found {
 		r.edges = append(r.edges, Edge{Lead: lead, Sub: sub, LeadBlock: leadBlock, SubBlock: subBlock, Via: via, At: now})
 		if len(r.edges) > maxEdges {
 			r.edges = append([]Edge(nil), r.edges[len(r.edges)-maxEdges:]...)
@@ -235,6 +250,17 @@ func containsFold(names []string, name string) bool {
 		}
 	}
 	return false
+}
+
+// Launches gives the links of the agents a lead started, without the plain requests.
+func Launches(edges []Edge) []Edge {
+	var rtn []Edge
+	for _, e := range edges {
+		if e.Via == ViaLaunch {
+			rtn = append(rtn, e)
+		}
+	}
+	return rtn
 }
 
 // Subs gives the sub-agents of the leads at any depth, each once, in the order they are first reached; the leads

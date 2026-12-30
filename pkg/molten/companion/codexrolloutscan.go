@@ -34,6 +34,8 @@ type codexTurnState struct {
 	settings molten.AgentSettings
 	cwd      string
 	ended    bool
+	// aborted: the ended turn was interrupted, it did not complete (#3169).
+	aborted bool
 	// folders: where the latest commands ran, each once, the newest first.
 	folders []string
 }
@@ -47,8 +49,8 @@ func (s *codexTurnState) feed(line []byte, threadId string) {
 	if cwd := codexTurnContextCwd(line); cwd != "" {
 		s.cwd = cwd
 	}
-	if ended, ok := codexTurnEnd(line); ok {
-		s.ended = ended
+	if ended, aborted, ok := codexTurnEnd(line); ok {
+		s.ended, s.aborted = ended, aborted
 	}
 	if codexCommandRecord(line) {
 		if folder := strings.TrimSpace(codexCommandFolder(line)); folder != "" {
@@ -84,12 +86,12 @@ func codexTurnContextCwd(line []byte) string {
 	return rec.Payload.Cwd
 }
 
-// codexTurnEnd reads a turn's start (false) or end (true) from a record.
-func codexTurnEnd(line []byte) (ended bool, ok bool) {
+// codexTurnEnd reads a turn's start (false) or end (true) from a record, and whether that end is an interruption.
+func codexTurnEnd(line []byte) (ended bool, aborted bool, ok bool) {
 	done := bytes.Contains(line, codexTaskCompleteMarker) || bytes.Contains(line, codexTurnAbortedMarker) || bytes.Contains(line, codexTurnCompleteMarker)
 	started := bytes.Contains(line, codexTaskStartedMarker) || bytes.Contains(line, codexTurnStartedMarker)
 	if !done && !started {
-		return false, false
+		return false, false, false
 	}
 	var rec struct {
 		Type    string `json:"type"`
@@ -98,15 +100,17 @@ func codexTurnEnd(line []byte) (ended bool, ok bool) {
 		} `json:"payload"`
 	}
 	if json.Unmarshal(line, &rec) != nil || rec.Type != "event_msg" {
-		return false, false
+		return false, false, false
 	}
 	switch rec.Payload.Type {
-	case "task_complete", "turn_complete", "turn_aborted":
-		return true, true
+	case "task_complete", "turn_complete":
+		return true, false, true
+	case "turn_aborted":
+		return true, true, true
 	case "task_started", "turn_started":
-		return false, true
+		return false, false, true
 	}
-	return false, false
+	return false, false, false
 }
 
 // codexLastTurn reads, from a rollout's last lines, its latest turn's folder, whether that turn ended, and the folders

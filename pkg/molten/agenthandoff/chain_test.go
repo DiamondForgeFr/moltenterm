@@ -41,6 +41,23 @@ func TestHandoffRecordsTheLeadToSubAgentLink(t *testing.T) {
 	}
 }
 
+// #3169: a launch is another link than a request, kept once the started agent has its first name.
+func TestLaunchRecordsItsOwnLink(t *testing.T) {
+	m, env, _, _ := makeFixture(t)
+	m.chain = OpenChain(env.dataDir)
+	if m.recordLaunch("blockA", "Camille", "blockShell") || len(m.chain.Edges()) != 0 {
+		t.Fatalf("a terminal without a named agent: %+v", m.chain.Edges())
+	}
+	if !m.recordLaunch("blockA", "Camille", "blockB") {
+		t.Fatal("the started agent has its first name")
+	}
+	m.recordChain(Party{FirstName: "Camille", BlockId: "blockA"}, Party{FirstName: "Jérôme", BlockId: "blockB"})
+	chain, err := m.Chain("tab:abc")
+	if err != nil || len(chain.Edges) != 1 || chain.Edges[0].Via != "launch" || chain.Edges[0].Lead != "Camille" || chain.Edges[0].Sub != "Jérôme" {
+		t.Fatalf("chain: %+v %v", chain.Edges, err)
+	}
+}
+
 func TestBlockedHandoffRecordsNoLink(t *testing.T) {
 	m, env, _, _ := makeFixture(t)
 	m.chain = OpenChain(env.dataDir)

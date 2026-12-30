@@ -190,6 +190,9 @@ type Launch struct {
 	BlockId     string `json:"blockid,omitempty"`
 	Worktree    string `json:"worktree,omitempty"`
 	AgentName   string `json:"agentname,omitempty"`
+	// The agent that queued the launch (#3169): its terminal and its first name then, "" when no named agent did.
+	LeadBlockId string `json:"leadblockid,omitempty"`
+	LeadName    string `json:"leadname,omitempty"`
 }
 
 // StartRecord is a launch that started, as the queue's file keeps it after the launch itself left the queue (a started launch
@@ -323,6 +326,8 @@ type AddRequest struct {
 	Priority string `json:"priority,omitempty"`
 	After    int    `json:"after,omitempty"`
 	Brief    string `json:"brief"`
+	// Token is the asking terminal's own (WAVETERM_JWT), which says whose sub-agent the launch is; never kept.
+	Token string `json:"token,omitempty"`
 }
 
 // AddAnswer is the queued launch and its place.

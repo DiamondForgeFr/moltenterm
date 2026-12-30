@@ -37,7 +37,7 @@ import { BatchRuns, queueKey } from "./reviews-batch-client";
 import type { BatchRun } from "./reviews-batch-model";
 import { ReviewsAnswers, reviewsGet } from "./reviews-client";
 import type { AgentSignature, RebaseAsk, ReviewPr, ReviewsAnswer } from "./reviews-model";
-import { cardAgents, type CardContext } from "./reviews-sections-model";
+import { cardAgents, cardPastAgents, type CardContext } from "./reviews-sections-model";
 import {
     AgentLine,
     agentLines,
@@ -121,14 +121,16 @@ export function useBranchAgent(dir: string, branch: string): AgentBarFacts {
 
 // The agent a row's task is judged against, with every agent on the branch (#1057) and the merge queue's agent on the
 // PR it works on (#1128), the task's state now and whether its agent is live; the card's state (#1060) reads the same.
+// past: the ticket's sub-agents that ended in another folder (#3169), which only the lines show.
 export function useCardAgents(dir: string, pr: ReviewPr, task: RebaseAsk) {
     const ctx = useCardContext(dir);
     const { states, now } = ctx;
     const agents = useMemo(() => cardAgents(pr, ctx), [pr, ctx]);
+    const past = useMemo(() => cardPastAgents(pr, ctx), [pr, ctx]);
     const prTask: PrTask = task != null ? { ...task, kind: task.kind ?? "rebase" } : null;
     const owner = taskAgent(prTask, agents, states, ctx.upcoming);
     const live = taskAgentLive(prTask, owner);
-    return { agents, prTask, owner, live, now, state: prTaskState(prTask, pr, owner, now) };
+    return { agents, past, prTask, owner, live, now, state: prTaskState(prTask, pr, owner, now) };
 }
 
 // What a card's state is computed from besides its PR (#1061): the list and each card read the same context.
@@ -279,7 +281,7 @@ export function AgentBar({
                 : waitsOnWork
                   ? t("reviewsAgents.subagent.state.waiting")
                   : subagent
-                    ? t(`reviewsAgents.subagent.state.${facts.subState ?? "running"}`)
+                    ? t(`reviewsAgents.subagent.state.${facts.stopped ? "stopped" : (facts.subState ?? "running")}`)
                     : signedBackground
                       ? t("reviewsAgents.state.signed")
                       : barStateText(t, facts.state);
@@ -524,7 +526,7 @@ export function RowAgentLine({
 }) {
     const t = useT();
     const word = useWordPhrase();
-    const { agents, prTask, owner: facts, live, now, state } = useCardAgents(dir, pr, task);
+    const { agents, past, prTask, owner: facts, live, now, state } = useCardAgents(dir, pr, task);
     const [confirmStop, setConfirmStop] = useState<string>(null);
     const [busy, setBusy] = useState<"work" | "stop">(null);
     const [error, setError] = useState<Phrase>(null);
@@ -545,14 +547,17 @@ export function RowAgentLine({
                   quiet,
               };
     const goneStuck = barTask?.state === "stuck" && !live;
-    if (agents.length === 0 && facts == null && (!goneStuck || hideGone)) {
-        return <PrSignature agents={pr.agents} testId="reviews-signature" />;
-    }
-    const lines = agentLines(agents, prTask, facts).filter(
-        (l) => !(hideGone && l.task && goneStuck && !agents.includes(l.facts))
-    );
+    const nobody = agents.length === 0 && facts == null && (!goneStuck || hideGone);
+    const present = nobody
+        ? []
+        : agentLines(agents, prTask, facts).filter(
+              (l) => !(hideGone && l.task && goneStuck && !agents.includes(l.facts))
+          );
+    const lines: AgentLine[] = [...present, ...past.map((p) => ({ facts: p, task: false }))];
+    // The signers go after the first agent of the branch; a past sub-agent did not sign the pull request.
+    const signature = present.length === 0 ? <PrSignature agents={pr.agents} testId="reviews-signature" /> : null;
     if (lines.length === 0) {
-        return <PrSignature agents={pr.agents} testId="reviews-signature" />;
+        return signature;
     }
     const run = (what: "work" | "stop", fn: () => Promise<Phrase>) => {
         if (busy != null) {
@@ -656,6 +661,7 @@ export function RowAgentLine({
                     {word(error)}
                 </div>
             ) : null}
+            {signature}
             {/* Every agent of the branch says its own state (#1057); the task's line is its own agent's, and a stuck
                 task whose agent is gone is told by its own name, not by whoever is on the branch now. */}
             <div className={cn(BarDock, "flex flex-col")} data-testid="reviews-agent-lines">
@@ -663,7 +669,7 @@ export function RowAgentLine({
                     <AgentBar
                         key={line.facts?.blockId ?? `${line.facts?.kind ?? "gone"}-${i}`}
                         facts={line.task && !live && state === "stuck" ? null : line.facts}
-                        signers={i === 0 ? pr.agents : undefined}
+                        signers={i === 0 && signature == null ? pr.agents : undefined}
                         task={line.task ? barTask : undefined}
                         actions={actionsOf(line)}
                         stacked

@@ -4,8 +4,11 @@
 package mission
 
 import (
+	"context"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -72,8 +75,76 @@ type localCiFacts struct {
 	untrusted bool
 	// The commit a run works on now, "" when none does.
 	activeSha string
+	// The run on activeSha while its jobs wait or run; nil once it ended, though it still holds the project (#2762).
+	active *CiRunRecord
+	// justPushed: the active run is on the commit just pushed to the PR's branch, which GitHub's last read does not
+	// have yet. nil: never.
+	justPushed func(pr *ReviewPr) bool
 	// Newest first.
 	runs []CiRunRecord
+}
+
+// ReviewLocalRun is the local CI of a PR's head while it waits for its turn or runs (#3169). GitHub knows nothing of it
+// until its first status, so the card would say that nothing runs.
+type ReviewLocalRun struct {
+	Id string `json:"id"`
+	// Queued: no job of it started yet.
+	Queued    bool  `json:"queued,omitempty"`
+	StartedAt int64 `json:"startedat"`
+}
+
+func ciRunQueued(rec CiRunRecord) bool {
+	for _, job := range rec.Jobs {
+		if job.Status != CiStateQueued && !job.Reused {
+			return false
+		}
+	}
+	return true
+}
+
+const justPushedTimeout = 5 * time.Second
+
+// onJustPushedHead: the run's commit is what this computer last pushed to the PR's branch, and it is not older than the
+// head GitHub gave. A head this repository does not have was pushed from elsewhere, so the run is on an older one.
+func (c *Ci) onJustPushedHead(dir string, rec CiRunRecord, pr *ReviewPr) bool {
+	if pr.Branch == "" || pr.HeadOid == "" || (rec.Branch != pr.Branch && !slices.Contains(rec.Heads, pr.Branch)) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), justPushedTimeout)
+	defer cancel()
+	pushed, err := c.git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+pr.Branch)
+	if err != nil || strings.TrimSpace(pushed) != rec.Sha {
+		return false
+	}
+	base, err := c.git(ctx, dir, "merge-base", rec.Sha, pr.HeadOid)
+	return err == nil && strings.TrimSpace(base) != "" && strings.TrimSpace(base) != rec.Sha
+}
+
+// ciPhases tells the changes of a run that the Integration cards show: it starts, its first job starts, it ends.
+type ciPhases struct {
+	lock sync.Mutex
+	last map[string]string
+}
+
+func (p *ciPhases) changed(rec CiRunRecord) bool {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if rec.Status != CiStateRunning {
+		delete(p.last, rec.Dir)
+		return true
+	}
+	phase := rec.Id + "/" + CiStateRunning
+	if ciRunQueued(rec) {
+		phase = rec.Id + "/" + CiStateQueued
+	}
+	if p.last[rec.Dir] == phase {
+		return false
+	}
+	if p.last == nil {
+		p.last = map[string]string{}
+	}
+	p.last[rec.Dir] = phase
+	return true
 }
 
 // localFacts: false when the project declares no local CI, so its pull requests' statuses are not the local CI's.
@@ -86,6 +157,10 @@ func (c *Ci) localFacts(dir string) (localCiFacts, bool) {
 	if active := c.activeRun(dir); active != nil {
 		if rec, err := c.readRecord(dir, active.runId); err == nil {
 			facts.activeSha = rec.Sha
+			if rec.Status == CiStateRunning {
+				facts.active = &rec
+				facts.justPushed = func(pr *ReviewPr) bool { return c.onJustPushedHead(dir, rec, pr) }
+			}
 		}
 	}
 	return facts, true
@@ -114,7 +189,15 @@ func checkStartedMs(check ReviewCheck) int64 {
 
 // reconcileLocalCi rereads the pending local CI checks of a PR with what the local CI knows of its head.
 func reconcileLocalCi(pr *ReviewPr, facts localCiFacts, now time.Time) {
-	if pr.HeadOid == "" || facts.activeSha == pr.HeadOid {
+	pr.LocalRun = nil
+	if pr.HeadOid == "" {
+		return
+	}
+	onHead := facts.activeSha == pr.HeadOid
+	if facts.active != nil && (onHead || (facts.justPushed != nil && facts.justPushed(pr))) {
+		pr.LocalRun = &ReviewLocalRun{Id: facts.active.Id, Queued: ciRunQueued(*facts.active), StartedAt: facts.active.StartedAt}
+	}
+	if onHead {
 		return
 	}
 	var last *CiRunRecord
@@ -162,17 +245,8 @@ func reconcileLocalCi(pr *ReviewPr, facts localCiFacts, now time.Time) {
 	pr.Merge = reviewMergeWithChecks(ReviewMergeOfPr(pr.Mergeable, pr.MergeState), pr.Ci)
 }
 
-// ciRunJustStarted: the record a run publishes when it starts, before any job ran.
-func ciRunJustStarted(rec CiRunRecord) bool {
-	for _, job := range rec.Jobs {
-		if job.Status != CiStateQueued && !job.Reused {
-			return false
-		}
-	}
-	return rec.Status == CiStateRunning && rec.SeenAt == 0
-}
-
-// CiChanged publishes the project's review list again once a local CI run started or ended, when it was read.
+// CiChanged publishes the project's review list again once a local CI run changed for its cards (ciPhases), when it was
+// read.
 func (r *Reviews) CiChanged(dir string) {
 	r.publishCurrent(filepath.Clean(dir))
 }
