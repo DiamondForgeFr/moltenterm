@@ -189,6 +189,8 @@ type ReviewPr struct {
 	// Threads (FR-REV-037): its review threads, once the reports query read them. Always sent: a pull request whose
 	// threads were not read is not ready to merge.
 	Threads ReviewThreads `json:"threads"`
+	// LocalRun (#3169): the local CI that waits or works on the PR's head now, nil when none does.
+	LocalRun *ReviewLocalRun `json:"localrun,omitempty"`
 	// What the PR's body says it waits on, read with the PR.
 	declared []reviewDeclared
 }

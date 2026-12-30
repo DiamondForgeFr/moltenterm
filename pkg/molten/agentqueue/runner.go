@@ -84,7 +84,11 @@ type Env struct {
 	// NotifyAside tells the developer, once, that the queue's file could not be read and where its launches were set
 	// aside (FR-MC-057). Only wavesrv's own runner calls it: an agent's `molten agent queue` command never reaches it.
 	NotifyAside func(ctx context.Context, a Aside)
-	Publish     func(Snapshot)
+	// Lead is the agent of the terminal a token belongs to, with its first name; "" for no named agent. Link keeps that
+	// it started the agent of blockId, and answers false while that one has no first name yet: a later pass asks again.
+	Lead    func(token string) (blockId string, name string)
+	Link    func(leadBlockId string, leadName string, blockId string) bool
+	Publish func(Snapshot)
 	// Scheduler orders the launches from the developer's priorities (#2986). Nil: Order, the project turns of FR-MC-054.
 	Scheduler Scheduler
 	Now       func() time.Time
@@ -106,7 +110,9 @@ type Runner struct {
 	tickets   map[string]look
 	lastSeen  string
 	lastSweep time.Time
-	wake      chan struct{}
+	// linked: the started launches whose link to their lead is kept, by id.
+	linked map[string]bool
+	wake   chan struct{}
 }
 
 // look is a GitHub answer and when it was given.
@@ -203,7 +209,26 @@ func (r *Runner) Tick(ctx context.Context) {
 		tried[next.Id] = true
 		r.start(ctx, next, false, false)
 	}
+	r.link()
 	r.publishIfBudgetChanged()
+}
+
+// link keeps who started the agents of the started launches, once each. An agent gets its first name some seconds after its
+// terminal opens, so a started launch is asked again at each pass while it stays in the queue (startedKeep).
+func (r *Runner) link() {
+	if r.env.Link == nil {
+		return
+	}
+	linked := map[string]bool{}
+	for _, l := range r.env.Store.List() {
+		if l.State != StateStarted || l.LeadName == "" || l.BlockId == "" {
+			continue
+		}
+		if r.linked[l.Id] || r.env.Link(l.LeadBlockId, l.LeadName, l.BlockId) {
+			linked[l.Id] = true
+		}
+	}
+	r.linked = linked
 }
 
 // tellAside hands the developer's notification the file the store set aside, the one time the store gives it.
@@ -588,6 +613,10 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 	if priority == "" {
 		priority = PriorityNormal
 	}
+	leadBlockId, leadName := "", ""
+	if req.Token != "" && r.env.Lead != nil {
+		leadBlockId, leadName = r.env.Lead(req.Token)
+	}
 	id := newId()
 	briefFile := filepath.Join(r.env.BriefDir, id+".md")
 	if err := os.MkdirAll(r.env.BriefDir, 0700); err != nil {
@@ -597,7 +626,8 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 		return AddAnswer{}, fmt.Errorf("the brief could not be kept: %w", err)
 	}
 	l, err := r.env.Store.Insert(Launch{Id: id, Dir: root, Ticket: req.Ticket, Title: title, Provider: req.Provider, Route: req.Route,
-		Tier: req.Tier, Branch: branch, Priority: priority, After: req.After, BriefFile: briefFile, TicketUrl: url, Milestone: milestone})
+		Tier: req.Tier, Branch: branch, Priority: priority, After: req.After, BriefFile: briefFile, TicketUrl: url, Milestone: milestone,
+		LeadBlockId: leadBlockId, LeadName: leadName})
 	if err != nil {
 		os.Remove(briefFile)
 		return AddAnswer{}, err

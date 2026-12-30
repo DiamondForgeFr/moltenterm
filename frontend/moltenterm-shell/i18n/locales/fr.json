@@ -10193,10 +10193,13 @@
                 "running": "au travail",
                 "quiet": "silencieux",
                 "done": "terminé",
+                "stopped": "arrêté",
                 "waiting": "attend son travail en arrière-plan"
             },
             "finishedAgo": "terminé il y a {duration}",
-            "supersededAgo": "terminé il y a {duration}, remplacé par un sous-agent plus récent"
+            "supersededAgo": "terminé il y a {duration}, remplacé par un sous-agent plus récent",
+            "stoppedAgo": "arrêté il y a {duration}",
+            "stoppedSupersededAgo": "arrêté il y a {duration}, remplacé par un sous-agent plus récent"
         },
         "upcoming": {
             "title": "À venir",
@@ -11554,6 +11557,8 @@
                 "idle": "Rien ne tourne · {why}",
                 "ci": "CI en cours · {done}/{total} · {names}",
                 "ciSince": "CI en cours · {done}/{total} · {names} · {elapsed}",
+                "localCi": "CI locale en cours · {elapsed}",
+                "localCiQueued": "CI locale en attente de son tour · {elapsed}",
                 "agent": "{name} travaille dessus",
                 "agentSince": "{name} travaille dessus · {elapsed}",
                 "agentProbably": "Un agent y travaille probablement",

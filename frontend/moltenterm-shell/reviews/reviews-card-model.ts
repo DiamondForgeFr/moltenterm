@@ -545,9 +545,10 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
         return "security-blocked";
     }
     // #1212: a draft no agent works on is still its agent's (it stopped before marking it ready), whatever its CI or
-    // its conflicts: never the developer's.
+    // its conflicts: never the developer's. #3169: its local CI at work on the head is that agent's work going on, so
+    // there is nothing to resume.
     if (input.agentReadies && pr.draft) {
-        return "agent-finish";
+        return pr.localrun != null ? "ci-running" : "agent-finish";
     }
     // A stopped task whose session is still open; one whose session is gone falls to the PR's own state, with its
     // history, and reads as interrupted only when nothing else is left.
@@ -601,7 +602,7 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
         return "threads-unread";
     }
     if (pr.draft) {
-        return "draft-ready";
+        return pr.localrun != null ? "ci-running" : "draft-ready";
     }
     // #2712: the fix's own PR, green: merging it is the one move that unblocks the others.
     if (input.security?.own != null) {
@@ -1254,7 +1255,7 @@ export function cardState(input: CardInput): CardState {
             break;
         case "ci-running": {
             const running = checksOf(pr.ci, "pending");
-            const checksRun = running.length > 0 || (pr.ci?.pending ?? 0) > 0;
+            const checksRun = running.length > 0 || (pr.ci?.pending ?? 0) > 0 || pr.localrun != null;
             // What runs, and for how long, is the status line's (#1876).
             sentence = phrase(checksRun ? "reviews.card.state.ciRunning" : "reviews.card.state.mergeChecking");
             said.add("ci");

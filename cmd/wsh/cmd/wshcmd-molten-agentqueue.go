@@ -15,6 +15,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agentqueue"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
+	"github.com/wavetermdev/waveterm/pkg/wshutil"
 )
 
 // The agent queue (#2985, FR-MC-054): a session that would start more agents than `agents.available` queues the launch
@@ -152,7 +153,7 @@ func moltenAgentQueueAddRun(cmd *cobra.Command, args []string) error {
 	}
 	req := agentqueue.AddRequest{Dir: dir, Ticket: moltenQueueTicket, Title: moltenQueueTitle, Provider: moltenQueueProvider,
 		Route: moltenQueueRoute, Tier: moltenQueueTier, Branch: moltenQueueBranch, Priority: moltenQueuePriority,
-		After: moltenQueueAfter, Brief: brief}
+		After: moltenQueueAfter, Brief: brief, Token: os.Getenv(wshutil.WaveJwtTokenVarName)}
 	return runMoltenQueueAdd(moltenQueueAsk, req, moltenJson, WrappedStdout)
 }
 

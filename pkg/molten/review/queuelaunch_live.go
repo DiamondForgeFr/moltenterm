@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentqueue"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
@@ -27,6 +28,19 @@ func liveQueueEnv() QueueEnv {
 func liveAgentRunning(blockId string) bool {
 	run, ok := attention.AgentRun(blockId)
 	return ok && run.Running
+}
+
+// liveQueueLead is the running agent of the terminal a queue's token was given to, with its first name.
+func liveQueueLead(token string) (string, string) {
+	rpcCtx, err := wshutil.ValidateAndExtractRpcContextFromToken(token)
+	if err != nil || rpcCtx == nil || rpcCtx.BlockId == "" || rpcCtx.IsRouter {
+		return "", ""
+	}
+	run, ok := attention.AgentRun(rpcCtx.BlockId)
+	if !ok || !run.Running || run.FirstName == "" {
+		return "", ""
+	}
+	return rpcCtx.BlockId, run.FirstName
 }
 
 // liveFindQueued looks for the terminal a launch's start opened before MoltenTerm stopped: its origin names the launch.
@@ -96,6 +110,8 @@ func startAgentQueue(restarter *Restarter) *agentqueue.Runner {
 		BranchPattern: liveBranchPattern,
 		Notify:        restarter.NotifyQueued,
 		NotifyAside:   restarter.NotifyAside,
+		Lead:          liveQueueLead,
+		Link:          agenthandoff.RecordLaunch,
 		Publish: func(snap agentqueue.Snapshot) {
 			publishQueue(snap)
 			sched.Changed()

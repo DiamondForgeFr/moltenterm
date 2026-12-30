@@ -72,6 +72,12 @@ function runningLine(input: CardInput, kind: CardStateKind, who: StatusWho, now:
             ? phrase("reviews.card.status.ciSince", { ...vars, elapsed: elapsed(now, since) })
             : phrase("reviews.card.status.ci", vars);
     }
+    // #3169: the local CI of the head, before its first status reaches GitHub.
+    if (pr.localrun != null) {
+        return phrase(pr.localrun.queued ? "reviews.card.status.localCiQueued" : "reviews.card.status.localCi", {
+            elapsed: elapsed(now, pr.localrun.startedat),
+        });
+    }
     if (kind === "agent-working") {
         return phrase("reviews.card.status.agentProbably");
     }
@@ -86,6 +92,7 @@ function running(input: CardInput, kind: CardStateKind, who: StatusWho): boolean
         who.working != null ||
         checksOf(pr.ci, "pending").length > 0 ||
         (pr.ci?.pending ?? 0) > 0 ||
+        pr.localrun != null ||
         pr.merge === "unknown" ||
         kind === "agent-working"
     );

@@ -846,6 +846,7 @@ func Start() {
 		}
 	})
 	var panes *Panes
+	phases := &ciPhases{}
 	ci := MakeCi(CiDir(dataDir), trust, ExecRunner, func(rec CiRunRecord) {
 		if panes != nil {
 			// Before the event: the status bars ask again on it, and a run that starts shows as running.
@@ -858,8 +859,8 @@ func Start() {
 		if rec.Status != CiStateRunning {
 			goRecovered("molten:mission:groups:refreshed", groups.Refreshed)
 		}
-		// The Integration cards read the local CI's statuses with it (#1713): a run that starts or ends shows at once.
-		if rec.Status != CiStateRunning || ciRunJustStarted(rec) {
+		// The Integration cards show the local CI of their head (#1713, #3169): queued, running or over, at once.
+		if phases.changed(rec) {
 			rv := reviews
 			goRecovered("molten:mission:reviews:cichanged", func() { rv.CiChanged(rec.Dir) })
 		}

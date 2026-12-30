@@ -173,9 +173,9 @@ func TestLeadStopsOfReadsEveryEnd(t *testing.T) {
 		`{"type":"user","message":{"role":"user","content":"<task-notification>\n<task-id>a6</task-id>\n<task-id>a7</task-id>\n<status>stopped</status>\n<summary>2 background agents did not finish before the previous session ended</summary>\n</task-notification>"},"timestamp":"` + evStamp(at(7)) + `"}`,
 	}, "\n")
 	ends, reopened := leadStopsOf([]byte(tail))
-	for id, want := range map[string]int64{"a1": ms(1), "a4": ms(5), "a6": ms(7), "a7": ms(7)} {
+	for id, want := range map[string]leadEnd{"a1": {at: ms(1)}, "a4": {at: ms(5)}, "a6": {at: ms(7), stopped: true}, "a7": {at: ms(7), stopped: true}} {
 		if ends[id] != want {
-			t.Errorf("%s ended at %d, want %d", id, ends[id], want)
+			t.Errorf("%s ended with %+v, want %+v", id, ends[id], want)
 		}
 	}
 	for _, id := range []string{"a2", "a3", "a5"} {
@@ -188,8 +188,8 @@ func TestLeadStopsOfReadsEveryEnd(t *testing.T) {
 	}
 
 	// A later part of the transcript keeps the ends read before, unless it reopens them.
-	merged := mergeLeadEnds(ends, map[string]int64{"a8": ms(9)}, map[string]int64{"a1": ms(8)})
-	if _, ok := merged["a1"]; ok || merged["a4"] != ms(5) || merged["a8"] != ms(9) {
+	merged := mergeLeadEnds(ends, map[string]leadEnd{"a8": {at: ms(9)}}, map[string]int64{"a1": ms(8)})
+	if _, ok := merged["a1"]; ok || merged["a4"].at != ms(5) || merged["a8"].at != ms(9) {
 		t.Errorf("merged ends: %+v", merged)
 	}
 }
@@ -201,7 +201,7 @@ func TestLeadCompletionOutlivesTheTailRead(t *testing.T) {
 	f := makeSettleFixture(t)
 	notice := leadNotice(doneAgent, "completed", "Agent completed", now.Add(-time.Hour))
 	writeLead(t, f, now.Add(-time.Hour), notice)
-	if claudeLeadStops(f.session)[doneAgent] == 0 {
+	if claudeLeadStops(f.session)[doneAgent].at == 0 {
 		t.Fatalf("the completion is read")
 	}
 	filler := `{"type":"assistant","message":{"content":[{"type":"text","text":"` + strings.Repeat("y", 64*1024) + `"}]}}`
@@ -210,7 +210,7 @@ func TestLeadCompletionOutlivesTheTailRead(t *testing.T) {
 		lines = append(lines, filler)
 	}
 	writeLead(t, f, now, lines...)
-	if claudeLeadStops(f.session)[doneAgent] == 0 {
+	if claudeLeadStops(f.session)[doneAgent].at == 0 {
 		t.Errorf("past 512 KiB of later records, the completion is still known")
 	}
 }

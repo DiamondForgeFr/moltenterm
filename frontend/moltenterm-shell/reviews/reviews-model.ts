@@ -92,7 +92,12 @@ export type ReviewPr = {
     securityblock?: string;
     // Its review threads, as the reports query read them (FR-REV-037); absent only in an answer from before that field.
     threads?: ReviewThreads;
+    // The local CI that waits or works on its head now (#3169); absent when none does.
+    localrun?: ReviewLocalRun;
 };
+
+// must match ReviewLocalRun in pkg/molten/mission/ci_stalled.go
+export type ReviewLocalRun = { id: string; queued?: boolean; startedat: number };
 
 // must match ReviewThreads in pkg/molten/mission/reviews_parts.go
 export type ReviewThreads = { read: boolean; unresolved?: number };

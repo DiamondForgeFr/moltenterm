@@ -63,9 +63,9 @@ function upcoming(agents: BranchAgent[]): UpcomingAnswer {
 }
 
 const Chain: ChainEdge[] = [
-    { lead: "Flore", sub: "Hugo", at: 1 },
-    { lead: "Hugo", sub: "Léa", at: 2 },
-    { lead: "Jérôme", sub: "Zoé", at: 3 },
+    { lead: "Flore", sub: "Hugo", via: "launch", at: 1 },
+    { lead: "Hugo", sub: "Léa", via: "launch", at: 2 },
+    { lead: "Jérôme", sub: "Zoé", via: "launch", at: 3 },
 ];
 
 describe("the responsibility chain", () => {
@@ -496,5 +496,41 @@ describe("the owners of a list", () => {
             ["Jérôme", ["Zoé"], [3]],
             ["", [], [2]],
         ]);
+    });
+});
+
+// #3169: two leads that ask each other for work are no sub-agents of each other, nor are the links kept before launches
+// were told apart; the filter and the proposals still follow the work a followed agent asked for.
+describe("a plain request between two agents", () => {
+    const requests: ChainEdge[][] = [
+        [{ lead: "Flore", sub: "Marc", via: "handoff", at: 9 }],
+        [{ lead: "Flore", sub: "Marc", at: 9 }],
+    ];
+
+    it("makes neither the card nor the heading say sub-agent", () => {
+        for (const edges of requests) {
+            expect(ownerFacts("Marc", edges)).toEqual({ name: "Marc", lead: "" });
+            const groups = groupByLead(["Marc", "Flore"], (o) => o, edges);
+            expect(groups.map((g) => [g.lead, g.subs])).toEqual([
+                ["Marc", []],
+                ["Flore", []],
+            ]);
+            expect(ownersOf(["Flore"], edges)[0].subs).toBe(0);
+        }
+    });
+
+    it("never hides who really started the agent, however late the request is", () => {
+        const edges: ChainEdge[] = [...Chain, { lead: "Marc", sub: "Hugo", via: "handoff", at: 99 }];
+        expect(ownerFacts("Hugo", edges).lead).toBe("Flore");
+        expect(groupByLead(["Hugo"], (o) => o, edges)[0]).toMatchObject({ lead: "Flore", subs: ["Hugo"] });
+    });
+
+    it("keeps the receiver under the filter of the agent that asked, and does not propose it", () => {
+        for (const edges of requests) {
+            const scope = initialScope(["Flore"]);
+            expect(inScope("Marc", scopeNames(scope, edges))).toBe(true);
+            expect(proposals(["Flore", "Marc"], scope, edges)).toEqual([]);
+            expect(inScope("Flore", scopeNames(initialScope(["Marc"]), edges))).toBe(false);
+        }
     });
 });

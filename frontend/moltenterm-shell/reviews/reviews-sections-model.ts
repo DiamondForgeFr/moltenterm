@@ -29,6 +29,7 @@ import {
     branchAgents,
     DraftActiveMs,
     draftTurn,
+    pastSubagents,
     prOtherBranches,
     UpcomingAnswer,
     UpcomingBranch,
@@ -85,6 +86,12 @@ export function cardAgents(pr: ReviewPr, ctx: CardContext): AgentBarFacts[] {
         ctx.delivery
     );
     return withBatchAgent(agents, ctx.batchRun?.(pr.base), pr, ctx.states);
+}
+
+// cardPastAgents: the ticket's sub-agents that ended in a folder that is not the branch's (#3169), for the card's lines
+// only: they are no input of its state.
+export function cardPastAgents(pr: ReviewPr, ctx: CardContext): AgentBarFacts[] {
+    return pastSubagents(ctx.upcoming, ctx.states, pr.branch, pr.ticket, pr.number, ctx.prBranches, ctx.delivery);
 }
 
 // batchStoppedOn: the merge queue stopped on the PR and waits for the developer; not while the checks it stopped on

@@ -52,6 +52,9 @@ type SubagentIdentity struct {
 	CallId string
 	// Ended: when its files say it finished (Claude Code: its meta file's write), 0 when they do not (#2397).
 	Ended int64
+	// Stopped (#3169): it finished because it was stopped, on evidence (Claude Code: the lead's transcript; Codex: its
+	// last turn was aborted), never because it went quiet. Ended is then when, 0 when that is not recorded.
+	Stopped bool
 	// Waiting: its last turn ended on background work of its own that has not reported yet (#2498): it runs on,
 	// although its meta says finished, and goes quiet only after SubagentWaitingQuietAfter of silence.
 	Waiting bool
@@ -402,7 +405,7 @@ func (a *CodexAdapter) ListSubagents(sessionPath string) []SubagentIdentity {
 					cwd = head.cwd
 				}
 			}
-			id.Model, id.Effort, id.Finished = turn.settings.Model, turn.settings.Effort, turn.ended
+			id.Model, id.Effort, id.Finished, id.Stopped = turn.settings.Model, turn.settings.Effort, turn.ended, turn.aborted
 			id.Worktree = codexWorkFolder(cwd, turn.folders)
 		}
 		rtn = append(rtn, id)
@@ -491,7 +494,7 @@ func holdAwaitedParents(ids []SubagentIdentity) {
 		}
 		id.Awaiting = true
 		if id.State != SubagentRunning {
-			id.Finished, id.Ended, id.Waiting, id.State = false, 0, true, SubagentRunning
+			id.Finished, id.Stopped, id.Ended, id.Waiting, id.State = false, false, 0, true, SubagentRunning
 		}
 	}
 }

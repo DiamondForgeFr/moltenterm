@@ -70,7 +70,19 @@ export function scopeOn(scope: OwnerScope): boolean {
     return (scope?.agents?.length ?? 0) > 0;
 }
 
-// chainSubs: the sub-agents of the leads at any depth, each once, the leads themselves left out.
+// must match ViaLaunch in pkg/molten/agentchain/agentchain.go
+const ViaLaunch = "launch";
+
+// launchEdges (#3169): the links of the agents a lead started. The others are plain requests between two agents, the ones
+// kept before launches were told apart included: whoever sent the last one was read as the receiver's lead. What says
+// "sub-agent" (a card, a heading, the owners menu's count, the grouping under a lead) reads these alone. The filter and
+// its proposals read every link: an agent the developer follows answers for the work it asked of another too
+// (FR-REV-034, FR-REV-035), so its pull requests stay in view and nobody is proposed twice.
+export function launchEdges(edges: readonly ChainEdge[]): ChainEdge[] {
+    return (edges ?? []).filter((e) => e.via === ViaLaunch);
+}
+
+// chainSubs: the agents the leads handed work to, at any depth, each once, the leads themselves left out.
 export function chainSubs(edges: readonly ChainEdge[], leads: readonly string[]): string[] {
     const seen = new Set(leads.map(foldName));
     const rtn: string[] = [];
@@ -389,8 +401,9 @@ export function ownersOf(
         cur.count++;
         counts.set(key, cur);
     }
+    const launches = launchEdges(edges);
     return [...counts.values()]
-        .map((o) => ({ ...o, subs: chainSubs(edges, [o.name]).length }))
+        .map((o) => ({ ...o, subs: chainSubs(launches, [o.name]).length }))
         .sort((a, b) => b.count - a.count || foldName(a.name).localeCompare(foldName(b.name)));
 }
 
@@ -413,9 +426,10 @@ export function groupByLead<T>(
 ): LeadGroup<T>[] {
     const groups: LeadGroup<T>[] = [];
     const byKey = new Map<string, LeadGroup<T>>();
+    const launches = launchEdges(edges);
     for (const row of rows) {
         const owner = ownerOf(row);
-        const lead = owner === "" ? NoLead : chainRoot(edges, owner);
+        const lead = owner === "" ? NoLead : chainRoot(launches, owner);
         const key = foldName(lead);
         let group = byKey.get(key);
         if (group == null) {
@@ -431,14 +445,14 @@ export function groupByLead<T>(
     return groups.sort((a, b) => Number(a.lead === NoLead) - Number(b.lead === NoLead));
 }
 
-// OwnerFacts: what a card shows of its owner: the agent, and the lead that handed it work when it is not the top.
+// OwnerFacts: what a card shows of its owner: the agent, and the lead that started it, "" when none did.
 export type OwnerFacts = { name: string; lead: string };
 
 export function ownerFacts(owner: string, edges: readonly ChainEdge[]): OwnerFacts {
     if (owner === "") {
         return null;
     }
-    return { name: owner, lead: chainLeadOf(edges, owner) };
+    return { name: owner, lead: chainLeadOf(launchEdges(edges), owner) };
 }
 
 // presentAgentNames: the agents running in the view (a tab), by first name, the oldest run first. Brokk's own session is

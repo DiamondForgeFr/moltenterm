@@ -52,10 +52,14 @@ const (
 	// The changed files of a worktree whose times are read, and the worktrees read, per answer.
 	backgroundMaxFiles = 100
 	backgroundMaxTrees = 12
+	// The ended sub-agents tied to a card by their task only, the newest: a long lead session starts hundreds.
+	upcomingMaxTaskAgents = 100
 
 	ticketStateClosed = "CLOSED"
 	ticketStatusDone  = "done"
 )
+
+var taskNumberRe = regexp.MustCompile(`(?i)(?:#|\bPR\s*)\d`)
 
 var ticketStatusNameRe = regexp.MustCompile(`^[\p{L}\p{N} _-]{1,40}$`)
 
@@ -111,6 +115,8 @@ type BranchAgent struct {
 	Effort      string `json:"effort,omitempty"`
 	Description string `json:"description,omitempty"`
 	State       string `json:"state,omitempty"`
+	// Stopped (#3169): a done sub-agent that was stopped, on evidence, before it finished; ActiveAt is then the stop.
+	Stopped bool `json:"stopped,omitempty"`
 	// Waiting (#3095): a running sub-agent whose turn ended and that waits only on background commands of its own, not on
 	// a sub-agent of its own. It can still resume, but it does no work on the branch now.
 	Waiting bool `json:"waiting,omitempty"`
@@ -145,7 +151,9 @@ type UpcomingAnswer struct {
 	Target   string           `json:"target,omitempty"`
 	Branches []UpcomingBranch `json:"branches"`
 	Agents   []BranchAgent    `json:"agents"`
-	Drafts   []UpcomingDraft  `json:"drafts,omitempty"`
+	// TaskAgents (#3169): sub-agents that ended, on no branch, whose task names a ticket or a pull request (TaskSubagents).
+	TaskAgents []BranchAgent   `json:"taskagents,omitempty"`
+	Drafts     []UpcomingDraft `json:"drafts,omitempty"`
 	// Leftovers: the branches of merged PRs that hold nothing new (#1088), with what is left of them.
 	Leftovers []UpcomingLeftover `json:"leftovers"`
 	// PrBranches: the other branches of the tickets that have an open PR, listed on its card, never Upcoming (#1172).
@@ -402,6 +410,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 		panels := atWork(answer.Agents)
 		answer.Agents = append(answer.Agents, SubagentBranchAgents(trees, panels, subs)...)
 		answer.Agents = append(answer.Agents, UnplacedSubagents(trees, panels, subs)...)
+		answer.TaskAgents = TaskSubagents(trees, panels, subs)
 	}
 	targetRef := answer.Target
 	if _, err := g.out("rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+answer.Target); err == nil {
@@ -773,13 +782,25 @@ func SubagentBranchAgents(trees []treeEntry, panels []BranchAgent, subs []PaneSu
 		if !ok {
 			continue
 		}
-		rtn = append(rtn, BranchAgent{
-			Branch: tree.branch, Worktree: tree.path, Kind: UpcomingAgentSubagent, Agent: s.Agent, Started: s.Started,
-			ActiveAt: s.LastWrite, ParentBlockId: s.ParentBlockId, ParentFirstName: s.ParentFirstName, Model: s.Model,
-			Effort: s.Effort, Description: s.Description, State: s.State, Waiting: waitsOnCommandsOnly(s), AgentId: s.AgentId,
-		})
+		rtn = append(rtn, subagentAgent(s, tree.branch, tree.path))
 	}
 	return rtn
+}
+
+// subagentAgent is a sub-agent as the cards read it. One that was stopped (#3169) counts from its stop when that was
+// recorded: the lead may stop it long after it last wrote.
+func subagentAgent(s PaneSubagent, branch string, worktree string) BranchAgent {
+	stopped := s.Stopped && s.State == companion.SubagentDone
+	activeAt := s.LastWrite
+	if stopped && s.Ended > 0 {
+		activeAt = s.Ended
+	}
+	return BranchAgent{
+		Branch: branch, Worktree: worktree, Kind: UpcomingAgentSubagent, Agent: s.Agent, Started: s.Started,
+		ActiveAt: activeAt, ParentBlockId: s.ParentBlockId, ParentFirstName: s.ParentFirstName, Model: s.Model,
+		Effort: s.Effort, Description: s.Description, State: s.State, Stopped: stopped, Waiting: waitsOnCommandsOnly(s),
+		AgentId: s.AgentId,
+	}
 }
 
 // waitsOnCommandsOnly (#3095): the sub-agent runs only because its turn ended on background commands of its own, which
@@ -807,14 +828,7 @@ func subagentTree(trees []treeEntry, busy map[string]bool, s PaneSubagent) (tree
 // there); the others come on no branch, and the Integration cards tie one to a PR only when its task names the PR or
 // its ticket and its lead already works on the PR's branch.
 func UnplacedSubagents(trees []treeEntry, panels []BranchAgent, subs []PaneSubagent) []BranchAgent {
-	busy := map[string]bool{}
-	leads := map[string]bool{}
-	for _, a := range panels {
-		busy[a.Worktree] = true
-		if a.Kind == UpcomingAgentPanel && a.BlockId != "" {
-			leads[a.BlockId] = true
-		}
-	}
+	busy, leads := panelsHere(panels)
 	var rtn []BranchAgent
 	for _, s := range subs {
 		if s.State == companion.SubagentDone {
@@ -827,11 +841,50 @@ func UnplacedSubagents(trees []treeEntry, panels []BranchAgent, subs []PaneSubag
 		if !here && !leads[s.ParentBlockId] {
 			continue
 		}
-		rtn = append(rtn, BranchAgent{
-			Branch: branch, Worktree: worktree, Kind: UpcomingAgentSubagent, Agent: s.Agent, Started: s.Started,
-			ActiveAt: s.LastWrite, ParentBlockId: s.ParentBlockId, ParentFirstName: s.ParentFirstName, Model: s.Model,
-			Effort: s.Effort, Description: s.Description, State: s.State, Waiting: waitsOnCommandsOnly(s), AgentId: s.AgentId,
-		})
+		rtn = append(rtn, subagentAgent(s, branch, worktree))
+	}
+	return rtn
+}
+
+// panelsHere: the worktrees the project's panels work in, and the leads among them.
+func panelsHere(panels []BranchAgent) (busy map[string]bool, leads map[string]bool) {
+	busy, leads = map[string]bool{}, map[string]bool{}
+	for _, a := range panels {
+		busy[a.Worktree] = true
+		if a.Kind == UpcomingAgentPanel && a.BlockId != "" {
+			leads[a.BlockId] = true
+		}
+	}
+	return busy, leads
+}
+
+// TaskSubagents (#3169): the sub-agents that ended and that neither SubagentBranchAgents nor UnplacedSubagents lists,
+// when their task names a ticket or a pull request: a reviewer that read a ticket's code from the main checkout, a
+// detached worktree or one that is gone. The newest first. They come apart from the agents of the branches, because
+// they are history: nothing decides whose turn a pull request is, or who resumes it, from them. Worktree is the
+// project's folder it ran in, the main checkout included, and "" when only its lead ties it to the project.
+func TaskSubagents(trees []treeEntry, panels []BranchAgent, subs []PaneSubagent) []BranchAgent {
+	busy, leads := panelsHere(panels)
+	var rtn []BranchAgent
+	for _, s := range subs {
+		if s.State != companion.SubagentDone || !taskNumberRe.MatchString(s.Description) {
+			continue
+		}
+		if _, placed := subagentTree(trees, busy, s); placed {
+			continue
+		}
+		branch, worktree, here := subagentHome(trees, s)
+		if !here && !leads[s.ParentBlockId] {
+			continue
+		}
+		if here && worktree == "" {
+			worktree = trees[0].path
+		}
+		rtn = append(rtn, subagentAgent(s, branch, worktree))
+	}
+	sort.SliceStable(rtn, func(i, j int) bool { return rtn[i].ActiveAt > rtn[j].ActiveAt })
+	if len(rtn) > upcomingMaxTaskAgents {
+		rtn = rtn[:upcomingMaxTaskAgents]
 	}
 	return rtn
 }
