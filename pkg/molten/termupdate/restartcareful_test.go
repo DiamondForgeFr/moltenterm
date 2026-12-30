@@ -164,6 +164,7 @@ func TestCarefulRestartAsksBeforeItStopsOrClears(t *testing.T) {
 func TestCarefulRestartAsksWhenThePromptIsNotKnown(t *testing.T) {
 	f, env := carefulTerm()
 	env.InputState = nil
+	env.ConversationRest = func(string) string { return companion.RestAtRest }
 	if out := restartCarefully(env); out.Status != StatusNeedConfirm || len(f.input) != 0 {
 		t.Errorf("%+v, typed %q", out, f.input)
 	}
