@@ -45,3 +45,17 @@ func TestBackgroundCommandsOfAnUnknownPane(t *testing.T) {
 	}
 	h.states.endBackgroundCommands("nobody", []string{"bq2902aa"})
 }
+
+// #3041: a careful restart asks before it stops a service and is refused for a command, so the list says which is which.
+func TestBackgroundCommandsTellTheServices(t *testing.T) {
+	t.Parallel()
+	h := makeAgentHarness()
+	tr := makeTranscript(t)
+	h.out("b1", cmdMark("claude"))
+	h.hookNotify(t, "b1", hookMainPrompt, bgHookTool(tr, "b1command", "Wait for the CI"),
+		bgHookToolCommand(tr, "b2service", "Dev server", devServerCommand))
+	got := h.states.backgroundCommands("b1")
+	if len(got) != 2 || got[0].Id != "b1command" || got[0].Service || got[1].Id != "b2service" || !got[1].Service {
+		t.Fatalf("got %+v, want a command, then a service", got)
+	}
+}
