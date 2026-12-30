@@ -79,7 +79,12 @@ describe("the block", () => {
     });
 
     it("stays flat: no bordered, rounded box of its own inside the block", () => {
-        const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
+        // The hairline of the rows, over the restart's question, is the one line it draws.
+        const hairline = "border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);";
+        const [before, after, ...more] = css.replace(/\/\*[\s\S]*?\*\//g, "").split(hairline);
+        expect(before.split("}").pop()).toContain(".mt-cctx-rows > .mt-cctx-confirm {");
+        expect(more).toEqual([]);
+        const body = before + after;
         expect(body).not.toMatch(/\bborder(?:-[a-z]+)?:\s*(?!0\b)[^;]*\b\d+px\b/);
         expect(body).not.toMatch(/box-shadow|background:\s*var\(--(?:mt|df)-surface/);
     });
