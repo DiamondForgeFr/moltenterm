@@ -2087,12 +2087,12 @@
         },
         "conversation:preview": {
           "type": "boolean",
-          "description": "A preview while it is built: a terminal that runs Claude Code gets a Terminal and Conversation switch in its header, and Conversation shows the agent's session as a read-only conversation that follows it live. Off when unset",
+          "description": "A preview while it is built: a terminal that runs Claude Code gets a Terminal and Conversation switch in its header, and Conversation shows the agent's session as a conversation that follows it live, from which you can write to the agent. Off when unset",
           "x-moltenterm": {
             "section": "agents",
             "group": "Companion",
             "label": "Conversation view (preview)",
-            "description": "A preview while it is built: a Terminal and Conversation switch for terminals of agents it reads. Read-only.",
+            "description": "A preview while it is built: a Terminal and Conversation switch for terminals of agents it reads. You can write from it.",
             "control": "toggle",
             "order": 193
           }

@@ -6,6 +6,7 @@
 // stays when the developer reads back; scrolled up, the same line is a small control that goes back to the end, with the
 // step the agent is on. It says what the agent's state says and no more.
 
+import { cn } from "@/util/util";
 import { ArrowDown } from "lucide-react";
 import { AgentStateInfo } from "../agent-state-model";
 import { useT } from "../i18n/i18n";
@@ -51,14 +52,20 @@ export function questionWaiting(last: ConvTurn, ended: boolean): boolean {
     return item?.kind === "tool" && item.tool?.family === "question" && !item.tool.done && !item.tool.error;
 }
 
-type Say = { mark: "loader" | "done" | StatusDotState; key: string; timed: boolean; detail: string };
+// words: what wavesrv says runs in the background (subagentsInfo, pkg/molten/attention/subagents.go), sub-agents, commands or
+// both; said in place of the key's words, which name neither.
+type Say = { mark: "loader" | "done" | StatusDotState; key: string; words?: string; timed: boolean; detail: string };
 
 // answer: it waits for the answer to a question. asking: a card of the message field's place says what it waits for.
 function sayOf(agent: AgentStateInfo, answer: boolean, asking: boolean): Say {
     const detail = agent.message && !answer && !asking ? serverText(agent.messagetext, agent.message) : "";
     switch (agent.state) {
         case "working":
-            return { mark: "loader", key: agent.background ? "background" : "working", timed: true, detail: "" };
+            if (agent.background) {
+                const words = serverText(agent.messagetext, agent.message);
+                return { mark: "loader", key: "background", words, timed: true, detail: "" };
+            }
+            return { mark: "loader", key: "working", timed: true, detail: "" };
         case "waiting":
             return { mark: "waiting", key: answer ? "waitingAnswer" : "waiting", timed: true, detail };
         case "error":
@@ -148,13 +155,14 @@ export function LiveStrip({
         return null;
     }
     const say = agent?.state == null || said ? null : sayOf(agent, answer, asking);
+    const words = say == null ? "" : say.words || t(`conversation.state.${say.key}`);
     const content =
         say == null ? null : (
             <>
                 <span className="mt-conv-step-mark">
-                    <Mark mark={say.mark} label={t(`conversation.state.${say.key}`)} />
+                    <Mark mark={say.mark} label={words} />
                 </span>
-                <span className="mt-conv-state-text">{t(`conversation.state.${say.key}`)}</span>
+                <span className={cn("mt-conv-state-text", say.words && "min-w-0 truncate")}>{words}</span>
                 {say.timed ? <LiveTime since={agent.since} /> : null}
                 {say.detail !== "" ? <span className="mt-conv-state-detail">{say.detail}</span> : null}
                 {scrolledUp && step ? <span className="mt-conv-state-detail">{step}</span> : null}

@@ -313,6 +313,8 @@ describe("values", () => {
             );
             expect(localized.label, code).toMatch(/\S/);
             expect(localized.label, code).toMatch(/\((preview|aperçu)\)/);
+            // #3158: one writes to the agent from the view.
+            expect(localized.description, code).not.toMatch(/read-only|lecture seule/i);
             expect(localized.description, code).toMatch(/\S/);
             expect(localized.description, code).not.toMatch(/\n/);
         }

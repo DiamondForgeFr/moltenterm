@@ -1111,7 +1111,7 @@
             },
             "conversation:preview": {
                 "label": "Vue conversation (aperçu)",
-                "description": "Un aperçu pendant sa construction : un interrupteur Terminal et Conversation sur les terminaux des agents lus. Lecture seule."
+                "description": "Un aperçu pendant sa construction : un interrupteur Terminal et Conversation sur les terminaux des agents lus. On peut y écrire."
             },
             "agent:conversation": {
                 "label": "Agents qui s'ouvrent en conversation (aperçu)",
@@ -2219,7 +2219,7 @@
         },
         "state": {
             "working": "Travaille",
-            "background": "Des sous-agents travaillent",
+            "background": "Travail en arrière-plan",
             "waiting": "En attente de vous",
             "waitingAnswer": "En attente de votre réponse",
             "stopped": "Arrêté",
