@@ -295,10 +295,11 @@ function CompanionHeroBody(props: CompanionHeroProps) {
                             ) : null,
                         ]
                             .filter((s) => !!s)
-                            .map((part, i) => (
+                            .map((part, i, parts) => (
+                                // The dot ends a part: a line that wraps never starts with one.
                                 <span key={i} className="flex items-center gap-1.5">
-                                    {i > 0 ? <span aria-hidden="true">·</span> : null}
                                     {part}
+                                    {i < parts.length - 1 ? <span aria-hidden="true">·</span> : null}
                                 </span>
                             ))}
                     </div>
@@ -311,9 +312,7 @@ function CompanionHeroBody(props: CompanionHeroProps) {
                     />
                     {props.permit != null ? <AutonomyLine permit={props.permit} /> : null}
                 </div>
-                {agentState?.blockid ? (
-                    <CompanionPlace blockId={agentState.blockid} branch={session?.branch} />
-                ) : null}
+                {agentState?.blockid ? <CompanionPlace blockId={agentState.blockid} branch={session?.branch} /> : null}
                 {hasPlan ? (
                     <PlanSection
                         todos={view.todos}

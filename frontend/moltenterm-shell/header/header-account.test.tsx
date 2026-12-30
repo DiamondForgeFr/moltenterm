@@ -60,11 +60,11 @@ const view = (over: Partial<PaneAccountView> = {}): PaneAccountView => ({
     ...over,
 });
 
-function header(account: PaneAccountView, agents = [claude]): string {
+function header(account: PaneAccountView, agents = [claude], onlyOff = false): string {
     globalStore.set(AgentAccounts.getInstance().listAtom, { agents, accounts: [] } as any);
     return renderToStaticMarkup(
         <Provider store={globalStore}>
-            <HeaderAccount blockId="b1" account={account} />
+            <HeaderAccount blockId="b1" account={account} onlyOff={onlyOff} />
         </Provider>
     );
 }
@@ -130,6 +130,14 @@ describe("the account in a pane's header", () => {
         expect(html).toContain(
             'aria-label="This terminal uses Perso; the Claude Code account of this workspace is Pro"'
         );
+    });
+
+    it("comes up on an agent's bar only when it is not the account its workspace names (FR-CONV-001, #3159)", () => {
+        expect(header(view(), [claude], true)).toBe("");
+        const framed = header(view({ name: "Perso", framed: true }), [claude], true);
+        expect(framed).toContain('data-testid="molten-header-account"');
+        expect(framed).toContain(">Perso</span>");
+        expect(framed).toContain('data-framed=""');
     });
 
     it("is not drawn for an agent the list does not know", () => {

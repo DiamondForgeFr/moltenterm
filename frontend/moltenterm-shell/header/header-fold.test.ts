@@ -73,13 +73,14 @@ describe("a narrow panel header folds in a stable order and keeps close", () => 
     // #1585: shown alone, the carpet button floated in an empty header; it fades with the other end buttons, they all
     // come back while the header is hovered, and only the "pinned" state mark stays. #2207: so does the Integration
     // panel's owners funnel while a filter is on, since a narrowed list is never an invisible state. #2489: the browser
-    // panel's row is the exception, it keeps its tools shown and fades only what it marks mt-focus-only.
+    // panel's row is the exception, it keeps its tools shown and fades only what it marks mt-focus-only. #3159: the
+    // Terminal / Conversation switch fades with its frame, which its segments alone left empty in the bar.
     it("the carpet button fades with the other end buttons in a panel that is not focused", () => {
         const css = read("../moltenterm-shell.css");
         const fade = css.slice(0, css.indexOf("opacity: 0;", css.indexOf('Store on the carpet" with them')));
         const rule = fade.slice(fade.lastIndexOf("*/") + 2);
         expect(rule).toMatch(
-            /\.block-frame-default-header:not\(:hover\)\s+\.block-frame-end-icons\s+:is\(button, \.wave-iconbutton, \.iconbutton\):not\(\s*\.block-frame-default-close,\s*\.mt-carpet-button\.is-open,\s*\.mt-owners-filter\.is-on\s*\)/
+            /\.block-frame-default-header:not\(:hover\)\s+\.block-frame-end-icons\s+:is\(button, \.wave-iconbutton, \.iconbutton, \.mt-look-switch\):not\(\s*\.block-frame-default-close,\s*\.mt-carpet-button\.is-open,\s*\.mt-owners-filter\.is-on\s*\)/
         );
         expect(rule).toMatch(/\.mt-focus-only:not\(\.molten-browser-row:is\(:hover, :focus-within\) \.mt-focus-only\)/);
         expect(rule).not.toMatch(/molten-browser-panel-buttons/);
