@@ -361,7 +361,10 @@ type AgentStateRequest struct {
 	Transcript            string `json:"transcript,omitempty"`
 	// SessionId: the agent's id for the main session the report is about (its hook's session_id). It tells which
 	// session runs now, so that what the developer sets for a session (#2474) is never taken for another's.
+	// With TurnEnd, it is the thread whose turn ended, which may not be the pane's session (attention/codexrollout.go).
 	SessionId string `json:"sessionid,omitempty"`
+	// SessionUnknown: that thread has no transcript (SessionNotFoundError), as Codex's hidden turns have none (#3104).
+	SessionUnknown bool `json:"sessionunknown,omitempty"`
 	// WaitFor: a waiting report is a question of that sub-agent (its agent_id), which the pane shows waiting like the
 	// main session's own; it never names the main session's transcript, and the pane's wait is then not ended by the
 	// main session's interruption alone (#3101). A waiting report of the main session carries its Transcript.

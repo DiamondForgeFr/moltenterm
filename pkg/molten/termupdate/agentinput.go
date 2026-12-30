@@ -185,6 +185,9 @@ type AgentInputInfo struct {
 	Mode    string   `json:"mode,omitempty"`
 	Modes   []string `json:"modes,omitempty"`
 	Draft   bool     `json:"draft,omitempty"`
+	// Held: working or waiting when the agent is proved busy, whatever state its run shows (inputheld.go): a window that
+	// types text for the developer types none then.
+	Held string `json:"held,omitempty"`
 	// Effort: the run's effort level as the agent reported it, "" when unknown; Efforts: the levels the panel offers,
 	// none when MoltenTerm cannot set one (#549).
 	Effort  string   `json:"effort,omitempty"`
@@ -209,6 +212,7 @@ func (u *Updater) AgentInputInfo(blockId string) AgentInputInfo {
 	}
 	in := u.inputState(blockId)
 	rtn.Agent, rtn.Mode, rtn.Modes, rtn.Draft = run.Agent, in.Mode, in.Modes, u.holdsDraft(blockId)
+	rtn.Held = u.held(blockId, false)
 	rtn.Effort = run.Settings.Effort
 	rtn.Efforts = u.offeredEfforts(run)
 	rtn.Models = agentcontinuity.ModelAliases(run.Agent)
@@ -289,7 +293,7 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 	if blocker := u.foregroundBlocker(st.agent, st.shell.Pid); blocker != "" {
 		return base(refusedBlocked(blocker, name))
 	}
-	if run, ok := u.env.AgentRun(req.BlockId); ok && run.Running {
+	if run, ok := u.agentRun(req.BlockId); ok && run.Running {
 		switch {
 		case run.State == molten.AgentStateWaiting:
 			return base(refusedWaiting(name))
@@ -335,7 +339,7 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 	case cmd.Kind == agentcontinuity.CommandInterrupt:
 		shown, interrupt = "the interrupt key", true
 	}
-	sent, err := u.sendToForegroundAgent(req.BlockId, st.agent, st.shell.Pid, steps)
+	sent, err := u.sendCheckedSteps(context.Background(), req.BlockId, st.agent, st.shell.Pid, steps, sendOptions{interrupt: interrupt})
 	if err != nil {
 		return base(refusedNotTaken(err))
 	}
@@ -384,12 +388,16 @@ func (u *Updater) stepMode(req AgentInputRequest, st shellState, cmd agentcontin
 	presses := 0
 	for presses < steps {
 		if presses > 0 {
-			if run, ok := u.env.AgentRun(req.BlockId); ok && run.Running && run.State != molten.AgentStateIdle && run.State != molten.AgentStateDone {
+			if run, ok := u.agentRun(req.BlockId); ok && run.Running && run.State != molten.AgentStateIdle && run.State != molten.AgentStateDone {
 				break
 			}
 		}
 		sent, err := u.sendToForegroundAgent(req.BlockId, st.agent, st.shell.Pid, []string{cmd.Text})
 		if err != nil || !sent {
+			var held heldError
+			if presses == 0 && errors.As(err, &held) {
+				return held.refusal()
+			}
 			if presses == 0 {
 				return refusedGone(name)
 			}
@@ -510,14 +518,24 @@ func (u *Updater) sendToForegroundAgent(blockId string, agent molten.AgentProces
 // input watch so that a leftover of them may be cleared. Only that path is own: anything else MoltenTerm types (a
 // hand-off, a share line) is never cleared.
 func (u *Updater) sendSteps(ctx context.Context, blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool) (bool, error) {
-	return u.sendCheckedSteps(ctx, blockId, agent, shellPid, steps, own, nil)
+	return u.sendCheckedSteps(ctx, blockId, agent, shellPid, steps, sendOptions{own: own})
+}
+
+// sendOptions: own and before, see sendSteps and sendCheckedSteps. interrupt: the keys stop the agent's turn, so a turn
+// that runs does not hold them; a dialog does (inputheld.go).
+type sendOptions struct {
+	own       bool
+	interrupt bool
+	before    func() bool
 }
 
 // sendCheckedSteps is sendSteps with a last look: before is asked right before each key, once everything that can take
 // time (the foreground look, the attach) is done, and a false stops the steps there, with nothing of that key sent. The
 // conversation's checks run in it, so none is older than the key it guards by more than a call. A context that ended
 // stops the steps between two keys: the caller is gone, and no one is left to read what a later key would have done.
-func (u *Updater) sendCheckedSteps(ctx context.Context, blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool, before func() bool) (bool, error) {
+// Every key MoltenTerm types into an agent goes through here, so this is where an agent proved busy takes none, whatever
+// state its run shows (heldError).
+func (u *Updater) sendCheckedSteps(ctx context.Context, blockId string, agent molten.AgentProcess, shellPid int32, steps []string, opts sendOptions) (bool, error) {
 	if u.foregroundBlocker(agent, shellPid) != "" {
 		return false, nil
 	}
@@ -535,12 +553,15 @@ func (u *Updater) sendCheckedSteps(ctx context.Context, blockId string, agent mo
 		if i > 0 && u.foregroundBlocker(agent, shellPid) != "" {
 			return true, agentLeftError{name: molten.AgentDisplayName(agent.Agent)}
 		}
-		if before != nil && !before() {
+		if opts.before != nil && !opts.before() {
 			return false, nil
+		}
+		if state := u.held(blockId, opts.interrupt); state != "" {
+			return true, heldError{name: molten.AgentDisplayName(agent.Agent), state: state, typed: i > 0}
 		}
 		data := []byte(step)
 		takeBack := func() {}
-		if own && u.env.ExpectOwn != nil {
+		if opts.own && u.env.ExpectOwn != nil {
 			takeBack = u.env.ExpectOwn(blockId, data)
 		}
 		if err := u.env.SendInput(blockId, data); err != nil {

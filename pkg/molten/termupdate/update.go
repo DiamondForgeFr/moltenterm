@@ -85,6 +85,10 @@ type Env struct {
 	// project. nil: no folder is in a repository.
 	Repository func(folder string) string
 	AgentRun   func(blockId string) (molten.AgentRunInfo, bool)
+	// InputHeld tells why nothing may be typed into the terminal's agent whatever state its run shows: a state (working,
+	// waiting) read again from what proves it, "" when nothing holds it (attention.AgentInputHeld, a Codex only); nil:
+	// nothing holds it.
+	InputHeld func(blockId string) string
 	// FindSession resolves the session of a block's agent (companion.FindResumeSession).
 	FindSession func(blockId string, agent string, wait time.Duration) companion.ResumeSession
 	SendInput   func(blockId string, data []byte) error
@@ -356,12 +360,16 @@ func (u *Updater) Run(ctx context.Context, req Request) Outcome {
 
 // agentBusy: an agent in a turn or waiting for an answer is never typed into (NFR-CONT-004).
 func (u *Updater) agentBusy(blockId string, agent string, name string, texts restartTexts) *Outcome {
-	run, ok := u.env.AgentRun(blockId)
+	run, ok := u.agentRun(blockId)
 	if !ok || !run.Running || (run.State != molten.AgentStateWorking && run.State != molten.AgentStateWaiting) {
 		return nil
 	}
+	return agentBusyOutcome(run.State, agent, name, texts)
+}
+
+func agentBusyOutcome(state string, agent string, name string, texts restartTexts) *Outcome {
 	rtn := &Outcome{Status: StatusAgentBusy, Agent: agent, AgentName: name}
-	if run.State == molten.AgentStateWaiting {
+	if state == molten.AgentStateWaiting {
 		rtn.Message = fmt.Sprintf("%s is waiting for your answer: answer it, then %s.", name, texts.againLower)
 		rtn.MessageText = texts.pick(uimsg.Make("termupdate.update.agentwaiting", "agent", name),
 			uimsg.Make("termupdate.restart.agentwaiting", "agent", name))
@@ -407,13 +415,20 @@ func (u *Updater) restartAgent(ctx context.Context, blockId string, st shellStat
 	if len(extraArgs) > 0 {
 		command += " " + strings.Join(extraArgs, " ")
 	}
-	switch u.StopAgent(blockId, st.adapter, st.agent, st.shell.Pid) {
+	stopped := u.StopAgent(blockId, st.adapter, st.agent, st.shell.Pid)
+	switch stopped {
 	case StopChanged:
 		base.Status = StatusBusy
 		base.Message = fmt.Sprintf("%s is no longer the program in the foreground: nothing was typed. %s again.", name, texts.again)
 		base.MessageText = texts.pick(uimsg.Make("termupdate.update.agentgone", "agent", name),
 			uimsg.Make("termupdate.restart.agentgone", "agent", name))
 		return base
+	case StopBusy, StopWaiting:
+		state := molten.AgentStateWorking
+		if stopped == StopWaiting {
+			state = molten.AgentStateWaiting
+		}
+		return *agentBusyOutcome(state, agent, name, texts)
 	case StopStuck:
 		seconds := fmt.Sprintf("%d", int(AgentExitTimeout/time.Second))
 		base.Status = StatusAgentStuck
@@ -532,6 +547,10 @@ const (
 	// StopNoInput: the terminal took no input (its pane was not opened since MoltenTerm started, so no controller
 	// runs for it): the agent was never asked to exit.
 	StopNoInput = "noinput"
+	// StopBusy, StopWaiting: the agent was found in a turn, or asking something, right before a key (inputheld.go): the keys
+	// that would have ended it were not sent.
+	StopBusy    = "busy"
+	StopWaiting = "waiting"
 )
 
 // StopAgent asks an idle agent to exit with its own commands and waits for its process to end; it never signals it.
@@ -546,6 +565,13 @@ func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter
 	sent, err := u.sendSteps(context.Background(), blockId, agent, shellPid, steps, true)
 	if !sent {
 		return StopChanged
+	}
+	var held heldError
+	if errors.As(err, &held) {
+		if held.state == molten.AgentStateWaiting {
+			return StopWaiting
+		}
+		return StopBusy
 	}
 	var left agentLeftError
 	if errors.As(err, &left) {

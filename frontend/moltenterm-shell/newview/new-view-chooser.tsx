@@ -77,10 +77,8 @@ export function NewViewChooserView({ blockId, inputRef }: NewViewChooserViewProp
             favoriteKeys: newViewFavoriteBindings(mac).map((k) => formatKeys(k, mac)),
             onOpen: (entry) => fireAndForget(() => openInNewView(entry, blockId)),
             onCancel: () => fireAndForget(() => dismissNewView(blockId)),
-            onAskAgent: async (agent, request) => {
-                await dismissNewView(blockId);
-                await typeMorphCall(agent, request);
-            },
+            // The launcher closes only once the agent can take the request: refused, what was written stays in it.
+            onAskAgent: (agent, request) => typeMorphCall(agent, request, () => dismissNewView(blockId)),
             focusAgents,
             preselect,
             inPanel,

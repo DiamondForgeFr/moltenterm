@@ -27,9 +27,10 @@ func (a *agentStates) setSessionId(blockId string, agent string, sessionId strin
 }
 
 // noteSession keeps the session id a hook's report carries, only from the block's own local terminal and only for the
-// main session (a sub-agent's report names the session it belongs to, not one that runs).
+// main session (a sub-agent's report names the session it belongs to, not one that runs). A turn-end notice is no hook of
+// the session's: the thread it names may be one Codex runs beside it (#3104).
 func (a *agentStates) noteSession(caller localroute.Caller, req molten.AgentStateRequest) {
-	if req.SessionId == "" || req.Subagent != "" || req.BlockId == "" {
+	if req.SessionId == "" || req.Subagent != "" || req.TurnEnd || req.BlockId == "" {
 		return
 	}
 	if !caller.IsLocalTerminal || caller.BlockId != req.BlockId {

@@ -60,3 +60,49 @@ func TestTheStatesGetOnlyTheRolloutTheProcessHolds(t *testing.T) {
 		t.Errorf("a run whose process holds no rollout gets none: %+v", g)
 	}
 }
+
+// #3104: the hidden turn that finds a title may end before the loop linked the pane's rollout. Its thread has no transcript:
+// the report is refused, the pane's own rollout is linked at once so the states can tell the turn from the pane's, and the
+// title's thread never becomes the pane's session.
+func TestAThreadWithNoTranscriptLinksThePanesOwnRollout(t *testing.T) {
+	root := t.TempDir()
+	cwd := t.TempDir()
+	now := time.Now()
+	start := now.Add(-time.Minute).UnixMilli()
+	mine := codexRolloutPath(root, now, codexLinkThread)
+	writeCodexLines(t, mine, codexMeta(codexLinkThread, cwd, now, ""), codexUserMessage(now, "Audit"))
+	for _, tc := range []struct {
+		name  string
+		edit  func(run *molten.AgentRunInfo)
+		given int
+	}{
+		{"a running Codex", func(*molten.AgentRunInfo) {}, 1},
+		{"an ended run", func(run *molten.AgentRunInfo) { run.Running = false }, 0},
+		{"another agent's run", func(run *molten.AgentRunInfo) { run.Agent = molten.AgentIdKimi }, 0},
+	} {
+		m, env := makeCodexLinkManager(t, root)
+		var got []string
+		m.setRollout = func(blockId string, agent string, pid int32, pidStart int64, path string) {
+			got = append(got, path)
+		}
+		run := molten.AgentRunInfo{BlockId: "a", Agent: molten.AgentIdCodex, Started: start, Running: true, Pid: 101, PidStartMs: start}
+		tc.edit(&run)
+		env.lock.Lock()
+		env.runs["a"] = run
+		env.cwds["a"] = cwd
+		env.files[101] = []string{mine}
+		env.lock.Unlock()
+		err := m.ReportSession(molten.AgentSessionRequest{BlockId: "a", Agent: molten.AgentIdCodex, SessionId: codexLinkOther})
+		if err == nil || err.Error() != molten.SessionNotFoundError {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if len(got) != tc.given || (tc.given == 1 && got[0] != canonicalPath(mine)) {
+			t.Errorf("%s: the states got %q", tc.name, got)
+		}
+		m.lock.Lock()
+		if r, ok := m.reports["a"]; ok && (tc.given == 0 || r.path != canonicalPath(mine)) {
+			t.Errorf("%s: the title's thread made a report: %+v", tc.name, r)
+		}
+		m.lock.Unlock()
+	}
+}

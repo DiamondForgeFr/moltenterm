@@ -80,6 +80,10 @@ type AgentSubagentRequest struct {
 // reports no turn end either, since the pane's own agent is still at work.
 const SubagentSessionError = "this session is a sub-agent's"
 
+// SessionNotFoundError is the error of a session reported by id that has no transcript: `molten agent notify` says so with
+// the turn end it reports (AgentStateRequest.SessionUnknown), since Codex's hidden turns run in a thread with none (#3104).
+const SessionNotFoundError = "no transcript was found for this session id"
+
 // AgentSessionRequest is what `molten agent session` reports: the transcript of the agent's session in a block.
 // SessionId, when Path is empty: the agent's session id, which its companion adapter resolves to the transcript
 // (Codex's notify payload carries the thread id, not the rollout's path: `molten agent notify`).

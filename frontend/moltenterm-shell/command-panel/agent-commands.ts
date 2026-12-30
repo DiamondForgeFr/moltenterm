@@ -79,6 +79,8 @@ export type AgentInputInfo = {
     mode?: string;
     modes?: string[];
     draft?: boolean;
+    // "working" or "waiting": the agent is proved busy whatever state it shows, and takes no typed text (#3104).
+    held?: string;
     // The run's effort level and the levels MoltenTerm can set (#549); no levels: the agent's own picker only.
     effort?: string;
     efforts?: string[];

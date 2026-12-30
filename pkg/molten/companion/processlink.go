@@ -221,6 +221,30 @@ func (m *Manager) linkProcess(run molten.AgentRunInfo, adapter Adapter) (string,
 	return path, true
 }
 
+// linkRollout is linkProcess, whose session the agent states then read for the run's turns: only the file the run's
+// processes hold is proof enough for them, a guessed session is not (#3104).
+func (m *Manager) linkRollout(run molten.AgentRunInfo, adapter Adapter) (string, bool) {
+	path, ok := m.linkProcess(run, adapter)
+	if ok && m.setRollout != nil {
+		m.setRollout(run.BlockId, run.Agent, run.Pid, run.PidStartMs, path)
+	}
+	return path, ok
+}
+
+// linkHeldSession looks at once for the session the pane's own processes hold, without waiting for the loop: a turn just
+// ended in a thread that has no transcript, and only the pane's own session tells whether that turn was the pane's. The
+// title Codex finds for a new session ends seconds after its first message, before the loop may have come by (#3104).
+func (m *Manager) linkHeldSession(blockId string, agent string, adapter Adapter) {
+	if m.runOf == nil {
+		return
+	}
+	run, ok := m.runOf(blockId)
+	if !ok || !run.Running || run.Agent != agent {
+		return
+	}
+	m.linkRollout(run, adapter)
+}
+
 func (m *Manager) reportIsCurrent(blockId string, r sessionReport) bool {
 	m.lock.Lock()
 	defer m.lock.Unlock()
@@ -272,11 +296,7 @@ func (m *Manager) followRuns() {
 			}
 		}
 		live[run.BlockId] = true
-		path, ok := m.linkProcess(run, adapter)
-		if ok && m.setRollout != nil {
-			// Only the file the run's processes hold is proof enough for its states; a guessed session is not (#3104).
-			m.setRollout(run.BlockId, run.Agent, run.Pid, run.PidStartMs, path)
-		}
+		path, ok := m.linkRollout(run, adapter)
 		if !ok {
 			path = m.confidentPath(run.BlockId)
 			if path == "" || !sameAgentPath(run.Agent, path) {

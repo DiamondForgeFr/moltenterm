@@ -162,6 +162,7 @@ func makeService() *service {
 		Cwd:         proctree.Cwd,
 		Repository:  projectRepository,
 		AgentRun:    attention.AgentRun,
+		InputHeld:   attention.AgentInputHeld,
 		FindSession: companion.FindResumeSession,
 		SendInput: func(blockId string, data []byte) error {
 			sendInput := getShell().SendInput

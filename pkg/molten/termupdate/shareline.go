@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -154,7 +155,7 @@ func (u *Updater) typeLine(ctx context.Context, blockId string, line string, sub
 // would answer or cut; the empty result when it is neither. Every path that types text asks it before the keys that
 // could cut or answer something, and asks it again right before each of them.
 func (u *Updater) busyResult(blockId string, name string) AgentInputResult {
-	run, ok := u.env.AgentRun(blockId)
+	run, ok := u.agentRun(blockId)
 	if !ok || !run.Running {
 		return AgentInputResult{}
 	}
@@ -174,15 +175,13 @@ func (u *Updater) busyResult(blockId string, name string) AgentInputResult {
 // result says the text waits in the prompt, without Enter.
 func (u *Updater) pressEnter(blockId string, agent molten.AgentProcess, shellPid int32, name string) AgentInputResult {
 	if r := u.busyResult(blockId, name); r.Result != "" {
-		switch r.Reason {
-		case InputReasonWaiting:
-			return typedNotSent(uimsg.Make("termupdate.line.typedwaiting", "agent", name),
-				fmt.Sprintf("Typed in %s's prompt without Enter: it asked for an answer while the message was on its way. Check it, then press Enter.", name))
-		}
-		return typedNotSent(uimsg.Make("termupdate.line.typedworking", "agent", name),
-			fmt.Sprintf("Typed in %s's prompt without Enter: it started a turn while the message was on its way. Check it, then press Enter.", name))
+		return typedNotSent(typedBusyText(name, r.Reason == InputReasonWaiting))
 	}
 	sent, err := u.sendToForegroundAgent(blockId, agent, shellPid, []string{"\r"})
+	var held heldError
+	if errors.As(err, &held) {
+		return typedNotSent(typedBusyText(name, held.state == molten.AgentStateWaiting))
+	}
 	if err != nil {
 		return typedNotSent(uimsg.Make("termupdate.line.typedenter", "agent", name, "detail", uimsg.Detail(err)),
 			fmt.Sprintf("Typed in %s's prompt, but the terminal did not take Enter: %v", name, err))
@@ -194,6 +193,16 @@ func (u *Updater) pressEnter(blockId string, agent molten.AgentProcess, shellPid
 	rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
 	rtn.Submitted = true
 	return rtn
+}
+
+// typedBusyText: the text was typed and the agent asked for an answer, or began a turn, before Enter.
+func typedBusyText(name string, waiting bool) (*uimsg.Text, string) {
+	if waiting {
+		return uimsg.Make("termupdate.line.typedwaiting", "agent", name),
+			fmt.Sprintf("Typed in %s's prompt without Enter: it asked for an answer while the message was on its way. Check it, then press Enter.", name)
+	}
+	return uimsg.Make("termupdate.line.typedworking", "agent", name),
+		fmt.Sprintf("Typed in %s's prompt without Enter: it started a turn while the message was on its way. Check it, then press Enter.", name)
 }
 
 // typedNotSent: the text was typed and Enter was not pressed, for a reason the second look found.

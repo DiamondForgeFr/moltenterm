@@ -1182,10 +1182,11 @@ func TerminalResize(blockId string) {
 	defaultAgentStates.resized(blockId)
 }
 
-// ReportAgentState applies a report of `molten agent state` for a terminal block.
-func ReportAgentState(ctx context.Context, req molten.AgentStateRequest) error {
+// ReportAgentState applies a report of `molten agent state` for a terminal block; false when it says nothing of the pane's
+// own session, so nothing else may be read of it either.
+func ReportAgentState(ctx context.Context, req molten.AgentStateRequest) (bool, error) {
 	if req.BlockId == "" {
-		return fmt.Errorf("molten agent state must run in a MoltenTerm terminal")
+		return false, fmt.Errorf("molten agent state must run in a MoltenTerm terminal")
 	}
 	// A block with a record is a terminal already checked (records are kept for terminals only and dropped when the
 	// block closes): an agent's hooks report every tool call, and the store is read once per run, not every time
@@ -1193,26 +1194,33 @@ func ReportAgentState(ctx context.Context, req molten.AgentStateRequest) error {
 	if _, known := defaultAgentStates.runOf(req.BlockId); !known {
 		block, err := wstore.DBGet[*waveobj.Block](ctx, req.BlockId)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if block == nil || block.Meta.GetString(waveobj.MetaKey_View, "") != "term" {
-			return fmt.Errorf("block %s is not a terminal", req.BlockId)
+			return false, fmt.Errorf("block %s is not a terminal", req.BlockId)
 		}
 	}
-	if defaultAgentStates.turnEndRedundant(req) {
-		return nil
-	}
-	signal, kind, err := defaultAgentStates.report(req)
-	if err != nil {
-		return err
-	}
-	if signal != nil {
-		defaultAgentStates.notify(req.BlockId, *signal, kind)
-	}
-	if req.State == molten.AgentStateDone {
+	applied, err := defaultAgentStates.receive(req)
+	if applied && req.State == molten.AgentStateDone {
 		turnEnded(req.BlockId)
 	}
-	return nil
+	return applied, err
+}
+
+// receive applies a report and raises its notification. False when nothing of it was read: a turn end the pane's hooks
+// told already, or one of another thread than the pane's session (codexrollout.go, rule 8).
+func (a *agentStates) receive(req molten.AgentStateRequest) (bool, error) {
+	if a.turnEndRedundant(req) || a.foreignTurnEnd(req) {
+		return false, nil
+	}
+	signal, kind, err := a.report(req)
+	if err != nil {
+		return false, err
+	}
+	if signal != nil {
+		a.notify(req.BlockId, *signal, kind)
+	}
+	return true, nil
 }
 
 // AgentStateSeen clears the block's done agent once a window showed it (#784); it tells whether the state changed.
