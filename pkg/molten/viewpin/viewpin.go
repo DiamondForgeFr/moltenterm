@@ -441,6 +441,14 @@ func PaneBlockId(idx int) string {
 	return "p" + strconv.Itoa(idx)
 }
 
+// OriginUrl is the address of a folder's origin remote, read from the git config itself (no git run), "" without one.
+func OriginUrl(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	return originUrl(gitConfigPath(dir))
+}
+
 // RepoWebUrl reads the project's GitHub address from its origin remote, from the git config itself (no git run):
 // "" when the folder is not a GitHub clone.
 func RepoWebUrl(dir string) string {

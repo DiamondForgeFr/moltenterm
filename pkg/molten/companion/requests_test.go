@@ -159,10 +159,39 @@ func TestConversationIsToldOfARecordAndOfAnOutcome(t *testing.T) {
 		t.Errorf("the outcome: %+v", out)
 	}
 	w := f.m.watcher("b1")
+	forget := func() {
+		w.lock.Lock()
+		defer w.lock.Unlock()
+		w.requests.set(nil)
+	}
 	before, _ := w.conversationKey()
-	w.setRequests(w.path, nil)
+	forget()
 	if after, _ := w.conversationKey(); after == before {
 		t.Error("the key does not change with the requests, so no window would ask again")
+	}
+}
+
+// An answer looks for its requests itself, on the messages it gives: one that arrives between the last look of the loop
+// and the answer never shows as the developer's for one answer.
+func TestAnAnswerLooksForItsOwnRequests(t *testing.T) {
+	f := makeConversationFixture(t, "claude-turns.jsonl")
+	f.m.requests = agentrequest.MakeStore(t.TempDir())
+	agentrequest.SetLive(f.m.requests, f.m.requestPane, nil)
+	t.Cleanup(func() { agentrequest.SetLive(nil, nil, nil) })
+	run, _ := f.m.runOf("b1")
+	// No loop runs on this one: only the answer can look.
+	w := &watcher{m: f.m, blockId: "b1", hasRun: true, agent: "claude", path: f.session, linkedBy: LinkHook, status: StatusLive,
+		runStarted: run.Started, session: readConversation(t, f.session)}
+	if v := w.conversation(0); v.Status != ConvStatusReady || len(v.Turns) != 2 || len(v.Requests) != 0 {
+		t.Fatalf("before the request: %+v", v)
+	}
+	b := &requestBench{agent: "claude", m: f.m, session: f.session}
+	b.typeLine(agentrequest.Request{Kind: agentrequest.KindPlain}, requestLine)
+	b.message(t, requestLine)
+	w.session = readConversation(t, f.session)
+	v := w.conversation(0)
+	if len(v.Turns) != 3 || len(v.Requests) != 1 || v.Requests[0].Key != v.Turns[2].Items[0].Key {
+		t.Fatalf("the answer that brings the message has %d turns and the requests %+v", len(v.Turns), v.Requests)
 	}
 }
 

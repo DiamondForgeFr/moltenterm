@@ -494,8 +494,9 @@ func (m *Manager) typeCommand(s *session, first string) {
 	if m.env.StartAndType == nil {
 		return
 	}
-	opening := agentrequest.Opening(about(ctx, s.rec, agentrequest.KindReview, nil, nil, agentrequest.Detail{}), s.rec.Agent, first)
-	if err := m.env.StartAndType(ctx, s.tabId, s.blockId, s.rec.Command); err != nil {
+	rec := m.recOf(s)
+	opening := agentrequest.Opening(about(ctx, rec, agentrequest.KindReview, nil, nil, agentrequest.Detail{}), rec.Agent, first)
+	if err := m.env.StartAndType(ctx, s.tabId, s.blockId, rec.Command); err != nil {
 		// The window words it with the session's Command (review.session.reason.notstarted); the message is its detail.
 		m.setState(s, mcpreview.StateFailed, mcpreview.ReasonNotStarted, err.Error())
 		return

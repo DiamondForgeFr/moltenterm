@@ -35,9 +35,10 @@ func TestAHandoffSaysWhoAsksInItsOwnWords(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one\ntwo\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	setOrigin(t, projB, "git@github.com:acme/app.git")
 	res, err := m.Send(context.Background(), SendRequest{Token: "tokA", To: "jerome", Brief: Brief{Goal: "Check the promo page.",
 		Context: "It was rewritten.", Reply: true, Files: []FileRef{{Path: path, Lines: "1-2", Note: "the new text"}},
-		Links: []LinkRef{{Url: "https://github.com/acme/app/pull/51", Title: "Promo"}}}})
+		Links: []LinkRef{{Url: "https://github.com/acme/app/pull/51", Title: "Promo"}, {Url: "https://github.com/other/app/pull/51"}, {Url: "#51", Kind: "pr"}}}})
 	if err != nil || res.Status != StatusDelivered {
 		t.Fatalf("result: %+v %v", res, err)
 	}
@@ -48,9 +49,68 @@ func TestAHandoffSaysWhoAsksInItsOwnWords(t *testing.T) {
 	if got.From == nil || got.From.Name != "Camille" || got.From.AgentName != "Claude Code" || got.From.Project == "" {
 		t.Fatalf("its sender is %+v", got.From)
 	}
-	want := []agentrequest.Mark{{Kind: agentrequest.MarkFile, Label: "docs/promo.md", Title: "1-2"}, {Kind: agentrequest.MarkPr, Label: "#51", Title: "Promo"}}
+	want := []agentrequest.Mark{{Kind: agentrequest.MarkFile, Label: "docs/promo.md", Title: "1-2"}, {Kind: agentrequest.MarkPr, Label: "#51", Title: "Promo"},
+		{Kind: agentrequest.MarkPage, Label: "github.com/other/app/pull/51"}}
 	if !reflect.DeepEqual(got.Marks, want) || got.Whole.Context != "It was rewritten." || got.Whole.Files[0].Note != "the new text" {
 		t.Fatalf("its marks are %+v, its whole %+v", got.Marks, got.Whole)
+	}
+}
+
+func setOrigin(t *testing.T, dir string, remote string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[remote \"origin\"]\n\turl = "+remote+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// "#51" is a pull request or a ticket of the receiver's own project, whatever an agent writes in its links.
+func TestANumberIsTheProjectsOwn(t *testing.T) {
+	const gitHub, gitLab = "github.com/acme/app", "gitlab.acme.example/group/sub/app"
+	pr, ticket, page := agentrequest.MarkPr, agentrequest.MarkTicket, agentrequest.MarkPage
+	tests := []struct {
+		url, title string
+		repo       string
+		kind       string
+		label, tip string
+	}{
+		{"https://github.com/acme/app/pull/51", "Promo", gitHub, pr, "#51", "Promo"},
+		{"https://github.com/Acme/App/pull/51/files?w=1#diff", "", gitHub, pr, "#51", ""},
+		{"https://github.com/acme/app/issues/7", "Bug", gitHub, ticket, "#7", "Bug"},
+		{"https://gitlab.acme.example/group/sub/app/-/merge_requests/3", "", gitLab, pr, "#3", ""},
+		{"https://gitlab.acme.example/group/sub/app/-/issues/3", "", gitLab, ticket, "#3", ""},
+		{"https://github.com/other/app/pull/51", "Promo", gitHub, page, "github.com/other/app/pull/51", "Promo"},
+		{"https://github.com/acme/app/pull/51", "Promo", "", page, "github.com/acme/app/pull/51", "Promo"},
+		{"https://github.com.example.net/acme/app/pull/51", "", gitHub, page, "github.com.example.net/acme/app/pull/51", ""},
+		{"https://github.com@evil.example/acme/app/pull/51", "", gitHub, page, "evil.example/acme/app/pull/51", ""},
+		{"https://github.com:8443/acme/app/pull/51", "", gitHub, page, "github.com:8443/acme/app/pull/51", ""},
+		{"https://github.com/acme/app/../../other/app/pull/51", "", gitHub, page, "github.com/acme/app/../../other/app/pull/51", ""},
+		{"https://evil.example/github.com/acme/app/pull/51", "", gitHub, page, "evil.example/github.com/acme/app/pull/51", ""},
+		{"https://docs.example/guide/?token=abc", "", gitHub, page, "docs.example/guide", ""},
+		{"https://docs.example/guide", "The guide", gitHub, page, "The guide", ""},
+		{"https://docs.example/guide", "#51", gitHub, page, "docs.example/guide", "#51"},
+		{"https://docs.example/guide", "PR #51", gitHub, page, "docs.example/guide", "PR #51"},
+		{"APP-12", "Export", gitHub, page, "Export", ""},
+		{"APP-12", "", gitHub, page, "APP-12", ""},
+		{"#51", "", gitHub, "", "", ""},
+		{"#51", "#51", gitHub, "", "", ""},
+	}
+	for _, tt := range tests {
+		mark, ok := linkMark(LinkRef{Url: tt.url, Title: tt.title}, tt.repo)
+		if want := (agentrequest.Mark{Kind: tt.kind, Label: tt.label, Title: tt.tip}); ok != (tt.kind != "") || ok && !reflect.DeepEqual(mark, want) {
+			t.Errorf("%s, %q, in %q: the mark is %+v, %v", tt.url, tt.title, tt.repo, mark, ok)
+		}
+	}
+	for remote, want := range map[string]string{
+		"git@github.com:acme/app.git": gitHub, "github.com:acme/app": gitHub, "https://github.com/acme/app.git": gitHub,
+		"https://token@github.com/acme/app/": gitHub, "ssh://git@github.com:22/acme/app.git": gitHub,
+		"git@gitlab.acme.example:group/sub/app.git": gitLab, "": "", "/srv/git/app.git": "", "../app": "", `C:\git\app`: "", "https://github.com": "",
+	} {
+		if got := repoOf(remote); got != want {
+			t.Errorf("the repository of %q is %q, want %q", remote, got, want)
+		}
 	}
 }
 
@@ -79,6 +139,9 @@ func TestAnAppRequestKeepsItsDescription(t *testing.T) {
 	got := env.lastAbout(t)
 	if got.Kind != agentrequest.KindPageComments || got.BriefPath != sent.BriefPath || got.OutcomePath != sent.OutcomePath || got.Whole.Comments[0].Picture != "pictures/1.png" {
 		t.Fatalf("the request is described as %+v", got)
+	}
+	if got.Whole.Comments[0].PictureSum == "" {
+		t.Fatal("the picture has no sum: the store will not show it")
 	}
 	if data, err := os.ReadFile(filepath.Join(filepath.Dir(sent.BriefPath), "pictures", "1.png")); err != nil || string(data) != "a picture" {
 		t.Fatalf("the picture is not kept with the request: %q %v", data, err)

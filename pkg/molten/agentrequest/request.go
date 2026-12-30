@@ -152,12 +152,14 @@ type Mark struct {
 	Branch string `json:"branch,omitempty"`
 }
 
-// Comment is one numbered comment of the developer. Picture: its picture is kept with the request.
+// Comment is one numbered comment of the developer. Picture: its picture is kept with the request, under this name;
+// PictureSum: the picture as MoltenTerm wrote it, for the store alone.
 type Comment struct {
-	N       int    `json:"n"`
-	Text    string `json:"text,omitempty"`
-	Element string `json:"element,omitempty"`
-	Picture string `json:"picture,omitempty"`
+	N          int    `json:"n"`
+	Text       string `json:"text,omitempty"`
+	Element    string `json:"element,omitempty"`
+	Picture    string `json:"picture,omitempty"`
+	PictureSum string `json:"picturesum,omitempty"`
 }
 
 // Left is one thing left to do, named by its kind.
@@ -201,7 +203,8 @@ type Request struct {
 	Reply bool    `json:"reply,omitempty"`
 	Marks []Mark  `json:"marks,omitempty"`
 	Whole *Detail `json:"-"`
-	// Private: the line names a page of a private browser. Only its sum is kept, never its text.
+	// Private: the line names a page of a private browser. Its length and its sum are kept, never its text; the rest of the
+	// request is kept as any other's, so its caller leaves out what names the page.
 	Private bool `json:"-"`
 
 	// BriefPath and OutcomePath: the request's brief and the outcome line the agent is asked for, when there are, both in
@@ -303,7 +306,8 @@ func (d *Detail) cleaned() *Detail {
 	}
 	rtn := &Detail{Context: block(d.Context, maxContext), Asked: block(d.Asked, maxContext)}
 	for _, c := range head(d.Comments, maxComments) {
-		rtn.Comments = append(rtn.Comments, Comment{N: c.N, Text: block(c.Text, maxComment), Element: oneLine(c.Element, maxLabel), Picture: c.Picture})
+		rtn.Comments = append(rtn.Comments, Comment{N: c.N, Text: block(c.Text, maxComment), Element: oneLine(c.Element, maxLabel),
+			Picture: c.Picture, PictureSum: c.PictureSum})
 	}
 	for _, l := range head(d.Left, maxLeft) {
 		rtn.Left = append(rtn.Left, Left{Kind: l.Kind, Name: oneLine(l.Name, maxLabel)})

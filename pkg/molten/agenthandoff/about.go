@@ -5,17 +5,25 @@ package agenthandoff
 
 import (
 	"context"
+	"net/url"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
+	"github.com/wavetermdev/waveterm/pkg/molten/viewpin"
 )
 
 // What the Conversation view says of a hand-off's line (FR-CONV-007, #3166): the description goes with the delivery, so
 // that a line typed an hour later from the queue is described as one typed at once.
 
-var issueNumberRegex = regexp.MustCompile(`/(issues|pull|merge_requests)/(\d{1,9})(?:[/?#].*)?$`)
+var (
+	// issuePathRegex reads the path of a pull request's or a ticket's page: its repository, with GitLab's "/-" left out,
+	// what it is, and its number.
+	issuePathRegex = regexp.MustCompile(`^(/.+?)(?:/-)?/(issues|pull|merge_requests)/(\d{1,9})(?:/.*)?$`)
+	numberKinds    = map[string]string{"issues": agentrequest.MarkTicket, "pull": agentrequest.MarkPr, "merge_requests": agentrequest.MarkPr}
+)
 
 // aboutHandoff describes a request between agents: the sender's own goal, which nothing rewords.
 func aboutHandoff(from Party, to Party, b Brief, briefPath string) agentrequest.Request {
@@ -31,8 +39,13 @@ func aboutHandoff(from Party, to Party, b Brief, briefPath string) agentrequest.
 		req.Marks = append(req.Marks, agentrequest.Mark{Kind: agentrequest.MarkFile, Label: name, Title: f.Lines})
 		req.Whole.Files = append(req.Whole.Files, agentrequest.File{Name: name, Lines: f.Lines, Note: f.Note})
 	}
-	for _, l := range b.Links {
-		req.Marks = append(req.Marks, linkMark(l))
+	if len(b.Links) > 0 {
+		repo := repoOf(viewpin.OriginUrl(to.ProjectDir))
+		for _, l := range b.Links {
+			if mark, ok := linkMark(l, repo); ok {
+				req.Marks = append(req.Marks, mark)
+			}
+		}
 	}
 	return req
 }
@@ -49,19 +62,53 @@ func receiverName(path string, to Party) string {
 	return filepath.Base(path)
 }
 
-func linkMark(l LinkRef) agentrequest.Mark {
-	if match := issueNumberRegex.FindStringSubmatch(l.Url); match != nil {
-		kind := agentrequest.MarkPr
-		if match[1] == "issues" {
-			kind = agentrequest.MarkTicket
+// linkMark names a link the sender gives. "#51" is what the developer reads as a pull request or a ticket of their project,
+// so only one of repo, the project's own repository, is written so. A number elsewhere is named by its whole address, and
+// so is a link whose title, the sender's own words, holds a "#". false: nothing is left to name it by.
+func linkMark(l LinkRef, repo string) (agentrequest.Mark, bool) {
+	address, numbered := l.Url, false
+	if isWebUrl(l.Url) {
+		u, _ := url.Parse(l.Url)
+		address = strings.TrimSuffix(u.Host+u.Path, "/")
+		if match := issuePathRegex.FindStringSubmatch(path.Clean(u.Path)); match != nil {
+			if repo != "" && u.Port() == "" && strings.EqualFold(u.Hostname()+match[1], repo) {
+				return agentrequest.Mark{Kind: numberKinds[match[2]], Label: "#" + match[3], Title: l.Title}, true
+			}
+			numbered = true
 		}
-		return agentrequest.Mark{Kind: kind, Label: "#" + match[2], Title: l.Title}
+	} else if strings.HasPrefix(address, "#") {
+		address = ""
 	}
-	label := l.Title
-	if label == "" {
-		label = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(l.Url, "https://"), "http://"), "/")
+	if l.Title != "" && !numbered && !strings.Contains(l.Title, "#") {
+		return agentrequest.Mark{Kind: agentrequest.MarkPage, Label: l.Title, Title: l.Note}, true
 	}
-	return agentrequest.Mark{Kind: agentrequest.MarkPage, Label: label, Title: l.Note}
+	tip := l.Title
+	if tip == "" {
+		tip = l.Note
+	}
+	return agentrequest.Mark{Kind: agentrequest.MarkPage, Label: address, Title: tip}, address != ""
+}
+
+// repoOf is "host/owner/repo" of a git remote, "" when it names none: git@host:owner/repo.git, ssh://git@host/owner/repo,
+// https://host/owner/repo.git.
+func repoOf(remote string) string {
+	remote = strings.TrimSpace(remote)
+	if !strings.Contains(remote, "://") {
+		host, name, ok := strings.Cut(remote, ":")
+		if !ok || strings.ContainsAny(host, `/\`) {
+			return ""
+		}
+		remote = "ssh://" + host + "/" + name
+	}
+	u, err := url.Parse(remote)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	name := strings.TrimSuffix(strings.Trim(path.Clean(u.Path), "/"), ".git")
+	if !strings.Contains(name, "/") {
+		return ""
+	}
+	return u.Hostname() + "/" + name
 }
 
 // aboutReceipt describes MoltenTerm's line to a sender whose hand-off the developer answered later.
@@ -83,15 +130,16 @@ func aboutApp(ctx context.Context, req AppRequest, b Brief, briefPath string) ag
 	if b.Closing == "" {
 		about.OutcomePath = OutcomePathOf(briefPath)
 	}
-	names := agentrequest.KeepPictures(filepath.Dir(briefPath), about.Pictures)
+	kept := agentrequest.KeepPictures(filepath.Dir(briefPath), about.Pictures)
 	about.Pictures = nil
-	if about.Whole == nil || len(names) == 0 {
+	if about.Whole == nil || len(kept) == 0 {
 		return about
 	}
 	whole := *about.Whole
 	whole.Comments = append([]agentrequest.Comment(nil), whole.Comments...)
 	for i := range whole.Comments {
-		whole.Comments[i].Picture = names[whole.Comments[i].N]
+		c := &whole.Comments[i]
+		c.Picture, c.PictureSum = kept[c.N].Name, kept[c.N].Sum
 	}
 	about.Whole = &whole
 	return about

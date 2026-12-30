@@ -5,7 +5,7 @@
 // whole form in place, and above all what is not one, which stays the developer's message. Like the view's other tests they
 // draw one frame in a plain Node environment: what was unfolded is given through the folds' store.
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,6 +23,11 @@ afterEach(async () => {
     I18nModel.getInstance().setLanguageSetting("en");
     await I18nModel.getInstance().whenReady();
 });
+
+/** The view's own files, without their comment lines. */
+const Sources = readdirSync(__dirname)
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\./.test(file))
+    .map((file) => ({ file, code: readFileSync(join(__dirname, file), "utf8").replace(/^\s*\/\/.*$/gm, "") }));
 
 const Line = "[From MoltenTerm] Resume PR #51: finish it. Full brief: /private/moltenterm/handoffs/a1/brief.md";
 
@@ -153,12 +158,21 @@ describe("what is a request (AC-4)", () => {
         expect(html).not.toContain(Bubble);
     });
 
-    // The decision is wavesrv's (pkg/molten/agentrequest/match.go): no file of the entry may read a message's words for it.
+    // The decision is wavesrv's (pkg/molten/agentrequest/match.go): no file that carries the requests to the entry, the
+    // turn that draws an entry or a bubble first among them, may read a message's words for it.
     it("is decided nowhere in the window's code", () => {
-        for (const file of ["request-model.ts", "request-context.tsx", "conversation-request.tsx", "request-text.ts"]) {
-            const source = readFileSync(join(__dirname, file), "utf8");
-            const code = source.replace(/^\s*\/\/.*$/gm, "");
-            expect(code, file).not.toMatch(/\[From|startsWith|\.text\b(?!s)[^\n]*(?:match|test|includes|indexOf)/);
+        const files = Sources.filter((s) => /request-(?:model|context)"|useRequestsOf/.test(s.code)).map((s) => s.file);
+        expect(files).toEqual(
+            expect.arrayContaining([
+                "conversation-turn.tsx",
+                "conversation-request.tsx",
+                "conversation-request-detail.tsx",
+            ])
+        );
+        for (const { file, code } of Sources.filter((s) => files.includes(s.file) || s.file.startsWith("request-"))) {
+            expect(code, file).not.toMatch(
+                /\[From|From MoltenTerm|startsWith|\.text\b(?!s)[^\n]*(?:match|test|includes|indexOf)/
+            );
         }
     });
 });

@@ -460,8 +460,9 @@ func shareTitle(title string, site string) string {
 	return title
 }
 
-// aboutShare says what the line is for the agent's Conversation view (FR-CONV-007). A private page is never named there:
-// MoltenTerm keeps nothing of one.
+// aboutShare says what the line is for the agent's Conversation view (FR-CONV-007). A private page is never named there, and
+// its address, its title and the line are not written on the disk. What is kept of it: that a page was shared, when and
+// with which agent, and the line's length and checksum, by which its message is known.
 func aboutShare(page molten.BrowserPanelTab, private bool) agentrequest.Request {
 	req := agentrequest.Request{Kind: agentrequest.KindTab, Click: true, Whole: &agentrequest.Detail{}, Private: private}
 	if private {

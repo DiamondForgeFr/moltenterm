@@ -4,6 +4,7 @@
 package agentrequest
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -32,6 +33,9 @@ import (
 // of which only a sum and a length stay, so that the message is still known. The short form stays ShortRetention, so that
 // a conversation of last month still reads as it did, and its detail says the request is no longer kept. The folder is
 // apart from the request's own, which the agent is asked to write its outcome line in.
+//
+// The sweep, at the start and every sweepEvery, is what makes these times true for the terminals and the requests nobody
+// looks at any more, the folders of the requests with their pictures included (SweepFolders).
 
 const (
 	StoreDirName = "agentrequests"
@@ -45,7 +49,7 @@ const (
 	// maxRecords is how many requests a terminal keeps, the oldest going first.
 	maxRecords   = 500
 	maxBookBytes = 8 * 1024 * 1024
-	sweepEvery   = 24 * time.Hour
+	sweepEvery   = time.Hour
 	// outcomeEvery is how often the outcome line of a request on screen is looked at again.
 	outcomeEvery = time.Second
 	// outcomeWatched: only the last requests of a conversation may still get their outcome line while it is read.
@@ -54,7 +58,10 @@ const (
 
 var (
 	storeNameRegex = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
+	// wholeFileRegex is the names the store gives a whole request, and what a write cut short leaves of its files.
+	wholeFileRegex = regexp.MustCompile(`^(?:[0-9a-f]{16}\.json(?:\.tmp)?|requests\.json\.tmp)$`)
 	errNoRequest   = errors.New("no such request")
+	errLaterBook   = errors.New("written by a later version of MoltenTerm")
 	revCounter     atomic.Int64
 )
 
@@ -115,9 +122,6 @@ type Store struct {
 
 	lock  sync.Mutex
 	books map[string]*book
-	swept time.Time
-	// sweeps: the sweeps in the background, which a test waits for.
-	sweeps sync.WaitGroup
 }
 
 // MakeStore keeps the records under dataDir, MoltenTerm's data folder.
@@ -126,7 +130,7 @@ func MakeStore(dataDir string) *Store {
 }
 
 func makeStoreAt(dataDir string, now func() time.Time) *Store {
-	return &Store{root: filepath.Join(dataDir, "molten"), now: now, books: map[string]*book{}, swept: now()}
+	return &Store{root: filepath.Join(dataDir, "molten"), now: now, books: map[string]*book{}}
 }
 
 // Forget drops what is held in memory of a closed terminal. Its files stay: the terminal may come back.
@@ -145,7 +149,10 @@ func (s *Store) Reported(blockId string, agent string, session string) {
 	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	b := s.bookLocked(blockId)
+	b, err := s.bookLocked(blockId)
+	if err != nil {
+		return
+	}
 	changed := false
 	for _, rec := range b.Records {
 		age := s.now().Sub(time.UnixMilli(rec.At))
@@ -207,10 +214,14 @@ func (s *Store) Add(blockId string, rec Record) error {
 			rec.BriefSum = textSum(string(data))
 		}
 	}
-	defer s.sweepIfDue()
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	b := s.bookLocked(blockId)
+	// First, whatever becomes of the record: the line was typed, so the file is this request's from now on.
+	s.takeOutcomeLocked(rec.OutcomeFile)
+	b, err := s.bookLocked(blockId)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(s.dirOf(blockId), 0700); err != nil {
 		return err
 	}
@@ -221,50 +232,90 @@ func (s *Store) Add(blockId string, rec Record) error {
 	if err := fileutil.AtomicWriteFile(s.wholePath(blockId, rec.Id), data, 0600); err != nil {
 		return err
 	}
-	s.takeOutcomeLocked(rec.OutcomeFile)
 	b.Records = append(b.Records, &rec)
 	s.expireLocked(blockId, b)
 	b.rev = revCounter.Add(1)
 	return s.saveLocked(blockId, b)
 }
 
+// terminals are the ones that have a folder, the closed ones included.
+func (s *Store) terminals() []string {
+	entries, err := os.ReadDir(filepath.Join(s.root, StoreDirName))
+	if err != nil {
+		return nil
+	}
+	var rtn []string
+	for _, entry := range entries {
+		if entry.IsDir() && storeNameRegex.MatchString(entry.Name()) {
+			rtn = append(rtn, entry.Name())
+		}
+	}
+	return rtn
+}
+
 // takeOutcomeLocked: a request asked again for the same commit writes its outcome in the same file, so the earlier ones
-// stop reading it and keep what they read: an entry never shows the outcome of another request.
+// stop reading it and keep what they read: an entry never shows the outcome of another request. The earlier one may be in
+// a terminal nobody opened since the app started, so every terminal's file is looked at.
 func (s *Store) takeOutcomeLocked(file string) {
 	if file == "" {
 		return
 	}
-	for blockId, b := range s.books {
-		changed := false
-		for _, rec := range b.Records {
-			if rec.OutcomeFile == file {
-				rec.OutcomeFile, changed = "", true
-			}
-		}
-		if !changed {
-			continue
-		}
-		if err := s.saveLocked(blockId, b); err != nil {
-			log.Printf("molten agent request: the records of a terminal could not be written: %v\n", err)
+	named, err := json.Marshal(file)
+	if err != nil {
+		return
+	}
+	for _, blockId := range s.terminals() {
+		if err := s.takeOutcomeOfLocked(blockId, file, named); err != nil {
+			log.Printf("molten agent request: the outcome of an earlier request could not be let go of: %v\n", err)
 		}
 	}
+}
+
+func (s *Store) takeOutcomeOfLocked(blockId string, file string, named []byte) error {
+	if s.books[blockId] == nil {
+		// Nearly every file names no such outcome: those are read and not parsed.
+		if data, err := readInside(s.dirOf(blockId), bookFileName, maxBookBytes, true); err == nil && !bytes.Contains(data, named) {
+			return nil
+		}
+		defer delete(s.books, blockId)
+	}
+	b, err := s.bookLocked(blockId)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for _, rec := range b.Records {
+		if rec.OutcomeFile == file {
+			rec.OutcomeFile, changed = "", true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return s.saveLocked(blockId, b)
 }
 
 func (s *Store) wholePath(blockId string, id string) string {
 	return filepath.Join(s.dirOf(blockId), id+".json")
 }
 
-// bookLocked is the terminal's records, read once from its file. A file that cannot be read is an empty book: its
-// messages are ordinary ones.
-func (s *Store) bookLocked(blockId string) *book {
+// bookLocked is the terminal's records, read once from its file. A missing file, and one that holds no book, are an empty
+// one. Any other error says nothing of what the file holds (no file handle left, no permission, a later version's), so
+// there is no book at all: the messages are ordinary ones until it reads again, and nothing is written over it.
+func (s *Store) bookLocked(blockId string) (*book, error) {
 	if b := s.books[blockId]; b != nil {
-		return b
+		return b, nil
 	}
 	b := &book{}
-	if data, err := readInside(s.dirOf(blockId), bookFileName, maxBookBytes, true); err == nil {
-		if json.Unmarshal(data, b) != nil || b.Version != bookVersion {
-			b = &book{}
-		}
+	data, err := readInside(s.dirOf(blockId), bookFileName, maxBookBytes, true)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, err
+	case json.Unmarshal(data, b) != nil || b.Version < bookVersion:
+		b = &book{}
+	case b.Version > bookVersion:
+		return nil, errLaterBook
 	}
 	kept := b.Records[:0]
 	for _, rec := range b.Records {
@@ -274,7 +325,7 @@ func (s *Store) bookLocked(blockId string) *book {
 	}
 	b.Records, b.Version, b.rev = kept, bookVersion, revCounter.Add(1)
 	s.books[blockId] = b
-	return b
+	return b, nil
 }
 
 func (s *Store) saveLocked(blockId string, b *book) error {
@@ -343,7 +394,11 @@ func (s *Store) Rev(blockId string) int64 {
 	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	return s.bookLocked(blockId).rev
+	b, err := s.bookLocked(blockId)
+	if err != nil {
+		return 0
+	}
+	return b.rev
 }
 
 // Match gives the messages of read that are requests, by their key, and ties each record to its message (match.go). It
@@ -354,8 +409,8 @@ func (s *Store) Match(read Read) map[string]Found {
 	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	b := s.bookLocked(read.BlockId)
-	if len(b.Records) == 0 {
+	b, err := s.bookLocked(read.BlockId)
+	if err != nil || len(b.Records) == 0 {
 		return nil
 	}
 	changed := s.expireLocked(read.BlockId, b)
@@ -397,7 +452,10 @@ func (s *Store) recordOf(blockId string, id string) (Record, bool) {
 	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	b := s.bookLocked(blockId)
+	b, err := s.bookLocked(blockId)
+	if err != nil {
+		return Record{}, false
+	}
 	s.expireLocked(blockId, b)
 	for _, rec := range b.Records {
 		// Only a request a message was tied to is on a screen.
@@ -408,25 +466,37 @@ func (s *Store) recordOf(blockId string, id string) (Record, bool) {
 	return Record{}, false
 }
 
+// keptOf reads the whole form of a request; false when it is no longer kept.
+func (s *Store) keptOf(blockId string, rec Record) (Kept, bool, error) {
+	if rec.Gone {
+		return Kept{}, false, nil
+	}
+	data, err := readInside(s.dirOf(blockId), rec.Id+".json", maxBookBytes, true)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Kept{}, false, nil
+	}
+	if err != nil {
+		return Kept{}, false, err
+	}
+	var kept Kept
+	if err := json.Unmarshal(data, &kept); err != nil {
+		return Kept{}, false, err
+	}
+	return kept, true, nil
+}
+
 // Whole is the whole request of an entry of blockId's conversation; false when it is no longer kept.
 func (s *Store) Whole(blockId string, id string) (Kept, bool, error) {
 	rec, ok := s.recordOf(blockId, id)
 	if !ok {
 		return Kept{}, false, errNoRequest
 	}
-	if rec.Gone {
-		return Kept{}, false, nil
-	}
-	data, err := readInside(s.dirOf(blockId), id+".json", maxBookBytes, true)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return Kept{}, false, nil
-		}
+	kept, ok, err := s.keptOf(blockId, rec)
+	if err != nil || !ok {
 		return Kept{}, false, err
 	}
-	var kept Kept
-	if err := json.Unmarshal(data, &kept); err != nil {
-		return Kept{}, false, err
+	for i := range kept.Comments {
+		kept.Comments[i].PictureSum = ""
 	}
 	kept.Line = plainText([]byte(kept.Line))
 	if rec.Brief != "" && rec.BriefSum != "" {
@@ -438,13 +508,14 @@ func (s *Store) Whole(blockId string, id string) (Kept, bool, error) {
 	return kept, true, nil
 }
 
-// Picture is the picture of the comment n of an entry, with its type.
+// Picture is the picture of the comment n of an entry, with its type. It is in a folder the agent writes in, like the
+// brief: one that is no longer the picture MoltenTerm wrote there is not shown under the developer's comment.
 func (s *Store) Picture(blockId string, id string, n int) ([]byte, string, error) {
 	rec, ok := s.recordOf(blockId, id)
-	if !ok || rec.Gone || rec.Brief == "" {
+	if !ok || rec.Brief == "" {
 		return nil, "", errNoRequest
 	}
-	kept, ok, err := s.Whole(blockId, id)
+	kept, ok, err := s.keptOf(blockId, rec)
 	if err != nil || !ok {
 		return nil, "", errNoRequest
 	}
@@ -454,68 +525,86 @@ func (s *Store) Picture(blockId string, id string, n int) ([]byte, string, error
 			continue
 		}
 		data, err := readInside(filepath.Join(s.root, filepath.FromSlash(filepath.Dir(rec.Brief))), c.Picture, maxPictureBytes, true)
-		return data, mime, err
+		if err != nil || textSum(string(data)) != c.PictureSum {
+			return nil, "", errNoRequest
+		}
+		return data, mime, nil
 	}
 	return nil, "", errNoRequest
 }
 
-func (s *Store) sweepDue() bool {
-	s.lock.Lock()
-	defer s.lock.Unlock()
-	if s.now().Sub(s.swept) < sweepEvery {
-		return false
-	}
-	s.swept = s.now()
-	return true
-}
-
-func (s *Store) sweepIfDue() {
-	if s.sweepDue() {
-		s.sweepSoon()
-	}
-}
-
-func (s *Store) sweepSoon() {
-	s.sweeps.Add(1)
-	go func() {
-		defer s.sweeps.Done()
-		defer func() {
-			panichandler.PanicHandler("molten:agentrequest:sweep", recover())
-		}()
+// sweepOn sweeps at once, then at each tick, until ticks is closed.
+func (s *Store) sweepOn(ticks <-chan time.Time) {
+	for {
 		s.sweep()
-	}()
-}
-
-// sweep drops what is past its time in every terminal's folder, the closed ones included.
-func (s *Store) sweep() {
-	entries, err := os.ReadDir(filepath.Join(s.root, StoreDirName))
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		if entry.IsDir() && storeNameRegex.MatchString(entry.Name()) {
-			s.sweepOne(entry.Name())
+		if _, more := <-ticks; !more {
+			return
 		}
 	}
+}
+
+// sweep drops what is past its time in every terminal's folder, the closed ones included, then the folders of the
+// requests: a terminal's records read their outcome line one last time when their request goes.
+func (s *Store) sweep() {
+	defer func() {
+		panichandler.PanicHandler("molten:agentrequest:sweep", recover())
+	}()
+	for _, blockId := range s.terminals() {
+		s.sweepOne(blockId)
+	}
+	SweepFolders(filepath.Join(s.root, FoldersDirName), s.now())
 }
 
 func (s *Store) sweepOne(blockId string) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	_, open := s.books[blockId]
-	b := s.bookLocked(blockId)
-	if !open {
+	if _, open := s.books[blockId]; !open {
 		defer delete(s.books, blockId)
 	}
-	if !s.expireLocked(blockId, b) {
+	b, err := s.bookLocked(blockId)
+	if err != nil {
+		b = &book{}
+	}
+	changed := s.expireLocked(blockId, b)
+	s.sweepStraysLocked(blockId, b)
+	if len(b.Records) > 0 {
+		if !changed {
+			return
+		}
+		if err := s.saveLocked(blockId, b); err != nil {
+			log.Printf("molten agent request: the records of a terminal could not be swept: %v\n", err)
+		}
 		return
 	}
-	if len(b.Records) == 0 {
-		os.Remove(filepath.Join(s.dirOf(blockId), bookFileName))
-		os.Remove(s.dirOf(blockId))
+	// A book nobody can read is kept as long as it could hold a short form that is still due.
+	path := filepath.Join(s.dirOf(blockId), bookFileName)
+	if changed || s.untouchedFor(path, ShortRetention) {
+		os.Remove(path)
+	}
+	// It goes once nothing is left in it.
+	os.Remove(s.dirOf(blockId))
+}
+
+// sweepStraysLocked removes the whole requests past Retention that no record of the terminal names: their book was lost,
+// cannot be read, or was not written when the app stopped. A file is written with its record, so its date says its age.
+func (s *Store) sweepStraysLocked(blockId string, b *book) {
+	named := map[string]bool{}
+	for _, rec := range b.Records {
+		named[rec.Id+".json"] = !rec.Gone
+	}
+	entries, err := os.ReadDir(s.dirOf(blockId))
+	if err != nil {
 		return
 	}
-	if err := s.saveLocked(blockId, b); err != nil {
-		log.Printf("molten agent request: the records of a terminal could not be swept: %v\n", err)
+	for _, entry := range entries {
+		path := filepath.Join(s.dirOf(blockId), entry.Name())
+		if wholeFileRegex.MatchString(entry.Name()) && !named[entry.Name()] && s.untouchedFor(path, Retention) {
+			os.Remove(path)
+		}
 	}
+}
+
+func (s *Store) untouchedFor(path string, age time.Duration) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && s.now().Sub(info.ModTime()) >= age
 }
