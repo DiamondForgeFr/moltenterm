@@ -320,6 +320,7 @@ export class BrowserViewModel implements ViewModel {
         this.blockId = blockId;
         this.httpAuth = new HttpAuthModel(blockId);
         this.annotate.webviewOf = (tabId) => this.webviews.get(tabId);
+        this.annotate.isPrivate = () => this.mode() != null;
         if (takeAddressFocus(blockId)) {
             this.addressHold.start();
         }

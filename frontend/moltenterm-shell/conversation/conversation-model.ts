@@ -7,6 +7,7 @@
 // so it is tested without a window.
 
 import type { ServerText } from "../i18n/server-text";
+import { ConvRequests, keepRequests } from "./request-model";
 
 // must match pkg/molten/agentcompanion.go
 export const ConversationCommand = "moltenconversation";
@@ -139,6 +140,8 @@ export type ConversationView = {
     earlier?: boolean;
     subagents?: ConvSubagent[];
     context?: ConversationContext;
+    // The messages that are requests MoltenTerm typed (FR-CONV-007, #3166), whole at every answer.
+    requests?: ConvRequests[];
 };
 
 // must match ConversationEarlier in pkg/molten/companion/timeline_page.go: the turns before the oldest one the window
@@ -146,6 +149,7 @@ export type ConversationView = {
 export type ConversationEarlierPage = {
     blockid: string;
     turns?: ConvTurn[];
+    requests?: ConvRequests[];
     earlier?: boolean;
     unreadable?: boolean;
 };
@@ -162,6 +166,7 @@ export type ConversationState = {
     earlier: boolean;
     subagents: ConvSubagent[];
     context?: ConversationContext;
+    requests?: ConvRequests[];
 };
 
 export function emptyConversation(status: ConversationStatus = "loading"): ConversationState {
@@ -227,6 +232,7 @@ function unchanged(state: ConversationState, view: ConversationView): boolean {
         state.earlier === (view.earlier === true) &&
         sameSession(state.session, view.session) &&
         sameSubagents(state.subagents, view.subagents ?? []) &&
+        keepRequests(state.requests, view.requests) === state.requests &&
         state.context?.percent === view.context?.percent
     );
 }
@@ -303,6 +309,7 @@ export function foldConversation(state: ConversationState, view: ConversationVie
             earlier: view.earlier === true,
             subagents: sameSubagents(state.subagents, view.subagents ?? []) ? state.subagents : (view.subagents ?? []),
             context: view.context,
+            requests: keepRequests(state.requests, view.requests),
         },
         reset: false,
     };
@@ -324,7 +331,14 @@ export type ToolState = "done" | "failed" | "waiting" | "pending" | "unknown";
 
 // What the list holds of the turns before the ones wavesrv keeps (conversation-earlier.ts): the turns read so far, oldest
 // first, whether more can be read, whether a page is being read, and whether the rest is left to the terminal.
-export type EarlierHeld = { turns: ConvTurn[]; more: boolean; loading: boolean; terminal: boolean };
+export type EarlierHeld = {
+    turns: ConvTurn[];
+    more: boolean;
+    loading: boolean;
+    terminal: boolean;
+    // The requests of these turns' messages.
+    requests?: ConvRequests[];
+};
 
 export const NoEarlier: EarlierHeld = { turns: [], more: false, loading: false, terminal: false };
 

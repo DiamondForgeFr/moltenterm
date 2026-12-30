@@ -20,6 +20,7 @@ import { EarlierPager, makeEarlierPager } from "./conversation-earlier";
 import { ConversationDeps, followConversation } from "./conversation-follow";
 import { keep, keepState, keptOf } from "./conversation-kept";
 import { ConversationEvent, ConversationState, EarlierHeld, emptyConversation, NoEarlier } from "./conversation-model";
+import { makeRequestReader, RequestReader } from "./request-model";
 
 const RpcTimeoutMs = 5000;
 
@@ -67,11 +68,14 @@ export type ConversationFeed = {
     // The turns read before the ones wavesrv keeps, and the way to read the page before them.
     earlier: EarlierHeld;
     loadEarlier: () => void;
+    // Reads a whole request of the conversation, and its pictures (#3166).
+    requestReader: RequestReader;
 };
 
 export function useConversation(blockId: string): ConversationFeed {
     const [state, setState] = useState<ConversationState>(() => keptOf(blockId)?.state ?? emptyConversation());
     const [earlier, setEarlier] = useState<EarlierHeld>(() => keptOf(blockId)?.earlier ?? NoEarlier);
+    const [requestReader, setRequestReader] = useState<RequestReader>(null);
     const pager = useRef<EarlierPager>(null);
     useEffect(() => {
         const kept = keptOf(blockId)?.state ?? null;
@@ -82,6 +86,7 @@ export function useConversation(blockId: string): ConversationFeed {
         }
         const viewId = crypto.randomUUID();
         const deps = windowConversationDeps(panelConversationActivity(blockId));
+        setRequestReader(makeRequestReader(blockId, viewId, deps.call));
         let current = kept ?? emptyConversation();
         const reader = makeEarlierPager({
             blockId,
@@ -114,5 +119,5 @@ export function useConversation(blockId: string): ConversationFeed {
         };
     }, [blockId]);
     const loadEarlier = useCallback(() => void pager.current?.load(), []);
-    return { state, earlier, loadEarlier };
+    return { state, earlier, loadEarlier, requestReader };
 }

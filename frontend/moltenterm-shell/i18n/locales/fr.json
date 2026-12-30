@@ -2187,6 +2187,162 @@
             "loading": "Lecture de l'image {n}…",
             "gone": "L'image {n} n'a pas pu être lue"
         },
+        "request": {
+            "from": "Demande de {name}",
+            "click": "à votre demande",
+            "noClick": "sans clic de votre part",
+            "someAgent": "Un autre agent",
+            "reply": "réponse attendue",
+            "replyTo": "{to} répond à {name}, pas à vous.",
+            "replyToUnnamed": "L'agent répond à {name}, pas à vous.",
+            "show": "Voir la demande",
+            "raw": "Texte brut",
+            "loading": "Lecture de la demande…",
+            "failed": "La demande entière n'a pas pu être lue. Le texte brut est ce que l'agent a reçu.",
+            "gone": "La demande entière n'est plus gardée : MoltenTerm la garde {days} jours. Le texte brut est ce que l'agent a reçu.",
+            "picture": {
+                "open": "Afficher l'image du commentaire {n} en grand",
+                "title": "Image du commentaire {n}",
+                "gone": "Cette image n'a pas pu être lue."
+            },
+            "stand": {
+                "done": "Fait.",
+                "waiting": "Il a besoin de vous.",
+                "running": "{name} y travaille,",
+                "runningUnnamed": "L'agent y travaille,"
+            },
+            "mark": {
+                "page": "La page que vous regardiez",
+                "pageBranch": "La page que vous regardiez, sur la branche {branch}"
+            },
+            "part": {
+                "context": "Le contexte",
+                "happened": "Ce qui s'est passé",
+                "left": "Ce qui reste",
+                "asked": "Ce qui est demandé",
+                "files": {
+                    "one": "Fichier joint",
+                    "other": "Fichiers joints"
+                },
+                "conflicts": {
+                    "one": "Fichier en conflit",
+                    "other": "Fichiers en conflit"
+                },
+                "reply": "Réponse"
+            },
+            "lines": {
+                "one": "ligne {line}",
+                "range": "lignes {from} à {to}"
+            },
+            "left": {
+                "checks": "La vérification {name} échoue.",
+                "checksUnnamed": "Une vérification échoue.",
+                "conflicts": "La branche est en conflit avec {name}.",
+                "behind": "La branche est en retard sur {name}.",
+                "changes": "La revue demande des changements.",
+                "draft": "La pull request est encore un brouillon.",
+                "report": "Le rapport de test manque.",
+                "round": "La passe {name} de la revue n'est pas encore appliquée.",
+                "localci": "La CI locale n'a pas tourné sur le dernier commit."
+            },
+            "happened": {
+                "rebase": "La pull request #{merged} est fusionnée, et la branche de #{pr} est en retard.",
+                "rebasesecurity": "Le correctif #{fix} est fusionné. Sans lui, la vérification de sécurité de #{pr} échoue."
+            },
+            "kind": {
+                "plain": "Traiter cette demande.",
+                "pagecomments": {
+                    "one": "Traiter votre commentaire sur « {page} ».",
+                    "other": "Traiter vos {count} commentaires sur « {page} »."
+                },
+                "pagecommentsUnnamed": {
+                    "one": "Traiter votre commentaire sur une page.",
+                    "other": "Traiter vos {count} commentaires sur une page."
+                },
+                "pagecommentslead": {
+                    "one": "Confier votre commentaire sur « {page} » au bon agent.",
+                    "other": "Confier vos {count} commentaires sur « {page} » aux bons agents."
+                },
+                "pagecommentsleadUnnamed": {
+                    "one": "Confier votre commentaire sur une page au bon agent.",
+                    "other": "Confier vos {count} commentaires sur une page aux bons agents."
+                },
+                "prresume": "Reprendre la pull request #{pr} et la finir.",
+                "reviewround": "Appliquer la passe {round} de la revue de la pull request #{pr}.",
+                "rebase": "Remettre à jour la branche de la pull request #{pr}.",
+                "rebaseMerged": "Remettre la branche à jour : la pull request #{merged} est fusionnée.",
+                "rebasesecurity": "Remettre la branche à jour : le correctif de sécurité #{fix} est fusionné.",
+                "rebasebatch": "Remettre la pull request #{pr} à jour avec {base} pour qu'elle puisse être fusionnée.",
+                "checks": "Réparer les vérifications qui échouent sur la pull request #{pr}.",
+                "unblock": "Lever ce qui bloque la pull request #{pr}.",
+                "subagent": "Continuer le travail du sous-agent qui s'est arrêté sur {branch}.",
+                "subagentUnnamed": "Continuer le travail d'un sous-agent qui s'est arrêté.",
+                "worktree": "Ranger le dossier de travail laissé par la pull request #{pr}.",
+                "securityfix": {
+                    "one": "Corriger {count} faille de sécurité.",
+                    "other": "Corriger {count} failles de sécurité."
+                },
+                "securitymore": {
+                    "one": "Ajouter {count} faille au correctif de sécurité en cours.",
+                    "other": "Ajouter {count} failles au correctif de sécurité en cours."
+                },
+                "carry": "Résoudre les conflits de la pull request #{pr}, reportée vers {target}.",
+                "release": "Résoudre ce qui arrête la release {version}.",
+                "ticket": "Réaliser le ticket #{ticket}.",
+                "job": "Décrire le job {job}.",
+                "trustgiven": "Continuer : vous avez donné votre accord aux commandes de {project}.",
+                "pipeline": "Vous aider à mettre en place le pipeline de {project}.",
+                "tab": "Regarder l'onglet que vous partagez : « {page} ».",
+                "tabUnnamed": "Regarder l'onglet que vous partagez.",
+                "designchoice": "Continuer le mod {mod} : vous avez fait un choix.",
+                "designskip": "Continuer le mod {mod} : vous avez passé une étape.",
+                "designagree": "Créer le mod {mod} : vous avez accepté son plan.",
+                "designvalidate": "Clore la conception du mod {mod} : vous l'avez validé.",
+                "designgiveup": "Retirer le mod {mod} : vous l'avez abandonné.",
+                "log": "Examiner un problème vu dans le journal de MoltenTerm.",
+                "briefing": "Écrire un nouveau briefing de la pull request #{pr}.",
+                "review": "Relire la pull request #{pr} avec vous.",
+                "question": "Répondre à votre question sur la pull request #{pr}.",
+                "questionText": "Répondre à votre question : « {text} »",
+                "discuss": "Discuter avec vous d'un commentaire sur la pull request #{pr}.",
+                "discussText": "Discuter avec vous d'un commentaire : « {text} »",
+                "translate": {
+                    "one": "Traduire un commentaire de la revue de la pull request #{pr} avant sa publication.",
+                    "other": "Traduire {count} commentaires de la revue de la pull request #{pr} avant leur publication."
+                },
+                "brainstorm": "Faire le premier pas du projet que vous avez préparé.",
+                "sentallowed": "Vous avez autorisé sa demande à {to} : elle est envoyée.",
+                "sentrefused": "Vous avez refusé sa demande à {to} : elle n'est pas envoyée.",
+                "sentfailed": "Sa demande à {to} n'a pas pu être envoyée."
+            },
+            "ask": {
+                "pagecomments": "Faire ce que dit chaque commentaire, sans toucher au reste, et dire ce qui a été fait pour chaque numéro.",
+                "pagecommentslead": "Confier chaque commentaire à l'agent dont c'est le travail, et dire qui a pris quel numéro.",
+                "prresume": "Finir le travail, sans jamais fusionner.",
+                "reviewround": "Faire les changements que la revue demande, répondre à ses questions, et répondre dans chaque fil.",
+                "rebase": "Rejouer la branche sur sa base, résoudre les conflits, lancer les vérifications et pousser. Ne jamais fusionner.",
+                "rebasesecurity": "Finir la tâche en cours, puis mettre la branche à jour. Ne jamais fusionner.",
+                "rebasebatch": "Rejouer la branche sur {base}, résoudre les conflits, lancer les vérifications et pousser. Ne jamais fusionner.",
+                "checks": "Trouver la cause, la corriger et pousser. Ne jamais fusionner, et ne vous demander qu'une vraie décision.",
+                "unblock": "Résoudre chaque point, puis pousser. Ne jamais fusionner, et ne vous demander qu'une vraie décision.",
+                "subagent": "Finir ce que le sous-agent a laissé, lancer les vérifications, pousser et ouvrir la pull request en brouillon. Ne jamais fusionner.",
+                "worktree": "Vérifier que rien ne serait perdu, puis retirer le dossier et sa branche. Ne rien forcer.",
+                "securityfix": "Corriger les failles dans un dossier de travail à part et ouvrir une pull request en brouillon. Ne jamais fusionner.",
+                "securitymore": "Les prendre dans le même correctif et la même pull request.",
+                "carry": "Résoudre les conflits dans une copie à part et ouvrir une pull request vers {target}. Ne jamais fusionner.",
+                "release": "Trouver la cause et la corriger sur une branche à part. Ne jamais fusionner, taguer ni publier.",
+                "ticket": "Faire le travail dans un dossier de travail à part, jusqu'à une pull request en brouillon. Ne jamais fusionner.",
+                "job": "Dire en une ou deux phrases ce que fait le job, sans rien changer d'autre dans le fichier.",
+                "trustgiven": "Relancer la commande qui avait été refusée.",
+                "trustgivenCommand": "Relancer {command}.",
+                "designchoice": "Lire votre réponse, continuer la conception et montrer l'étape suivante.",
+                "designskip": "Ne pas attendre cette étape, et passer à la suivante.",
+                "designagree": "Créer le mod et vous demander de lui faire confiance.",
+                "designgiveup": "Annuler les changements de ce mod seulement, et le dire.",
+                "translate": "Traduire le texte seulement : le code, les chemins et le sens restent tels quels.",
+                "brainstorm": "Lire le plan du projet et commencer par son premier pas."
+            }
+        },
         "edit": {
             "added": "Nouveau fichier",
             "deleted": "Supprimé"
@@ -14335,7 +14491,10 @@
             "searching": "MoltenTerm n'a pas encore trouvé la session de cet agent.",
             "guessed": "MoltenTerm n'est pas sûr de la session de ce terminal. Choisissez-la dans le compagnon.",
             "unsupported": "Cette version de l'agent écrit une session que MoltenTerm ne sait pas lire ({format}).",
-            "error": "Ce terminal n'a pas pu être lu."
+            "error": "Ce terminal n'a pas pu être lu.",
+            "request": {
+                "none": "Cette demande n'est pas dans la conversation affichée."
+            }
         },
         "integration": {
             "name": {

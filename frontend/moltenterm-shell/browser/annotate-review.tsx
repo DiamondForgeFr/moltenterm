@@ -16,6 +16,7 @@ import { callAnnotate, copyTextLater } from "./annotate-client";
 import { LinkChips, RefThumbs } from "./annotate-layer-parts";
 import {
     addressKey,
+    type AnnotatedPage,
     annotateRequest,
     type AnnotateResult,
     type AnnotateTarget,
@@ -360,6 +361,7 @@ export function Review({
     target,
     zones,
     captured,
+    page,
     onState,
     onBack,
     onDone,
@@ -367,6 +369,7 @@ export function Review({
     target: AnnotateTarget;
     zones: Zone[];
     captured: Captured;
+    page: () => AnnotatedPage;
     // What the review is doing, for the keys of the layer around it: a send or a copy is under way, the request was sent.
     onState: (state: { busy: boolean; sent: boolean }) => void;
     onBack: () => void;
@@ -423,6 +426,7 @@ export function Review({
             overview: captured.overview,
             captures: captured.crops,
             to: chosen ?? undefined,
+            page: page(),
         });
         if (JSON.stringify(request).length > MaxRequestChars) {
             setOutcome({ kind: "failed", text: phrase("browser.annotate.review.tooLarge") });

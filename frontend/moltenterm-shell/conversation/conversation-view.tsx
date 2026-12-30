@@ -44,6 +44,8 @@ import { StartingPoints } from "./conversation-starts";
 import { plannedTurn } from "./conversation-steps";
 import { EarlierLine, EndedLine, TurnView } from "./conversation-turn";
 import "./conversation.css";
+import { RequestsProvider } from "./request-context";
+import type { RequestReader } from "./request-model";
 
 const ConversationChanges = lazy(() =>
     import("./conversation-changes").then((m) => ({ default: m.ConversationChanges }))
@@ -355,6 +357,7 @@ export function ConversationView({
     onLink,
     onShowTerminal,
     onLoadEarlier,
+    requestReader,
     onStart,
     toEndSignal = 0,
     asking = false,
@@ -377,6 +380,8 @@ export function ConversationView({
     // Puts the terminal in front. Without it, what the view leaves to the terminal has no control that goes there.
     onShowTerminal?: () => void;
     onLoadEarlier?: () => void;
+    // Reads a whole request of the conversation and its pictures (#3166).
+    requestReader?: RequestReader;
     // The message field exists and takes what a starting point says (conversation-draft.ts): without it, the empty
     // session offers none.
     onStart?: (text: string) => void;
@@ -456,7 +461,15 @@ export function ConversationView({
         <ConversationEnvContext.Provider value={env}>
             <ConversationImages blockId={blockId} loadImage={loadImage}>
                 <div className={cn("mt-conv", className)} data-testid="conversation" data-status={state.status}>
-                    {body}
+                    <RequestsProvider
+                        state={state}
+                        earlier={earlier}
+                        agent={agent}
+                        asking={asking}
+                        reader={requestReader}
+                    >
+                        {body}
+                    </RequestsProvider>
                     {showsList && !state.ended ? (
                         <LiveStrip
                             agent={agent}

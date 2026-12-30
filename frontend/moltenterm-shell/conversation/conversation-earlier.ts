@@ -14,6 +14,7 @@ import {
     EarlierHeld,
     NoEarlier,
 } from "./conversation-model";
+import { requestsOfTurns } from "./request-model";
 
 // What the view keeps of the turns before wavesrv's: 120 turns is three of wavesrv's windows, and the characters bound the
 // ones that are long. A turn's size is that of its JSON, which is what its text, calls and diffs weigh.
@@ -131,8 +132,10 @@ export function makeEarlierPager(options: PagerOptions): EarlierPager {
         const total = held.turns.length + kept;
         const full = kept < fresh.length || total >= EarlierMaxTurns || size >= EarlierMaxChars;
         const rest = page.earlier === true;
+        const turns = [...fresh.slice(fresh.length - kept), ...held.turns];
         set({
-            turns: [...fresh.slice(fresh.length - kept), ...held.turns],
+            turns,
+            requests: requestsOfTurns([...(page.requests ?? []), ...(held.requests ?? [])], turns),
             more: rest && !full && kept > 0,
             loading: false,
             terminal: rest && (full || kept === 0),
@@ -176,6 +179,7 @@ export function makeEarlierPager(options: PagerOptions): EarlierPager {
             const terminal = held.terminal && !dropped;
             set({
                 turns,
+                requests: requestsOfTurns([...(held.requests ?? []), ...(before.requests ?? [])], turns),
                 more: dropped || (held.turns.length === 0 ? before.earlier : held.more),
                 loading: held.loading,
                 terminal,

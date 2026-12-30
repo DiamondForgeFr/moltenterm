@@ -17,6 +17,7 @@ import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model"
 import { ConversationView } from "./conversation-view";
 import { LookReason, refusalOf } from "./look-model";
 import { LookStore } from "./look-store";
+import type { RequestReader } from "./request-model";
 import { useConversation } from "./use-conversation";
 
 function openAddress(url: string) {
@@ -30,11 +31,13 @@ export function ConversationHostView({
     state,
     earlier = NoEarlier,
     onLoadEarlier,
+    requestReader,
 }: {
     blockId: string;
     state: ConversationState;
     earlier?: EarlierHeld;
     onLoadEarlier?: () => void;
+    requestReader?: RequestReader;
 }) {
     const agent = useSharedAgent(blockId);
     const hasField = useDraftField(blockId);
@@ -56,6 +59,7 @@ export function ConversationHostView({
                 onLink={openAddress}
                 onShowTerminal={onShowTerminal}
                 onLoadEarlier={onLoadEarlier}
+                requestReader={requestReader}
                 onStart={hasField ? onStart : undefined}
                 toEndSignal={sent}
                 asking={asking}
@@ -77,7 +81,7 @@ export function ConversationHost({
     // The session turned out to be one the view cannot show: the terminal is in front again, with the reason.
     onRefuse: (reason: LookReason) => void;
 }) {
-    const { state, earlier, loadEarlier } = useConversation(blockId);
+    const { state, earlier, loadEarlier, requestReader } = useConversation(blockId);
     useEffect(() => {
         if (state.status === "reason") {
             onRefuse(refusalOf(state.message, state.messagetext));
@@ -86,5 +90,13 @@ export function ConversationHost({
     if (state.status === "reason") {
         return null;
     }
-    return <ConversationHostView blockId={blockId} state={state} earlier={earlier} onLoadEarlier={loadEarlier} />;
+    return (
+        <ConversationHostView
+            blockId={blockId}
+            state={state}
+            earlier={earlier}
+            onLoadEarlier={loadEarlier}
+            requestReader={requestReader}
+        />
+    );
 }

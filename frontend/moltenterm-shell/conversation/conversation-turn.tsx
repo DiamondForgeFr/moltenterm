@@ -16,8 +16,10 @@ import { useConversationEnv } from "./conversation-env";
 import { MessageImages } from "./conversation-images";
 import { ConvItem, ConvTurn } from "./conversation-model";
 import { AgentText, CopyButton, CutNote } from "./conversation-parts";
+import { RequestEntry } from "./conversation-request";
 import { LiveTime, WorkView } from "./conversation-step";
 import { Block, hasChanges, plannedTurn, reusePlan, turnLines, TurnPlan } from "./conversation-steps";
+import { useRequestSaysWorking, useRequestsOf } from "./request-context";
 
 function UserMessage({ item }: { item: ConvItem }) {
     const t = useT();
@@ -52,6 +54,24 @@ function UserMessage({ item }: { item: ConvItem }) {
                 </div>
             ) : null}
         </div>
+    );
+}
+
+// A message wavesrv says is a request is drawn as one (#3166); what the developer wrote after it, and any other message, is
+// their bubble.
+function MessageView({ item, open }: { item: ConvItem; open: boolean }) {
+    const found = useRequestsOf(item.key);
+    if (found == null || item.kind !== "user") {
+        return <UserMessage item={item} />;
+    }
+    const rest = found.rest ?? "";
+    return (
+        <>
+            {found.requests.map((request) => (
+                <RequestEntry key={request.id} request={request} message={item.text} open={open} since={item.at} />
+            ))}
+            {rest !== "" || (item.images?.length ?? 0) > 0 ? <UserMessage item={{ ...item, text: rest }} /> : null}
+        </>
     );
 }
 
@@ -91,7 +111,7 @@ function Note({ item }: { item: ConvItem }) {
 function BlockView({ block, open }: { block: Block; open: boolean }) {
     switch (block.kind) {
         case "message":
-            return <UserMessage item={block.item} />;
+            return <MessageView item={block.item} open={open} />;
         case "note":
             return <Note item={block.item} />;
         case "work":
@@ -184,6 +204,7 @@ export const TurnView = memo(function TurnView({
 }) {
     const t = useT();
     const plan = useTurnPlan(turn, open);
+    const said = useRequestSaysWorking(turn);
     return (
         <div className="mt-conv-turn" data-testid="conversation-turn" data-open={open ? "" : undefined}>
             {plan.blocks.map((block) => (
@@ -195,7 +216,7 @@ export const TurnView = memo(function TurnView({
                     <BlockView block={block} open={open} />
                 </div>
             ))}
-            {plan.idle && !waits ? (
+            {plan.idle && !waits && !said ? (
                 <div className="mt-conv-block" data-kind="working">
                     <WorkingRow since={turn.start} />
                 </div>
