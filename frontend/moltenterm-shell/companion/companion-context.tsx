@@ -669,27 +669,29 @@ function Waiting({ model, view, who }: { model: ContextModel; view: ContextView;
         <Callout tone="warning" plain data-testid="companion-context-waiting">
             <div className="mt-cctx-note">
                 <p role="status">{tCount("companion.context.waiting", view.waiting, { name: who })}</p>
-                {view.running ? (
+                <span className="mt-cctx-buttons">
+                    {view.running ? (
+                        <MoltenButton
+                            variant="primary"
+                            size="sm"
+                            data-tip={t("companion.context.restartTip")}
+                            disabled={busy !== ""}
+                            onClick={act(() => model.restart())}
+                            data-testid="companion-context-restart"
+                        >
+                            {t("companion.context.restart")}
+                        </MoltenButton>
+                    ) : null}
                     <MoltenButton
-                        variant="primary"
+                        variant="secondary"
                         size="sm"
-                        data-tip={t("companion.context.restartTip")}
                         disabled={busy !== ""}
-                        onClick={act(() => model.restart())}
-                        data-testid="companion-context-restart"
+                        onClick={act(() => model.undo())}
+                        data-testid="companion-context-undo"
                     >
-                        {t("companion.context.restart")}
+                        {t("companion.context.undo")}
                     </MoltenButton>
-                ) : null}
-                <MoltenButton
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy !== ""}
-                    onClick={act(() => model.undo())}
-                    data-testid="companion-context-undo"
-                >
-                    {t("companion.context.undo")}
-                </MoltenButton>
+                </span>
             </div>
         </Callout>
     );
@@ -712,26 +714,28 @@ function Outcome({ model, who }: { model: ContextModel; who: string }) {
             >
                 <div className="mt-cctx-note">
                     <p id={askId}>{question.text}</p>
-                    <MoltenButton
-                        variant="primary"
-                        size="sm"
-                        onClick={act(() => model.answer(true))}
-                        data-testid="companion-context-yes"
-                    >
-                        {t(
-                            question.what === "restart"
-                                ? "companion.context.restartAnyway"
-                                : "cmdpanel.agent.clearAndSend"
-                        )}
-                    </MoltenButton>
-                    <MoltenButton
-                        variant="secondary"
-                        size="sm"
-                        onClick={act(() => model.answer(false))}
-                        data-testid="companion-context-no"
-                    >
-                        {t("common.cancel")}
-                    </MoltenButton>
+                    <span className="mt-cctx-buttons">
+                        <MoltenButton
+                            variant="primary"
+                            size="sm"
+                            onClick={act(() => model.answer(true))}
+                            data-testid="companion-context-yes"
+                        >
+                            {t(
+                                question.what === "restart"
+                                    ? "companion.context.restartAnyway"
+                                    : "cmdpanel.agent.clearAndSend"
+                            )}
+                        </MoltenButton>
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={act(() => model.answer(false))}
+                            data-testid="companion-context-no"
+                        >
+                            {t("common.cancel")}
+                        </MoltenButton>
+                    </span>
                 </div>
             </Callout>
         );
@@ -840,23 +844,25 @@ function ClearQuestion({ model }: { model: ContextModel }) {
             }}
         >
             <p id={askId}>{t("companion.context.make.clearAsk")}</p>
-            <MoltenButton
-                variant="primary"
-                size="sm"
-                onClick={act(() => model.clear())}
-                data-testid="companion-context-clear-yes"
-            >
-                {t("companion.context.make.clearYes")}
-            </MoltenButton>
-            <MoltenButton
-                ref={keep}
-                variant="secondary"
-                size="sm"
-                onClick={() => model.askClear(false)}
-                data-testid="companion-context-clear-no"
-            >
-                {t("companion.context.make.clearNo")}
-            </MoltenButton>
+            <span className="mt-cctx-buttons">
+                <MoltenButton
+                    variant="primary"
+                    size="sm"
+                    onClick={act(() => model.clear())}
+                    data-testid="companion-context-clear-yes"
+                >
+                    {t("companion.context.make.clearYes")}
+                </MoltenButton>
+                <MoltenButton
+                    ref={keep}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => model.askClear(false)}
+                    data-testid="companion-context-clear-no"
+                >
+                    {t("companion.context.make.clearNo")}
+                </MoltenButton>
+            </span>
         </div>
     );
 }
