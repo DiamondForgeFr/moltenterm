@@ -139,7 +139,7 @@
         "use-device-pixel-ratio": "^1.1.2",
         "uuid": "^13.0.2",
         "winston": "^3.19.0",
-        "ws": "^8.22.0",
+        "ws": "^8.23.4",
         "yaml": "^2.8.3"
     },
     "overrides": {
@@ -155,7 +155,7 @@
         "monaco-editor@0.55.1": {
             "dompurify": "3.5.1"
         },
-        "glob@>=9.0.0 <15.0.0": "14.0.9",
+        "glob@>=9.0.0 <16.0.0": "15.0.5",
         "katex": "0.18.10",
         "minimatch@>=7.0.0 <12.0.0": "11.0.25",
         "postcss-selector-parser": "7.1.8",
