@@ -9,12 +9,14 @@
 // ?scene=<name> shows one frame alone: terminal, conversation, waiting, idle, permission, error, unusual, codex, long,
 // searching, unsupported or remote. ?w=N sets the width (default 760; under 460 the switch shows its icons only), ?h=N the
 // height, ?beside=1 stands a plain panel next to it, to compare their backgrounds, ?theme=light, ?lang=fr.
-// The switch works here: choosing Conversation in a scene that cannot show it keeps the terminal in front and says why. The
-// model opens its menu with invented choices, which type nothing: there is no backend, and nothing is saved.
+// ?ground=light gives the light theme a light terminal, instead of the dark one of the default terminal theme.
+// The switch works here, and pours once the conversation has shown (FR-CONV-008, #3171); choosing Conversation in a scene that
+// cannot show it keeps the terminal in front and says why. The model opens its menu with invented choices, which type nothing: there is no backend, and nothing is saved.
 
+import { registerBlockComponentModel, unregisterBlockComponentModel } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, type PrimitiveAtom, Provider } from "jotai";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import "../../app/block/block.scss";
 import "../../app/view/term/term.scss";
 import type { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
@@ -24,7 +26,11 @@ import { AgentInputs } from "../../moltenterm-shell/command-panel/agent-input-st
 import type { PermitRequest } from "../../moltenterm-shell/companion/companion-permit-model";
 import { factsOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
 import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
-import { ConversationLayerView, TermStageView } from "../../moltenterm-shell/conversation/conversation-layer";
+import {
+    ConversationLayerView,
+    TermStageView,
+    useLookChanges,
+} from "../../moltenterm-shell/conversation/conversation-layer";
 import {
     ConversationState,
     ConvItem,
@@ -32,7 +38,10 @@ import {
     ConvTurn,
     emptyConversation,
 } from "../../moltenterm-shell/conversation/conversation-model";
+import { focusConversation } from "../../moltenterm-shell/conversation/look-focus";
 import { Availability, Look, LookReason, refusalOf } from "../../moltenterm-shell/conversation/look-model";
+import { groundLook, leavingLook } from "../../moltenterm-shell/conversation/look-pour";
+import { PourCanvas, PourGroundView } from "../../moltenterm-shell/conversation/look-pour-view";
 import { LookStore, windowLookSources } from "../../moltenterm-shell/conversation/look-store";
 import { useLook } from "../../moltenterm-shell/conversation/look-switch";
 import { AgentBarEnd } from "../../moltenterm-shell/header/agent-bar";
@@ -397,7 +406,11 @@ looks.deps = {
         return { ...(sceneOf(blockId).availability ?? Available), blockid: blockId };
     },
     subscribe: () => () => {},
-    write: async (blockId, look) => globalStore.set(chosenAtoms.get(blockId), look),
+    // The look comes back a moment later, as it does from wavesrv.
+    write: async (blockId, look) => {
+        await Promise.resolve();
+        globalStore.set(chosenAtoms.get(blockId), look);
+    },
     subscribeClose: () => () => {},
 };
 
@@ -444,7 +457,10 @@ function barOf(scene: Scene): MoltenHeaderState {
     };
 }
 
-const TermBackground = { bg: "var(--mt-surface-term)" } as MetaType;
+const LightTerminal = query.get("theme") === "light" && query.get("ground") === "light";
+const DarkTerminal = query.get("theme") === "light" && !LightTerminal;
+const TermBackground = { bg: LightTerminal ? "var(--mt-surface-1)" : "var(--mt-surface-term)" } as MetaType;
+const TerminalGround = { ...termGround(TermBackground, true, "terminal"), dark: DarkTerminal };
 
 function SceneFrame({ scene }: { scene: Scene }) {
     const blockId = blockOf(scene);
@@ -457,7 +473,19 @@ function SceneFrame({ scene }: { scene: Scene }) {
             looks.refuse(blockId, scene.refusal);
         }
     }, [scene, blockId]);
-    const ground = termGround(TermBackground, true, state.displayed);
+    const { pour } = useLookChanges(blockId, state.displayed);
+    const typed = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+        const giveFocus = () => {
+            if (!focusConversation(blockId)) {
+                typed.current?.focus();
+            }
+            return true;
+        };
+        registerBlockComponentModel(blockId, { viewModel: { giveFocus } } as unknown as BlockComponentModel);
+        return () => unregisterBlockComponentModel(blockId);
+    }, [blockId]);
+    const ground = termGround(TermBackground, true, groundLook(state.displayed, pour));
     return (
         <div className="flex flex-col gap-1.5">
             <div className="text-12 text-secondary">{scene.title}</div>
@@ -491,17 +519,34 @@ function SceneFrame({ scene }: { scene: Scene }) {
                                 className="view-term term-mode-term"
                                 style={ground.style}
                                 data-mt-term-ground={ground.style != null || undefined}
-                                data-mt-dark-surface={
-                                    (ground.style != null && query.get("theme") === "light") || undefined
-                                }
+                                data-mt-dark-surface={(ground.style != null && DarkTerminal) || undefined}
                                 data-testid="look-term-view"
                             >
                                 <TermStageView
                                     covered={state.displayed === "conversation"}
+                                    pour={pour}
+                                    ground={
+                                        <PourGroundView
+                                            ground={TerminalGround}
+                                            leaving={leavingLook(pour) === "terminal"}
+                                        />
+                                    }
+                                    canvas={<PourCanvas blockId={blockId} pour={pour} />}
                                     className="font-mono text-12 text-secondary"
                                     testId="look-term-element"
                                     terminal={
-                                        <div className="flex flex-col">
+                                        <div
+                                            className="flex grow flex-col text-secondary"
+                                            // Its lines have the terminal's own colours, whatever the panel stands on.
+                                            data-mt-dark-surface={DarkTerminal || undefined}
+                                            onClick={() => typed.current?.focus()}
+                                        >
+                                            <textarea
+                                                ref={typed}
+                                                className="absolute size-px opacity-0"
+                                                aria-label={say("Terminal input", "Saisie du terminal")}
+                                                data-testid="look-term-input"
+                                            />
                                             {TerminalLines.map((line, i) => (
                                                 <div key={i} className="whitespace-pre">
                                                     {line}
@@ -513,6 +558,7 @@ function SceneFrame({ scene }: { scene: Scene }) {
                                     <ConversationLayerView
                                         displayed={state.displayed}
                                         showing={true}
+                                        leaving={leavingLook(pour) === "conversation"}
                                         blockId={blockId}
                                         banner={state.banner}
                                         onRefuse={(reason) => looks.refuse(blockId, reason)}

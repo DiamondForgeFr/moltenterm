@@ -18,7 +18,10 @@ import { isShowing } from "../tab-activity-model";
 import { panelActivityAtom } from "../view360/offcarpet-model";
 import { LookBanner } from "./look-banner";
 import { focusFrontSide, handOverFocus, registerConversationFocus, takePendingFocus } from "./look-focus";
-import { LookReason } from "./look-model";
+import { Look, LookReason } from "./look-model";
+import { leavingLook, LookPours, Pour } from "./look-pour";
+import { PourCanvas, PourGround } from "./look-pour-view";
+import "./look-pour.css";
 import { LookStore } from "./look-store";
 import { useLook } from "./look-switch";
 import "./look.css";
@@ -58,9 +61,10 @@ export function ConversationLayerView({
     onChoose,
     onRetry,
     onDismiss,
+    leaving = false,
     children,
 }: {
-    displayed: "terminal" | "conversation";
+    displayed: Look;
     // The panel is on screen: a conversation that is not looked at holds no lease and reads nothing.
     showing: boolean;
     blockId: string;
@@ -69,6 +73,9 @@ export function ConversationLayerView({
     onChoose: () => void;
     onRetry: () => void;
     onDismiss: () => void;
+    // The terminal is in front and the lava still uncovers it (#3171): the conversation is drawn until it has poured, and
+    // takes no key and no click.
+    leaving?: boolean;
     // What is drawn in place of the host: the preview server draws the view on invented sessions.
     children?: ReactNode;
 }) {
@@ -94,11 +101,13 @@ export function ConversationLayerView({
     );
     return (
         <>
-            {displayed === "conversation" ? (
+            {displayed === "conversation" || leaving ? (
                 <div
                     ref={root}
                     className="mt-conv-layer"
                     tabIndex={-1}
+                    inert={leaving}
+                    data-pour-leaving={leaving ? "" : undefined}
                     data-conv-focus=""
                     data-testid="conversation-layer"
                 >
@@ -112,33 +121,63 @@ export function ConversationLayerView({
     );
 }
 
-export function ConversationLayer({ blockId }: { blockId: string }) {
-    const state = useLook(blockId);
+// What follows a change of look: the keyboard goes to the side that comes in front, and the change pours when the developer
+// made it on a panel that shows. Returns the pour that plays, null when none does.
+export function useLookChanges(blockId: string, displayed: Look): { showing: boolean; pour: Pour } {
     const store = LookStore.getInstance();
-    const activity = useAtomValue(panelActivityAtom(blockId));
+    const pours = LookPours.getInstance();
+    const pour = useAtomValue(pours.pourAtom(blockId));
+    const showing = isShowing(useAtomValue(panelActivityAtom(blockId)));
     const first = useRef(true);
     useEffect(() => {
         // Heard as the look changes, before the page changes with it, while the focus is still where it was.
         let shown = store.state(blockId).displayed;
-        return globalStore.sub(store.stateAtom(blockId), () => {
-            const next = store.state(blockId).displayed;
-            handOverFocus(blockId, shown, next);
-            shown = next;
+        const stop = globalStore.sub(store.stateAtom(blockId), () => {
+            const next = store.state(blockId);
+            if (next.displayed === shown) {
+                // The conversation asked for cannot show: if it comes later, it comes by itself.
+                if (next.banner != null) {
+                    pours.forgetAsk(blockId);
+                }
+                return;
+            }
+            handOverFocus(blockId, shown, next.displayed);
+            pours.changed(blockId, next.displayed, isShowing(globalStore.get(panelActivityAtom(blockId))));
+            shown = next.displayed;
         });
-    }, [store, blockId]);
+        return () => {
+            stop();
+            pours.forget(blockId);
+        };
+    }, [store, pours, blockId]);
+    useEffect(() => {
+        if (!showing) {
+            pours.end(blockId);
+        } else if (displayed === "conversation") {
+            pours.prepare();
+        }
+    }, [pours, blockId, showing, displayed]);
     useEffect(() => {
         if (first.current) {
             first.current = false;
             return;
         }
-        if (takePendingFocus(blockId, state.displayed)) {
+        if (takePendingFocus(blockId, displayed)) {
             focusFrontSide(blockId);
         }
-    }, [blockId, state.displayed]);
+    }, [blockId, displayed]);
+    return { showing, pour };
+}
+
+export function ConversationLayer({ blockId }: { blockId: string }) {
+    const state = useLook(blockId);
+    const store = LookStore.getInstance();
+    const { showing, pour } = useLookChanges(blockId, state.displayed);
     return (
         <ConversationLayerView
             displayed={state.displayed}
-            showing={isShowing(activity)}
+            showing={showing}
+            leaving={leavingLook(pour) === "conversation"}
             blockId={blockId}
             banner={state.banner}
             onRefuse={(reason) => store.refuse(blockId, reason)}
@@ -175,8 +214,13 @@ export function useTermKeyboard(blockId: string, termRef: RefObject<HTMLElement>
 // The stage the terminal and the conversation share. The terminal's element is in it in both looks, never behind a
 // condition and never display: none, which the resize observer would measure as zero and send to the shell: while the
 // conversation is in front it is hidden with visibility (look.css) and inert, so no key or click reaches it.
+//
+// While a change of look pours (#3171), both show: the terminal that leaves is inert at once and hidden once the lava has poured.
 export function TermStageView({
     covered,
+    pour,
+    ground,
+    canvas,
     connectRef,
     className,
     testId,
@@ -185,6 +229,10 @@ export function TermStageView({
     children,
 }: {
     covered: boolean;
+    pour?: Pour;
+    // What the terminal stands on while both views show, and the canvas of the pour: drawn only then.
+    ground?: ReactNode;
+    canvas?: ReactNode;
     connectRef?: RefObject<HTMLDivElement>;
     className?: string;
     testId?: string;
@@ -193,13 +241,17 @@ export function TermStageView({
     terminal?: ReactNode;
     children?: ReactNode;
 }) {
+    const leaves = leavingLook(pour);
+    const terminalLeaves = leaves === "terminal";
     return (
         <div className="term-stage">
+            {leaves != null ? ground : null}
             <div
                 className={cn("term-connectelem", className)}
                 ref={connectRef}
                 data-testid={testId}
-                data-covered={covered ? "" : undefined}
+                data-covered={covered && !terminalLeaves ? "" : undefined}
+                data-pour-leaving={terminalLeaves ? "" : undefined}
                 inert={covered}
                 onFocus={keyboard?.onFocus}
                 onBlur={keyboard?.onBlur}
@@ -207,6 +259,7 @@ export function TermStageView({
                 {terminal}
             </div>
             {children}
+            {pour != null ? canvas : null}
         </div>
     );
 }
@@ -221,8 +274,16 @@ export function TermStage({
     connectRef: RefObject<HTMLDivElement>;
 }) {
     const keyboard = useTermKeyboard(blockId, connectRef);
+    const pour = useAtomValue(LookPours.getInstance().pourAtom(blockId));
     return (
-        <TermStageView covered={covered} connectRef={connectRef} keyboard={keyboard}>
+        <TermStageView
+            covered={covered}
+            pour={pour}
+            ground={<PourGround blockId={blockId} leaving={leavingLook(pour) === "terminal"} />}
+            canvas={<PourCanvas blockId={blockId} pour={pour} />}
+            connectRef={connectRef}
+            keyboard={keyboard}
+        >
             <ConversationLayer blockId={blockId} />
         </TermStageView>
     );

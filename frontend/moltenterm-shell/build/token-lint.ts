@@ -105,6 +105,8 @@ export const ColourDataFiles: Record<string, string> = {
         "the colours of Brokk's thought in 3D: WebGL reads no CSS token, and its plates take the same table (#2246)",
     "moltenterm-shell/brainstorm/brainstorm-scene.ts":
         "the canvas gradient of the forge glow in Brokk's 3D scene: a canvas reads no CSS token (#2246)",
+    "moltenterm-shell/conversation/pour/pour-colours.ts":
+        "the lava and the steam of a change of look: a lit scene painted on a canvas, which reads no CSS token (#3171)",
     "moltenterm-onboarding/onboarding-project-model.ts": "the workspace colours offered at onboarding",
 };
 

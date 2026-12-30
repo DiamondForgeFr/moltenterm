@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { ConversationLayerView, dismissLook, TermStageView } from "./conversation-layer";
 import { LookReason } from "./look-model";
+import { Pour } from "./look-pour";
 
 vi.mock("@/app/store/global", () => ({
     getBlockMetaKeyAtom: vi.fn(),
@@ -230,6 +231,63 @@ describe("the stage the terminal's view draws", () => {
         expect(html.startsWith('<div class="term-stage">')).toBe(true);
         expect(html.indexOf("term-connectelem")).toBeLessThan(html.indexOf("conversation-layer"));
         expect(stage(false)).not.toContain("conversation-layer");
+    });
+});
+
+// While a change of look pours (FR-CONV-008, #3171, AC-3) both views are drawn, and only the one asked for takes keys and clicks.
+describe("the stage while a change of look pours", () => {
+    const stage = (covered: boolean, pour: Pour) =>
+        renderToStaticMarkup(
+            <TermStageView
+                covered={covered}
+                pour={pour}
+                ground={<i data-testid="ground" />}
+                canvas={<canvas data-testid="look-pour" />}
+            />
+        );
+    const pour = (to: Pour["to"], poured = false): Pour => ({ id: 1, to, poured });
+    const terminal = (html: string) => html.match(/<div class="term-connectelem[^>]*>/)[0];
+
+    it("draws the terminal that leaves, on its ground, but takes its keys at once", () => {
+        const html = stage(true, pour("conversation"));
+        expect(terminal(html)).toContain('inert=""');
+        expect(terminal(html)).toContain("data-pour-leaving");
+        expect(terminal(html)).not.toContain("data-covered");
+        expect(html.indexOf('data-testid="ground"')).toBeLessThan(html.indexOf("term-connectelem"));
+    });
+
+    it("hides the terminal once the lava has poured, while the steam goes", () => {
+        const html = stage(true, pour("conversation", true));
+        expect(terminal(html)).toContain("data-covered");
+        expect(terminal(html)).not.toContain("data-pour-leaving");
+        expect(html).not.toContain('data-testid="ground"');
+        expect(html).toContain('data-testid="look-pour"');
+    });
+
+    it("gives the terminal that comes its keys at once", () => {
+        const html = stage(false, pour("terminal"));
+        expect(terminal(html)).toBe('<div class="term-connectelem">');
+    });
+
+    it("draws the conversation that leaves, inert, over it", () => {
+        const html = draw({ displayed: "terminal", leaving: true });
+        expect(html).toMatch(/class="mt-conv-layer"[^>]*inert=""[^>]*data-pour-leaving/);
+        expect(html).toContain('data-testid="conversation-host"');
+        expect(draw({ displayed: "conversation" })).not.toMatch(/inert|data-pour-leaving/);
+    });
+
+    it("holds no canvas and no ground when nothing pours", () => {
+        expect(stage(true, null)).not.toMatch(/look-pour|ground/);
+        expect(stage(false, null)).not.toMatch(/look-pour|ground/);
+    });
+
+    it("lets every click through the canvas and what leaves", () => {
+        const css = readFileSync(new URL("./look-pour.css", import.meta.url), "utf8");
+        for (const selector of [".term-stage > [data-pour-leaving] {", ".mt-pour-canvas {"]) {
+            const start = css.indexOf(selector);
+            expect(start, selector).toBeGreaterThan(-1);
+            expect(css.slice(start, css.indexOf("}", start))).toContain("pointer-events: none");
+        }
     });
 });
 

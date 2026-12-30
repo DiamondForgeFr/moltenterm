@@ -10,6 +10,7 @@ import { isMacOS } from "@/util/platformutil";
 import { formatShortcutById } from "../shortcuts/format";
 import { findShortcut } from "../shortcuts/registry";
 import { conversationInFront, focusedBlockId, focusLook } from "./look-focus";
+import { LookPours } from "./look-pour";
 import { LookStore } from "./look-store";
 
 export function conversationToggleShortcutId(mac = isMacOS()): string {
@@ -40,6 +41,7 @@ export function toggleFocusedLook(blockId: string = focusedBlockId()): boolean {
     if (next == null) {
         return false;
     }
+    LookPours.getInstance().ask(blockId, next);
     void store.choose(blockId, next);
     focusLook(blockId, next);
     return true;

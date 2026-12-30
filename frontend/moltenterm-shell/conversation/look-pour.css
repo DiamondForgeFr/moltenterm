@@ -1,0 +1,49 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* A change of look that pours (FR-CONV-008, #3171). The view that leaves stands over the one asked for and is cut along the
+   lava's edge (pour/pour-play.ts); it takes no click, so each lands on the view asked for, all over the panel. The
+   conversation's layer is at 1 (look.css): the terminal and its ground go over it to leave, and stay under it to come. */
+
+.term-stage > [data-pour-leaving] {
+    pointer-events: none;
+}
+
+.mt-conv-layer[data-pour-leaving] {
+    border-radius: 0 0 var(--mt-panel-radius) var(--mt-panel-radius);
+    background-color: var(--mt-surface-1);
+}
+
+.mt-pour-ground {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: 0 0 var(--mt-panel-radius) var(--mt-panel-radius);
+    background-color: var(--mt-surface-0);
+    background-image: linear-gradient(var(--mt-term-ground, transparent), var(--mt-term-ground, transparent));
+    pointer-events: none;
+}
+
+.mt-light .mt-pour-ground[data-mt-dark-surface] {
+    background-color: var(--mt-surface-term);
+}
+
+.mt-pour-ground + .term-connectelem {
+    position: relative;
+    z-index: 0;
+}
+
+.mt-pour-ground[data-pour-leaving],
+.mt-pour-ground + .term-connectelem[data-pour-leaving] {
+    z-index: 2;
+}
+
+.mt-pour-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    border-radius: 0 0 var(--mt-panel-radius) var(--mt-panel-radius);
+    pointer-events: none;
+}

@@ -16,6 +16,7 @@ import { NamedSegment, SegmentedControl } from "../suite/controls";
 import { focusLook } from "./look-focus";
 import { conversationToggleKeys } from "./look-keys";
 import { Look, LookState } from "./look-model";
+import { LookPours } from "./look-pour";
 import { LookStore } from "./look-store";
 import "./look.css";
 
@@ -117,6 +118,7 @@ export function chooseOnSwitch(
     switchHasKeyboard: boolean,
     store: Pick<LookStore, "choose"> = LookStore.getInstance()
 ) {
+    LookPours.getInstance().ask(blockId, look);
     void store.choose(blockId, look);
     if (!switchHasKeyboard) {
         focusLook(blockId, look);
