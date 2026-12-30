@@ -25,7 +25,14 @@ import { DurableSession, endRunningNote, SessionEndResult } from "./sessions-mod
 export const AgentRestartRoute = "molten:termupdate";
 export const AgentRestartCommand = "moltenagentrestart";
 
-export type AgentRestartRequest = { blockid: string; agent?: string; mode?: string };
+// careful, confirmed: the Context block's restart (#3041), which refuses or asks before anything the agent runs or holds is lost.
+export type AgentRestartRequest = {
+    blockid: string;
+    agent?: string;
+    mode?: string;
+    careful?: boolean;
+    confirmed?: boolean;
+};
 
 export type AgentRestartOutcome = {
     status: string;
@@ -36,6 +43,8 @@ export type AgentRestartOutcome = {
     program?: string;
     command?: string;
     guessed?: boolean;
+    // The conversation held nothing to pick up yet: the agent started a new one.
+    fresh?: boolean;
 };
 
 export type BulkAction = "end" | "restart" | "send";

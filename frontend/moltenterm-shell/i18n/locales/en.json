@@ -2563,8 +2563,8 @@
             "commandMenu": "Menu",
             "commandScopeProject": "Project",
             "commandScopeUser": "Yours",
-            "contextLabel": "Context used: {percent} %. Opens the companion.",
-            "contextOpen": "How much of its context the agent uses. Opens the companion.",
+            "contextLabel": "Context used: {percent} %. See what fills it.",
+            "contextOpen": "How much of its context the agent uses. See what fills it.",
             "contextWord": "Context",
             "contextFigure": "{percent} %"
         },
@@ -2794,6 +2794,113 @@
             "showAll": "Show all",
             "showAllMore": "Show all · {count} more",
             "showLess": "Show less"
+        },
+        "context": {
+            "title": "Context",
+            "label": "{name}'s context",
+            "unavailable": "MoltenTerm could not read this agent's context.",
+            "used": "used",
+            "left": "{percent} % left",
+            "percent": "{percent} %",
+            "percentLess": "< 1 %",
+            "tokens": "{n} tokens",
+            "tokensK": "{n}k tokens",
+            "totalUnknown": "The agent has not said yet how full it is.",
+            "totalUntold": "How full it is: not told",
+            "untold": {
+                "all": "{name} tells nothing of its context.",
+                "files": "{name} only tells how full its context is, not the room each part takes nor the files it reads. Only the skills you name yourself are marked as used.",
+                "total": "{name} tells neither how full its context is nor the room each part takes."
+            },
+            "value": {
+                "untold": "not told",
+                "unmeasured": "not asked yet",
+                "inconversation": "in the conversation"
+            },
+            "row": {
+                "conversation": "Conversation",
+                "files": "Files read",
+                "instructions": "Instructions",
+                "skills": "Skills",
+                "servers": "MCP servers",
+                "own": "The agent itself"
+            },
+            "count": {
+                "files": {
+                    "one": "{count} file",
+                    "other": "{count} files"
+                },
+                "on": "{on} of {total}"
+            },
+            "readsBefore": {
+                "one": "{count} more file was read before the last summary.",
+                "other": "{count} more files were read before the last summary."
+            },
+            "online": "Servers of your online {name} account show here once the agent uses them.",
+            "openSkill": "Open the skill",
+            "seeTools": "See its tools",
+            "toolsUsed": {
+                "one": "{count} tool used",
+                "other": "{count} tools used"
+            },
+            "toolsNone": "no tool used yet",
+            "part": {
+                "used": "used",
+                "goesoff": "goes off at the next start",
+                "comeson": "comes on at the next start",
+                "off": "off for this agent",
+                "kept": "Still on: {reason}"
+            },
+            "noswitch": {
+                "plugin": "From the {plugin} plugin: {name} has no way to turn this one skill off",
+                "config": "Off in your own {name} configuration",
+                "approval": "Waits for your approval in {name}",
+                "name": "{name} cannot be given this name",
+                "unlisted": "Used, but in none of {name}'s files here"
+            },
+            "whynot": {
+                "agent": "{name} has no way to start without one of its skills or servers, so there is nothing to turn off here.",
+                "launcher": "MoltenTerm did not start this agent itself, so it cannot turn a skill or a server off for it.",
+                "stepaside": "MoltenTerm left this start as it was typed ({reason}), so it cannot turn a skill or a server off."
+            },
+            "rooms": {
+                "ask": "{name} tells the room of each part when it is asked.",
+                "at": "Room counted {ago}",
+                "busy": "{name} counts…",
+                "button": "Ask",
+                "again": "Ask again",
+                "tip": "Types {name}'s own command in its terminal. The answer joins the conversation and takes a little room too."
+            },
+            "waiting": {
+                "one": "{count} change waits for {name}'s next start.",
+                "other": "{count} changes wait for {name}'s next start."
+            },
+            "restart": "Restart and resume",
+            "restartTip": "The agent starts again with its usual settings and opens the same conversation.",
+            "restarting": "{name} restarts…",
+            "restartAnyway": "Restart anyway",
+            "undo": "Undo",
+            "said": {
+                "restarted": "{name} restarted and resumed the conversation.",
+                "compacted": "The conversation is summarised.",
+                "cleared": "{name} starts an empty conversation. The previous one stays in the history.",
+                "noreport": "{name} gave no report MoltenTerm can read. Look at its terminal.",
+                "nocompact": "{name} has not said that it summarised the conversation. Look at its terminal.",
+                "unreachable": "MoltenTerm could not reach this terminal."
+            },
+            "make": {
+                "title": "Make room",
+                "compactText": "Summarise the conversation and go on",
+                "compact": "Compact",
+                "compacting": "{name} summarises the conversation…",
+                "clearText": "Start an empty conversation",
+                "clear": "Start over",
+                "clearing": "{name} starts an empty conversation…",
+                "clearAsk": "Empty the conversation? You can resume it later from the history.",
+                "clearYes": "Empty it",
+                "clearNo": "Keep it",
+                "none": "MoltenTerm knows no command of {name} that summarises or empties the conversation."
+            }
         },
         "arrange": {
             "open": "Arrange the companion",
@@ -14027,6 +14134,12 @@
                 "agentheld": "{agent} is still running: its prompt holds text that was not sent, and MoltenTerm left it there. Send or delete it, then restart it with the current settings.",
                 "noinput": "MoltenTerm could not type in this terminal, so {agent} kept running. Show its pane once, then restart it with the current settings.",
                 "shellkept": "{agent} exited, but {program} now runs in the terminal, so its shell was kept. Finish it, restart it with the current settings, then start {agent} with: {command}",
+                "unsuresession": "MoltenTerm cannot tell which conversation {agent} has here, so it does not restart it: the conversation could be lost.",
+                "subagents": "{agent} has sub-agents at work ({count}): they would stop with it. Restart it once they end.",
+                "commands": "{agent} left commands running in the background ({count}): they would stop with it. Restart it once they end.",
+                "services": "The services {agent} left running ({count}) will stop with it.",
+                "servicesdraft": "The services {agent} left running ({count}) will stop with it, and an unsent message in its terminal will be cleared.",
+                "donefresh": "Restarted. {agent} had nothing to resume yet ({command}).",
                 "done": "Restarted. {agent} resumes its session ({command}).",
                 "doneguessed": "Restarted. MoltenTerm could not tell which {agent} session ran here, so {agent} reopens its most recent one in this folder ({command})."
             }
@@ -14630,7 +14743,11 @@
             "nocompanionfor": "There is no companion for {agent}.",
             "answergone": "This answer is no longer kept.",
             "nofilechange": "This file was not changed in the session.",
-            "noimage": "This image is not in the session's transcript."
+            "noimage": "This image is not in the session's transcript.",
+            "context": {
+                "nopart": "{name} cannot be turned off for this agent.",
+                "notkept": "The change could not be kept: {detail}"
+            }
         },
         "conversation": {
             "noagent": "No agent runs in this terminal.",
@@ -14672,6 +14789,10 @@
                 "managedhooksonlyin": "your organization's {where} allows only its own hooks",
                 "reviewsession": "a review session is read-only: coffee mode never answers its requests",
                 "alreadyyours": "already yours, in {where}",
+                "offownflag": "you passed your own {flag}: it runs as you set it",
+                "offmanaged": "your organization's settings keep it on",
+                "offgone": "it is no longer in the agent's configuration",
+                "turnedoff": "turned off for this agent",
                 "alreadyyoursflag": "already yours, in your {flag}",
                 "alreadyyoursadddir": "already yours, in your --add-dir",
                 "projectrepogone": "the project's repository {repo} was not found",

@@ -1,0 +1,344 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The companion's Context block (#3041, companion-context.tsx): what is the block's own, laid on the suite's block and its rows.
+   Flat inside: a hairline between the parts, and a part's own list on the text column of its name. */
+
+.mt-cctx {
+    outline: 0;
+}
+
+/* The figure of the message field brought the block into view: its line takes the action colour for a moment. */
+.mt-cctx[data-lit] {
+    --df-rule-color: var(--mt-action);
+}
+
+.mt-cctx-body {
+    gap: 12px;
+}
+
+/* ── How full it is ────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.mt-cctx-total {
+    margin: 0;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+}
+
+.mt-cctx-total-none {
+    color: var(--mt-text-3);
+}
+
+.mt-cctx-total-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.mt-cctx-figure {
+    font-size: var(--mt-text-20);
+    font-weight: var(--mt-weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-cctx-left {
+    margin-left: auto;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-cctx-gauge,
+.mt-cctx-bar {
+    overflow: hidden;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--mt-veil) 11%, transparent);
+}
+
+.mt-cctx-gauge {
+    height: 4px;
+    margin-top: 8px;
+}
+
+.mt-cctx-gauge > i,
+.mt-cctx-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--mt-text-2);
+    transition: width var(--mt-duration-slow) var(--mt-ease);
+}
+
+.mt-cctx-gauge[data-tone="warning"] > i {
+    background: var(--mt-state-warning);
+}
+
+.mt-cctx-gauge[data-tone="danger"] > i {
+    background: var(--mt-state-blocked);
+}
+
+/* ── The parts ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.mt-cctx-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
+    padding: 4px var(--mt-companion-inset) 4px 8px;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    text-align: left;
+}
+
+button.mt-cctx-row {
+    cursor: pointer;
+}
+
+button.mt-cctx-row:hover {
+    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
+}
+
+button.mt-cctx-row:focus-visible,
+.mt-cctx-name:focus-visible {
+    outline: 2px solid var(--mt-focus);
+    outline-offset: -2px;
+}
+
+.mt-cctx-chevron {
+    display: inline-flex;
+    flex: none;
+    width: 14px;
+    color: var(--mt-text-3);
+}
+
+.mt-cctx-chevron > svg {
+    width: 14px;
+    height: 14px;
+}
+
+.mt-cctx-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-cctx-count {
+    margin-left: 6px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-cctx-room {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.mt-cctx-bar {
+    flex: none;
+    width: 44px;
+    height: 3px;
+}
+
+.mt-cctx-bar > i {
+    background: var(--mt-text-3);
+}
+
+.mt-cctx-value {
+    min-width: 36px;
+    font-size: var(--mt-text-12);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.mt-cctx-value-none {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    white-space: nowrap;
+}
+
+/* ── What a part holds ─────────────────────────────────────────────────────────────────────────────────────────── */
+
+.mt-cctx-list {
+    padding-bottom: 6px;
+}
+
+.mt-cctx-list ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mt-cctx-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 3px var(--mt-companion-inset) 3px 28px;
+    font-size: var(--mt-text-12);
+}
+
+.mt-cctx-item-part {
+    flex-wrap: wrap;
+    min-height: 34px;
+}
+
+/* The switch's own button is wider than its track: the track stands on the figures' column. */
+.mt-cctx-item-part > .df-switch-btn {
+    margin-right: -4px;
+}
+
+.mt-cctx-item-text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+}
+
+.mt-cctx-item-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.mt-cctx-name {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-medium);
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+button.mt-cctx-name {
+    cursor: pointer;
+}
+
+button.mt-cctx-name:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.mt-cctx-item[data-off] .mt-cctx-name {
+    color: var(--mt-text-3);
+}
+
+.mt-cctx-item-line {
+    overflow: hidden;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-cctx-item-line[data-tone="soon"],
+.mt-cctx-item-line[data-tone="kept"] {
+    color: var(--mt-state-warning);
+}
+
+/* A change that waits, why a choice was not applied and why there is none to make are read whole. */
+.mt-cctx-item-line[data-tone] {
+    white-space: normal;
+}
+
+.mt-cctx-item-room {
+    flex: none;
+    margin-left: auto;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.mt-cctx-path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--mt-text-2);
+    font-family: var(--font-mono, monospace);
+    font-size: var(--mt-text-12);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-cctx-tools {
+    flex: 1 0 100%;
+}
+
+.mt-cctx-tools > li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 22px;
+}
+
+.mt-cctx-tools .mt-cctx-path {
+    font-size: var(--mt-text-11);
+}
+
+.mt-cctx-more {
+    margin-left: 28px;
+}
+
+.mt-cctx-list-note {
+    margin: 0;
+    padding: 4px var(--mt-companion-inset) 2px 28px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    line-height: 1.4;
+}
+
+/* ── What the block says and does ──────────────────────────────────────────────────────────────────────────────── */
+
+.mt-cctx-say {
+    margin: 0;
+    padding: 8px var(--mt-companion-inset);
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    line-height: 1.45;
+}
+
+.mt-cctx-act,
+.mt-cctx-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.mt-cctx-act {
+    min-height: 34px;
+    box-sizing: border-box;
+    padding: 5px var(--mt-companion-inset);
+}
+
+.mt-cctx-act > p,
+.mt-cctx-note > p {
+    flex: 1 1 120px;
+    min-width: 0;
+    margin: 0;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    line-height: 1.4;
+}
+
+.mt-cctx-make {
+    padding-bottom: 6px;
+}
+
+.mt-cctx-make-head {
+    padding: 10px var(--mt-companion-inset) 4px;
+}

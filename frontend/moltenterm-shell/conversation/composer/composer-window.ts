@@ -188,8 +188,8 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         },
         // The switch's own choice, loaded when it is first needed: it holds the terminal's focus routines.
         gotoTerminal: () => void import("../look-switch").then((m) => m.chooseOnSwitch(blockId, "terminal", false)),
-        // The companion of this terminal, where what fills the context is shown (#3041). Loaded with the click.
-        showContext: () => void import("../../companion/companion-open").then((m) => m.showCompanion(blockId)),
+        // What fills the context: the Context block of this terminal's companion (#3041). Loaded with the click.
+        showContext: () => void import("../../companion/companion-open").then((m) => m.showContext(blockId)),
         // The gate's copy of this window, read from the windows-only route (companion-permit-store.ts).
         request: atom((get) => askOfBlock(get(PermitModel.getInstance().stateAtom), blockId)),
         answer: (request, decision, picks) => PermitModel.getInstance().answer(request, decision, picks),

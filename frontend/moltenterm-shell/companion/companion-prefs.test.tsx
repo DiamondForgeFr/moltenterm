@@ -89,7 +89,7 @@ describe("the companion's saved layout (#2395)", () => {
         expect(prefs.filesopen).toBe(true);
         expect(prefs.layout.map((p) => p.id)).toEqual(arranged.map((p) => p.id));
         expect(prefs.layout.find((p) => p.id === "answer")).toEqual({ id: "answer", span: "flow", hidden: true });
-        expect(shown()).toBe("files,permission,tasks,agents,resources,usage,topics,answer!,task");
+        expect(shown()).toBe("files,permission,tasks,agents,resources,usage,context,topics,answer!,task");
         await settleWrites();
     });
 
@@ -102,7 +102,7 @@ describe("the companion's saved layout (#2395)", () => {
         globalStore.set(metaAtom(), { [CompanionPrefsMetaKey]: { layout: arranged } });
         saveCompanionLayout(arranged);
         expect(setMeta).toHaveBeenCalledTimes(1);
-        expect(shown()).toBe("files,permission,tasks,agents,resources,usage,topics,answer,task");
+        expect(shown()).toBe("files,permission,tasks,agents,resources,usage,context,topics,answer,task");
         globalStore.set(metaAtom(), {});
     });
 
@@ -110,7 +110,7 @@ describe("the companion's saved layout (#2395)", () => {
         const topics = DefaultCompanionLayout.findIndex((p) => p.id === "topics");
         const arranged = setSectionHidden(moveSection(DefaultCompanionLayout, topics, 0), "files", true);
         globalStore.set(metaAtom(), { [CompanionPrefsMetaKey]: { filesopen: false, layout: arranged } });
-        expect(shown()).toBe("topics,permission,tasks,agents,resources,usage,answer,task,files!");
+        expect(shown()).toBe("topics,permission,tasks,agents,resources,usage,context,answer,task,files!");
         globalStore.set(metaAtom(), {});
     });
 
@@ -138,7 +138,7 @@ describe("the companion's saved layout (#2395)", () => {
                 ],
             },
         });
-        expect(shown()).toBe("files,tasks,permission,agents,resources,usage,topics,answer,task");
+        expect(shown()).toBe("files,tasks,permission,agents,resources,usage,context,topics,answer,task");
         globalStore.set(metaAtom(), {});
     });
 
@@ -157,7 +157,7 @@ describe("the companion's saved layout (#2395)", () => {
                 ],
             },
         });
-        expect(shown()).toBe("files,agents,resources,answer!,usage,topics,task,tasks,permission");
+        expect(shown()).toBe("files,agents,resources,answer!,usage,context,topics,task,tasks,permission");
         globalStore.set(metaAtom(), {});
     });
 });

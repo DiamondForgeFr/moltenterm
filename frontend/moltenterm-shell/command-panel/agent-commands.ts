@@ -101,6 +101,9 @@ export const ModelAction = "model";
 // Claude Code's typed reconnect of MoltenTerm's browser server (#2724), used by the browser's share menu; not a row of
 // the command panel.
 export const McpReconnectAction = "mcpreconnect";
+// Claude Code's own report of the room each part of its context takes (#3041), asked by the companion's Context block; not a
+// row of the command panel.
+export const ContextAction = "context";
 
 export type AgentCommandDef = {
     action: string;

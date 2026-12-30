@@ -18,6 +18,7 @@ export const CompanionSectionIds = [
     "task",
     "files",
     "resources",
+    "context",
 ] as const;
 
 export type CompanionSectionId = (typeof CompanionSectionIds)[number];
@@ -56,6 +57,7 @@ export const DefaultCompanionLayout: CompanionLayout = [
     { id: "agents", span: "flow" },
     { id: "resources", span: "flow" },
     { id: "usage", span: "flow" },
+    { id: "context", span: "flow" },
     { id: "topics", span: "flow" },
     { id: "answer", span: "flow" },
     { id: "task", span: "flow" },
@@ -155,8 +157,12 @@ export function normalizeLayout(layout: readonly StoredPlacement[]): CompanionLa
 
 // The sections added after the first layouts were stored, and the section each follows in the defaults. A layout saved before
 // one existed gets it right after that section, wherever the developer moved it, not at the bottom (the Resources block comes
-// after the agents at work, #2769). A section that is not listed takes its place in the order of the defaults, at the end.
-const FollowsInDefaults: Partial<Record<CompanionSectionId, CompanionSectionId>> = { resources: "agents" };
+// after the agents at work, #2769; the Context block after the plan usage, #3041). A section that is not listed takes its place
+// in the order of the defaults, at the end.
+const FollowsInDefaults: Partial<Record<CompanionSectionId, CompanionSectionId>> = {
+    resources: "agents",
+    context: "usage",
+};
 
 function defaultPlace(layout: readonly SectionPlacement[], id: CompanionSectionId): number {
     const follows = FollowsInDefaults[id];

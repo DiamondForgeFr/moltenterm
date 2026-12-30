@@ -18,4 +18,5 @@ export const SectionTiles: Record<CompanionSectionId, React.ReactNode> = {
     task: <ClipboardCheck strokeWidth={2} aria-hidden />,
     files: <FolderGit2 strokeWidth={2} aria-hidden />,
     resources: <Cpu strokeWidth={2} aria-hidden />,
+    context: <Gauge strokeWidth={2} aria-hidden />,
 };

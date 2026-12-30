@@ -599,8 +599,8 @@ describe("the foot of the field: the context at the left, the controls at the ri
         const { model } = makeModel();
         const html = drawWith(model, Shown({ context: { percent: 38 } }));
         const button = /<button[^>]*data-testid="composer-context"[^>]*>/.exec(html)?.[0] ?? "";
-        expect(button).toContain('aria-label="Context used: 38 %. Opens the companion."');
-        expect(button).toContain('data-tip="How much of its context the agent uses. Opens the companion."');
+        expect(button).toContain('aria-label="Context used: 38 %. See what fills it."');
+        expect(button).toContain('data-tip="How much of its context the agent uses. See what fills it."');
         expect(button).toContain('data-percent="38"');
         expect(html).toContain("Context </span>38 %</span>");
         expect(html.indexOf('data-testid="composer-context"')).toBeLessThan(html.indexOf("mt-composer-spacer"));
@@ -858,7 +858,7 @@ describe("in French", () => {
         const { model } = makeModel();
         withPictures(model);
         const html = drawWith(model, Shown({ context: { percent: 38 } }));
-        expect(html).toContain('aria-label="Contexte utilisé\u00a0: 38\u00a0%. Ouvre le compagnon."');
+        expect(html).toContain('aria-label="Contexte utilisé\u00a0: 38\u00a0%. Voir ce qui le remplit."');
         expect(html).toContain("Contexte </span>38\u00a0%</span>");
         expect(html).toContain('aria-label="Image 1"');
     });
