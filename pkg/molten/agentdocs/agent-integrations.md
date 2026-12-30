@@ -32,7 +32,9 @@ run them through `molten slot run` (`molten docs`, "heavy-work"). The `PreToolUs
 Code and in Codex: it hands the agent's `Bash` call back with `molten slot run --kind <tests|build|e2e> --` before each
 command it recognises (`go test`, `vitest` and `npx vitest`, `npm|pnpm|yarn|bun test` and `run test*`, `playwright test`,
 `task test*`, `build*`, `package*` and `perf*`) and, in a sub-agent, `--subagent <its id>`: the sub-agent's shell is its lead's,
-so only the hook can say which of them runs the command. Nothing else of the line changes, quotes, pipes, redirections and a
+so only the hook can say which of them runs the command. `molten slot run` then tells a run on one or two test files, which
+waits for no slot; when the shell expands a word of a test command (a variable, a glob), the hook adds `--queue` and the run
+takes its turn. Nothing else of the line changes, quotes, pipes, redirections and a
 `cd` that the agent's shell keeps for its next call included; a line the hook cannot read with certainty, a service
 (`npm run dev`, `vitest --watch`), `molten ci run` and a line that already runs `molten slot` are left as they are. Nothing is
 refused: `MOLTEN_SLOT_HOOK=context` in the agent's environment makes the hook ask the agent, in a line it reads, to run the

@@ -99,6 +99,8 @@ export type RunningRow = {
     over?: boolean;
     developer?: boolean;
     finishing?: boolean;
+    // A test run on one or two files, which takes no heavy-work slot (#3178).
+    small?: boolean;
 };
 
 export type QueueManagerSnapshot = {

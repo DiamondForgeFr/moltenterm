@@ -4,6 +4,7 @@
 package scheduler
 
 import (
+	"slices"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentqueue"
@@ -70,9 +71,9 @@ func (s *Scheduler) read() reading {
 		Slots:  RoomPlaces{Max: res.Slots.Max, Ceiling: res.Slots.Ceiling, InUse: res.Slots.InUse, Open: res.Slots.Open, Reason: res.Slots.Reason},
 		Agents: RoomAgents{Working: res.Agents.Working, Max: res.Agents.Max, Available: res.Agents.Available, Reason: roomAgentsWhy(res.Agents)},
 	}
-	for _, h := range res.Slots.Holders {
+	for _, h := range append(slices.Clone(res.Slots.Holders), res.Slots.Small.Running...) {
 		snap.Running = append(snap.Running, RunningRow{Id: h.Id, Kind: h.Kind, Dir: h.Dir, Ticket: h.Ticket, Agent: h.Agent, Branch: h.Branch,
-			Since: h.Since, Over: h.Over, Developer: h.Developer, Finishing: h.Finishing})
+			Since: h.Since, Over: h.Over, Developer: h.Developer, Finishing: h.Finishing, Small: h.Small})
 	}
 	for _, row := range aq.Launches {
 		switch row.State {

@@ -391,6 +391,19 @@ func TestEveryChangeWithinTheDebounceIsOneEvent(t *testing.T) {
 	}
 }
 
+// #3178: a small test run is listed as one, after the runs that hold a place, and takes none.
+func TestTheSnapshotListsASmallRunForWhatItIs(t *testing.T) {
+	t.Parallel()
+	b := makeBench(t, 1)
+	b.view.Slots.InUse = 1
+	b.view.Slots.Holders = []resources.HeavyRun{{Id: "s1", Kind: "moltenci", Ticket: 1, Dir: projC}}
+	b.view.Slots.Small.Running = []resources.HeavyRun{{Id: "s2", Kind: "vitest", Ticket: 2, Dir: projA, Small: true}}
+	snap := b.sched.Snapshot()
+	if len(snap.Running) != 2 || snap.Running[0].Small || !snap.Running[1].Small || snap.Running[1].Id != "s2" || snap.Room.Slots.InUse != 1 {
+		t.Fatalf("running = %+v, room = %+v", snap.Running, snap.Room)
+	}
+}
+
 func TestTheSnapshotListsWhatWaitsInTheOrderItStartsWithItsClass(t *testing.T) {
 	t.Parallel()
 	b := makeBench(t, 1)

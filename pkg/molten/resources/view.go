@@ -34,6 +34,7 @@
 //	                                                  a holder that did nothing for long has "idlesince" (unix ms, #3063), a command whose
 //	                                                  place was freed while it runs is an outside row with "freed": true
 //	    "outsideunavailable": true,                   only when the process table cannot be read here: "outside" is empty for lack of looking
+//	    "small": { "max": 2, "running": [], "queued": [] },   test runs on one or two files (#3178): beside the places, "inuse" never counts them
 //	    "width": []                                   kinds of heavy command run at two widths, with whether the wider one was faster (#2773)
 //	  },
 //	  "agents": {
@@ -148,6 +149,16 @@ type HeavyRun struct {
 	IdleSince int64 `json:"idlesince,omitempty"`
 	// Freed: the place of this command was given back while it runs, so it runs with none (outside only).
 	Freed bool `json:"freed,omitempty"`
+	// Small: a test run on one or two files (#3178): beside the queue in Slots.Small, or outside it like any other.
+	Small bool `json:"small,omitempty"`
+}
+
+// SmallRuns are the small test runs (#3178): they take no heavy-work place. Max is how many go at once on the whole computer,
+// every MoltenTerm that runs counted; the rows are this one's.
+type SmallRuns struct {
+	Max     int        `json:"max"`
+	Running []HeavyRun `json:"running"`
+	Queued  []HeavyRun `json:"queued"`
 }
 
 // Slots are the heavy-work places.
@@ -174,6 +185,8 @@ type Slots struct {
 	// OutsideUnavailable is told, as true, when the process table cannot be read here (a system that gives none): Outside
 	// is then empty for lack of looking. It is absent otherwise.
 	OutsideUnavailable bool `json:"outsideunavailable,omitempty"`
+	// Small are the small test runs, which go beside the places and the queue.
+	Small SmallRuns `json:"small"`
 	// Width says, for each kind of heavy command run at two widths often enough, whether the wider one was clearly faster
 	// (#2773): advice only, the formula does not change with it. Never null.
 	Width []WidthNote `json:"width"`

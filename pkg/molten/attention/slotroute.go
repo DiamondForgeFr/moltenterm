@@ -105,6 +105,9 @@ func slotAcquire(ctx context.Context, broker *resources.Broker, req resources.Sl
 	if req.Id == "" {
 		return broker.Enter(req)
 	}
+	if req.Small {
+		wait = min(wait, resources.SmallPollWait)
+	}
 	waitCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	st := broker.Watch(waitCtx, req.Id, req.Seen)

@@ -3103,6 +3103,7 @@
             "row": {
                 "queued": "en file",
                 "waiting": "depuis {age}",
+                "small": "petit test, sans place prise",
                 "startedOutside": "lancé sans place",
                 "stillRunning": "tourne toujours sans place",
                 "freed": "place libérée",
@@ -15382,6 +15383,7 @@
         },
         "run": {
             "slot": "place {n} sur {max}",
+            "small": "petit test, sans place prise",
             "starting": "Démarrage"
         },
         "moved": {

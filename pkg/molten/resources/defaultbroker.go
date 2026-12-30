@@ -16,11 +16,12 @@ const SlotLimitsAge = time.Second
 // DefaultBroker holds wavesrv's heavy-work places. It reads what the computer takes through Default, and Default lists its
 // holders and its queue (`molten resources`, the companion's block).
 var DefaultBroker = MakeBroker(BrokerConfig{
-	Limits:   Default.limitsOf(SlotLimitsAge),
-	Liveness: func() Liveness { return Default.src.platform.liveness() },
-	Measure:  defaultMeasurer.Measure,
-	Cpu:      defaultMeasurer.Readings,
-	FreeIdle: func() bool { return !Default.SettingsNow().FreeIdleOff },
+	Limits:      Default.limitsOf(SlotLimitsAge),
+	Liveness:    func() Liveness { return Default.src.platform.liveness() },
+	Measure:     defaultMeasurer.Measure,
+	Cpu:         defaultMeasurer.Readings,
+	FreeIdle:    func() bool { return !Default.SettingsNow().FreeIdleOff },
+	SmallPlaces: SystemSmallPlaces(),
 	Done: func(done HeavyDone) {
 		if learner := Default.Learner(); learner != nil && Default.src.platform.supported() {
 			learner.NoteRun(done)
@@ -53,7 +54,8 @@ func (r *Reader) limitsOf(age time.Duration) func(cores float64) BrokerLimits {
 		}
 		outside := append(slices.Clone(r.outsideRecent()), r.freedNow()...)
 		view := Budget(Inputs{At: now.UnixMilli(), Machine: r.Machine(), Heavy: HeavyWork{Cores: cores, Outside: outside}, Settings: r.SettingsNow()})
-		last = BrokerLimits{Max: view.Slots.Max, Ceiling: view.Slots.Ceiling, Threads: view.Slots.Threads, Open: view.Slots.Open, Reason: view.Slots.Reason}
+		last = BrokerLimits{Max: view.Slots.Max, Ceiling: view.Slots.Ceiling, Threads: view.Slots.Threads, Open: view.Slots.Open, Reason: view.Slots.Reason,
+			MemoryCritical: MemoryCritical(view.Machine)}
 		at, has = now, true
 		return last
 	}

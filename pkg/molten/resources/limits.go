@@ -54,7 +54,7 @@ func AgentCause(m Machine) string {
 	if !m.Known {
 		return ""
 	}
-	if m.Pressure == PressureCritical || MemoryShort(m) {
+	if MemoryCritical(m) {
 		return CauseMemory
 	}
 	if LoadExtreme(m) {

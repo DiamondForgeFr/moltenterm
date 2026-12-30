@@ -241,6 +241,13 @@ describe("what runs now", () => {
         expect(views[1]).toMatchObject({ glyph: "ci", title: "Local CI", detail: "Inès · #90 · slot 2 of 2" });
     });
 
+    it("says a small test run takes no slot, and numbers the slots without it (#3178)", () => {
+        const snap = snapshot({ running: [running("s", { small: true }), running("r")] });
+        const [small, heavy] = runningViews(snap, Projects, words(), 5_000);
+        expect(small.detail).toContain("small run, no slot taken");
+        expect(heavy.detail).toContain("slot 1 of");
+    });
+
     it("says an agent is starting and gives no age before it has a start", () => {
         const snap = snapshot({ running: [running("r", { kind: "agent", since: 0, agent: "" })] });
         const [view] = runningViews(snap, Projects, words(), 5_000);

@@ -165,10 +165,10 @@ func FuzzHeavyCommandOnlyInsertsText(f *testing.F) {
 		prefixes := 0
 		rebuilt := got
 		for i := len(calls) - 1; i >= 0; i-- {
-			prefix := SlotPrefix(calls[i].Kind, agentId)
+			prefix := SlotPrefix(calls[i], agentId)
 			at := calls[i].Offset
 			for j := 0; j < i; j++ {
-				at += len(SlotPrefix(calls[j].Kind, agentId))
+				at += len(SlotPrefix(calls[j], agentId))
 			}
 			if !strings.HasPrefix(rebuilt[at:], prefix) {
 				t.Fatalf("%q: no prefix at %d of %q", command, at, got)
@@ -437,12 +437,12 @@ func TestRunHookAnswersEachAgentInItsOwnShape(t *testing.T) {
 // Every heavy command wrapped by the hook stays one `molten slot run` the slot command reads: its words are flags it knows.
 func TestSlotPrefixIsWhatSlotRunReads(t *testing.T) {
 	t.Parallel()
-	words := strings.Fields(SlotPrefix("e2e", "a4e9"))
-	want := []string{"molten", "slot", "run", "--kind", "e2e", "--subagent", "a4e9", "--"}
+	words := strings.Fields(SlotPrefix(jobline.HeavyCall{Kind: "tests", Expands: true}, "a4e9"))
+	want := []string{"molten", "slot", "run", "--kind", "tests", "--queue", "--subagent", "a4e9", "--"}
 	if !slices.Equal(words, want) {
 		t.Fatalf("%q", words)
 	}
-	if kind, _ := jobline.Classify(SlotPrefix("tests", "a4e9") + "go test ./..."); kind != jobline.KindGoTest {
+	if kind, _ := jobline.Classify(strings.Join(words, " ") + " go test ./..."); kind != jobline.KindGoTest {
 		t.Errorf("the wrapped command is named %q", kind)
 	}
 }

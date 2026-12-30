@@ -46,6 +46,17 @@ at a lower priority, and says why a job has not started while its lane waits: ru
 `molten slot run` before the heavy command of a call you forgot to wrap, a sub-agent's included; a line that already runs
 `molten slot` is left as you wrote it, and `molten ci run` is left as it is.
 
+A small test run waits for no heavy-work slot: test as you go, on the file you change. It is a run that names one or two
+test files exactly, `vitest run <file.test.ts>` (with or without `npx`) or `go test <one package folder> -run <TestName>`.
+`molten slot run` tells it by itself, whether the hook or you wrote the line, and starts it beside the queue, at a low
+priority and two threads wide, with the command's own exit code. Two small runs go at once on the whole computer; one more
+waits for one of them to end, never behind the full suites, and none starts beside heavy work while the memory is at a
+critical level. Everything else keeps the queue: a full suite, a folder, a part of a name, a variable, a glob, `./...`,
+several packages, `-count` above 1, `-race`, coverage, a watch, a build, a browser test, and any flag or file that is not
+read with certainty (put the files before a flag such as `--silent`, which takes the next word as its value). `--queue`
+gives a small run a slot of the queue all the same. `slots.small` of `molten resources --json` and `molten slot status`
+list the small runs, which take no slot.
+
 A slot whose command does almost nothing is shown before anything is taken away: after 15 minutes held and 10 without
 activity (the processor time of the command and of everything it started), `slots.holders[].idlesince` (Unix ms) and the
 `idle since` of `molten slot status` say since when. It is the processor only: a command that waits for the network or for a

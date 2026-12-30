@@ -24,6 +24,8 @@ type BrokerLimits struct {
 	// in use.
 	Open   bool
 	Reason string
+	// MemoryCritical: no small run starts beside the queue (#3178).
+	MemoryCritical bool
 }
 
 // BrokerConfig is what a Broker looks at. Everything has a default that needs nothing, so a test gives only what it
@@ -65,7 +67,9 @@ type BrokerConfig struct {
 	// OnHeld is told, with the lock held, whenever a request leaves a place held: it must only wake the idle clock. Nil:
 	// nobody is told.
 	OnHeld func()
-	Now    func() time.Time
+	// SmallPlaces are the places of the small test runs (#3178). Nil: a small run takes its turn in the queue.
+	SmallPlaces SmallPlaces
+	Now         func() time.Time
 	// LeaseTTL and SweepEvery default to SlotLeaseTTL and SlotSweepEvery.
 	LeaseTTL   time.Duration
 	SweepEvery time.Duration
@@ -118,6 +122,10 @@ type slotEntry struct {
 	// ended says its owner gave it back (the command is over, or was told to).
 	usage Usage
 	ended bool
+	// small: a small test run (#3178), in Broker.small or smallQueue. unlock gives back the place it shares with the other
+	// MoltenTerms, nil when it holds none.
+	small  bool
+	unlock func()
 }
 
 // Broker holds the heavy-work places: first come, first served, up to the ceiling the computer allows now. It is pure
@@ -134,15 +142,18 @@ type slotEntry struct {
 type Broker struct {
 	cfg BrokerConfig
 
-	lock    sync.Mutex
-	token   string
-	seq     int
-	held    []*slotEntry
-	queue   []*slotEntry
-	swept   time.Time
-	cores   float64
-	changed chan struct{}
-	dirty   bool
+	lock  sync.Mutex
+	token string
+	seq   int
+	held  []*slotEntry
+	queue []*slotEntry
+	// small are the small test runs that go beside the queue, smallQueue the ones that wait for a small place (#3178).
+	small      []*slotEntry
+	smallQueue []*slotEntry
+	swept      time.Time
+	cores      float64
+	changed    chan struct{}
+	dirty      bool
 	// released remembers the ids given back for one lease: a renewal that was on its way when its place was given back
 	// must not hold it again.
 	released map[string]time.Time
@@ -208,7 +219,7 @@ func (b *Broker) measuredCores() float64 {
 func (b *Broker) sweepDue() bool {
 	b.lock.Lock()
 	defer b.lock.Unlock()
-	if len(b.held) == 0 && len(b.queue) == 0 && len(b.freed) == 0 {
+	if len(b.held)+len(b.queue)+len(b.freed)+len(b.small)+len(b.smallQueue) == 0 {
 		return false
 	}
 	age := b.cfg.Now().Sub(b.swept)
@@ -220,6 +231,7 @@ func (b *Broker) sweepDue() bool {
 // SlotRefused (Detached, on a system that cannot tell when the process ends).
 func (b *Broker) Enter(req SlotRequest) SlotStatus {
 	l := b.look(true, req.Detached || (req.Nested != "" && req.NestedPid > 0))
+	small := b.smallReady(req)
 	b.lock.Lock()
 	defer b.lock.Unlock()
 	now := b.cfg.Now()
@@ -244,6 +256,9 @@ func (b *Broker) Enter(req SlotRequest) SlotStatus {
 	}
 	if req.Over {
 		return b.overLocked(now, req, l.limits)
+	}
+	if small && !req.Detached {
+		return b.enterSmallLocked(now, req, l.limits)
 	}
 	if req.NoWait && !(len(b.queue) == 0 && b.mayGrantLocked(l.limits)) {
 		return b.statusLocked("", SlotBusy, 0, l.limits)
@@ -353,7 +368,7 @@ func (b *Broker) release(id string, l look) (bool, *HeavyDone) {
 // its own width has none to tell of.
 func (b *Broker) doneLocked(id string, now time.Time) *HeavyDone {
 	e := b.heldLocked(id)
-	if e == nil || e.holder.Wide || e.threads <= 0 || e.granted.IsZero() {
+	if e == nil || e.small || e.holder.Wide || e.threads <= 0 || e.granted.IsZero() {
 		return nil
 	}
 	return &HeavyDone{Kind: e.holder.Kind, Threads: e.threads, Ms: now.Sub(e.granted).Milliseconds()}
@@ -423,9 +438,16 @@ func (b *Broker) heldRefs(l look) []HolderRef {
 	now := b.cfg.Now()
 	b.sweepLocked(now, l)
 	b.settleLocked(now, l.limits)
-	refs := make([]HolderRef, 0, len(b.held))
-	for _, e := range b.held {
-		refs = append(refs, HolderRef{Id: e.id, Pid: e.holder.Pid, PidStartMs: e.holder.PidStartMs})
+	return b.refsLocked()
+}
+
+// refsLocked are the processes of the places held now, the small ones included.
+func (b *Broker) refsLocked() []HolderRef {
+	refs := make([]HolderRef, 0, len(b.held)+len(b.small))
+	for _, list := range [][]*slotEntry{b.held, b.small} {
+		for _, e := range list {
+			refs = append(refs, HolderRef{Id: e.id, Pid: e.holder.Pid, PidStartMs: e.holder.PidStartMs})
+		}
 	}
 	return refs
 }
@@ -444,6 +466,7 @@ func (b *Broker) heavyRows(usage map[string]Usage) HeavyWork {
 		}
 		work.Holders = append(work.Holders, run)
 	}
+	b.smallRowsLocked(usage, &work)
 	b.cores = work.Cores
 	for i, e := range b.queue {
 		run := heavyRun(e)
@@ -474,11 +497,11 @@ func (b *Broker) knows(id string) bool {
 func (b *Broker) hasQueue() bool {
 	b.lock.Lock()
 	defer b.lock.Unlock()
-	return len(b.queue) > 0
+	return len(b.queue)+len(b.smallQueue) > 0
 }
 
 func heavyRun(e *slotEntry) HeavyRun {
-	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Subagent: e.holder.Subagent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch,
+	return HeavyRun{Id: e.id, Small: e.small, Agent: e.holder.Agent, Subagent: e.holder.Subagent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch,
 		WorkspaceId: e.holder.WorkspaceId, Over: e.over, Dir: e.holder.Dir, Finishing: e.holder.Finishing, Developer: e.developer}
 }
 
@@ -491,18 +514,22 @@ func (b *Broker) heldLocked(id string) *slotEntry {
 	if id == "" {
 		return nil
 	}
-	for _, e := range b.held {
-		if e.id == id {
-			return e
+	for _, list := range [][]*slotEntry{b.held, b.small} {
+		for _, e := range list {
+			if e.id == id {
+				return e
+			}
 		}
 	}
 	return nil
 }
 
 func (b *Broker) queuedLocked(id string) (*slotEntry, int) {
-	for i, e := range b.queue {
-		if e.id == id {
-			return e, i + 1
+	for _, list := range [][]*slotEntry{b.queue, b.smallQueue} {
+		for i, e := range list {
+			if e.id == id {
+				return e, i + 1
+			}
 		}
 	}
 	return nil, 0
@@ -521,7 +548,11 @@ func (b *Broker) claimLocked(now time.Time, req SlotRequest, limits BrokerLimits
 		id = b.mintLocked()
 	}
 	e := &slotEntry{id: id, holder: req.Holder, asked: now, granted: now, lease: now.Add(b.cfg.LeaseTTL), claimed: true, detached: req.Detached, threads: limits.Threads}
-	b.held = append(b.held, e)
+	if req.Small {
+		b.claimSmallLocked(e)
+	} else {
+		b.held = append(b.held, e)
+	}
 	b.dirty = true
 	return b.statusLocked(e.id, SlotGranted, 0, limits)
 }
@@ -543,15 +574,13 @@ func (b *Broker) renewLocked(id string, now time.Time) {
 }
 
 func (b *Broker) removeLocked(id string) bool {
-	if i := slices.IndexFunc(b.held, func(e *slotEntry) bool { return e.id == id }); i >= 0 {
-		b.held = slices.Delete(b.held, i, i+1)
-		b.dirty = true
-		return true
-	}
-	if i := slices.IndexFunc(b.queue, func(e *slotEntry) bool { return e.id == id }); i >= 0 {
-		b.queue = slices.Delete(b.queue, i, i+1)
-		b.dirty = true
-		return true
+	for _, list := range []*[]*slotEntry{&b.held, &b.queue, &b.small, &b.smallQueue} {
+		if i := slices.IndexFunc(*list, func(e *slotEntry) bool { return e.id == id }); i >= 0 {
+			(*list)[i].unlockSmall()
+			*list = slices.Delete(*list, i, i+1)
+			b.dirty = true
+			return true
+		}
 	}
 	return false
 }
@@ -658,6 +687,7 @@ func (b *Broker) Waiting() []QueuedView {
 // settleLocked grants what can be granted and wakes the requests that wait if anything changed.
 func (b *Broker) settleLocked(now time.Time, limits BrokerLimits) {
 	b.grantLocked(now, limits)
+	b.grantSmallLocked(now, limits)
 	if len(b.held) > 0 && b.cfg.OnHeld != nil {
 		b.cfg.OnHeld()
 	}
@@ -678,12 +708,18 @@ func (b *Broker) sweepLocked(now time.Time, l look) {
 		return
 	}
 	b.swept = now
-	before := len(b.held) + len(b.queue)
-	b.held = slices.DeleteFunc(b.held, func(e *slotEntry) bool { return b.goneLocked(e, now, l.alive, true) })
-	b.queue = slices.DeleteFunc(b.queue, func(e *slotEntry) bool { return b.goneLocked(e, now, l.alive, false) })
-	if len(b.held)+len(b.queue) != before {
-		b.dirty = true
+	sweep := func(list []*slotEntry, held bool) []*slotEntry {
+		return slices.DeleteFunc(list, func(e *slotEntry) bool {
+			if !b.goneLocked(e, now, l.alive, held) {
+				return false
+			}
+			e.unlockSmall()
+			b.dirty = true
+			return true
+		})
 	}
+	b.held, b.queue = sweep(b.held, true), sweep(b.queue, false)
+	b.small, b.smallQueue = sweep(b.small, true), sweep(b.smallQueue, false)
 	if b.sweepFreedLocked(l.alive) {
 		b.dirty = true
 	}
@@ -753,6 +789,13 @@ func (b *Broker) Status(id string) SlotStatus {
 }
 
 func (b *Broker) statusLocked(id string, state string, position int, limits BrokerLimits) SlotStatus {
+	e := b.heldLocked(id)
+	if e == nil {
+		e, _ = b.queuedLocked(id)
+	}
+	if e != nil && e.small {
+		return b.smallStatusLocked(id, state, position, limits)
+	}
 	st := SlotStatus{
 		Id: id, State: state, Position: position, Stamp: slotStamp(state, position),
 		InUse: len(b.held), Ceiling: limits.Ceiling, Max: limits.Max, Open: limits.Open, Reason: limits.Reason,

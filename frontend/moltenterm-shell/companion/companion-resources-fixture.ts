@@ -106,6 +106,35 @@ export function busyReading(now: number): ResourcesView {
     };
 }
 
+// The same, with Hilda's run on one test file beside the full slots, and one of Sven's that waits for a small place (#3178).
+export function smallReading(now: number): ResourcesView {
+    const view = busyReading(now);
+    return {
+        ...view,
+        slots: {
+            ...view.slots,
+            small: {
+                max: 2,
+                running: [
+                    {
+                        id: "s5",
+                        agent: "Hilda",
+                        workspaceid: ThisWorkspace,
+                        ticket: 2758,
+                        kind: "vitest",
+                        branch: "fix/2758-telemetry-flood",
+                        since: now - Min,
+                        cores: 1.1,
+                        mem: gib(0.4),
+                        small: true,
+                    },
+                ],
+                queued: [{ id: "s6", agent: "Sven", ticket: 2761, kind: "gotest", position: 1, small: true }],
+            },
+        },
+    };
+}
+
 // The computer is loaded and the agents are at their ceiling: nothing heavy starts, and no other agent should.
 export function loadedReading(now: number): ResourcesView {
     const view = busyReading(now);
