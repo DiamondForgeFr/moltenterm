@@ -56,6 +56,16 @@ function UserMessage({ item }: { item: ConvItem }) {
     );
 }
 
+// The developer's own words end the message, and wavesrv counts the place of an image from the start of the message.
+function ownWords(item: ConvItem, rest: string): ConvItem {
+    const lead = Math.max((item.text ?? "").length - rest.length, 0);
+    return {
+        ...item,
+        text: rest,
+        images: item.images?.map((image) => ({ ...image, pos: Math.max((image.pos ?? 0) - lead, 0) })),
+    };
+}
+
 // A message wavesrv says is a request is drawn as one (#3166); what the developer wrote after it, and any other message, is
 // their bubble.
 function MessageView({ item, open }: { item: ConvItem; open: boolean }) {
@@ -69,7 +79,7 @@ function MessageView({ item, open }: { item: ConvItem; open: boolean }) {
             {found.requests.map((request) => (
                 <RequestEntry key={request.id} request={request} message={item.text} open={open} since={item.at} />
             ))}
-            {rest !== "" || (item.images?.length ?? 0) > 0 ? <UserMessage item={{ ...item, text: rest }} /> : null}
+            {rest !== "" || (item.images?.length ?? 0) > 0 ? <UserMessage item={ownWords(item, rest)} /> : null}
         </>
     );
 }

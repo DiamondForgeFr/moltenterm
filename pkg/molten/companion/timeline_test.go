@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
 )
 
 // The fixtures of testdata/conversation are written by hand: invented content in the shape of Claude Code's transcripts.
@@ -630,6 +632,10 @@ func TestTimelineImagesKeepTheirPlace(t *testing.T) {
 			}
 			if item.Text != tc.want || !slices.Equal(pos, tc.pos) {
 				t.Errorf("got %q at %v, want %q at %v", item.Text, pos, tc.want, tc.pos)
+			}
+			// A request of MoltenTerm is told from its message by this text (#3166).
+			if shown := termtext.Message(tc.text); item.Text != shown {
+				t.Errorf("got %q, but a request is compared with %q", item.Text, shown)
 			}
 		})
 	}
