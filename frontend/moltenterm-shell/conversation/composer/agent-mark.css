@@ -37,7 +37,7 @@
     place-items: center;
     width: 16px;
     height: 16px;
-    border-radius: 3px;
+    border-radius: var(--mt-radius-control);
     background: var(--mt-surface-3);
     color: var(--mt-text-2);
 }
@@ -49,7 +49,7 @@
     min-width: 0;
     overflow: hidden;
     font-family: var(--mt-ui-font);
-    font-size: calc(var(--mt-text-15) * 0.93);
+    font-size: var(--mt-text-15);
     font-weight: var(--mt-weight-medium);
     letter-spacing: normal;
     text-overflow: ellipsis;
