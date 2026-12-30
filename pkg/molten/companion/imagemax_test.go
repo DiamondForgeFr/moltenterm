@@ -74,15 +74,34 @@ func (c *cutContext) Err() error {
 	return nil
 }
 
-func TestImageMaxCountsTheDevelopersMessagesOnly(t *testing.T) {
+func queuedRecord(n int, sidechain bool) string {
+	return fmt.Sprintf(`{"type":"attachment","isSidechain":%t,"attachment":{"type":"queued_command","commandMode":"prompt","prompt":"look","imagePasteIds":[%d],"humanTurn":true}}`, sidechain, n)
+}
+
+func TestImageMaxCountsTheMainConversationOnly(t *testing.T) {
 	path := pasteTranscript(t, strings.Join([]string{
 		pasteRecord(3),
 		`{"type":"user","isSidechain":true,"imagePasteIds":[40]}`,
-		`{"type":"assistant","imagePasteIds":[41]}`,
+		queuedRecord(41, true),
 		`{"type":"user","message":{"content":"it says \"imagePasteIds\":[42]"}}`,
+		`{"type":"user","toolUseResult":{"imagePasteIds":[43]}}`,
 		`{"type":"user","imagePasteIds":[4,6,5]}`,
 	}, "\n")+"\n")
 	wantHighest(t, makePasteNumbers(), path, 6)
+}
+
+// A message sent while the agent works is written as a queued command, and its numbers may be in no user record.
+func TestImageMaxCountsAQueuedMessage(t *testing.T) {
+	path := pasteTranscript(t, pasteRecord(3)+"\n"+queuedRecord(4, false)+"\n")
+	c := makePasteNumbers()
+	wantHighest(t, c, path, 4)
+	appendPastes(t, path, queuedRecord(9, true)+"\n"+queuedRecord(5, false)+"\n")
+	wantHighest(t, c, path, 5)
+}
+
+func TestImageMaxCountsARecordOfAnUnknownType(t *testing.T) {
+	path := pasteTranscript(t, pasteRecord(3)+"\n"+`{"type":"later","data":{"imagePasteIds":[7]}}`+"\n")
+	wantHighest(t, makePasteNumbers(), path, 7)
 }
 
 // What was read is not read again: the first record is changed in place, which a second read of it would see.
