@@ -272,8 +272,10 @@ func lastBytes(a []byte, b []byte, n int) []byte {
 	return append(append(make([]byte, 0, len(a)+len(b)), a...), b...)
 }
 
-// linePasteId is the highest number of a line: of a message of the developer in the main conversation. A line that is not a
-// record (one cut by a stop, with the next glued to it) counts for every number it holds, which can only be too many.
+// linePasteId is the highest number of a line of the main conversation. A message sent while the agent works is not a user
+// record: its numbers are in the attachment of a queued_command, and often nowhere else. So any other record counts for every
+// number it holds, at any depth, of a type not known here too, and so does a line that is not a record (one cut by a stop,
+// with the next glued to it): a number too high only refuses an image, one too low could send the message without it.
 func linePasteId(text []byte) int {
 	if !bytes.Contains(text, imagePasteIdsMarker) {
 		return 0
@@ -286,8 +288,11 @@ func linePasteId(text []byte) int {
 	if json.Unmarshal(text, &rec) != nil {
 		return rawPasteId(text)
 	}
-	if rec.Type != "user" || rec.IsSidechain {
+	if rec.IsSidechain {
 		return 0
+	}
+	if rec.Type != "user" {
+		return rawPasteId(text)
 	}
 	highest := 0
 	for _, n := range rec.ImagePasteIds {
