@@ -134,6 +134,7 @@ func askPipelineAgent(ctx context.Context, env pipelineAskEnv, req PipelineAskRe
 		ToBlockId: req.BlockId,
 		Goal:      pipelineAskGoal(project, env.guide()),
 		Context:   strings.TrimSpace(req.Context),
+		About:     aboutPipeline(project),
 	})
 	if err != nil {
 		return PipelineAskResult{}, err

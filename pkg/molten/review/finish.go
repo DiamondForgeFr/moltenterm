@@ -165,6 +165,7 @@ func (r *Restarter) askFinish(ctx context.Context, req FinishRequest) (RestartRe
 		checks = append(checks, name)
 	}
 	req.FailedChecks = checks
+	ctx = describe(ctx, aboutFinish(req))
 	rreq := req.restartRequest()
 	gate := r.gate(ctx, rreq)
 	if verdict, owner := decideOwner(gate.rows); verdict == OwnerWorking {

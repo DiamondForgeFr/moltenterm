@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -926,13 +927,19 @@ func (s *Service) HandoffStart(req HandoffRequest) HandoffResult {
 		return HandoffResult{Preview: preview, Error: ReasonFailed}
 	}
 	pruneHandoffs(env.HandoffDir, now)
-	command := reviewsession.CommandLine(preview.Agent, []string{"--", HandoffLine(briefPath)})
+	line := HandoffLine(briefPath)
+	command := reviewsession.CommandLine(preview.Agent, []string{"--", line})
+	opening := agentrequest.Opening(agentrequest.With(ctx, agentrequest.Request{Kind: agentrequest.KindBrainstorm, Click: true,
+		Whole: &agentrequest.Detail{}, BriefPath: briefPath}), preview.Agent, line)
 	launch := Launch{Step: StepHandoff, At: at, Dir: preview.Dir, Workspace: preview.Workspace, Command: command, Agent: preview.Agent, AgentName: preview.AgentName}
 	opened, refusal := s.openTerminal(ctx, env, id, launch, cleanTabName(req.TabName, DefaultHandoffTabName), command)
 	if refusal != "" {
 		// The agent did not start: its brief file goes with it, so no file names a hand-off that never happened.
 		_ = os.Remove(briefPath)
 		return HandoffResult{Preview: preview, Error: refusal}
+	}
+	if opened.Typed {
+		opening.In(opened.Block)
 	}
 	preview.Launched = opened
 	return HandoffResult{Preview: preview, Launch: opened}

@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 type typed struct {
 	blockId string
 	line    string
+	about   agentrequest.Request
 }
 
 type fakeEnv struct {
@@ -116,7 +118,8 @@ func (e *fakeEnv) TypePrompt(ctx context.Context, blockId string, line string) T
 	}
 	e.lock.Lock()
 	defer e.lock.Unlock()
-	e.typed = append(e.typed, typed{blockId: blockId, line: line})
+	about, _ := agentrequest.From(ctx)
+	e.typed = append(e.typed, typed{blockId: blockId, line: line, about: about})
 	return out
 }
 

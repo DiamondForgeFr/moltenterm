@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 )
 
 // Earlier turns of a long session (FR-CONV-002, AC-5). The timeline holds the newest turns only (convMaxTurns, the tail
@@ -42,6 +44,13 @@ type ConversationEarlier struct {
 	// Unreadable: no whole turn could be read before the one asked from (a turn longer than the biggest window): the
 	// rest is shown in the terminal.
 	Unreadable bool `json:"unreadable,omitempty"`
+	// Requests: the messages of Turns that are requests MoltenTerm typed (requests.go).
+	Requests []ConvRequests `json:"requests,omitempty"`
+
+	// What the page read of the developer's messages, for its requests.
+	path     string
+	from     int64
+	messages []agentrequest.Message
 }
 
 // turnOffset is where the turn of a key begins in the transcript: the keys are "o<offset>", then ".t<n>" for a second
@@ -90,6 +99,7 @@ func (m *Manager) EarlierTurns(blockId string, viewId string, before string) (Co
 		return ConversationEarlier{}, err
 	}
 	page.BlockId = blockId
+	w.pageRequests(&page)
 	return page, nil
 }
 
@@ -170,5 +180,7 @@ func readWindow(f *follower, adapter Adapter, path string, start int64, end int6
 	for i := range turns {
 		turns[i].Ended = true
 	}
-	return ConversationEarlier{Turns: turns, Earlier: more}, start > 0 && tl.PlanUnresolved(), nil
+	page := ConversationEarlier{Turns: turns, Earlier: more, path: path}
+	page.from, page.messages = tl.developerMessages()
+	return page, start > 0 && tl.PlanUnresolved(), nil
 }

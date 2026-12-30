@@ -296,15 +296,15 @@ func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agent
 		undo()
 		return agentqueue.Started{}, fmt.Errorf("the agent's tab could not be made: %v", err)
 	}
-	args := append(queueAgentArgs(l, tree), "--", queuePromptLine(l, tree))
-	command := reviewsession.CommandLine(l.Provider, args)
-	blockId, openErr := r.env.OpenTerminal(ctx, tabId, "", waveobj.MetaMapType{
+	line := queuePromptLine(l, tree)
+	command := reviewsession.CommandLine(l.Provider, append(queueAgentArgs(l, tree), "--", line))
+	blockId, openErr := r.openAgent(describe(ctx, aboutQueued(l)), tabId, waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
 		waveobj.MetaKey_CmdCwd:     tree,
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
-	}, command)
+	}, l.Provider, line, command)
 	if blockId == "" {
 		undo()
 		return agentqueue.Started{}, fmt.Errorf("the agent was not started (%v)", openErr)

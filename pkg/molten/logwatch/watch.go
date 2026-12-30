@@ -19,6 +19,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -393,7 +394,8 @@ func (w *Watcher) Ask(ctx context.Context, req AskRequest) (AskResult, error) {
 		}
 	}
 	sent, err := w.env.Send(ctx, agenthandoff.AppRequest{ToBlockId: to.BlockId, Goal: target.goal, Context: target.context,
-		Closing: target.closing, Key: CardKeyPrefix + id})
+		Closing: target.closing, Key: CardKeyPrefix + id,
+		About: agentrequest.Request{Kind: agentrequest.KindLog, Click: true, Whole: &agentrequest.Detail{}}})
 	if err != nil {
 		return AskResult{}, uimsg.Errorf(uimsg.Make("logwatch.sendFailed", "detail", err.Error()), "the request could not be sent: %v", err)
 	}

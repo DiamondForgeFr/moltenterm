@@ -598,15 +598,16 @@ func (r *Restarter) startSecurityFix(ctx context.Context, in securityLaunch, fix
 		undo()
 		return securityAnswer(SecurityFixStoppedStatus, current)
 	}
-	command := reviewsession.CommandLine(agent, []string{"--", securityPromptLine(ticket.number, ids, briefPath)})
+	line := securityPromptLine(ticket.number, ids, briefPath)
+	command := reviewsession.CommandLine(agent, []string{"--", line})
 	var openErr error
-	blockId, openErr = r.env.OpenTerminal(ctx, tabId, "", waveobj.MetaMapType{
+	blockId, openErr = r.openAgent(describe(ctx, aboutSecurityFix(ticket.number, len(ids), briefPath, !in.auto)), tabId, waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
 		waveobj.MetaKey_CmdCwd:     tree,
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
-	}, command)
+	}, agent, line, command)
 	if blockId == "" {
 		undo()
 		return r.securityRetry(ctx, in, fix, secfix.ReasonLaunchFailed, fmt.Sprintf("The agent was not started (%v).", openErr))

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpreview"
 )
 
@@ -39,9 +40,11 @@ func TestAsk(t *testing.T) {
 	f := makeFakeWave()
 	env := f.env(repo, t.TempDir())
 	var typed []string
+	var said agentrequest.Request
 	outcome := TypeOutcome{Sent: true, Submitted: true, Message: "Sent to Claude Code."}
 	env.TypePrompt = func(ctx context.Context, blockId string, line string) TypeOutcome {
 		typed = append(typed, blockId+"|"+line)
+		said, _ = agentrequest.From(ctx)
 		return outcome
 	}
 	m := MakeManager(env)
@@ -68,6 +71,10 @@ func TestAsk(t *testing.T) {
 	want := blockId + "|Review question on a.txt, head side, lines 1-2 (review_selection has them): Que fait ce code ?"
 	if len(typed) != 1 || typed[0] != want {
 		t.Errorf("typed %q", typed)
+	}
+	if said.Kind != agentrequest.KindQuestion || !said.Click || said.Params["text"] != "Que fait ce code ?" || said.Params["pr"] != "7" ||
+		said.Params["file"] != "a.txt" || said.Params["lines"] != "1-2" || len(said.Marks) != 2 {
+		t.Errorf("the question is described as %+v", said)
 	}
 	s := m.find(key)
 	sel := m.toolSelection(s)

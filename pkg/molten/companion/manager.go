@@ -20,6 +20,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentplan"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/molten/subagentwork"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -256,6 +257,8 @@ type Manager struct {
 	transcripts *transcriptHub
 	// publishConversation tells the windows that a conversation view holds that it changed (no text, conversation.go).
 	publishConversation func(ping ConversationPing)
+	// requests: the records of what MoltenTerm types in the terminals (requests.go), nil without them.
+	requests *agentrequest.Store
 
 	// Injected: the agent states, the object store, the event bus, the settings and the clock; replaced in tests.
 	runOf          func(blockId string) (molten.AgentRunInfo, bool)
@@ -623,6 +626,7 @@ func (m *Manager) ReportSession(req molten.AgentSessionRequest) error {
 	if err := m.recordReport(req.BlockId, agent, path, pending, LinkHook); err != nil {
 		return err
 	}
+	m.reportedForRequests(req.BlockId, agent, path)
 	if !pending {
 		m.readSettings(req.BlockId, agent, adapter, path)
 	}
@@ -1148,6 +1152,9 @@ type watcher struct {
 	newSessionRev int64
 	// companionWanted: a companion view holds the block, which is who the companion's event is for (the loop's own).
 	companionWanted bool
+	// requests: the requests MoltenTerm typed among the conversation's messages (requests.go).
+	requests    requestLook
+	requestLock sync.Mutex
 }
 
 func makeWatcher(m *Manager, blockId string) *watcher {

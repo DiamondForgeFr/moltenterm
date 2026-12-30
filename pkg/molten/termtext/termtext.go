@@ -8,9 +8,19 @@ package termtext
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
+
+// ImagePlaceholder is what an agent's CLI writes in a message where the developer pasted an image, its number in it.
+var ImagePlaceholder = regexp.MustCompile(`\[Image #(\d{1,7})\]`)
+
+// Message is the text of a message as the conversation shows it: plain, without the placeholders of its images. The
+// matching of a request with its message compares texts made by this one function (pkg/molten/agentrequest).
+func Message(text string) string {
+	return strings.TrimSpace(ImagePlaceholder.ReplaceAllString(Plain(text), ""))
+}
 
 const (
 	esc = 0x1b

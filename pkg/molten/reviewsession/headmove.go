@@ -72,7 +72,7 @@ func (m *Manager) askBriefing(ctx context.Context, s *session, moved bool) mcpre
 		return mcpreview.BriefResult{Status: mcpreview.BriefFailed, Reason: mcpreview.ReasonCannotType, Message: "MoltenTerm cannot type in the review terminal."}
 	}
 	rec := m.recOf(s)
-	out := m.env.TypePrompt(ctx, s.blockId, mcpreview.BriefingPrompt(rec.HeadOid, moved))
+	out := m.env.TypePrompt(aboutBriefing(ctx, rec, moved), s.blockId, mcpreview.BriefingPrompt(rec.HeadOid, moved))
 	switch {
 	case out.Sent && out.Submitted:
 		return mcpreview.BriefResult{Status: mcpreview.BriefAsked}

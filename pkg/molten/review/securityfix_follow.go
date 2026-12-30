@@ -426,7 +426,7 @@ func (r *Restarter) securityTellExtra(ctx context.Context, fix secfix.Fix) bool 
 	}
 	line := fmt.Sprintf("MoltenTerm: more advisories join this security fix: %s. Take them into the same fix and the same pull request, "+
 		"then write your outcome line again.", strings.Join(fix.Extra, ", "))
-	out := r.env.TypePrompt(ctx, fix.BlockId, line)
+	out := r.env.TypePrompt(describe(ctx, aboutSecurityMore(fix.Extra)), fix.BlockId, line)
 	if !out.Sent {
 		return false
 	}

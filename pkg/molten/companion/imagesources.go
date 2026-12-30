@@ -11,12 +11,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
 )
 
 // How each agent's transcript holds a pasted image (#2455). The placeholder the user sees in a message is
 // "[Image #N]"; each adapter says which image of the transcript N is.
 
-var imagePlaceholderRegex = regexp.MustCompile(`\[Image #(\d{1,7})\]`)
+var imagePlaceholderRegex = termtext.ImagePlaceholder
 
 var (
 	// Claude Code writes an image as a base64 block of the user's message; imagePasteIds numbers the message's images

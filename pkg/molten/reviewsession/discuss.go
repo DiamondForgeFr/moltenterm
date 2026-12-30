@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpreview"
 )
 
@@ -80,6 +81,7 @@ func (m *Manager) Discuss(ctx context.Context, req mcpreview.DiscussRequest) (mc
 		Comment: &comment,
 	})
 	line := DiscussLine(req.Anchor, comment, req.Message)
+	ctx = about(ctx, m.recOf(s), agentrequest.KindDiscuss, req.Anchor, map[string]string{"text": req.Message}, agentrequest.Detail{Context: comment.Text, Asked: req.Message})
 	out := m.typeLine(ctx, s, line)
 	return mcpreview.AskResult{Sent: out.Sent, Submitted: out.Submitted, Busy: out.Retry && !out.Starting, Starting: out.Starting, Line: line, Message: out.Message, Reason: out.Reason, Program: out.Program}, nil
 }

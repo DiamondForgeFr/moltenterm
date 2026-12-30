@@ -19,6 +19,7 @@ import (
 	"unicode"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 )
 
 // The brief on disk (DS-CONT-029, NFR-CONT-006): <data>/molten/handoffs/<time>-<from>-to-<to>-<id>/brief.md, with the
@@ -29,8 +30,9 @@ const (
 	BriefFileName   = "brief.md"
 	SnapshotDirName = "files"
 
-	// Briefs older than this are swept when a new one is written.
-	BriefRetention = 30 * 24 * time.Hour
+	// Briefs older than this are swept when a new one is written. The Conversation view's record of the request goes with
+	// them (FR-CONV-007).
+	BriefRetention = agentrequest.Retention
 
 	maxGoalLen      = 4000
 	maxContextLen   = 64 * 1024

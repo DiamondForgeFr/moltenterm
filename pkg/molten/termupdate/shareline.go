@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -135,8 +136,18 @@ func (u *Updater) TypeLine(ctx context.Context, blockId string, line string) Age
 }
 
 // typeLine types the line; submit: press Enter after it when the prompt holds no draft the user may still be writing.
+//
+// Every line of MoltenTerm's own goes through here, and nothing else does: a message the developer wrote is typed by
+// TypeMessageLine or by the conversation's own path. So this is where the record of a request is made (FR-CONV-007,
+// pkg/molten/agentrequest), of the line as it was typed, once it was.
 func (u *Updater) typeLine(ctx context.Context, blockId string, line string, submit bool) AgentInputResult {
-	return u.typeTextUpTo(ctx, blockId, cleanTypedLine(line), submit, maxTypedLine)
+	line = cleanTypedLine(line)
+	typing := agentrequest.Begin(ctx, blockId)
+	out := u.typeTextUpTo(ctx, blockId, line, submit, maxTypedLine)
+	if out.Result == InputSent {
+		typing.Typed(out.Agent, line, out.Submitted)
+	}
+	return out
 }
 
 // busyResult is the refusal for an agent that is waiting for an answer or working a turn, the two states a typed line

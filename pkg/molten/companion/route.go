@@ -11,6 +11,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
@@ -69,6 +70,14 @@ type conversationRequest struct {
 	ViewId  string `json:"viewid"`
 	Since   int64  `json:"since,omitempty"`
 	Before  string `json:"before,omitempty"`
+}
+
+// conversationPartRequest names a request the conversation shows by its record's id, and one of its pictures by its number.
+type conversationPartRequest struct {
+	BlockId string `json:"blockid"`
+	ViewId  string `json:"viewid"`
+	Id      string `json:"id"`
+	N       int    `json:"n,omitempty"`
 }
 
 type subagentDetailRequest struct {
@@ -145,6 +154,18 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 			return nil, err
 		}
 		return l.m.EarlierTurns(req.BlockId, req.ViewId, req.Before)
+	case molten.ConversationRequestCommand:
+		var req conversationPartRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.ConversationRequest(req.BlockId, req.ViewId, req.Id)
+	case molten.ConversationPictureCommand:
+		var req conversationPartRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.ConversationRequestPicture(req.BlockId, req.ViewId, req.Id, req.N)
 	case molten.ConversationCloseCommand:
 		var req conversationRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -313,6 +334,9 @@ func handleBlockClose(m *Manager, event *wps.WaveEvent) {
 		return
 	}
 	m.ForgetBlock(blockId)
+	if m.requests != nil {
+		m.requests.Forget(blockId)
+	}
 	m.ForgetLead(blockId)
 	ForgetHookSubagents(blockId)
 }
@@ -352,6 +376,7 @@ func Start() {
 	m.branchPRLookup = GhBranchPRs
 	m.publish = publishView
 	m.publishConversation = publishConversation
+	m.requests = agentrequest.Start(wavebase.GetWaveDataDir(), m.requestPane, m.Poke)
 	m.publishUsage = publishUsage
 	m.writeGauges = writeGaugesSetting
 	m.writeSetting = writeUsageSetting

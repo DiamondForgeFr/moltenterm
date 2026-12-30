@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 )
 
@@ -42,6 +43,7 @@ type fakeEnv struct {
 	cdpFn func(key TabKey, method string, params any) (json.RawMessage, error)
 	// typed: the lines typed into terminals ("block: line"); typeRefusal makes TypeLine refuse with it.
 	typed       []string
+	typedAbout  agentrequest.Request
 	typeRefusal string
 	// Where the panels are in their workspace (WorkspacePanels): the Wave tabs' names, the Wave tab each workspace
 	// shows, each panel's focus rank and shown page.
@@ -301,6 +303,7 @@ func (e *fakeEnv) TypeLine(ctx context.Context, blockId string, line string) Typ
 	if e.typeRefusal != "" {
 		return TypeLineResult{Message: e.typeRefusal}
 	}
+	e.typedAbout, _ = agentrequest.From(ctx)
 	e.typed = append(e.typed, blockId+": "+line)
 	return TypeLineResult{Sent: true, Message: "typed"}
 }

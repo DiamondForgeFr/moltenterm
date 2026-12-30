@@ -1,0 +1,71 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package reviewsession
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
+	"github.com/wavetermdev/waveterm/pkg/molten/mcpreview"
+)
+
+// The first prompt of the review's agent is recorded as MoltenTerm's own (FR-CONV-007, AC-5). Not parallel: the records'
+// store is the process's own.
+func TestTheReviewsFirstPromptIsARequest(t *testing.T) {
+	store := agentrequest.MakeStore(t.TempDir())
+	recorded := make(chan string, 4)
+	agentrequest.SetLive(store, nil, func(blockId string) { recorded <- blockId })
+	t.Cleanup(func() { agentrequest.SetLive(nil, nil, nil) })
+	repo := makeTestRepo(t)
+	f := makeFakeWave()
+	m := MakeManager(f.env(repo, t.TempDir()))
+	req := startReq(repo)
+	req.Brief = true
+	if _, err := m.Start(context.Background(), "", req); err != nil {
+		t.Fatal(err)
+	}
+	blockId := <-f.typedCh
+	select {
+	case got := <-recorded:
+		if got != blockId {
+			t.Fatalf("the record is of %s, want %s", got, blockId)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the first prompt has no record")
+	}
+	now := time.Now().UnixMilli()
+	first := func(text string) agentrequest.Found {
+		return store.Match(agentrequest.Read{BlockId: blockId, Agent: "claude", Session: "s1", Run: now, Sure: true,
+			Messages: []agentrequest.Message{{Key: "o0", At: now, Text: text}}})["o0"]
+	}
+	if got := first("[From MoltenTerm] Review something else"); len(got.Records) != 0 {
+		t.Fatalf("another first message is a request: %+v", got)
+	}
+	prompt := mcpreview.BriefingPrompt(repo.head, false)
+	if got := first(prompt); len(got.Records) != 1 || got.Records[0].Kind != agentrequest.KindReview || got.Records[0].Params["pr"] != "7" {
+		t.Fatalf("the first prompt is %+v", got)
+	}
+	m.End(context.Background(), mcpreview.SessionKey{Repo: "Owner/Repo", Number: 7})
+}
+
+func TestABriefingSaysWhetherTheDeveloperAskedForIt(t *testing.T) {
+	t.Parallel()
+	for _, moved := range []bool{true, false} {
+		req, _ := agentrequest.From(aboutBriefing(context.Background(), record{Number: 7, Title: "x"}, moved))
+		if req.Kind != agentrequest.KindBriefing || req.Click == moved || req.Params["pr"] != "7" {
+			t.Errorf("moved %v: %+v", moved, req)
+		}
+	}
+}
+
+func TestTheLinesOfAComment(t *testing.T) {
+	t.Parallel()
+	for want, at := range map[string]mcpreview.Anchor{"": {}, "12": {Line: 12}, "12-30": {StartLine: 12, Line: 30}, "9": {StartLine: 9, Line: 9}} {
+		if got := anchorLines(&at); got != want {
+			t.Errorf("%+v: %q, want %q", at, got, want)
+		}
+	}
+}

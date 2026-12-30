@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
@@ -390,7 +391,7 @@ func (s *Service) handleWindow(ctx context.Context, command string, req molten.M
 		// question and the label are the agent's own words and stay out of a request MoltenTerm signs; the agent reads
 		// the answer with `show`.
 		choices := d.Questions[indexOfQuestion(d, req.Key)].Choices
-		return s.tell(ctx, d, fmt.Sprintf(`In the mod design view of "%s", the developer picked choice %d of %d for the question with the key "%s". `+
+		return s.tell(aboutDesign(ctx, agentrequest.KindDesignChoice, d), d, fmt.Sprintf(`In the mod design view of "%s", the developer picked choice %d of %d for the question with the key "%s". `+
 			`Read their answer with molten morph design show, go on with the design and show the next step in the panel.`,
 			d.Mod, choiceNumber(choices, req.Value), len(choices), req.Key)), nil
 	case molten.MorphDesignSkipCommand:
@@ -401,7 +402,7 @@ func (s *Service) handleWindow(ctx context.Context, command string, req molten.M
 		if req.Action != molten.MorphActionSkip {
 			return s.withAgent(d), nil
 		}
-		return s.tell(ctx, d, fmt.Sprintf(`In the mod design view of "%s", the developer skipped the step "%s". `+
+		return s.tell(aboutDesign(ctx, agentrequest.KindDesignSkip, d), d, fmt.Sprintf(`In the mod design view of "%s", the developer skipped the step "%s". `+
 			`Do not wait for it: go on with the next step.`, d.Mod, req.Step)), nil
 	case molten.MorphDesignDecideCommand:
 		return s.decide(ctx, req)
@@ -456,18 +457,26 @@ func (s *Service) decide(ctx context.Context, req molten.MorphDesignRequest) (an
 		return nil, err
 	}
 	var goal string
+	kind := agentrequest.KindDesignGiveUp
 	switch req.Action {
 	case molten.MorphActionAgree:
+		kind = agentrequest.KindDesignAgree
 		goal = fmt.Sprintf(`In the mod design view of "%s", the developer agreed to the plan. Go on with step 4 of the /mt-morph guide: `+
 			`create the mod and ask for trust.`, d.Mod)
 	case molten.MorphActionValidate:
+		kind = agentrequest.KindDesignValidate
 		goal = fmt.Sprintf(`In the mod design view of "%s", the developer validated the mod. Close the design with steps 8 and 9 `+
 			`of the /mt-morph guide.`, d.Mod)
 	default:
 		goal = fmt.Sprintf(`In the mod design view of "%s", the developer gave the mod up. Run molten undo (step 8 of the /mt-morph guide) `+
 			`until the mod is gone, never further back than the change that created it, and say so.`, d.Mod)
 	}
-	return s.tell(ctx, d, goal), nil
+	return s.tell(aboutDesign(ctx, kind, d), d, goal), nil
+}
+
+// aboutDesign says what the line typed under ctx is, for the agent's Conversation view (FR-CONV-007).
+func aboutDesign(ctx context.Context, kind string, d molten.MorphDesign) context.Context {
+	return agentrequest.With(ctx, agentrequest.Request{Kind: kind, Params: map[string]string{"mod": d.Mod}, Click: true, Whole: &agentrequest.Detail{}})
 }
 
 // tell types the developer's decision into the receiving agent's prompt and records what became of it. With no agent

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpreview"
 )
 
@@ -142,6 +143,7 @@ func (m *Manager) deliverQuestion(ctx context.Context, s *session, q mcpreview.Q
 	sel := &mcpreview.SelectionRequest{SessionKey: mcpreview.SessionKey{Id: s.rec.Id}, Anchor: q.Anchor, Text: q.Text,
 		Question: q.Question, Depth: normalDepth(q.Depth)}
 	previous := m.swapSelection(s, sel)
+	ctx = about(ctx, m.recOf(s), agentrequest.KindQuestion, q.Anchor, map[string]string{"text": q.Question}, agentrequest.Detail{Asked: q.Question, Context: q.Text})
 	out := m.typeLine(ctx, s, AskLine(q.Anchor, q.Question, q.Depth))
 	if !out.Sent {
 		m.restoreSelection(s, sel, previous)

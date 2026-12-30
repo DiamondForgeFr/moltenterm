@@ -224,10 +224,10 @@ func readBatchResult(path string) (pushed string, note string, stopped bool, ok 
 	return "", note, true, true
 }
 
-func (b *BatchRunner) startBatchAgent(ctl *batchCtl, agent *batchAgent, k PrKey, line string) (batchStop, bool) {
+func (b *BatchRunner) startBatchAgent(about context.Context, ctl *batchCtl, agent *batchAgent, k PrKey, line string) (batchStop, bool) {
 	r := b.env.Agents
 	run := b.read(ctl)
-	ctx, cancel := context.WithTimeout(context.Background(), restartTimeout)
+	ctx, cancel := context.WithTimeout(about, restartTimeout)
 	defer cancel()
 	id, choice := r.pickAgent(ctx, RestartRequest{PrKey: k, Dir: run.Dir})
 	if id == "" && choice.Missing {
@@ -257,7 +257,7 @@ func (b *BatchRunner) startBatchAgent(ctl *batchCtl, agent *batchAgent, k PrKey,
 		OriginMetaKey:              origin,
 	}
 	command := reviewsession.CommandLine(id, []string{"--", line})
-	blockId, err := r.env.OpenTerminal(ctx, tabId, "", meta, command)
+	blockId, err := r.openAgent(ctx, tabId, meta, id, line, command)
 	if blockId == "" {
 		if r.env.CloseTab != nil {
 			r.env.CloseTab(ctx, tabId)
@@ -283,7 +283,7 @@ func (b *BatchRunner) startBatchAgent(ctl *batchCtl, agent *batchAgent, k PrKey,
 }
 
 // typeBatchLine hands the next brief to the batch's agent once it can take it.
-func (b *BatchRunner) typeBatchLine(ctl *batchCtl, agent *batchAgent, i int, line string) (batchStop, int) {
+func (b *BatchRunner) typeBatchLine(about context.Context, ctl *batchCtl, agent *batchAgent, i int, line string) (batchStop, int) {
 	r := b.env.Agents
 	if r.env.TypePrompt == nil {
 		return batchStop{reason: BatchReasonAgentStart, detail: "MoltenTerm cannot type in terminals yet"}, batchStopped
@@ -293,7 +293,7 @@ func (b *BatchRunner) typeBatchLine(ctl *batchCtl, agent *batchAgent, i int, lin
 		if b.env.Agents.env.BlockExists != nil && !b.env.Agents.env.BlockExists(context.Background(), agent.blockId) {
 			return batchStop{reason: BatchReasonAgentExited}, batchStopped
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), batchStepTimeout)
+		ctx, cancel := context.WithTimeout(about, batchStepTimeout)
 		out := r.env.TypePrompt(ctx, agent.blockId, line)
 		cancel()
 		if out.Sent {
@@ -354,11 +354,12 @@ func (b *BatchRunner) rebase(ctl *batchCtl, i int, pr ghMergePr) (batchStop, int
 		return batchStop{reason: BatchReasonAgentStart, detail: fmt.Sprintf("the brief could not be written: %v", err)}, batchStopped
 	}
 	line := batchPromptLine(item, run.Base, agent.tree, brief)
+	about := withBrief(describe(context.Background(), aboutBatch(item, run.Base)), brief)
 	if agent.blockId == "" {
-		if stop, ok := b.startBatchAgent(ctl, agent, k, line); !ok {
+		if stop, ok := b.startBatchAgent(about, ctl, agent, k, line); !ok {
 			return stop, batchStopped
 		}
-	} else if stop, out := b.typeBatchLine(ctl, agent, i, line); out != batchMerged {
+	} else if stop, out := b.typeBatchLine(about, ctl, agent, i, line); out != batchMerged {
 		return stop, out
 	}
 	log.Printf("%s batch %s: #%d handed to %s\n", logPrefix, run.Id, item.Number, agent.agent)

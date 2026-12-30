@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 )
 
@@ -173,6 +174,10 @@ func TestShareTellNamesAPrivatePageFromTheWindow(t *testing.T) {
 	if len(env.typed) != 1 || !strings.Contains(env.typed[0], "https://bank.invented.example/account") || strings.Contains(env.typed[0], "tok-invented") {
 		t.Fatalf("the line names the page without its query: %v", env.typed)
 	}
+	// The agent's conversation keeps nothing of a private page: not its name, nor the line that has it (FR-CONV-007).
+	if got := env.typedAbout; got.Kind != agentrequest.KindTab || !got.Private || len(got.Params) != 0 || len(got.Marks) != 0 {
+		t.Fatalf("the private page is described as %+v", got)
+	}
 	env.panels["p1"].Private = false
 	env.setPage("p1", "user-tab", "https://example.org/real", "Real")
 	env.typed = nil
@@ -181,6 +186,10 @@ func TestShareTellNamesAPrivatePageFromTheWindow(t *testing.T) {
 	}
 	if len(env.typed) != 1 || strings.Contains(env.typed[0], "evil.example") || strings.Contains(env.typed[0], "Planted") {
 		t.Fatalf("a normal page's line comes from the panel's own copy: %v", env.typed)
+	}
+	if got := env.typedAbout; got.Kind != agentrequest.KindTab || got.Private || !got.Click || got.Params["page"] != "Real" ||
+		got.Marks[0] != (agentrequest.Mark{Kind: agentrequest.MarkPage, Label: "Real", Title: "https://example.org/real"}) {
+		t.Fatalf("the page is described as %+v", got)
 	}
 }
 

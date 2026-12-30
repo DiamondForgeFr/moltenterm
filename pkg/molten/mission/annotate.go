@@ -139,6 +139,10 @@ type AnnotateRequest struct {
 	Title        string `json:"title,omitempty"`
 	CaptureTitle string `json:"capturetitle,omitempty"`
 	RefTitle     string `json:"reftitle,omitempty"`
+	// PageTitle: the page's own title, which names it in the agent's conversation (FR-CONV-007); the brief never has it.
+	PageTitle string `json:"pagetitle,omitempty"`
+	// Private: the page is of a private browser, whose name the conversation's record never holds.
+	Private bool `json:"private,omitempty"`
 	// Overview: the whole page as a PNG or JPEG data URL, when the page allowed one; a preview carries HasOverview.
 	Overview    string            `json:"overview,omitempty"`
 	HasOverview bool              `json:"hasoverview,omitempty"`
@@ -214,6 +218,8 @@ type annotateFacts struct {
 	title         string
 	captureTitle  string
 	refTitle      string
+	pageTitle     string
+	private       bool
 	overview      bool
 	zones         []annotateZoneFacts
 	lead          bool
@@ -385,6 +391,7 @@ func checkAnnotate(req AnnotateRequest) (annotateFacts, error) {
 	f.title = annotateLine(req.Title, annotateMaxLineRunes)
 	f.captureTitle = annotateLine(req.CaptureTitle, annotateMaxLineRunes)
 	f.refTitle = annotateLine(req.RefTitle, annotateMaxLineRunes)
+	f.pageTitle, f.private = annotateLine(req.PageTitle, annotateMaxLineRunes), req.Private
 	f.overview = req.Overview != "" || (req.Action == AnnotatePreview && req.HasOverview)
 	total := 0
 	for _, zone := range req.Zones {
@@ -851,7 +858,7 @@ func runAnnotate(ctx context.Context, env annotateEnv, req AnnotateRequest) (Ann
 		result.Status, result.Text = AnnotateStatusCopied, goal+"\n\n"+body
 		return result, nil
 	}
-	sent, err := env.send(ctx, agenthandoff.AppRequest{ToBlockId: found.BlockId, Goal: goal, Context: body})
+	sent, err := env.send(ctx, agenthandoff.AppRequest{ToBlockId: found.BlockId, Goal: goal, Context: body, About: aboutAnnotation(f, captures)})
 	if err != nil {
 		return AnnotateResult{}, err
 	}

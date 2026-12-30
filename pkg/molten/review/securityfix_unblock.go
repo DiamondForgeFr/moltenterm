@@ -369,6 +369,7 @@ func (r *Restarter) handSecurityRebase(ctx context.Context, req RebaseRequest, g
 	rreq := req.restartRequest()
 	ctx = withTask(ctx, &handoffTask{kind: HandoffRebase, req: rreq, head: req.HeadOid,
 		applies: func(ctx context.Context) bool { return r.securityRebaseApplies(ctx, req) }})
+	ctx = describe(ctx, aboutRebase(req))
 	var res RestartResult
 	if verdict, owner := decideOwner(gate.rows); verdict == OwnerWorking {
 		res = r.queueSecurityRebase(ctx, req, *owner)

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute/routetest"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
@@ -137,6 +138,7 @@ func (b *fakeBackend) PublishHandoff(workspaceId string, h molten.MorphDesignHan
 type sent struct {
 	block string
 	goal  string
+	about agentrequest.Request
 }
 
 type fakeSender struct {
@@ -146,10 +148,11 @@ type fakeSender struct {
 	err    error
 }
 
-func (f *fakeSender) send(_ context.Context, blockId string, goal string) (SendResult, error) {
+func (f *fakeSender) send(ctx context.Context, blockId string, goal string) (SendResult, error) {
 	f.lock.Lock()
 	defer f.lock.Unlock()
-	f.sent = append(f.sent, sent{blockId, goal})
+	about, _ := agentrequest.From(ctx)
+	f.sent = append(f.sent, sent{blockId, goal, about})
 	return f.result, f.err
 }
 
@@ -529,12 +532,14 @@ func TestSkipsAndDecisionsTellTheAgentExceptTheOnesTheDeveloperWillSay(t *testin
 		req     molten.MorphDesignRequest
 		told    bool
 		want    string
+		kind    string
 	}{
-		{molten.MorphDesignSkipCommand, molten.MorphDesignRequest{Step: molten.MorphStepPreview, Action: molten.MorphActionSkip}, true, `skipped the step "preview"`},
-		{molten.MorphDesignSkipCommand, molten.MorphDesignRequest{Step: molten.MorphStepPreview, Action: molten.MorphActionUnskip}, false, ""},
-		{molten.MorphDesignSkipCommand, molten.MorphDesignRequest{Step: molten.MorphStepAdjust, Action: molten.MorphActionTerminal}, false, ""},
-		{molten.MorphDesignDecideCommand, molten.MorphDesignRequest{Action: molten.MorphActionValidate}, true, "validated the mod"},
-		{molten.MorphDesignDecideCommand, molten.MorphDesignRequest{Action: molten.MorphActionGiveUp}, true, "molten undo"},
+		{molten.MorphDesignSkipCommand, molten.MorphDesignRequest{Step: molten.MorphStepPreview, Action: molten.MorphActionSkip}, true, `skipped the step "preview"`, agentrequest.KindDesignSkip},
+		{molten.MorphDesignSkipCommand, molten.MorphDesignRequest{Step: molten.MorphStepPreview, Action: molten.MorphActionUnskip}, false, "", ""},
+		{molten.MorphDesignSkipCommand, molten.MorphDesignRequest{Step: molten.MorphStepAdjust, Action: molten.MorphActionTerminal}, false, "", ""},
+		{molten.MorphDesignDecideCommand, molten.MorphDesignRequest{Action: molten.MorphActionAgree}, true, "agreed to the plan", agentrequest.KindDesignAgree},
+		{molten.MorphDesignDecideCommand, molten.MorphDesignRequest{Action: molten.MorphActionValidate}, true, "validated the mod", agentrequest.KindDesignValidate},
+		{molten.MorphDesignDecideCommand, molten.MorphDesignRequest{Action: molten.MorphActionGiveUp}, true, "molten undo", agentrequest.KindDesignGiveUp},
 	} {
 		before := len(f.sender.messages())
 		if _, errStr := f.windowCall(c.command, c.req); errStr != "" {
@@ -546,6 +551,12 @@ func TestSkipsAndDecisionsTellTheAgentExceptTheOnesTheDeveloperWillSay(t *testin
 		}
 		if c.told && !strings.Contains(msgs[len(msgs)-1].goal, c.want) {
 			t.Errorf("%s: the line lacks %q: %s", c.req.Action, c.want, msgs[len(msgs)-1].goal)
+		}
+		if !c.told {
+			continue
+		}
+		if about := msgs[len(msgs)-1].about; about.Kind != c.kind || !about.Click || about.Params["mod"] != "branch-box" {
+			t.Errorf("%s: the line is described as %+v", c.req.Action, about)
 		}
 	}
 	if _, errStr := f.windowCall(molten.MorphDesignSkipCommand, molten.MorphDesignRequest{Step: "later", Action: molten.MorphActionSkip}); errStr == "" {

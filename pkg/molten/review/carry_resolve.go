@@ -283,7 +283,8 @@ func (r *Restarter) AskCarryResolve(ctx context.Context, req CarryResolveRequest
 		result.Status, result.Reason, result.Message = RestartFailed, RestartReasonTerminal, fmt.Sprintf("The agent's tab could not be made: %v", err)
 		return result, nil
 	}
-	command := reviewsession.CommandLine(agent, []string{"--", carryPromptLine(req, briefPath)})
+	line := carryPromptLine(req, briefPath)
+	command := reviewsession.CommandLine(agent, []string{"--", line})
 	meta := waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
@@ -291,7 +292,7 @@ func (r *Restarter) AskCarryResolve(ctx context.Context, req CarryResolveRequest
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
 	}
-	blockId, err := r.env.OpenTerminal(ctx, tabId, "", meta, command)
+	blockId, err := r.openAgent(describe(ctx, aboutCarry(req, briefPath)), tabId, meta, agent, line, command)
 	result.BlockId, result.Agent, result.AgentName = blockId, agent, molten.AgentDisplayName(agent)
 	result.TabId, result.Hidden = tabId, req.Mode == AgentModeBackground
 	if blockId == "" {
