@@ -57,10 +57,12 @@ type backgroundCommand struct {
 // settles it on evidence, as it does a sub-agent's commands (#2783): a command whose output no process of the lead
 // writes any more ended (EndBackgroundCommands).
 
-// BackgroundCommand is a command a block's agent left running, as the agent states hold it: its id and since when.
+// BackgroundCommand is a command a block's agent left running, as the agent states hold it: its id, since when, and whether
+// it is a service, which never ends by itself.
 type BackgroundCommand struct {
-	Id    string
-	Since int64
+	Id      string
+	Since   int64
+	Service bool
 }
 
 // BackgroundCommands lists the commands the block's agent left running, services included.
@@ -82,7 +84,7 @@ func (a *agentStates) backgroundCommands(blockId string) []BackgroundCommand {
 	}
 	rtn := make([]BackgroundCommand, 0, len(rec.commands))
 	for id, c := range rec.commands {
-		rtn = append(rtn, BackgroundCommand{Id: id, Since: c.at})
+		rtn = append(rtn, BackgroundCommand{Id: id, Since: c.at, Service: c.service})
 	}
 	slices.SortFunc(rtn, func(x, y BackgroundCommand) int { return strings.Compare(x.Id, y.Id) })
 	return rtn

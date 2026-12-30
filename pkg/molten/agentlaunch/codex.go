@@ -185,7 +185,9 @@ func (codexAdapter) Plan(ctx LaunchContext) (LaunchPlan, error) {
 		plan.setStepAside(say(uimsg.Make("integration.reason.fileunreadable", "where", config.unreadable), config.unreadable+" could not be read"))
 		return plan, nil
 	}
-	extra := planCodexBrowser(ctx, args, config, &plan)
+	// First, so that the browser's own keys, which come next, go into the table it writes (turnedoff.go).
+	extra := planCodexOff(ctx.Off, args, config, &plan)
+	extra = append(extra, planCodexBrowser(ctx, args, config, &plan)...)
 	plan.ShownArgs = append(plan.ShownArgs, extra...)
 	extra = append(extra, planCodexNotify(ctx, args, config, &plan)...)
 	for _, part := range [][]string{
@@ -216,6 +218,9 @@ func planCodexBrowser(ctx LaunchContext, args codexArgs, config codexConfig, pla
 	}
 	if ctx.MoltenPath == "" {
 		return skip(browserNotInstalled)
+	}
+	if browserIsOff(ctx.Off) {
+		return skip(browserTurnedOff)
 	}
 	key := codexMcpServersKey + "." + mcpbrowser.ServerName
 	if args.overridesKey(key) {

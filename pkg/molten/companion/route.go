@@ -11,6 +11,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentchoices"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
@@ -215,6 +216,24 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 			return nil, err
 		}
 		return l.m.SubagentDetail(req.BlockId, req.Id)
+	case molten.CompanionContextCommand:
+		var req contextRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.Context(req.BlockId, req.Refresh)
+	case molten.CompanionContextSwitchCommand:
+		var req contextSwitchRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.SwitchContextPart(req)
+	case molten.CompanionContextUndoCommand:
+		var req contextRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.UndoContextSwitches(req.BlockId)
 	case molten.CompanionUsageCommand:
 		var req usageRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -339,6 +358,7 @@ func handleBlockClose(m *Manager, event *wps.WaveEvent) {
 	}
 	m.ForgetLead(blockId)
 	ForgetHookSubagents(blockId)
+	agentchoices.Forget(m.choicesDir, blockId)
 }
 
 var defaultManager *Manager
@@ -359,6 +379,8 @@ func Start() {
 	})
 	m := MakeManager()
 	m.planDir = planDirUnder(wavebase.GetWaveDataDir())
+	m.choicesDir = wavebase.GetWaveDataDir()
+	m.toolkitOf = readContextToolkit
 	m.runOf = attention.AgentRun
 	m.setSettings = attention.SetAgentSettings
 	m.setRollout = attention.SetAgentRollout

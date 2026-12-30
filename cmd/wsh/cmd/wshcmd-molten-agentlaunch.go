@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentchoices"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentconfig"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -279,6 +280,7 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 			return report, args, env, ""
 		}
 	}
+	report.TurnedOff, report.KeptOn = plan.TurnedOff, plan.KeptOn
 	if plan.MakeArgs == nil {
 		return report, args, env, plan.StartDir
 	}
@@ -294,6 +296,7 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 		if err != nil {
 			report.StepAside, report.Added, report.Args = "the integration could not be written: "+err.Error(), nil, nil
 			report.StepAsideText = uimsg.Make("integration.stepaside.notwritten", "detail", err.Error())
+			report.TurnedOff, report.KeptOn = nil, nil
 			return report, args, env, ""
 		}
 		paths = append(paths, path)
@@ -362,6 +365,9 @@ func moltenLaunchPlan(adapter agentlaunch.LaunchAdapter, args []string, getenv f
 		MoltenPath: agentlaunch.MoltenPath(dataDir),
 		Project:    project,
 	}
+	// What the developer turned off for this terminal's agent (#3041). A file that cannot be read turns nothing off: the
+	// report then names nothing as turned off, and the companion keeps showing the change as waiting.
+	ctx.Off, _ = agentchoices.Load(dataDir, ctx.BlockId, adapter.Id())
 	var projectPlan agentlaunch.ProjectPlan
 	if projecting, ok := adapter.(agentlaunch.ProjectAdapter); ok && project.Folder != "" {
 		projectPlan = projecting.PlanProject(ctx)

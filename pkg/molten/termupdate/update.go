@@ -63,6 +63,9 @@ type restartTexts struct {
 	againLower string
 	done       string
 	doneStatus string
+	// careful, confirmed: AgentRestartRequest's.
+	careful   bool
+	confirmed bool
 }
 
 var updateTexts = restartTexts{
@@ -152,6 +155,9 @@ type Env struct {
 	EffortLevels       func(agent string, model string) []string
 	EffortKeysRemapped func(agent string) bool
 	ClearEffort        func(blockId string, agent string)
+	// LeftRunning counts the commands the agent left running in the background: the ones that end by themselves, and the
+	// services, which do not. nil: none is known.
+	LeftRunning func(blockId string) (commands int, services int)
 	// Current is the app's shell generation (shellutil.MoltenShellGeneration when 0).
 	Current int
 	Sleep   func(d time.Duration)
@@ -412,6 +418,16 @@ func (u *Updater) restartAgent(ctx context.Context, blockId string, st shellStat
 	cwd = logicalCwd(cwd, st.block)
 	session := u.env.FindSession(blockId, agent, resumeSessionWait)
 	command, guessed := ResumeCommand(st.adapter, agent, session)
+	fresh := false
+	if texts.careful {
+		if out := u.careful(blockId, agent, name, session, texts.confirmed); out != nil {
+			return *out
+		}
+		// Nothing was said yet, so no file holds the conversation: the agent has nothing to resume, and would not start.
+		if u.rest(blockId) == companion.RestNone {
+			command, fresh = st.adapter.Executable(), true
+		}
+	}
 	if len(extraArgs) > 0 {
 		command += " " + strings.Join(extraArgs, " ")
 	}
@@ -524,12 +540,16 @@ func (u *Updater) restartAgent(ctx context.Context, blockId string, st shellStat
 	}
 	base.Status = texts.doneStatus
 	base.Command = command
-	base.Guessed = guessed
-	if guessed {
+	base.Guessed, base.Fresh = guessed && !fresh, fresh
+	switch {
+	case fresh:
+		base.Message = fmt.Sprintf("%s %s had nothing to resume yet (%s).", texts.done, name, command)
+		base.MessageText = uimsg.Make("termupdate.restart.donefresh", "agent", name, "command", command)
+	case guessed:
 		base.Message = fmt.Sprintf("%s MoltenTerm could not tell which %s session ran here, so %s reopens its most recent one in this folder (%s).", texts.done, name, name, command)
 		base.MessageText = texts.pick(uimsg.Make("termupdate.update.doneguessed", "agent", name, "command", command),
 			uimsg.Make("termupdate.restart.doneguessed", "agent", name, "command", command))
-	} else {
+	default:
 		base.Message = fmt.Sprintf("%s %s resumes its session (%s).", texts.done, name, command)
 		base.MessageText = texts.pick(uimsg.Make("termupdate.update.done", "agent", name, "command", command),
 			uimsg.Make("termupdate.restart.done", "agent", name, "command", command))

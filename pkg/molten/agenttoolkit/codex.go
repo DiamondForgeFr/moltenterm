@@ -44,6 +44,37 @@ type codexPlugin struct {
 type codexConfig struct {
 	McpServers map[string]codexServer `toml:"mcp_servers"`
 	Plugins    map[string]codexPlugin `toml:"plugins"`
+	Skills     struct {
+		// Config: rules by name or by path, the last that matches a skill wins (codex-rs/config/src/skills_config.rs).
+		Config []codexSkillRule `toml:"config"`
+	} `toml:"skills"`
+}
+
+type codexSkillRule struct {
+	Name    string `toml:"name"`
+	Path    string `toml:"path"`
+	Enabled *bool  `toml:"enabled"`
+}
+
+// codexSkillName is the name Codex gives a skill: a plugin's is under the plugin's (plugin:skill).
+func codexSkillName(s Skill) string {
+	if s.Plugin == "" {
+		return s.Name
+	}
+	return s.Plugin + ":" + s.Name
+}
+
+func codexSkillState(s Skill, rules []codexSkillRule) string {
+	state := ""
+	for _, rule := range rules {
+		if rule.Enabled == nil || (rule.Name == "") == (rule.Path == "") {
+			continue
+		}
+		if (rule.Name != "" && rule.Name == codexSkillName(s)) || (rule.Path != "" && filepath.Clean(rule.Path) == filepath.Clean(s.Path)) {
+			state = offWhen(rule.Enabled)
+		}
+	}
+	return state
 }
 
 func codexHome(env Env) string {
@@ -109,10 +140,13 @@ func ReadCodex(env Env, cwd string) Toolkit {
 		}
 		if m, ok := decodeCodexMcpJson(filepath.Join(root, claudeMcpJson)); ok {
 			for srvName, s := range m.McpServers {
-				tk.Servers = append(tk.Servers, McpServer{Name: srvName, Transport: s.transport(), Scope: ScopePlugin, Plugin: name, State: offWhen(s.Enabled)})
+				tk.Servers = append(tk.Servers, McpServer{Name: srvName, Transport: s.transport(), Scope: ScopePlugin, Plugin: name, State: offWhen(s.Enabled), PluginKey: key})
 			}
 		}
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(root, "skills"), ScopePlugin, name)...)
+	}
+	for i, s := range tk.Skills {
+		tk.Skills[i].State = codexSkillState(s, config.Skills.Config)
 	}
 	return finish(tk)
 }

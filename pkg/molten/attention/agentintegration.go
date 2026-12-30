@@ -28,6 +28,8 @@ const (
 	integrationReportUntracked = 30 * time.Second
 	maxIntegrationItems        = 16
 	maxIntegrationText         = 512
+	// The parts turned off for an agent: as many as its choices may hold (agentchoices).
+	maxIntegrationParts = 400
 )
 
 type integrationEntry struct {
@@ -110,7 +112,23 @@ func cleanReport(report molten.AgentIntegrationReport) (molten.AgentIntegrationR
 	report.StepAside = clipText(report.StepAside)
 	report.Added = clipItems(report.Added)
 	report.Skipped = clipItems(report.Skipped)
+	report.TurnedOff = clipParts(report.TurnedOff)
+	report.KeptOn = clipParts(report.KeptOn)
 	return report, nil
+}
+
+// clipParts keeps the parts whose names are plain ones, as the launcher writes them: a name is never cut, or the companion
+// would take it for another one's.
+func clipParts(parts []molten.AgentPartOff) []molten.AgentPartOff {
+	var rtn []molten.AgentPartOff
+	for _, p := range parts {
+		if !p.Valid() || len(rtn) >= maxIntegrationParts {
+			continue
+		}
+		p.Reason = clipText(p.Reason)
+		rtn = append(rtn, p)
+	}
+	return rtn
 }
 
 func (r *integrationReports) record(report molten.AgentIntegrationReport) error {

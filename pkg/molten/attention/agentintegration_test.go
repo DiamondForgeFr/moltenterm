@@ -4,6 +4,7 @@
 package attention
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -82,6 +83,28 @@ func TestIntegrationReportIsBounded(t *testing.T) {
 	}
 	if len(reports.entries) > maxIntegrationReports {
 		t.Fatalf("%d reports kept", len(reports.entries))
+	}
+}
+
+// #3041: the parts turned off for an agent are matched by their names, so one that is not a plain name is left out whole,
+// never cut or cleaned into another part's.
+func TestIntegrationReportKeepsPlainPartsOnly(t *testing.T) {
+	reports := makeIntegrationReports(time.Now)
+	part := func(kind string, name string) molten.AgentPartOff {
+		return molten.AgentPartOff{AgentPart: molten.AgentPart{Kind: kind, Name: name}, Reason: strings.Repeat("r", 2000)}
+	}
+	parts := []molten.AgentPartOff{part(molten.AgentPartServer, "docs"), part("hook", "docs"), part(molten.AgentPartServer, "a\x1b[2Jb"),
+		part(molten.AgentPartSkill, strings.Repeat("x", 2000)), part(molten.AgentPartSkill, "tests")}
+	for i := range maxIntegrationParts + 20 {
+		parts = append(parts, part(molten.AgentPartServer, "s"+strconv.Itoa(i)))
+	}
+	reports.record(molten.AgentIntegrationReport{BlockId: "b", Agent: "claude", TurnedOff: parts, KeptOn: parts[:1]})
+	rep, _ := reports.get("b")
+	if len(rep.TurnedOff) != maxIntegrationParts || rep.TurnedOff[0].Name != "docs" || rep.TurnedOff[1].Name != "tests" {
+		t.Fatalf("%d parts, the first %+v", len(rep.TurnedOff), rep.TurnedOff[:2])
+	}
+	if len(rep.KeptOn) != 1 || len(rep.KeptOn[0].Reason) != maxIntegrationText {
+		t.Fatalf("kept: %+v", rep.KeptOn)
 	}
 }
 

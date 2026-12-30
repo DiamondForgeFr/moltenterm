@@ -372,6 +372,7 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 			// A slash command's own echo and output: the trials of #3070 found it was noise, and the command shows in the
 			// terminal as it ran (#3097). It is the record of a command the prompt took, so no dialog was open then.
 			s.NoteDialogEnd(at)
+			s.NoteContextOutput(str(rec, "content"), at)
 		default:
 			if claudeHoldsMessage(rec) || claudeSystemNotice(rec) {
 				s.NoteUnknown("system", sub, at)
@@ -442,6 +443,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			return
 		}
 		s.NoteCommand(commandName(text))
+		claudeContextOutput(s, text, isMeta, at)
 		claudeDialogEnd(s, text, isMeta, at)
 		unanswered := s.turnUnanswered
 		if !isMeta && !boolean(rec, "isCompactSummary") && cleanTitleText(text) != "" && !isCommandRecord(text) {
@@ -486,6 +488,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 				continue
 			}
 			s.NoteCommand(commandName(text))
+			claudeContextOutput(s, text, isMeta, at)
 			claudeDialogEnd(s, text, isMeta, at)
 			if !isCommandRecord(text) && cleanTitleText(text) != "" {
 				prompt = true
@@ -628,6 +631,7 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 			input := obj(block, "input")
 			s.AddToolCall(str(block, "id"), name, argsJSON(input), at)
 			s.NoteToolInput(str(block, "id"), input)
+			claudeContextCall(s, str(block, "id"), name, input)
 			s.NoteActivity(name, activityTarget(input), at)
 			if name == "Bash" {
 				s.NoteShellCommand(shellLine(input))
@@ -668,6 +672,28 @@ var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\
 func claudeKeepUnanswered(s *Session, text string, unanswered bool) {
 	if claudeInterruptRegex.MatchString(strings.TrimSpace(cleanUserText(text))) {
 		s.turnUnanswered = unanswered
+	}
+}
+
+// claudeContextOutput reads the /context report of a user record: a command's output, or a record the CLI wrote itself. A
+// message the developer typed, which may hold a report he pasted, is never one.
+func claudeContextOutput(s *Session, text string, isMeta bool, at int64) {
+	if isMeta || isCommandRecord(text) {
+		s.NoteContextOutput(text, at)
+	}
+}
+
+// claudeContextCall notes what a call of the agent brings into its context.
+func claudeContextCall(s *Session, id string, name string, input map[string]any) {
+	switch name {
+	case "Read":
+		s.NoteContextRead(id, str(input, "file_path"))
+	case "NotebookRead":
+		s.NoteContextRead(id, str(input, "notebook_path"))
+	case "Skill":
+		s.NoteContextSkill(str(input, "skill"))
+	default:
+		s.NoteContextTool(name)
 	}
 }
 

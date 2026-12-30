@@ -73,6 +73,13 @@ type claudeSettings struct {
 	EnabledMcpjsonServers      []string        `json:"enabledMcpjsonServers"`
 	DisabledMcpjsonServers     []string        `json:"disabledMcpjsonServers"`
 	EnableAllProjectMcpServers *bool           `json:"enableAllProjectMcpServers"`
+	// SkillOverrides: how the developer shows each skill (/docs/en/skills); "off" turns it off. The values are kept as they
+	// are: an unknown one is not off.
+	SkillOverrides map[string]any `json:"skillOverrides"`
+	// DeniedMcpServers: servers blocked by name, by command or by address; only a name is read.
+	DeniedMcpServers []struct {
+		ServerName string `json:"serverName"`
+	} `json:"deniedMcpServers"`
 }
 
 type claudeInstall struct {
@@ -128,12 +135,22 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	// settings.json only.
 	settingsFiles := append([]string{filepath.Join(configDir, "settings.json")}, claudeProjectSettings(cwd)...)
 	enabledPlugins := map[string]bool{}
-	var approved, refused []string
+	var approved, refused, turnedOff []string
 	approveAll := false
-	for _, path := range settingsFiles {
+	skillOff := map[string]bool{}
+	for i, path := range settingsFiles {
 		s, ok := decodeJson[claudeSettings](path)
 		if !ok {
 			continue
+		}
+		for name, value := range s.SkillOverrides {
+			skillOff[name] = value == StateOff
+		}
+		// A denied server counts from the user's settings only, never from a project's (/docs/en/managed-mcp).
+		for _, denied := range s.DeniedMcpServers {
+			if i == 0 && denied.ServerName != "" {
+				turnedOff = append(turnedOff, denied.ServerName)
+			}
 		}
 		for k, v := range s.EnabledPlugins {
 			enabledPlugins[k] = v
@@ -144,7 +161,6 @@ func ReadClaude(env Env, cwd string) Toolkit {
 			approveAll = *s.EnableAllProjectMcpServers
 		}
 	}
-	var turnedOff []string
 	var local []*claudeProject
 	sessionKey := claudeSessionKey(cwd)
 	if p := state.Projects[sessionKey]; sessionKey != "" && p != nil {
@@ -212,12 +228,24 @@ func ReadClaude(env Env, cwd string) Toolkit {
 			continue
 		}
 		for srvName, s := range claudePluginServers(install.InstallPath) {
-			tk.Servers = append(tk.Servers, McpServer{Name: srvName, Transport: s.transport(), Scope: ScopePlugin, Plugin: name, State: stateOf(srvName, "")})
+			off := stateOf(srvName, stateOf(ClaudePluginServerName(name, srvName), ""))
+			tk.Servers = append(tk.Servers, McpServer{Name: srvName, Transport: s.transport(), Scope: ScopePlugin, Plugin: name, State: off, PluginKey: key})
 		}
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(install.InstallPath, "skills"), ScopePlugin, name)...)
 		tk.Commands = append(tk.Commands, readCommands(filepath.Join(install.InstallPath, "commands"), ScopePlugin, name)...)
 	}
+	for i, s := range tk.Skills {
+		// skillOverrides leaves a plugin's skills alone.
+		if s.Plugin == "" && (skillOff[s.Name] || skillOff[s.Folder]) {
+			tk.Skills[i].State = StateOff
+		}
+	}
 	return finish(tk)
+}
+
+// ClaudePluginServerName is the name Claude Code gives a plugin's server (/docs/en/mcp: plugin:<plugin>:<server>).
+func ClaudePluginServerName(plugin string, server string) string {
+	return "plugin:" + plugin + ":" + server
 }
 
 // claudeSessionKey is the folder Claude Code looks a session started in cwd up by, in the projects of ~/.claude.json
