@@ -209,7 +209,7 @@ describe("a text that names another place than the one that opens", () => {
         siteIs("README.md", `${Shop}/blob/main/README.md`, "github.com/acme/shop");
         siteIs("docs/README.md", `${Shop}/blob/main/docs/README.md`, "github.com/acme/shop");
         siteIs("socketio/socket.io", "https://github.com/socketio/socket.io", "github.com/socketio/socket.io");
-        siteIs("socket.io", "https://gitlab.com/socketio/socket.io/", "gitlab.com/socketio/socket.io");
+        siteIs("socketio/socket.io", "https://gitlab.com/socketio/socket.io/", "gitlab.com/socketio/socket.io");
         siteIs("notion.so", "https://github.com/acme/notion.so", "github.com/acme/notion.so");
         for (const origin of [
             "https://github.com.evil.example.net",
@@ -239,6 +239,53 @@ describe("a text that names another place than the one that opens", () => {
             ["https://notion.so", "/x/https:%2F%2Fnotion.so"],
         ]) {
             expect(decide(label, `https://github.com${path}`).form, `${label} at ${path}`).toBe("warning");
+        }
+    });
+
+    it("sees a site in the end of a forge's path, however it is written", () => {
+        for (const label of [
+            "gitlab.com./acme",
+            "gitlab.com/acme",
+            "gitlab.com-login/acme",
+            "gitlab.com_/acme",
+            "www.gitlab.dev1/acme",
+            "a/gitlab.com/acme",
+            "a/gitlab.com./acme",
+            "a/gitlab.com-login/acme",
+            "gitlab.com./README.md",
+            "localhost/admin",
+            "localhost./admin",
+            "a/localhost/admin",
+            "shop.localhost/admin",
+            "127.0.0.1/admin",
+            "127.0.0.1./admin",
+            "a/127.0.0.1/admin",
+            "[::1]/admin",
+            "gitlab.com",
+            "gitlab.com.",
+            "gitlab.com-login",
+            "www.notion.so",
+            "notion.so.",
+            "notion.so-login",
+            "notion.so/notion.so",
+            "127.0.0.1",
+            "localhost",
+            "a/b/gitlab.com",
+        ]) {
+            const href = `https://github.com/evil/x/tree/main/${label}`;
+            expect(decide(label, href).form, label).toBe("warning");
+        }
+        for (const repo of ["evil/127.0.0.1", "evil/shop.localhost", "gitlab.com./acme", "localhost/admin"]) {
+            expect(decide(repo, `https://github.com/${repo}`).form, repo).toBe("warning");
+        }
+        for (const label of ["src/main", "docs/v1.2/README.md", ".github/workflows/ci.yml", "a-b/c_d.ts"]) {
+            siteIs(label, `${Shop}/tree/main/${label}`, "github.com/acme/shop");
+        }
+    });
+
+    it("sees a site written to its root, with a path or a port after the full stop", () => {
+        for (const label of ["github.com./acme", "github.com.:443", "localhost./acme", "127.0.0.1./acme"]) {
+            warns(label, "https://evil.example.net/x", "evil.example.net/x");
         }
     });
 
