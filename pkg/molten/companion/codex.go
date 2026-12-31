@@ -539,6 +539,10 @@ func (a *CodexAdapter) parseEvent(ev map[string]any, s *Session, at int64) {
 		a.noteContext(ev, s)
 	case "item_completed":
 		a.parseCompletedItem(obj(ev, "item"), s, at)
+	case "mcp_tool_call_end":
+		// The same record in a session kept in the older form.
+		call := obj(ev, "invocation")
+		s.NoteContextTool(codexServerTool(str(call, "server"), str(call, "tool")))
 	default:
 		if !codexQuietEvents[kind] {
 			s.NoteUnknown("event", kind, at)
@@ -574,6 +578,8 @@ func (a *CodexAdapter) parseCompletedItem(item map[string]any, s *Session, at in
 		}
 	case "ContextCompaction":
 		s.NoteCompact(at)
+	case "McpToolCall":
+		s.NoteContextTool(codexServerTool(str(item, "server"), str(item, "tool")))
 	case "CommandExecution":
 		a.noteCommandExecution(item, s)
 	case "CollabAgentToolCall":

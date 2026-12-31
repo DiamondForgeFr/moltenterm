@@ -268,3 +268,13 @@ func codexToolName(namespace string, name string) string {
 	}
 	return strings.TrimSuffix(namespace, "__") + "__" + name
 }
+
+// codexServerTool is the name the model calls a server's tool by (codex-rs/codex-mcp, sanitize_responses_api_tool_name), from
+// the record of a call that was made, which has the server and the tool as they are. It is the only trace of a call made by
+// one of Codex's scripts (#3104); the model's own call leaves its name too, the same one.
+func codexServerTool(server string, tool string) string {
+	if server == "" || tool == "" {
+		return ""
+	}
+	return mcpToolPrefix + contextNameRegex.ReplaceAllString(server, "_") + "__" + contextNameRegex.ReplaceAllString(tool, "_")
+}

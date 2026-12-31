@@ -203,6 +203,31 @@ func TestCodexContextFacts(t *testing.T) {
 	}
 }
 
+// Codex calls a server's tool from a script with no call of that name (#3104): the record of the call tells it, in both forms
+// a session is kept in. A call the model made itself leaves its name and that record, and counts once.
+func TestCodexToolsCalledFromAScript(t *testing.T) {
+	t.Parallel()
+	s := MakeSession()
+	line := func(kind string, payload anyMap) string {
+		return contextLine(t, anyMap{"timestamp": "2026-12-01T10:00:00.000Z", "type": kind, "payload": payload})
+	}
+	made := func(server string, tool string) string {
+		return line("event_msg", anyMap{"type": "item_completed", "turn_id": "turn-1", "item": anyMap{"type": "McpToolCall", "id": "i1",
+			"server": server, "tool": tool, "arguments": anyMap{"q": "a private question"}, "status": "completed"}})
+	}
+	parseLines(t, MakeCodexAdapter(nil), s,
+		line("response_item", anyMap{"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": `text(await tools.mcp__team_docs__get_page({"q":"a private question"}));`}),
+		made("team.docs", "get-page"),
+		line("response_item", anyMap{"type": "function_call", "name": "mcp__db__query", "call_id": "c2", "arguments": "{}"}),
+		made("db", "query"),
+		line("event_msg", anyMap{"type": "mcp_tool_call_end", "call_id": "c3", "invocation": anyMap{"server": "old", "tool": "list", "arguments": anyMap{}}}),
+		made("", "nameless"),
+	)
+	if got := s.ContextFacts().Tools; !slices.Equal(got, []string{"mcp__team_docs__get_page", "mcp__db__query", "mcp__old__list"}) {
+		t.Errorf("tools %q", got)
+	}
+}
+
 func TestKimiContextFacts(t *testing.T) {
 	t.Parallel()
 	s := MakeSession()
