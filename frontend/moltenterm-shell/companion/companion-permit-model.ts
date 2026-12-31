@@ -3,9 +3,10 @@
 
 // The companion answers an agent's permission request, and the main agent can run on its own for a while (FR-SHELL-018,
 // FR-SHELL-063, #2474). wavesrv's gate (pkg/molten/keepawake/gate.go) holds the request of the agent's PermissionRequest
-// hook while a window shows the terminal's companion, and keeps which agent sessions approve their own requests; these
-// are the types it shows the windows and what the permission block, the Permissions control and the autonomous chip read
-// from them. No React here, so the rules are tested without a window.
+// hook, for a Claude Code that draws its own dialog meanwhile whether a window shows the terminal or not (#3203) and for any
+// other while a window shows the terminal's companion, and keeps which agent sessions approve their own requests; these are
+// the types it shows the windows and what the permission block, the Permissions control and the autonomous chip read from
+// them. No React here, so the rules are tested without a window.
 
 import type { ServerText } from "../i18n/server-text";
 import type { KeepAwakeApproval, KeepAwakeState } from "../keepawake-model";
@@ -68,7 +69,9 @@ export type PermitRequest = {
     questions?: PermitQuestion[];
     // When a held request goes back to the agent's own prompt (Unix ms).
     deadline?: number;
-    // Why the request stays with the developer (the deny list), with its code.
+    // Held as long as the agent's hook lets it: only the terminal answers it now, though it is not on the deny list.
+    expired?: boolean;
+    // Why the request stays with the developer (the deny list, its time over), with its code.
     reason?: string;
     reasontext?: ServerText;
 };
@@ -290,6 +293,13 @@ export function folderName(cwd: string): string {
 // "1:52": the time left for the developer's answer, never negative.
 export function countdownText(deadline: number, now: number): string {
     return duration(Math.max(0, Math.ceil((deadline - now) / 1000)) * 1000, "clock");
+}
+
+// A request held for hours (#3203) says when it goes back to the terminal only once that is near.
+export const CountdownWithinMs = 10 * 60_000;
+
+export function countsDown(request: PermitRequest, now: number): boolean {
+    return request?.deadline != null && request.deadline - now <= CountdownWithinMs;
 }
 
 // A request the developer can answer here: held, and with time left.

@@ -15,6 +15,7 @@ import { MoltenButton } from "../suite/button";
 import { CompanionToolCall, formatArgs } from "./companion-model";
 import {
     countdownText,
+    countsDown,
     folderName,
     PermitDecision,
     permitKind,
@@ -170,7 +171,7 @@ export type PermitRequestCardProps = {
 
 // The body of the permission block for a request MoltenTerm knows exactly (#2474): the sentence for what is asked, the
 // exact command or input in a mono box, the tool and the project, then either the three answers and the time left, or
-// the deny list's reason and the way to the terminal.
+// why only the terminal answers it (the deny list, its time here over) and the way there.
 export function PermitRequestCard({
     request,
     t,
@@ -262,7 +263,7 @@ export function PermitRequestCard({
                     >
                         {t("companion.permit.terminal")}
                     </MoltenButton>
-                    {request.deadline != null ? (
+                    {countsDown(request, now) ? (
                         <span className="mt-cdash-perm-count" data-testid="companion-permit-countdown">
                             {t("companion.permit.countdown", { time: countdownText(request.deadline, now) })}
                         </span>
@@ -279,7 +280,7 @@ export function PermitRequestCard({
                         <i className="fa fa-solid fa-triangle-exclamation" aria-hidden="true" />
                         <span>
                             {request.reason
-                                ? t("companion.permit.denyList", {
+                                ? t(request.expired ? "companion.permit.holdOver" : "companion.permit.denyList", {
                                       reason: sentence(serverText(request.reasontext, request.reason)),
                                   })
                                 : t("companion.permit.denyListPlain")}

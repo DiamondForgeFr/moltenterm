@@ -22,7 +22,8 @@ import (
 //     Every other way out leaves the request to the agent's own prompt (the deadline passed, "Answer in the terminal", a
 //     newer request, the deny list, no budget), so the request stays in flight after it left the gate.
 //   - A decision on a request held beside its dialog closes that dialog only once the agent read what the hook printed: the
-//     terminal counts as having one for dialogCloses more.
+//     terminal counts as having one for dialogCloses more. A request a coffee or an autonomous session answers at the hook's
+//     first call is only ever allowed, so an Enter on what is left of its dialog says what was already said.
 //   - The hook gives no id of the tool call, so a request in flight cannot be matched with the call that ends it. Two
 //     requests are therefore two dialogs, ended one at a time and the oldest first:
 //     1. a person's answer typed in the terminal while the agent waited, confirmed by the main session's own hook

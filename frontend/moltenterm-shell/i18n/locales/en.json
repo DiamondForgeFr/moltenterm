@@ -2733,6 +2733,7 @@
             "denyList": "{reason}. This one is always answered in the terminal, even in autonomous mode.",
             "denyListPlain": "This one is always answered in the terminal, even in autonomous mode.",
             "denyListLabel": "Answered in the terminal only",
+            "holdOver": "{reason}. Only the terminal can answer it now.",
             "tool": "Permissions: {mode}",
             "toolLabel": "Permissions of {name}: {mode}",
             "toolTip": "When {name} asks for permission",
@@ -14931,7 +14932,8 @@
                 "noagent": "no agent runs in this terminal",
                 "norun": "MoltenTerm cannot tell this run of the agent apart yet",
                 "nosession": "MoltenTerm has not seen this agent's session yet: it comes with its first turn",
-                "othersession": "this is not the session the agent runs now"
+                "othersession": "this is not the session the agent runs now",
+                "holdover": "MoltenTerm kept this request for as long as the agent lets it"
             },
             "why": {
                 "working": "{agent}: working",

@@ -294,6 +294,50 @@ describe("the permission card of a request the deny list keeps (#2474)", () => {
     });
 });
 
+describe("the permission card of a request held for hours (#3203)", () => {
+    const Hours = 12 * 3_600_000;
+    const long: PermitRequest = { ...held, deadline: held.at + Hours };
+
+    it("offers the three answers hours later, and counts down only once its end is near", () => {
+        const early = renderToStaticMarkup(<PermitRequestCard {...card({ now: held.at + 8 * 3_600_000 }, long)} />);
+        expect(early).toContain('data-testid="companion-permit-allow"');
+        expect(early).toContain('data-testid="companion-permit-deny"');
+        expect(early).not.toContain("companion-permit-countdown");
+        const late = renderToStaticMarkup(<PermitRequestCard {...card({ now: held.at + Hours - 90_000 }, long)} />);
+        expect(late).toContain("Goes back to the terminal in 1:30");
+    });
+
+    it("says why only the terminal can answer once its time is over, and claims no rule of the deny list", () => {
+        const over: PermitRequest = {
+            ...long,
+            id: "r2",
+            state: "terminal",
+            expired: true,
+            deadline: undefined,
+            reason: "MoltenTerm kept this request for as long as the agent lets it",
+            reasontext: { code: "keepawake.gate.holdover" },
+        };
+        const html = renderToStaticMarkup(<PermitRequestCard {...card({}, over)} />);
+        expect(html).toContain(
+            "MoltenTerm kept this request for as long as the agent lets it. Only the terminal can answer it now."
+        );
+        expect(html).not.toContain("autonomous mode");
+        expect(html).toContain("go test ./...");
+        expect(html).toContain('data-testid="companion-permission-terminal"');
+        expect(html).not.toContain("companion-permit-allow");
+        expect(html).not.toContain('companion-permit-deny"');
+        const i18n = I18nModel.getInstance();
+        try {
+            i18n.setLanguageSetting("fr");
+            expect(renderToStaticMarkup(<PermitRequestCard {...card({}, over)} />)).toContain(
+                "aussi longtemps que l&#x27;agent le permet. Seul le terminal peut encore y répondre."
+            );
+        } finally {
+            i18n.setLanguageSetting("");
+        }
+    });
+});
+
 describe("the transcript's card of a run that cannot be held (#2474)", () => {
     it("keeps today's way to the terminal, with a one-line hint when the agent has to restart", () => {
         const html = renderToStaticMarkup(

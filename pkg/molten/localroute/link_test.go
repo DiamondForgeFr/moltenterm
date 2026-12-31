@@ -160,6 +160,52 @@ func TestLinkCancelFromItsOwnLinkOnly(t *testing.T) {
 	}
 }
 
+// #3203: a command named in EndWithCaller ends when the connection it came in on closes, or had closed already; any other
+// runs to its end, and so does the same command of another caller.
+func TestLinkEndsACommandWithItsCaller(t *testing.T) {
+	e := routetest.Make(t)
+	type call struct {
+		command string
+		ctx     context.Context
+	}
+	started := make(chan call, 1)
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	link, err := localroute.MakeLink(e.Router, localroute.Route{
+		Id:     "test",
+		Policy: localroute.Policy{Default: localroute.AllowAny},
+		Handler: func(ctx context.Context, command string, _ localroute.Caller, _ any) (any, error) {
+			started <- call{command, ctx}
+			<-done
+			return nil, nil
+		},
+		EndWithCaller: map[string]bool{"wait": true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func(from routetest.From, command string) context.Context {
+		routetest.Start(t, link, from, command, nil)
+		c := <-started
+		if c.command != command {
+			t.Fatalf("%s started, want %s", c.command, command)
+		}
+		return c.ctx
+	}
+	wait, work, window := start(e.Terminal(), "wait"), start(e.Terminal(), "work"), start(e.Window(), "wait")
+	if wait.Err() != nil {
+		t.Fatal("ended while its caller is there")
+	}
+	// UnregisterLink tells its listeners before it returns.
+	e.Router.UnregisterLink(e.Terminal().Link)
+	if wait.Err() == nil || work.Err() != nil || window.Err() != nil {
+		t.Fatalf("wait %v, work %v, the window's wait %v", wait.Err(), work.Err(), window.Err())
+	}
+	if late := start(e.Terminal(), "wait"); late.Err() == nil {
+		t.Fatal("a call whose caller had already gone is left waiting")
+	}
+}
+
 func TestLinkSendsCodedErrorsToWindowsOnly(t *testing.T) {
 	e := routetest.Make(t)
 	link, err := localroute.MakeLink(e.Router, localroute.Route{

@@ -522,7 +522,8 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     useEffect(() => {
         model.observe(state);
     }, [model, state]);
-    // The gate holds the terminal's requests and the agent's questions for a window only while it says it shows them.
+    // The gate holds the agent's questions, and the requests of an agent whose dialog waits for the hook, only while a window
+    // says it shows them.
     useEffect(() => {
         if (!hasAgent) {
             return;
