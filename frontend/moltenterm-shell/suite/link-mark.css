@@ -6,6 +6,12 @@
 
 @layer theme, base, components, utilities;
 
+/* Unlayered, as the colours of button.css: an app's own unlayered rule on every link would win over a layer, and the marks
+   that are links would not have the colour of the others. */
+.df-link-mark {
+    color: var(--df-text);
+}
+
 @layer components {
     /* An inline block, and its label inline: a flex box or a block in it would put a line break in the text a selection copies.
        What it clips makes its bottom edge its baseline: 6px down, its letters stand on the line of the sentence. */
@@ -20,7 +26,6 @@
         border: 1px solid var(--df-line);
         border-radius: var(--df-radius-lg);
         background: color-mix(in srgb, var(--df-veil) 6%, transparent);
-        color: var(--df-text);
         font-size: var(--df-text-desc);
         font-weight: var(--df-weight-medium);
         line-height: 19px;
