@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#3193 Bouton d'envoi</title>
+<style>
+.dark { --s1:#1a1815; --s2:#23201c; --t1:#f2ede6; --t2:#c3bbb1; --t3:#a0968b; --line:rgba(242,237,230,.14); --focus:rgba(242,237,230,.36); }
+.light { --s1:#f8f5f0; --s2:#fff; --t1:#1f1a15; --t2:#4d453d; --t3:#6b6158; --line:rgba(31,26,21,.16); --focus:rgba(31,26,21,.36); }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif; background:#1a1815; }
+section { background:var(--s1); color:var(--t1); padding:28px max(20px,calc((100% - 820px)/2)); }
+h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:14px; margin:26px 0 8px; font-weight:600; }
+p { margin:0 0 8px; color:var(--t2); }
+.box { border:1px solid var(--focus); border-radius:6px; background:var(--s2); }
+.text { padding:14px 16px 4px; font-size:15px; line-height:1.6; min-height:62px; }
+.tools { display:flex; align-items:center; }
+.ctx { display:inline-flex; align-items:center; gap:7px; color:var(--t3); font-size:12px; }
+.sp { flex:1; }
+button { display:inline-grid; place-items:center; padding:0; border:0; cursor:pointer; background:#ee8434; color:#1a1815; }
+button.stop { background:var(--t1); color:var(--s1); }
+button:hover { filter:brightness(1.08); }
+button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
+.old .tools { gap:2px; min-height:34px; padding:1px; } .old .ctx { height:32px; padding:0 12px 0 14px; }
+.old button { width:32px; height:32px; border-radius:4px; }
+.new .tools { gap:8px; padding:4px 8px 8px; } .new .ctx { height:28px; padding:0 8px; }
+.new button { width:28px; height:28px; border-radius:6px; }
+.narrow { max-width:360px; }
+</style>
+</head>
+<body>
+<template id="t"><div class="box"><div class="text"></div><div class="tools"><span class="ctx"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="8" cy="8" r="6" opacity=".25"/><path d="M8 2a6 6 0 0 1 5.6 8.1" stroke-linecap="round"/></svg><span>38 % du contexte</span></span><span class="sp"></span></div></div></template>
+<section class="dark" id="dark"><h1>Le bouton d'envoi</h1><p>Plus petit (28 px au lieu de 32) et à 8 px des bords, comme dans Claude. Il garde l'orange de MoltenTerm.</p></section>
+<section class="light" id="light"></section>
+<script>
+const send = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7M12 19V5"/></svg>';
+const stop = '<svg width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
+function add(root, title, kind, both, narrow) {
+  const h = document.createElement('h2'); h.textContent = title; root.append(h);
+  const d = document.createElement('div'); d.className = kind + (narrow ? ' narrow' : '');
+  d.append(document.getElementById('t').content.cloneNode(true));
+  d.querySelector('.text').textContent = 'Peux-tu relire la page des réglages et me dire ce qui manque ?';
+  const tools = d.querySelector('.tools');
+  if (both) { const s = document.createElement('button'); s.className = 'stop'; s.innerHTML = stop; s.setAttribute('aria-label', 'Arrêter'); tools.append(s); }
+  const b = document.createElement('button'); b.innerHTML = send; b.setAttribute('aria-label', 'Envoyer'); tools.append(b);
+  root.append(d);
+}
+const dark = document.getElementById('dark'), light = document.getElementById('light');
+add(dark, "Aujourd'hui", 'old', false); add(dark, 'Proposé', 'new', false);
+add(dark, "Proposé, pendant que l'agent travaille", 'new', true); add(dark, 'Proposé, panneau étroit', 'new', true, true);
+add(light, 'Proposé, thème clair', 'new', true);
+</script>
+</body>
+</html>
