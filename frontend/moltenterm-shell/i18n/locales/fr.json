@@ -2539,6 +2539,8 @@
             "imageDrop": "Déposez les images pour les ajouter",
             "imageTooMany": "Un message ne peut pas contenir d'autres images : envoyez celui-ci d'abord.",
             "imageNotSent": "Rien n'a été envoyé.",
+            "imageKeeping": "Une image est encore en cours d'ajout, donc rien n'a été envoyé\u00a0: envoyez à nouveau une fois qu'elle est là.",
+            "clearGone": "L'agent de ce terminal a changé entre-temps, donc rien n'a été effacé ni envoyé\u00a0: envoyez à nouveau votre message.",
             "imageOver": "Le message contient {n} images, {max} au plus : retirez-en {over}, puis envoyez-le.",
             "imageTooLarge": "Cette image est trop lourde pour être envoyée : choisissez-en une plus légère.",
             "imageOnly": "Seules des images peuvent être ajoutées ici. Pour un fichier du projet, écrivez @ puis son nom.",

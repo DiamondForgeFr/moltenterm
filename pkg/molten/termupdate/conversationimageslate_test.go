@@ -206,7 +206,7 @@ func TestAMessageWithoutImagesLeavesThePromptKnown(t *testing.T) {
 func TestANumberThePrintedAnswerHoldsDoesNotRefuseTheNextImages(t *testing.T) {
 	fx := makeImageFixture()
 	fx.watch.output("b1", []byte("The agent says [Image #400] shows the cart."))
-	if floor, err := fx.updater().placeholderBase(context.Background(), "b1"); floor != firstNew-1 || err != nil {
+	if floor, err := fx.updater().placeholderBase(context.Background(), "b1", &sendTrace{}); floor != firstNew-1 || err != nil {
 		t.Fatalf("floor %d, %v: a number the agent printed raised it", floor, err)
 	}
 	out := imageSend(fx.updater(fx.agentDraws(firstNew)), "Look", "img1")

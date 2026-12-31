@@ -33,8 +33,10 @@ import (
 // A text of the agent that looks like a placeholder but is not that answer, and anything typed in the message, which follows
 // the wait, never counts.
 //
-// A number that is drawn without a paste waiting for it is content of the prompt that nobody typed: the prompt is then not
-// known (a late placeholder of an image that was given up on, a picture a human pasted) until it is seen emptied.
+// A number that is drawn without a paste waiting for it may be content of the prompt that nobody typed: the prompt is then not
+// known (a late placeholder of an image that was given up on, a picture a human pasted) until it is seen emptied. A number the
+// session's transcript holds already is an older message drawn again (a resume, a resize, a scroll), and no such content
+// (#3194): the prompt is known again once the transcript was asked (settleImages).
 
 const (
 	// placeholderWait is how long the agent has to show a pasted image's placeholder. Claude Code reads the file first, so
@@ -77,7 +79,13 @@ const (
 )
 
 var placeholderHint = []byte("Image")
-var placeholderPattern = regexp.MustCompile(`\[Image #(\d{1,7})\]`)
+
+// placeholderPattern: the space of a placeholder at the end of a line may be where the agent wraps it, with the blanks that
+// indent the next line (#3194).
+var placeholderPattern = regexp.MustCompile(`\[Image(?: | ?\n *)#(\d{1,7})\]`)
+
+// elsewhere stands in placeholderText for a move to another place of the screen.
+const elsewhere = 0x00
 
 // Placeholders is what the input watch tells of the "[Image #N]" placeholders the agent draws.
 type Placeholders struct {
@@ -93,6 +101,10 @@ type Placeholders struct {
 	// Unknown records that the prompt of the terminal's agent holds something nobody can tell the content of, until it is
 	// seen emptied.
 	Unknown func(blockId string)
+	// Held records the highest number the session's transcript holds: a number drawn at or below it is an older message's.
+	Held func(blockId string, transcript int)
+	// Drawn is the highest number the watch saw drawn in the run, and whether it heard the run from its start.
+	Drawn func(blockId string) (highest int, heard bool)
 }
 
 // PasteWatch follows the pastes of one message's images.
@@ -107,8 +119,17 @@ type PasteWatch struct {
 	// Landed tells whether what was pasted shows in the agent's output: its name echoed, a placeholder counted, or a number
 	// above the base that is not the answer.
 	Landed func() bool
+	// Look is what the watch counted, for the log of a refusal.
+	Look func() PasteLook
 	// Release lets go of the watch.
 	Release func()
+}
+
+// PasteLook is what a PasteWatch counted: how many images it waits for, how many it saw, the last number, whether a number
+// above the base that is no answer was drawn (Stray), and whether the copy's name was, as text (Echoed).
+type PasteLook struct {
+	Wanted, Counted, Last int
+	Stray, Echoed         bool
 }
 
 type placeholderHolder struct {
@@ -131,8 +152,9 @@ func placeholderNumbers(text []byte) []int {
 }
 
 // placeholderText is what a chunk of the agent's output reads as: the colours are dropped, and so is every other sequence,
-// but a cursor move or an erase leaves a line feed in its place, since the text on each side of it is not in the same place of
-// the screen, and a placeholder cannot be made of the two. A move of one column to the right is how a space may be drawn.
+// but a cursor move or an erase leaves elsewhere in its place, since the text on each side of it is not in the same place of
+// the screen, and a placeholder cannot be made of the two. A move of one column to the right is how a space may be drawn, a
+// carriage return with its line feed is a line feed, the end of a line, and the erase of what follows the cursor moves nothing.
 func placeholderText(data []byte) []byte {
 	out := make([]byte, 0, len(data))
 	for i := 0; i < len(data); i++ {
@@ -155,8 +177,9 @@ func placeholderText(data []byte) []byte {
 				case data[j] == 'm':
 				case data[j] == 'C' && (params == "" || params == "1"):
 					out = append(out, ' ')
+				case data[j] == 'K' && (params == "" || params == "0"):
 				default:
-					out = append(out, '\n')
+					out = append(out, elsewhere)
 				}
 				i = j
 			case ']':
@@ -171,11 +194,14 @@ func placeholderText(data []byte) []byte {
 			case '(', ')', '*', '+':
 				i += 2
 			default:
-				out = append(out, '\n')
+				out = append(out, elsewhere)
 				i++
 			}
-		case c == '\r' || c == '\b' || c == 0x7f:
+		case c == '\r' && i+1 < len(data) && data[i+1] == '\n':
 			out = append(out, '\n')
+			i++
+		case c == '\r' || c == '\n' || c == '\b' || c == 0x7f:
+			out = append(out, elsewhere)
 		default:
 			out = append(out, c)
 		}
@@ -226,8 +252,8 @@ func (h *placeholderHolder) echo(text []byte) {
 	}
 }
 
-// notePlaceholders reads what the agent drew: it keeps the numbers of the run, flags the prompt as not known when a number
-// nobody waited for is drawn in it, and counts the answers of the image pastes that wait.
+// notePlaceholders reads what the agent drew: it keeps the numbers of the run, doubts the prompt when a number nobody waited
+// for, and that the transcript is not known to hold, is drawn, and counts the answers of the image pastes that wait.
 func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 	w.lock.Lock()
 	joined := data
@@ -281,8 +307,8 @@ func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 			p.drawn = map[int]struct{}{}
 		}
 		p.drawn[n] = struct{}{}
-		if !counted {
-			p.known = false
+		if !counted && n > p.imagesHeld {
+			p.imageDoubt = max(p.imageDoubt, n)
 		}
 	}
 }
@@ -298,6 +324,28 @@ func (w *inputWatch) highestPlaceholder(blockId string) (int, int, bool) {
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
 	return p.imageMax, p.own, run.StartKnown && run.Started > 0 && run.Started >= w.since
+}
+
+// drawnPlaceholders is Placeholders.Drawn.
+func (w *inputWatch) drawnPlaceholders(blockId string) (int, bool) {
+	highest, _, heard := w.highestPlaceholder(blockId)
+	return highest, heard
+}
+
+// placeholdersHeld is Placeholders.Held. Only the highest doubted number counts: the transcript holds the others too when it
+// holds that one.
+func (w *inputWatch) placeholdersHeld(blockId string, transcript int) {
+	run, ok := w.runOf(blockId)
+	if !ok || !run.Running {
+		return
+	}
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	p := w.paneLocked(blockId, run)
+	p.imagesHeld = transcript
+	if p.imageDoubt <= transcript {
+		p.imageDoubt = 0
+	}
 }
 
 // placeholderFloor is Placeholders.Floor.
@@ -375,6 +423,12 @@ func (w *inputWatch) watchPlaceholders(blockId string, base int) PasteWatch {
 		Landed: func() (landed bool) {
 			locked(func() { landed = h.count > 0 || h.echoed || h.stray })
 			return landed
+		},
+		Look: func() (look PasteLook) {
+			locked(func() {
+				look = PasteLook{Wanted: h.want, Counted: h.count, Last: h.last, Stray: h.stray, Echoed: h.echoed}
+			})
+			return look
 		},
 		Release: func() {
 			once.Do(func() {

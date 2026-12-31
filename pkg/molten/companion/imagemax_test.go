@@ -204,6 +204,26 @@ func TestImageMaxTakesALineCutForGood(t *testing.T) {
 	wantHighest(t, c, path, 3)
 }
 
+// #3194: the log of a refused message says how far the transcript was read.
+func TestImageMaxTellsHowFarItRead(t *testing.T) {
+	text := strings.Repeat(pasteRecord(1)+"\n", 20)
+	path := pasteTranscript(t, text)
+	c := smallPasteNumbers()
+	if read, total := c.progress(path); read != 0 || total != 0 {
+		t.Fatalf("read %d of %d before any read", read, total)
+	}
+	if _, err := c.highest(&cutContext{context.Background(), 30}, path); !errors.Is(err, ErrImagesReading) {
+		t.Fatalf("got %v", err)
+	}
+	if read, total := c.progress(path); read <= 0 || read >= total || total != int64(len(text)) {
+		t.Fatalf("read %d of %d after a read cut short", read, total)
+	}
+	wantHighest(t, c, path, 1)
+	if read, total := c.progress(path); read != int64(len(text)) || total != read {
+		t.Fatalf("read %d of %d at the end", read, total)
+	}
+}
+
 func TestImageMaxTakesAWholeLastLineWithoutItsLineFeed(t *testing.T) {
 	path := pasteTranscript(t, pasteRecord(1)+"\n"+pasteRecord(2))
 	c := makePasteNumbers()

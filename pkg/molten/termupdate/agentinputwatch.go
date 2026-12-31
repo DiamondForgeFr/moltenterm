@@ -584,6 +584,11 @@ type paneInput struct {
 	imageMax int
 	own      int
 	drawn    map[int]struct{}
+	// imageDoubt: the highest number drawn since the prompt was last seen emptied that no paste waited for, 0 for none: it may
+	// be content of the prompt. imagesHeld: the highest number the session's transcript was last seen to hold, which no doubt
+	// comes from at or below (#3194).
+	imageDoubt int
+	imagesHeld int
 	// strOpen: the last chunk started a string of the terminal's and did not end it (stringTail); str its content so far, and
 	// strEsc: that chunk ended on the ESC of its ST. Until it ends, the prompt is not known.
 	strOpen bool
@@ -621,6 +626,8 @@ type menuTrack struct {
 	closed       bool
 	openedHooked int64
 	closedHooked int64
+	// rewinds: the menu is the list of earlier messages, and the one Enter chooses goes back in the prompt.
+	rewinds      bool
 	text         bool
 	textHooked   int64
 	textAnswered int
@@ -937,6 +944,8 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 		// queue are the ones the watch followed.
 		next := *p
 		next.run = run.Started
+		// Another session's transcript, which numbers its images its own way.
+		next.imagesHeld = 0
 		w.panes[blockId] = &next
 		return &next
 	}
@@ -1224,16 +1233,19 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	lineForeign := was || (!own && writesText(data))
 	submitted, closes, doubleEsc := p.line.feed(data, w.now())
 	menuWasOpen := p.menu.isOpen
+	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r')
 	if closes {
 		p.menu.close(run.HookedAt)
 	}
 	// Two Escape keys with a menu open leave it level by level: only at the prompt do they open the list of earlier messages.
 	if doubleEsc && !menuWasOpen {
 		p.menu.begin(menuDeep, run.HookedAt)
+		p.menu.rewinds = true
 	}
 	for _, line := range submitted {
 		if kind := menuOpening(run.Agent, line); kind != "" {
 			p.menu.begin(kind, run.HookedAt)
+			p.menu.rewinds = strings.EqualFold(strings.TrimSpace(line), "/rewind")
 		}
 	}
 	// A line submitted while the agent works is queued by it, and stopping it may put the queue back in the prompt, so that
@@ -1304,7 +1316,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		// Only a key that empties the line proves the prompt empty: a Backspace on a prompt not followed proves nothing.
 		// Ctrl+U empties one line: it proves the prompt empty only where the watch followed every line of it.
 		if bytes.ContainsAny(data, "\r\x03") || p.known && bytes.ContainsRune(data, 0x15) {
-			p.known = true
+			// The Enter that chose an earlier message puts it back in the prompt, with its images: it emptied nothing.
+			p.known = !rewound
+			p.imageDoubt = 0
 			emptied = true
 			if !stopping {
 				p.restored, p.restoredForeign = false, false
@@ -1381,7 +1395,7 @@ func isStopKey(data []byte) bool {
 
 // begin: a command that opens a menu was submitted; hookedAt: the run's HookedAt then.
 func (m *menuTrack) begin(kind string, hookedAt int64) {
-	m.isOpen, m.kind, m.closed, m.openedHooked, m.closedHooked = true, kind, false, hookedAt, 0
+	m.isOpen, m.kind, m.closed, m.openedHooked, m.closedHooked, m.rewinds = true, kind, false, hookedAt, 0, false
 }
 
 // close: a key that closes a menu, or one level of it, was seen. A menu of one level is closed by it; any other waits for the
@@ -1497,6 +1511,11 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 	p := w.paneLocked(blockId, run)
 	// Keys given to the questions of a starting Codex prove nothing of its composer.
 	mayAsk := w.codexMayAskLocked(run)
+	known := p.known && !mayAsk && !p.strOpen
+	doubt := 0
+	if known {
+		doubt = p.imageDoubt
+	}
 	p.menu.hooked(run)
 	if run.State != molten.AgentStateWorking {
 		p.queued, p.queuedForeign = 0, false
@@ -1509,7 +1528,8 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 		Draft:           p.draft || !precise || p.strOpen,
 		Foreign:         (p.draft && p.foreign) || (p.strOpen && p.strLater),
 		Own:             p.draft && !p.foreign && !(p.strOpen && p.strLater),
-		Known:           p.known && !mayAsk && !p.strOpen,
+		Known:           known && doubt == 0,
+		ImageDoubt:      doubt,
 		Precise:         precise,
 		Shell:           p.shell,
 		ShellKnown:      p.shellKnown && !mayAsk,

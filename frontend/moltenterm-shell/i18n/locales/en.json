@@ -2539,6 +2539,8 @@
             "imageDrop": "Drop the images to add them",
             "imageTooMany": "No more images fit in one message: send this one first.",
             "imageNotSent": "Nothing was sent.",
+            "imageKeeping": "An image is still being added, so nothing was sent: send again once it is there.",
+            "clearGone": "The agent of this terminal changed since, so nothing was cleared and nothing was sent: send your message again.",
             "imageOver": "The message holds {n} images, {max} at most: take {over} out, then send it.",
             "imageTooLarge": "That image is too large to send: choose a smaller one.",
             "imageOnly": "Only images can be added here. For a file of the project, write @ and its name.",

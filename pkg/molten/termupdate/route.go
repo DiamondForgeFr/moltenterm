@@ -201,8 +201,10 @@ func makeService() *service {
 		TranscriptLook:    companion.ConversationLook,
 		ImagePath:         s.images.PathOf,
 		ImageMax:          companion.ConversationImageMax,
-		Placeholders:      Placeholders{Floor: s.inputs.placeholderFloor, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown},
-		SessionCommands:   sessionCommands,
+		ImageProgress:     companion.ConversationImageProgress,
+		Placeholders: Placeholders{Floor: s.inputs.placeholderFloor, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown,
+			Held: s.inputs.placeholdersHeld, Drawn: s.inputs.drawnPlaceholders},
+		SessionCommands: sessionCommands,
 		EffortLevels: func(agent string, model string) []string {
 			return agentcontinuity.EffortLevels(agentEnv(), agent, model)
 		},
@@ -448,7 +450,12 @@ func (s *service) handle(_ context.Context, command string, _ localroute.Caller,
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
-		return s.images.Stage(req.BlockId, req.Data), nil
+		began := time.Now()
+		res := s.images.Stage(req.BlockId, req.Data)
+		if res.Result == convimage.StatusRefused {
+			log.Printf("%s\n", refusedStageLine(res.Reason, len(req.Data), time.Since(began)))
+		}
+		return res, nil
 	case ConversationImageDropCommand:
 		var req ConversationImageRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {

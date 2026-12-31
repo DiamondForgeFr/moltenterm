@@ -477,7 +477,11 @@ describe("a refusal gives the text back, with the reason", () => {
         f.model.sendFromFieldAfterClearing();
         expect(f.calls).toHaveLength(1);
         expect(f.draft()).toBe("hello");
-        expect(f.notice()).toBeNull();
+        expect(f.shownNotice()).toMatchObject({
+            reason: "cleargone",
+            localKey: "conversation.composer.clearGone",
+            offer: "",
+        });
     });
 
     it("sends nothing to clear when no offer to clear is shown", () => {
@@ -917,6 +921,11 @@ describe("a message with images (AC-7, #3159)", () => {
         expect(f.control()).toEqual({ send: { disabled: true }, stop: null });
         f.model.sendFromField();
         expect(f.calls).toHaveLength(0);
+        expect(f.shownNotice()).toMatchObject({
+            reason: "imagekeeping",
+            localKey: "conversation.composer.imageKeeping",
+            offer: "",
+        });
         await vi.waitFor(() => expect(release).toBeDefined());
         release({ result: "staged", id: "late1", mime: "image/png" });
         await vi.waitFor(() => expect(f.model.attach.keeping()).toBe(false));
@@ -940,6 +949,19 @@ describe("a message with images (AC-7, #3159)", () => {
         // As it is, it can be sent again.
         f.model.sendFromField();
         expect(f.calls[1].req).toEqual(f.calls[0].req);
+    });
+
+    it("sends the same images, at the same places, once the writer chose to clear the prompt (#3194)", async () => {
+        const f = await withImages(2);
+        const [first, second] = f.marks();
+        f.model.edit(`compare ${first} with ${second}`);
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("unknownprompt", { offer: "clear" }));
+        await flush();
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls[1].req).toEqual({ ...f.calls[0].req, clearconfirmed: true });
+        expect(f.calls[1].req.images).toEqual(["img1", "img2"]);
+        expect(f.dropped).toEqual([]);
     });
 
     it("puts the text given back, with its images, before what was written meanwhile", async () => {
