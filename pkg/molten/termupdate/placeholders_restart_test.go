@@ -74,7 +74,8 @@ func TestAJumpThatNothingExplainsIsRefusedOnce(t *testing.T) {
 	}
 }
 
-// An agent that prints the placeholder of a long paste with a high number hides no number the counter really reached.
+// An agent that prints the placeholder of a long paste with a high number hides no number the counter really reached. One more
+// number was taken before the message is sent again.
 func TestAPrintedLongPasteDoesNotHideWhereTheCounterIs(t *testing.T) {
 	fx := makeImageFixture()
 	fx.watch.output("b1", []byte("it showed [Pasted text #900 +8 lines] then\r\n"))
@@ -82,7 +83,7 @@ func TestAPrintedLongPasteDoesNotHideWhereTheCounterIs(t *testing.T) {
 	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(firstNew+10)), "Look", "img1"); out.Reason != InputReasonImageMissing {
 		t.Fatalf("got %+v", out)
 	}
-	if out := clearAndSend(fx.updater(fx.live(), fx.agentDraws(firstNew+11)), "Look", "img1"); out.Result != InputSent {
+	if out := clearAndSend(fx.updater(fx.live(), fx.agentDraws(firstNew+12)), "Look", "img1"); out.Result != InputSent {
 		t.Fatalf("sent again: %+v", out)
 	}
 }
