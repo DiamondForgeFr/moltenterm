@@ -200,6 +200,8 @@ describe("a text that names another place than the one that opens", () => {
         warns("notion.so:42", `${evil}/notion.so`, "evil.example.net/notion.so");
         warns("notion.so:8443", `${evil}/notion.so#L8443`, "evil.example.net/notion.so#L8443");
         warns("main.rs:42", `${evil}/main.rs#L42`, "evil.example.net/main.rs#L42");
+        warns("src/main.rs:42", `${evil}/src/main.rs#L41`, "evil.example.net/src/main.rs#L41");
+        warns("src/main.rs:443", `${evil}/src/main.rs#L443`, "evil.example.net/src/main.rs#L443");
         warns("https://notion.so", `${evil}/https://notion.so`, "evil.example.net/https://notion.so");
         warns("//notion.so", `${evil}//notion.so`, "evil.example.net//notion.so");
         warns("notion.so/login", `${evil}/notion.so/login`, "evil.example.net/notion.so/login");
@@ -274,6 +276,9 @@ describe("a text that names another place than the one that opens", () => {
             "notion.so.",
             "notion.so-login",
             "notion.so/notion.so",
+            "www.acme.md",
+            "acme.md-login",
+            "acme.md/acme.md",
             "127.0.0.1",
             "localhost",
             "a/gitlab.com",
