@@ -64,8 +64,11 @@ func leadSessionOf(ctx context.Context, name string, agent string, dir string, r
 			}
 		}
 	}
-	if only && inProject && !sess.Guessed {
-		options = termupdate.NotedOptions(block.Meta, agent)
+	if only && inProject && !sess.Guessed && termupdate.OptionsNoteCurrent(block.OID) {
+		// Read again: the note may have been written since the terminal was found.
+		if now, err := wstore.DBGet[*waveobj.Block](ctx, block.OID); err == nil && now != nil {
+			options = termupdate.NotedOptions(now.Meta, agent)
+		}
 	}
 	sess.Losses, sess.LossesText = termupdate.ResumeLosses(adapter.Name(), options)
 	return sess, true

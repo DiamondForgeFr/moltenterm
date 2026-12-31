@@ -10164,7 +10164,7 @@
         "resume": {
             "title": "Reprendre {agent} ?",
             "body": "Il tournait dans ce terminal quand vous l'avez fermé. MoltenTerm reprend sa conversation avec cette commande :",
-            "note": "Pour garder ses options, annulez, puis tapez cette commande avec elles dans le terminal.",
+            "note": "Pour garder ses options, copiez cette commande avant d'annuler, puis relancez {agent} dans le terminal avec elle et ses options.",
             "start": "Reprendre {agent}"
         }
     },

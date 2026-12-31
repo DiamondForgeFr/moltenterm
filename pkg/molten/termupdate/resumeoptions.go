@@ -5,9 +5,11 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"log"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -76,6 +78,7 @@ type optionNotes struct {
 	integration func(blockId string) (molten.AgentIntegrationReport, bool)
 	save        func(ctx context.Context, blockId string, meta waveobj.MetaMapType) error
 
+	lock  sync.Mutex
 	noted map[string]notedRun
 }
 
@@ -96,7 +99,7 @@ func (n *optionNotes) pass(ctx context.Context) {
 		}
 		noted[blockId] = last
 	}
-	n.noted = noted
+	n.keep(noted)
 }
 
 // look notes the options of a run that is not noted yet. One whose process is not known, or that is already over, is noted
@@ -115,13 +118,39 @@ func (n *optionNotes) look(ctx context.Context, blockId string, start int64, las
 		options = AgentOptions{Agent: run.Agent, Names: flags.Names, Limits: flags.Limits, Others: flags.Others, Unread: flags.Unread}
 	}
 	if cur.saved == nil || !reflect.DeepEqual(*cur.saved, options) {
-		if err := n.save(ctx, blockId, waveobj.MetaMapType{molten.AgentOptionsMetaKey: options}); err != nil {
+		err := n.save(ctx, blockId, waveobj.MetaMapType{molten.AgentOptionsMetaKey: options})
+		// A terminal deleted without its close event is still among the runs: there is nothing left to note.
+		if err != nil && !errors.Is(err, wstore.ErrNotFound) {
 			log.Printf("molten: noting the start options of the agent of block %s: %v\n", blockId, err)
 			return cur
 		}
 	}
 	cur.saved, cur.done = &options, true
 	return cur
+}
+
+func (n *optionNotes) keep(noted map[string]notedRun) {
+	n.lock.Lock()
+	defer n.lock.Unlock()
+	n.noted = noted
+}
+
+func (n *optionNotes) current(blockId string) bool {
+	start, known := n.starts()[blockId]
+	if !known {
+		return true
+	}
+	n.lock.Lock()
+	defer n.lock.Unlock()
+	last := n.noted[blockId]
+	return last.done && last.start == start
+}
+
+// OptionsNoteCurrent tells whether the terminal's note is of its last run, not of the one before while that run waits to be
+// noted. A terminal this process saw no run in keeps the note it was left with: the runs' numbers start again with each
+// launch of MoltenTerm, so none is saved.
+func OptionsNoteCurrent(blockId string) bool {
+	return defaultOptionNotes.current(blockId)
 }
 
 func (n *optionNotes) loop() {
@@ -136,6 +165,8 @@ func (n *optionNotes) loop() {
 		cancel()
 	}
 }
+
+var defaultOptionNotes = makeOptionNotes()
 
 func makeOptionNotes() *optionNotes {
 	return &optionNotes{
