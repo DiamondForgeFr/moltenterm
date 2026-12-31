@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -195,10 +196,42 @@ func CollectGithub(ctx context.Context, run Runner, dir string) *GithubSnapshot 
 	return collectGithubAt(ctx, run, dir, time.Now())
 }
 
+// noRebaseField: the projects whose GitHub does not know canBeRebased, for the session.
+var noRebaseField sync.Map
+
+// refusesRebaseField: GitHub refused the query for that field alone. gh's error starts with the command line, which
+// holds the field's name whatever went wrong, so what names it is read in GitHub's own answer first.
+func refusesRebaseField(out []byte, err error) bool {
+	var answer ghqCollected
+	if json.Unmarshal(out, &answer) == nil {
+		if answer.Data.Repository != nil {
+			return false
+		}
+		for _, e := range answer.Errors {
+			words, _ := e["message"].(string)
+			if unknownField(words, canBeRebasedField) {
+				return true
+			}
+		}
+	}
+	if err == nil {
+		return false
+	}
+	return unknownField(err.Error(), "'"+canBeRebasedField+"'")
+}
+
 func collectGithubAt(ctx context.Context, run Runner, dir string, now time.Time) *GithubSnapshot {
 	snap := &GithubSnapshot{State: GithubStateOk, Workflows: ReadWorkflowFiles(dir), Errors: map[string]string{}}
 	args := githubCollectArgs(dir, now)
+	if _, refused := noRebaseField.Load(dir); refused {
+		args = collectWithoutRebase(args)
+	}
 	out, err := run(ctx, dir, "gh", args...)
+	if refusesRebaseField(out, err) {
+		noRebaseField.Store(dir, true)
+		args = collectWithoutRebase(args)
+		out, err = run(ctx, dir, "gh", args...)
+	}
 	// GraphQL reports a section it could not read in errors, next to the others' data, and gh then exits with a failure:
 	// what it printed is still read.
 	var answer ghqCollected

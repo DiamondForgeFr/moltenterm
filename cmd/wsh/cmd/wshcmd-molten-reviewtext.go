@@ -22,6 +22,7 @@ var moltenReviewCheckLabels = map[string]string{
 	"behind":   "Up to date with the base",
 	"comments": "No unpublished comment",
 	"restart":  "No restart of the work in flight",
+	"rebase":   "GitHub can rebase it",
 }
 
 func moltenReviewNames(names []string) string {
@@ -58,6 +59,10 @@ func moltenReviewCheckDetail(c moltenReviewCheck) string {
 		return fmt.Sprintf("%d passed", c.Count)
 	case "conflicting":
 		return "conflicts with " + c.Base + ": it needs a rebase"
+	case "mergecommit":
+		return "the branch holds a merge commit, so GitHub cannot merge it by rebase: rebase it or choose another method"
+	case "cannotreplay":
+		return "GitHub cannot replay its commits on " + c.Base + ", so it cannot merge it by rebase: rebase it or choose another method"
 	case "computing":
 		return "GitHub is still computing whether it merges cleanly"
 	case "blocked":
@@ -152,6 +157,11 @@ func moltenReviewMergeText(m moltenReviewMerge) string {
 		}
 	case "newwarning":
 		text = "not merged: a new warning appeared since the plan, Validate again"
+	case "cannotrebase":
+		text = "GitHub cannot replay its commits on the base, so it did not merge it by rebase"
+		if m.MergeCommit {
+			text = "the branch holds a merge commit, so GitHub did not merge it by rebase"
+		}
 	case "mergeerror":
 		text = "the merge failed and is not retried"
 	case "updateerror":

@@ -344,6 +344,9 @@ func renderLeadBriefFor(req FinishRequest, leadName string, ticket int, sub *mis
 	if req.Conflicts {
 		fmt.Fprintf(&b, "- The PR conflicts with %s: rebase it on origin/%s (never merge %s into the branch).\n", req.BaseRef, req.BaseRef, req.BaseRef)
 	}
+	if req.CannotRebase {
+		fmt.Fprintf(&b, "- %s, and the PR merges by rebase. %s\n", cannotRebaseSentence(req.BaseRef), ownCommitsStep(req.Repo, req.BaseRef))
+	}
 	if len(req.FailedChecks) > 0 {
 		fmt.Fprintf(&b, "- Failed checks: %s. Read their logs with `gh pr checks %d` and `gh run view --log-failed`.\n",
 			strings.Join(req.FailedChecks, ", "), req.Number)

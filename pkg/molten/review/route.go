@@ -210,7 +210,10 @@ func Start() {
 			},
 			DataDir: wavebase.GetWaveDataDir(),
 		})
-		service.restarter = MakeRestarter(service.store, liveRestartEnv(git))
+		restartEnv := liveRestartEnv(git)
+		restartEnv.MergesByRebase = service.merger.mergesByRebase
+		service.restarter = MakeRestarter(service.store, restartEnv)
+		mission.SetMergeMethods(service.merger.mergeMethodSource())
 		service.forecaster = MakeForecaster(ForecastEnv{
 			Git:      liveForecastGit,
 			StoreDir: filepath.Join(wavebase.GetWaveDataDir(), "molten", "forecast"),

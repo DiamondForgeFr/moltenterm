@@ -39,7 +39,9 @@ type FinishRequest struct {
 	Ticket  int    `json:"ticket,omitempty"`
 	// What the Reviews list read as left on the PR: conflicts with the base, the failed checks, changes requested by a
 	// reviewer, no test report.
-	Conflicts        bool     `json:"conflicts,omitempty"`
+	Conflicts bool `json:"conflicts,omitempty"`
+	// CannotRebase: no conflict, GitHub refuses to rebase the PR, which merges by rebase (#3188).
+	CannotRebase     bool     `json:"cannotrebase,omitempty"`
 	FailedChecks     []string `json:"failedchecks,omitempty"`
 	ChangesRequested bool     `json:"changesrequested,omitempty"`
 	NoReport         bool     `json:"noreport,omitempty"`
@@ -105,7 +107,8 @@ func (r *Restarter) AskFinish(ctx context.Context, req FinishRequest) (RestartRe
 	if held, ok := r.handedAlready(HandoffFinish, req.PrKey, req.HeadOid); ok {
 		return held, nil
 	}
-	now, stale := r.guardPr(ctx, req.PrKey, req.Dir, req.HeadRef, req.HeadOid)
+	readsRebase := (req.Conflicts || req.CannotRebase) && r.readsRebase(ctx, req.restartRequest(), req.CannotRebase)
+	now, stale := r.guardPr(ctx, req.PrKey, req.Dir, req.HeadRef, req.HeadOid, readsRebase)
 	if stale != nil {
 		return *stale, nil
 	}
@@ -121,7 +124,8 @@ func (r *Restarter) AskFinish(ctx context.Context, req FinishRequest) (RestartRe
 			again := asked
 			return !pruneFinish(&again, now)
 		},
-		resend:  resendAction(HandoffFinish, req.restartRequest(), req.MarkReady, req.Lead.cleaned())})
+		rebase: readsRebase,
+		resend: resendAction(HandoffFinish, req.restartRequest(), req.MarkReady, req.Lead.cleaned())})
 	res, err := r.askFinish(ctx, req)
 	if err == nil {
 		r.noteHanded(HandoffFinish, req.PrKey, req.HeadOid, res)
@@ -135,11 +139,18 @@ func pruneFinish(req *FinishRequest, now prNow) bool {
 	if !now.read {
 		return false
 	}
-	named := req.Conflicts || len(req.FailedChecks) > 0 || req.ChangesRequested || req.NoReport || req.MarkReady
+	named := req.Conflicts || req.CannotRebase || len(req.FailedChecks) > 0 || req.ChangesRequested || req.NoReport || req.MarkReady
 	if !named {
 		return false
 	}
-	req.Conflicts = req.Conflicts && (now.conflicts || now.computing)
+	need := ""
+	switch {
+	case req.Conflicts:
+		need = now.rebaseNeed(InvestigateMergeConflicts)
+	case req.CannotRebase:
+		need = now.rebaseNeed(InvestigateMergeCannotRebase)
+	}
+	req.Conflicts, req.CannotRebase = need == InvestigateMergeConflicts, need == InvestigateMergeCannotRebase
 	var red []string
 	for _, name := range req.FailedChecks {
 		if now.stillRed(name) {
@@ -149,7 +160,7 @@ func pruneFinish(req *FinishRequest, now prNow) bool {
 	req.FailedChecks = red
 	req.ChangesRequested = req.ChangesRequested && now.changes
 	req.MarkReady = req.MarkReady && now.draft
-	return !(req.Conflicts || len(req.FailedChecks) > 0 || req.ChangesRequested || req.NoReport || req.MarkReady)
+	return !(req.Conflicts || req.CannotRebase || len(req.FailedChecks) > 0 || req.ChangesRequested || req.NoReport || req.MarkReady)
 }
 
 func (r *Restarter) askFinish(ctx context.Context, req FinishRequest) (RestartResult, error) {
@@ -207,6 +218,9 @@ func finishLeft(req FinishRequest) []string {
 	if req.Conflicts {
 		left = append(left, "conflicts with "+req.BaseRef)
 	}
+	if req.CannotRebase {
+		left = append(left, "GitHub cannot replay its commits on "+req.BaseRef)
+	}
 	if len(req.FailedChecks) > 0 {
 		left = append(left, "red CI")
 	}
@@ -258,6 +272,9 @@ func renderFinishBrief(req FinishRequest, tree string, ticket int) string {
 	if req.Conflicts {
 		fmt.Fprintf(&b, "- The PR conflicts with %s.\n", req.BaseRef)
 	}
+	if req.CannotRebase {
+		fmt.Fprintf(&b, "- %s, and the PR merges by rebase.\n", cannotRebaseSentence(req.BaseRef))
+	}
 	if len(req.FailedChecks) > 0 {
 		fmt.Fprintf(&b, "- Failed checks: %s. Read their logs with `gh pr checks %d` and `gh run view --log-failed`.\n",
 			strings.Join(req.FailedChecks, ", "), req.Number)
@@ -274,7 +291,11 @@ func renderFinishBrief(req FinishRequest, tree string, ticket int) string {
 	b.WriteString("\n## Steps\n\n")
 	fmt.Fprintf(&b, "1. Work in %s, on %s. If the worktree has uncommitted changes that are not yours, stop and ask the developer.\n", tree, req.HeadRef)
 	b.WriteString("2. Read the ticket's acceptance criteria and the PR's unanswered review comments; list what is not done yet.\n")
-	fmt.Fprintf(&b, "3. Conflicts: `git fetch origin`, `git rebase origin/%s` (never merge %s into the branch), resolve keeping both intents. When a resolution is unclear, `git rebase --abort` and ask the developer.\n", req.BaseRef, req.BaseRef)
+	rebase := fmt.Sprintf("Conflicts: `git fetch origin`, `git rebase origin/%s` (never merge %s into the branch), resolve keeping both intents.", req.BaseRef, req.BaseRef)
+	if req.CannotRebase {
+		rebase = "Rebase: " + ownCommitsStep(req.Repo, req.BaseRef) + " Resolve each conflict keeping both intents."
+	}
+	fmt.Fprintf(&b, "3. %s When a resolution is unclear, `git rebase --abort` and ask the developer.\n", rebase)
 	b.WriteString("4. Red checks: find the cause and fix it on the branch; rerun a job only when the code is not the cause.\n")
 	b.WriteString("5. Review comments and acceptance criteria: do what is missing, answer each thread you handled.\n")
 	b.WriteString("6. Run the project's checks (build, tests, lint), commit in the project's format, push with `git push --force-with-lease` (never a plain `--force`).\n")

@@ -17,13 +17,13 @@ import (
 
 func TestMergePlanFlagsABranchGitHubCannotRebase(t *testing.T) {
 	t.Parallel()
-	gh := &fakeGh{views: []fakePr{cleanPr()}, repo: allMethodsRepo, rebaseable: "false"}
+	gh := &fakeGh{views: []fakePr{cleanPr()}, repo: allMethodsRepo, rebaseable: "false", mergeCommits: "abc\n"}
 	m, dir, _ := testMerger(t, gh)
 	plan, err := m.Plan(context.Background(), planReq(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !plan.CannotRebase {
+	if !plan.CannotRebase || !plan.MergeCommit {
 		t.Fatalf("the plan does not flag the branch GitHub cannot rebase: %+v", plan)
 	}
 	check := checkOf(plan, CheckIdRebase)

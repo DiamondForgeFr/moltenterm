@@ -48,7 +48,7 @@ const (
 	CheckIdBehind   = "behind"
 	CheckIdComments = "comments"
 	CheckIdRestart  = "restart"
-	// rebase: GitHub cannot merge the branch by rebase (#2946), a merge commit in it; the sheet offers the ways out.
+	// rebase: GitHub cannot merge the branch by rebase (#2946), its Code says why; the sheet offers the ways out.
 	CheckIdRebase = "rebase"
 	// stacked: the branch is built on another open PR (#2953); merged alone it would bring that PR's commits with it.
 	CheckIdStacked = "stacked"
@@ -90,7 +90,9 @@ const (
 	CheckCodeBehind          = "behind"
 	CheckCodeUnpublished     = "unpublished"
 	CheckCodeInFlight        = "inflight"
-	CheckCodeMergeCommit     = "mergecommit"
+	// Why GitHub cannot rebase the branch: a merge commit read in it, or commits it cannot replay (#2946, #3188).
+	CheckCodeMergeCommit  = "mergecommit"
+	CheckCodeCannotReplay = "cannotreplay"
 	// stacked: built on the open PRs in Names (#2953); the plan's Stacked describes them.
 	CheckCodeStacked = "stacked"
 
@@ -116,7 +118,7 @@ const (
 	MergeCodeQueueClosed    = "queueclosed"
 	MergeCodeQueueTimeout   = "queuetimeout"
 	MergeCodeQueueStopped   = "queuestopped"
-	// cannotrebase: GitHub cannot merge the branch by rebase (a merge commit in it, #2946); nothing was merged.
+	// cannotrebase: GitHub cannot merge the branch by rebase (#2946; MergeCommit says when one is why); nothing was merged.
 	MergeCodeCannotRebase = "cannotrebase"
 
 	// The errors of the merge commands, as codes the sheet translates (mergeErrorPrefix + code).
@@ -225,10 +227,12 @@ type MergePlan struct {
 	// Release: a release pull request (molten.ReleasePr…, #2562), which defaults to a merge commit; any other method asks
 	// for the developer's confirmation (WarningReleaseMethod) and its merge leaves the remembered method alone.
 	Release string `json:"release,omitempty"`
-	// CannotRebase: GitHub says it cannot rebase the branch (canBeRebased false, a merge commit in it, #2946) while the
-	// rebase method is allowed: a rebase merge would be refused, so the sheet flags it before the developer validates and
-	// offers the agent's linear rebase or another method.
+	// CannotRebase: GitHub says it cannot rebase the branch (canBeRebased false, #2946) while the rebase method is allowed:
+	// a rebase merge would be refused, so the sheet flags it before the developer validates and offers the agent's linear
+	// rebase or another method. MergeCommit: because the branch holds a merge commit; without it, its commits cannot be
+	// replayed one by one on the base, or nothing says why (#3188).
 	CannotRebase bool `json:"cannotrebase,omitempty"`
+	MergeCommit  bool `json:"mergecommit,omitempty"`
 	// Stacked: the open PRs the branch is built on (#2953), as the Reviews forecast found them and GitHub still has them
 	// open. Merging this one alone is refused, as in the group merge: the sheet offers both in order, or the other one.
 	Stacked []StackedPr         `json:"stacked,omitempty"`
@@ -298,6 +302,8 @@ type MergeRecord struct {
 	EndedAt    int64       `json:"endedat,omitempty"`
 	// Status: GitHub's HTTP status when it did not answer (MergeCodeUnavailable), 0 for a timeout or the network.
 	Status int `json:"status,omitempty"`
+	// MergeCommit: the branch GitHub refused to rebase holds a merge commit (MergeCodeCannotRebase, #3188).
+	MergeCommit bool `json:"mergecommit,omitempty"`
 	// CleanupRunning: the post-merge hook runs; its outcome is the store's State.Cleanup.
 	CleanupRunning bool `json:"cleanuprunning,omitempty"`
 }
@@ -363,6 +369,9 @@ type Merger struct {
 	// What GitHub said of the repositories' merge methods and of their base branches' rules, for the session.
 	repoMethods map[string]repoMethods
 	branchRules map[string]branchRules
+	// What GitHub said before forgetMethods dropped it, for the Integration list only (cannotrebase.go).
+	oldRepoMethods map[string]repoMethods
+	oldBranchRules map[string]branchRules
 	// reviewer: the developer's first name for the PR body's "Reviewed by" line (#847); nil writes no line.
 	reviewer func(dir string) string
 	// greenOnly: the review:validategreenonly setting (#912); nil reads off.
@@ -380,20 +389,22 @@ type Merger struct {
 
 func MakeMerger(store *Store, gh GhRunner, publish func(k PrKey, state State)) *Merger {
 	return &Merger{
-		gh:          gh,
-		store:       store,
-		publish:     publish,
-		now:         time.Now,
-		pollEvery:   defaultPollEvery,
-		ciTimeout:   defaultCiTimeout,
-		sleep:       sleepCtx,
-		retryDelays: ghRetryDelays,
-		plans:       map[PrKey]MergePlan{},
-		running:     map[PrKey]*runningMerge{},
-		done:        map[PrKey]chan struct{}{},
-		repoMethods: map[string]repoMethods{},
-		branchRules: map[string]branchRules{},
-		releaseKind: molten.ReleasePrKind,
+		gh:             gh,
+		store:          store,
+		publish:        publish,
+		now:            time.Now,
+		pollEvery:      defaultPollEvery,
+		ciTimeout:      defaultCiTimeout,
+		sleep:          sleepCtx,
+		retryDelays:    ghRetryDelays,
+		plans:          map[PrKey]MergePlan{},
+		running:        map[PrKey]*runningMerge{},
+		done:           map[PrKey]chan struct{}{},
+		repoMethods:    map[string]repoMethods{},
+		branchRules:    map[string]branchRules{},
+		oldRepoMethods: map[string]repoMethods{},
+		oldBranchRules: map[string]branchRules{},
+		releaseKind:    molten.ReleasePrKind,
 	}
 }
 
@@ -457,20 +468,10 @@ func (m *Merger) viewPr(ctx context.Context, dir string, k PrKey) (ghMergePr, er
 	return pr, nil
 }
 
-// cannotRebase: GitHub says it cannot rebase the PR's branch (#2946). gh pr view does not give canBeRebased, the REST
-// pull request does, as rebaseable; null while GitHub computes it, an error or an unreadable answer all read as not known,
-// and only a plain false flags the PR. The repository is in the path: gh api takes no --repo.
+// cannotRebase: GitHub says it cannot rebase the PR's branch (#2946). null while GitHub computes it, an error or an
+// unreadable answer all read as not known, and only a plain false flags the PR.
 func (m *Merger) cannotRebase(ctx context.Context, dir string, k PrKey) bool {
-	if m.gh == nil {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(ctx, ghCallTimeout)
-	defer cancel()
-	out, err := m.gh(ctx, dir, "api", "repos/"+k.Repo+"/pulls/"+strconv.Itoa(k.Number), "--jq", ".rebaseable")
-	if err != nil {
-		return false
-	}
-	return strings.TrimSpace(string(out)) == "false"
+	return rebaseableNow(ctx, m.gh, dir, k) == "false"
 }
 
 // stackedBases: the open PRs the PR's head is built on (#2953). The facts are the Reviews forecast's, never computed
@@ -793,7 +794,12 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	plan.MethodRefused = methods.refused
 	if hasMethod(plan.Methods, MergeMethodRebase) && !plan.Queue && m.cannotRebase(ctx, req.Dir, req.PrKey) {
 		plan.CannotRebase = true
-		plan.Checks = append(plan.Checks, MergeCheck{Id: CheckIdRebase, State: CheckInfo, Code: CheckCodeMergeCommit, Base: pr.BaseRefName})
+		plan.MergeCommit = m.holdsMergeCommit(ctx, req.Dir, req.PrKey)
+		code := CheckCodeCannotReplay
+		if plan.MergeCommit {
+			code = CheckCodeMergeCommit
+		}
+		plan.Checks = append(plan.Checks, MergeCheck{Id: CheckIdRebase, State: CheckInfo, Code: code, Base: pr.BaseRefName})
 	}
 	plan.Steps = planSteps(plan)
 	plan.Cleanup = currentPostMerge().Plan(ctx, plan.mergedPr("", ""))
@@ -1082,6 +1088,7 @@ func (m *Merger) run(ctx context.Context, plan MergePlan, record MergeRecord) {
 			return
 		}
 		if record.Method == MergeMethodRebase && cannotRebaseError(err) {
+			record.MergeCommit = m.holdsMergeCommit(ctx, plan.Dir, k)
 			m.end(k, record, MergeFailed, "", MergeCodeCannotRebase, err)
 			return
 		}

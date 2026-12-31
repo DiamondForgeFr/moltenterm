@@ -193,6 +193,8 @@ type ReviewPr struct {
 	LocalRun *ReviewLocalRun `json:"localrun,omitempty"`
 	// What the PR's body says it waits on, read with the PR.
 	declared []reviewDeclared
+	// What GitHub says of rebasing it (ReviewRebase…, #3188); applyRebase makes the merge state of it.
+	rebase string
 }
 
 type ReviewsAnswer struct {
@@ -260,9 +262,11 @@ type ghReviewPr struct {
 	UpdatedAt         string `json:"updatedAt"`
 	Mergeable         string `json:"mergeable"`
 	MergeStateStatus  string `json:"mergeStateStatus"`
-	ReviewDecision    string `json:"reviewDecision"`
-	Body              string `json:"body"`
-	Author            struct {
+	// true, false, or null while GitHub computes it; absent when it was not asked (a cached snapshot, an older GitHub).
+	Rebaseable     json.RawMessage `json:"rebaseable"`
+	ReviewDecision string          `json:"reviewDecision"`
+	Body           string          `json:"body"`
+	Author         struct {
 		Login string `json:"login"`
 	} `json:"author"`
 	StatusCheckRollup       []ghReviewRollup `json:"statusCheckRollup"`
@@ -565,6 +569,7 @@ func makeReviewPr(pr ghReviewPr, ticketRes *ticketref.Resolver) ReviewPr {
 		Report:     ReviewReport{State: ReviewReportUnknown},
 		// A snapshot cached before the field was asked reads as no decision.
 		ReviewDecision: pr.ReviewDecision,
+		rebase:         ReviewRebaseOf(pr.Mergeable, pr.MergeStateStatus, pr.Rebaseable),
 	}
 	rtn.Agents, _ = agentsign.PrAgents(nil, pr.Body)
 	rtn.Ticket, rtn.TicketFrom = prTicket(ticketRes, pr.ClosingIssuesReferences, pr.HeadRefName)
@@ -671,6 +676,9 @@ type Reviews struct {
 	followedWant map[headKey]string
 	followCount  int
 	followEvery  time.Duration
+	// How the pull requests merge (reviews_rebase.go): the registered source when nil, and the reads of a base's settings.
+	methods     *MergeMethods
+	methodReads map[methodKey]*methodRead
 	// The failed dependency scans (FR-REV-036, reviews_security.go): what the developer answered about a check that
 	// looks like the scan (nil: nothing is kept), what each project's last assessment found, and the reader that keeps
 	// what a run's report or log said.
@@ -734,6 +742,7 @@ func (r *Reviews) Get(req ReviewsRequest) (ReviewsAnswer, error) {
 		}
 		answer := BuildReviews(snap)
 		reconcileAnswerLocalCi(r.ci, &answer, r.now())
+		r.applyRebase(&answer, req.window)
 		r.applyKnownReports(&answer)
 		if req.window && r.preparePassiveReports(&answer) {
 			goRecovered("molten:mission:reviews:passive", func() { r.readReports(dir) })
@@ -751,6 +760,7 @@ func (r *Reviews) Get(req ReviewsRequest) (ReviewsAnswer, error) {
 	}
 	answer := BuildReviews(snap)
 	reconcileAnswerLocalCi(r.ci, &answer, r.now())
+	r.applyRebase(&answer, true)
 	if start := r.prepareReports(&answer, req.Force); start {
 		go r.readReports(dir)
 	}
@@ -945,6 +955,7 @@ func (r *Reviews) publishCurrent(dir string) {
 func (r *Reviews) answerOf(snap Snapshot) ReviewsAnswer {
 	answer := BuildReviews(snap)
 	reconcileAnswerLocalCi(r.ci, &answer, r.now())
+	r.applyRebase(&answer, false)
 	r.applySecurity(&answer)
 	r.lock.Lock()
 	defer r.lock.Unlock()

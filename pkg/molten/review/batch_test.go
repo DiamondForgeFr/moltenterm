@@ -225,7 +225,7 @@ func (h *fakeHub) merge(number int, args []string) error {
 	if i < 0 || i+1 >= len(args) || args[i+1] != head {
 		return errors.New("Head branch was modified. Review and try the merge again.")
 	}
-	if method == MergeMethodRebase && h.holdsMergeCommit(pr) {
+	if method == MergeMethodRebase && !h.canRebase(pr) {
 		return errors.New("GraphQL: This branch can't be rebased (mergePullRequest)")
 	}
 	base := h.mustGit("rev-parse", "refs/heads/develop")
@@ -259,6 +259,22 @@ func (h *fakeHub) holdsMergeCommit(pr *hubPr) bool {
 	return h.mustGit("rev-list", "--merges", "refs/heads/develop..refs/heads/"+pr.branch) != ""
 }
 
+// canRebase replays the branch's commits one by one on develop, as GitHub does for rebaseable.
+func (h *fakeHub) canRebase(pr *hubPr) bool {
+	if h.holdsMergeCommit(pr) {
+		return false
+	}
+	onto := h.mustGit("rev-parse", "refs/heads/develop")
+	for _, commit := range strings.Fields(h.mustGit("rev-list", "--reverse", "refs/heads/develop..refs/heads/"+pr.branch)) {
+		tree, err := h.git("merge-tree", "--write-tree", "--merge-base="+commit+"^", onto, commit)
+		if err != nil {
+			return false
+		}
+		onto = h.mustGit("commit-tree", strings.SplitN(tree, "\n", 2)[0], "-p", onto, "-m", "replayed")
+	}
+	return true
+}
+
 func (h *fakeHub) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
@@ -278,7 +294,14 @@ func (h *fakeHub) run(ctx context.Context, dir string, args ...string) ([]byte, 
 		if pr == nil || !pr.tellsRebaseable {
 			return nil, errors.New("HTTP 404")
 		}
-		return []byte(strconv.FormatBool(!h.holdsMergeCommit(pr)) + "\n"), nil
+		return []byte(strconv.FormatBool(h.canRebase(pr)) + "\n"), nil
+	}
+	if len(args) == 5 && args[0] == "api" && strings.Contains(args[1], "/commits?") && args[2] == "--paginate" {
+		number, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(args[1], "repos/"+testRepo+"/pulls/"), "/commits?per_page="+maxCommitsRead))
+		if h.prs[number] == nil {
+			return nil, errors.New("HTTP 404")
+		}
+		return []byte(h.mustGit("rev-list", "--merges", "refs/heads/develop..refs/heads/"+h.prs[number].branch) + "\n"), nil
 	}
 	if len(args) == 2 && args[0] == "api" {
 		if strings.Contains(args[1], "/rules/branches/") {
@@ -377,6 +400,8 @@ var batchLinePattern = regexp.MustCompile(`rebase PR #(\d+) \(([^)]+)\) on origi
 type fakeBatchAgent struct {
 	t         *testing.T
 	ambiguous map[int]bool
+	// oldCopies: the last commit of a branch that belongs to a pull request merged since, which the rebase leaves out (#3188).
+	oldCopies map[int]string
 	// failStarts: how many starts open a terminal where the agent does not start.
 	failStarts int
 	// hold, set before the run starts: the agent stops at the start of each brief until hold is closed, after saying so
@@ -445,7 +470,11 @@ func (a *fakeBatchAgent) handle(line string) {
 		write("stopped checkout failed")
 		return
 	}
-	if err := a.git(tree, "rebase", "--quiet", "origin/"+base); err != nil {
+	rebase := []string{"rebase", "--quiet", "origin/" + base}
+	if last := a.oldCopies[number]; last != "" {
+		rebase = []string{"rebase", "--quiet", "--onto", "origin/" + base, last}
+	}
+	if err := a.git(tree, rebase...); err != nil {
 		if a.ambiguous[number] {
 			a.git(tree, "rebase", "--abort")
 			write("stopped f: both sides rewrite line 2, which one wins?")

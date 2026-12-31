@@ -44,6 +44,8 @@ type batchStop struct {
 	status int
 	// count: how many review threads hold the merge, with the code of the plan's check that says so.
 	count int
+	// mergeCommit: the branch GitHub cannot rebase holds one (BatchReasonCannotRebase).
+	mergeCommit bool
 }
 
 // heldStop is the stop of a merge the plan holds back: the plan's own check is named by its code, and the open review
@@ -276,7 +278,7 @@ func (b *BatchRunner) stopItem(ctl *batchCtl, i int, stop batchStop) int {
 	}
 	b.setItem(ctl, i, func(it *BatchItem) {
 		it.State, it.Reason, it.Names, it.Note, it.Detail, it.Code = state, stop.reason, stop.names, stop.note, stop.detail, stop.code
-		it.Status, it.Count = stop.status, stop.count
+		it.Status, it.Count, it.MergeCommit = stop.status, stop.count, stop.mergeCommit
 		it.Waiting = false
 		if state == BatchItemStopped {
 			it.EndedAt = b.env.Now().UnixMilli()
@@ -780,7 +782,7 @@ func (b *BatchRunner) merge(ctx context.Context, ctl *batchCtl, i int, k PrKey, 
 	}
 	if method == MergeMethodRebase && plan.CannotRebase {
 		// Checked before the merge (#2946): GitHub would refuse it, and Try again would be refused the same way.
-		return batchStopped, batchStop{reason: BatchReasonCannotRebase, names: otherMethods(plan)}
+		return batchStopped, batchStop{reason: BatchReasonCannotRebase, names: otherMethods(plan), mergeCommit: plan.MergeCommit}
 	}
 	// A release pull request merged without a merge commit is confirmed like a warning (#2562).
 	plan.Method = method
@@ -833,7 +835,7 @@ func (b *BatchRunner) merge(ctx context.Context, ctl *batchCtl, i int, k PrKey, 
 	case MergeCodeCiTimeout:
 		return batchStopped, batchStop{reason: BatchReasonCiTimeout}
 	case MergeCodeCannotRebase:
-		return batchStopped, batchStop{reason: BatchReasonCannotRebase, detail: final.Error, names: otherMethods(plan)}
+		return batchStopped, batchStop{reason: BatchReasonCannotRebase, detail: final.Error, names: otherMethods(plan), mergeCommit: final.MergeCommit}
 	}
 	return batchStopped, batchStop{reason: BatchReasonMergeFailed, code: final.Code, detail: final.Error, status: final.Status}
 }

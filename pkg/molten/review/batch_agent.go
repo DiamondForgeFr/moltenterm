@@ -121,8 +121,8 @@ func renderBatchBrief(run BatchRun, item BatchItem, tree string, result string) 
 	fmt.Fprintf(&b, "# Merge queue: rebase PR #%d on %s\n\n", item.Number, run.Base)
 	fmt.Fprintf(&b, "MoltenTerm wrote this brief: the developer validated %d PRs into %s, and MoltenTerm's merge queue merges them one after the other. ", len(run.Items), run.Base)
 	if item.Linear {
-		fmt.Fprintf(&b, "PR #%d contains a merge commit, so GitHub cannot merge it by rebase: the developer asked for it to be "+
-			"rebased into a straight line on %s, without the merge commit. ", item.Number, run.Base)
+		fmt.Fprintf(&b, "GitHub cannot merge PR #%d by rebase: it cannot replay its commits on %s (a merge commit in the branch, or commits that "+
+			"are already there in another form). The developer asked for it to be rebased into a straight line on %s, with this pull request's own commits only. ", item.Number, run.Base, run.Base)
 	} else {
 		fmt.Fprintf(&b, "PR #%d conflicts with %s now that the PRs before it are merged. ", item.Number, run.Base)
 	}
@@ -140,9 +140,13 @@ func renderBatchBrief(run BatchRun, item BatchItem, tree string, result string) 
 	fmt.Fprintf(&b, "- Result file: %s\n\n## Steps\n\n", result)
 	fmt.Fprintf(&b, "1. Work in %s. `git fetch origin`, then `git checkout --detach %s` (the PR's head). If the worktree has "+
 		"uncommitted changes from an earlier PR, discard them only if they are yours from that PR.\n", tree, item.Head)
-	fmt.Fprintf(&b, "2. `git rebase origin/%s` (never `--rebase-merges`: the result must be a straight line, and `git log "+
-		"--merges origin/%s..HEAD` must print nothing). Never merge %s into the branch (no `git merge`, no `git pull`).\n",
-		run.Base, run.Base, run.Base)
+	if item.Linear {
+		fmt.Fprintf(&b, "2. %s\n", ownCommitsStep(run.Repo, run.Base))
+	} else {
+		fmt.Fprintf(&b, "2. `git rebase origin/%s` (never `--rebase-merges`: the result must be a straight line, and `git log "+
+			"--merges origin/%s..HEAD` must print nothing). Never merge %s into the branch (no `git merge`, no `git pull`).\n",
+			run.Base, run.Base, run.Base)
+	}
 	fmt.Fprintf(&b, "3. Resolve each conflict keeping the intent of both sides, then `git rebase --continue`. When a conflict's "+
 		"right resolution is unclear, `git rebase --abort`, write `stopped <one line: which files and why>` to the result "+
 		"file and stop there: the developer decides.\n")

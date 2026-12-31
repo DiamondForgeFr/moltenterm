@@ -97,6 +97,10 @@ type fakeGh struct {
 	onCall func(g *fakeGh, args []string)
 	// rebaseable: what the REST pull request says of rebaseable (#2946); "" fails that read, as an unknown.
 	rebaseable string
+	// mergeCommits: the branch's commits with several parents, one a line, or commitsErr when that read fails (#3188).
+	mergeCommits string
+	commitsErr   error
+	commitReads  int
 	// threads: the reviewThreads object the GraphQL read of the PR's review threads answers (FR-REV-037); "" answers none,
 	// threadsErr fails that read, threadScript answers each read in turn (the last one repeats) instead of threads.
 	// threadReads counts the reads.
@@ -138,6 +142,10 @@ func (g *fakeGh) run(ctx context.Context, dir string, args ...string) ([]byte, e
 			return nil, fmt.Errorf("HTTP 404")
 		}
 		return []byte(g.rebaseable + "\n"), nil
+	}
+	if len(args) == 5 && args[0] == "api" && args[1] == "repos/"+testRepo+"/pulls/7/commits?per_page=100" && args[2] == "--paginate" {
+		g.commitReads++
+		return []byte(g.mergeCommits), g.commitsErr
 	}
 	if len(args) == 2 && args[0] == "api" {
 		g.apiCalls = append(g.apiCalls, args[1])

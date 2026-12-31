@@ -41,6 +41,9 @@ type pushGh struct {
 	state        string
 	views        int
 	lists        int
+	// rebaseable: REST's answer on the rebase (#3188), null for its first two reads.
+	rebaseable  string
+	rebaseReads int
 }
 
 func (g *pushGh) run(ctx context.Context, d string, name string, args ...string) ([]byte, error) {
@@ -56,6 +59,12 @@ func (g *pushGh) run(ctx context.Context, d string, name string, args ...string)
 	case isCollectQuery(args):
 		g.lists++
 		return collectAnswerFromGh("["+pushedPr(pushedOldHead, "CONFLICTING", "DIRTY", pushedRedRollup, "OPEN")+"]", "[]", "[]"), nil
+	case args[0] == "api" && args[1] == "repos/acme/app/pulls/9":
+		g.rebaseReads++
+		if g.rebaseReads <= 2 {
+			return []byte("null\n"), nil
+		}
+		return []byte(g.rebaseable + "\n"), nil
 	case args[0] == "pr" && args[1] == "view":
 		g.views++
 		if g.state != "OPEN" {
@@ -95,8 +104,13 @@ type pushFixture struct {
 }
 
 func makePushFixture(t *testing.T) *pushFixture {
+	return makePushFixtureMerging(t, nil, "")
+}
+
+// makePushFixtureMerging: the same with how the PR merges known, and what REST says of its rebase.
+func makePushFixtureMerging(t *testing.T, methods *MergeMethods, rebaseable string) *pushFixture {
 	dir := reviewsProject(t, reviewsSfManifest)
-	f := &pushFixture{t: t, dir: dir, gh: &pushGh{tip: pushedOldHead, state: "OPEN", unknownReads: 2}}
+	f := &pushFixture{t: t, dir: dir, gh: &pushGh{tip: pushedOldHead, state: "OPEN", unknownReads: 2, rebaseable: rebaseable}}
 	collector := testCollector(t, "", f.gh.run, nil)
 	f.reviews = MakeReviews(collector, f.gh.run, func(answer ReviewsAnswer) {
 		f.lock.Lock()
@@ -110,6 +124,7 @@ func makePushFixture(t *testing.T) *pushFixture {
 		f.answers = append(f.answers, answer)
 	})
 	f.reviews.followEvery = time.Millisecond
+	f.reviews.methods = methods
 	t.Cleanup(func() { waitFollowsIdle(t, f.reviews) })
 	readyReviews(t, f.reviews, dir)
 	return f

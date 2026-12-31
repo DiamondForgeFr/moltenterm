@@ -88,7 +88,7 @@ const (
 	BatchReasonLocalCi     = "localci"
 	BatchReasonUnknown     = "unknown"
 	BatchReasonMergeFailed = "mergefailed"
-	// cannotrebase: GitHub cannot merge the branch by rebase, a merge commit in it (#2946); the row offers the agent's
+	// cannotrebase: GitHub cannot merge the branch by rebase (#2946, #3188; MergeCommit says why); the row offers the agent's
 	// linear rebase or another method. Detail keeps GitHub's words when it was a refusal; Names the methods allowed
 	// besides rebase, or rebase alone when there is none.
 	BatchReasonCannotRebase = "cannotrebase"
@@ -106,7 +106,7 @@ const (
 	// branchmismatch: the branch the queue was sent is not the one GitHub names for the PR now (#2946); nothing is
 	// force-pushed. Names holds GitHub's.
 	BatchReasonBranchMismatch = "branchmismatch"
-	BatchReasonRead        = "read"
+	BatchReasonRead           = "read"
 	// BatchReasonUnavailable: GitHub did not answer (a 5xx, a timeout, the network), even after the tries again
 	// (#1871); Status is its HTTP status, 0 for a timeout or the network. Nothing GitHub decided: try again later.
 	BatchReasonUnavailable = "unavailable"
@@ -169,7 +169,7 @@ type BatchPr struct {
 	Method   string `json:"method,omitempty"`
 	Override bool   `json:"override,omitempty"`
 	// Linear: Rebase with the agent (#2946), the queue's agent rebases the branch into a straight line on the base first
-	// (GitHub cannot rebase a branch with a merge commit), pushes with lease, and the PR merges once its checks passed.
+	// (GitHub cannot rebase it), pushes with lease, and the PR merges once its checks passed.
 	Linear bool `json:"linear,omitempty"`
 	// On: the PRs its branch is built on (stacked, #2946): it never merges before them.
 	On []int `json:"on,omitempty"`
@@ -195,6 +195,9 @@ type BatchItem struct {
 	Status int `json:"status,omitempty"`
 	// Count: the review threads still open when the plan held the merge for them (Code threadsopen, FR-REV-037).
 	Count int `json:"count,omitempty"`
+	// MergeCommit: the branch GitHub cannot rebase holds a merge commit (BatchReasonCannotRebase, #3188); without it, its
+	// commits cannot be replayed, or nothing says why.
+	MergeCommit bool `json:"mergecommit,omitempty"`
 	// ByYou: the developer withdrew it.
 	ByYou bool `json:"byyou,omitempty"`
 	// Head: the head read last; Rebases: how many times the agent rebased it; CiRuns: the CI runs it redid.
@@ -211,7 +214,7 @@ type BatchItem struct {
 	// since; the stop belonged to that attempt and no longer asks the developer anything.
 	Superseded bool  `json:"superseded,omitempty"`
 	StartedAt  int64 `json:"startedat,omitempty"`
-	EndedAt   int64 `json:"endedat,omitempty"`
+	EndedAt    int64 `json:"endedat,omitempty"`
 }
 
 type BatchRun struct {

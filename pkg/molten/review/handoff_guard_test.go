@@ -36,6 +36,8 @@ type guardState struct {
 	draft      bool
 	decision   string
 	rollup     string
+	// rebaseable: what the REST pull request says (#3188); "" fails that read.
+	rebaseable string
 }
 
 func (s guardState) json() string {
@@ -54,11 +56,20 @@ type guardGh struct {
 	pr    guardState
 	err   error
 	views []string
+	// rebaseReads counts the reads of rebaseable.
+	rebaseReads int
 }
 
 func (g *guardGh) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	if len(args) == 4 && args[0] == "api" && strings.Contains(args[1], "/pulls/") && args[3] == ".rebaseable" {
+		g.rebaseReads++
+		if g.pr.rebaseable == "" {
+			return nil, errors.New("HTTP 502")
+		}
+		return []byte(g.pr.rebaseable + "\n"), nil
+	}
 	if len(args) < 3 || args[0] != "pr" || args[1] != "view" {
 		return nil, errors.New("unexpected gh call: " + strings.Join(args, " "))
 	}
