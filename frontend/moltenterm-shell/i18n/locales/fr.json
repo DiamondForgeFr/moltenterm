@@ -2358,7 +2358,21 @@
             "more": {
                 "one": "{count} autre à venir",
                 "other": "{count} autres à venir"
-            }
+            },
+            "before": {
+                "one": "{count} étape avant",
+                "other": "{count} étapes avant"
+            },
+            "failures": {
+                "one": "{count} échec",
+                "other": "{count} échecs"
+            },
+            "questions": {
+                "one": "{count} question",
+                "other": "{count} questions"
+            },
+            "showAll": "Montrer toutes les étapes",
+            "lastOnly": "Ne montrer que les {count} dernières"
         },
         "step": {
             "done": "Terminée",

@@ -17,7 +17,7 @@ import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { listFoldOf, makeFoldStore } from "./conversation-folds";
-import { heldScrollTop, Pin } from "./conversation-hold";
+import { heldScrollTop, Pin, RoundingPx } from "./conversation-hold";
 import { ConversationImages } from "./conversation-images";
 import {
     anchorAt,
@@ -42,6 +42,7 @@ import {
 } from "./conversation-model";
 import { StartingPoints } from "./conversation-starts";
 import { plannedTurn } from "./conversation-steps";
+import { BeforeRow, ListHold, ListHoldContext, Spot } from "./conversation-steps-hold";
 import { EarlierLine, EndedLine, TurnView } from "./conversation-turn";
 import "./conversation.css";
 import { RequestsProvider } from "./request-context";
@@ -74,6 +75,10 @@ export type ListMemory = {
 
 function estimateOf(row: ConversationRow): number {
     return row.kind === "turn" ? EstimatedTurnPx : EstimatedLinePx;
+}
+
+function isAtEnd(el: HTMLElement): boolean {
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
 }
 
 // The turn at the top of the view and how far its start is above the view's top: what stays still when turns are added
@@ -144,6 +149,85 @@ function ConversationList({
         initialOffset: startAt.current ?? 0,
     });
     const total = virtualizer.getTotalSize();
+    // The step that stays where it is while its list grows or shrinks above it (conversation-steps-hold.tsx), until the
+    // developer scrolls: the row is measured after it is drawn, and each measure can move it again.
+    const held = useRef<Spot>(null);
+    // Where the list last scrolled itself for it: that scroll says nothing of where the developer went.
+    const heldAt = useRef<number>(null);
+    // The developer has just folded something: back at the end of the list, they follow it again.
+    const folding = useRef(false);
+    const letGo = () => {
+        held.current = null;
+        heldAt.current = null;
+        folding.current = false;
+    };
+    const holdStep = () => {
+        const el = scrollRef.current;
+        const spot = held.current;
+        if (el == null || spot == null) {
+            return;
+        }
+        if (!spot.el.isConnected) {
+            letGo();
+            return;
+        }
+        const top = () => spot.el.getBoundingClientRect().top - el.getBoundingClientRect().top;
+        const moved = top() - spot.top;
+        if (Math.abs(moved) < RoundingPx) {
+            return;
+        }
+        el.scrollTop += moved;
+        heldAt.current = el.scrollTop;
+        // Short of room to scroll, it stays where it could be put: what arrives later must not bring it back.
+        spot.top = top();
+    };
+    // The row that was put at the end of the list before it was measured, for its next measure alone.
+    const endedRow = useRef<number>(null);
+    const rowOf = (el: Element) => el?.closest<HTMLElement>("[data-index]");
+    // A row is measured only after it is drawn: until then the list has the height of the row as it was, and no room to scroll
+    // as far as the step went. The height is the one the next draw gives it. Says how much the row grew.
+    const makeRoom = (row: HTMLElement): number => {
+        const measured = row == null ? null : virtualizer.measurementsCache[Number(row.dataset.index)];
+        if (measured == null) {
+            return 0;
+        }
+        const grew = row.offsetHeight - measured.size;
+        row.parentElement.style.height = `${virtualizer.getTotalSize() + grew}px`;
+        return grew;
+    };
+    // A row that was put in its place already: the virtualizer, which moves the list by what a row grew when its top is out of
+    // view, would count it twice.
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, _delta, instance) => {
+        const ended = endedRow.current === row.index;
+        if (ended) {
+            endedRow.current = null;
+        }
+        const holder = rowOf(held.current?.el);
+        if (ended || (holder != null && Number(holder.dataset.index) === row.index)) {
+            return false;
+        }
+        return row.start < (instance.scrollOffset ?? 0) + instance["scrollAdjustments"];
+    };
+    const listHold = useMemo<ListHold>(
+        () => ({
+            box: () => (following.current ? null : (scrollRef.current?.getBoundingClientRect() ?? null)),
+            hold: (spot) => {
+                pinned.current = null;
+                held.current = spot;
+                makeRoom(rowOf(spot.el));
+                holdStep();
+            },
+            follow: (work) => {
+                const el = scrollRef.current;
+                const row = rowOf(work);
+                if (el != null && row != null && Math.abs(makeRoom(row)) >= RoundingPx) {
+                    endedRow.current = Number(row.dataset.index);
+                    el.scrollTop = el.scrollHeight;
+                }
+            },
+        }),
+        []
+    );
     const setFollowing = (next: boolean) => {
         if (following.current === next) {
             return;
@@ -151,6 +235,7 @@ function ConversationList({
         following.current = next;
         if (next) {
             pinned.current = null;
+            letGo();
         }
         onFollowing?.(next);
     };
@@ -217,8 +302,16 @@ function ConversationList({
         if (was == null || was === firstTurn || reading.current == null || following.current) {
             return;
         }
+        letGo();
         pinned.current = reading.current;
     }, [firstTurn]);
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        holdStep();
+        if (el != null && folding.current && held.current != null && isAtEnd(el)) {
+            setFollowing(true);
+        }
+    });
     useLayoutEffect(() => {
         const el = scrollRef.current;
         const pin = pinned.current;
@@ -253,6 +346,7 @@ function ConversationList({
         }
         const release = () => {
             pinned.current = null;
+            letGo();
         };
         const byTheDeveloper = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
         byTheDeveloper.forEach((name) => el.addEventListener(name, release, { passive: true }));
@@ -273,7 +367,9 @@ function ConversationList({
         if (el == null) {
             return;
         }
-        setFollowing(isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight));
+        if (heldAt.current == null || Math.abs(el.scrollTop - heldAt.current) > RoundingPx) {
+            setFollowing(isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight));
+        }
         measureStep();
         const measured = virtualizer.measurementsCache;
         reading.current = turnAnchor(rowsRef.current, measured, el.scrollTop);
@@ -295,10 +391,21 @@ function ConversationList({
         );
     };
     // Unfolding is reading: what the developer opens stays where it is, and what arrives does not scroll it away.
-    const onClickCapture = (e: React.MouseEvent) => {
-        if ((e.target as HTMLElement).closest?.("[aria-expanded]") != null) {
-            setFollowing(false);
+    // Not in the capture phase: React would draw the control that goes back to the end before the click reaches the fold, and
+    // the list, a few pixels taller, would already have moved.
+    const onClick = (e: React.MouseEvent) => {
+        const el = scrollRef.current;
+        const control = (e.target as HTMLElement).closest?.("[aria-expanded]");
+        if (el == null || control == null) {
+            return;
         }
+        // At the very end, the end holds the last steps where they are while the ones above them come or go.
+        if (following.current && isAtEnd(el) && control.closest(BeforeRow) != null) {
+            return;
+        }
+        setFollowing(false);
+        folding.current = control.getAttribute("aria-expanded") === "true";
+        held.current = { el: control, top: control.getBoundingClientRect().top - el.getBoundingClientRect().top };
     };
     return (
         <div
@@ -309,42 +416,44 @@ function ConversationList({
             aria-label={t("conversation.list")}
             aria-live="off"
             onScroll={onScroll}
-            onClickCapture={onClickCapture}
+            onClick={onClick}
             data-testid="conversation-list"
         >
-            <div className="mt-conv-col" style={{ height: total }}>
-                {virtualizer.getVirtualItems().map((virtual) => {
-                    const row = rows[virtual.index];
-                    return (
-                        <div
-                            key={virtual.key}
-                            ref={virtualizer.measureElement}
-                            data-index={virtual.index}
-                            data-kind={row.kind}
-                            className="mt-conv-row"
-                            style={{
-                                position: "absolute",
-                                top: 0,
-                                left: 0,
-                                width: "100%",
-                                transform: `translateY(${virtual.start}px)`,
-                            }}
-                        >
-                            {row.kind === "turn" ? (
-                                <TurnView
-                                    turn={row.turn}
-                                    open={row.open === true && works}
-                                    waits={row.open === true && waits === true}
-                                />
-                            ) : row.kind === "earlier" ? (
-                                <EarlierLine mode={row.earlier} onMore={onLoadEarlier} />
-                            ) : (
-                                <EndedLine />
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
+            <ListHoldContext.Provider value={listHold}>
+                <div className="mt-conv-col" style={{ height: total }}>
+                    {virtualizer.getVirtualItems().map((virtual) => {
+                        const row = rows[virtual.index];
+                        return (
+                            <div
+                                key={virtual.key}
+                                ref={virtualizer.measureElement}
+                                data-index={virtual.index}
+                                data-kind={row.kind}
+                                className="mt-conv-row"
+                                style={{
+                                    position: "absolute",
+                                    top: 0,
+                                    left: 0,
+                                    width: "100%",
+                                    transform: `translateY(${virtual.start}px)`,
+                                }}
+                            >
+                                {row.kind === "turn" ? (
+                                    <TurnView
+                                        turn={row.turn}
+                                        open={row.open === true && works}
+                                        waits={row.open === true && waits === true}
+                                    />
+                                ) : row.kind === "earlier" ? (
+                                    <EarlierLine mode={row.earlier} onMore={onLoadEarlier} />
+                                ) : (
+                                    <EndedLine />
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </ListHoldContext.Provider>
         </div>
     );
 }

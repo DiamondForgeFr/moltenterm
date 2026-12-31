@@ -2358,7 +2358,21 @@
             "more": {
                 "one": "{count} more to come",
                 "other": "{count} more to come"
-            }
+            },
+            "before": {
+                "one": "{count} step before",
+                "other": "{count} steps before"
+            },
+            "failures": {
+                "one": "{count} failure",
+                "other": "{count} failures"
+            },
+            "questions": {
+                "one": "{count} question",
+                "other": "{count} questions"
+            },
+            "showAll": "Show all the steps",
+            "lastOnly": "Show only the last {count}"
         },
         "step": {
             "done": "Done",
