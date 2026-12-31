@@ -181,6 +181,8 @@ export type ReviewRestartResult = {
     lead?: boolean;
     leadfolder?: string;
     leadguessed?: boolean;
+    leadlosses?: string;
+    leadlossestext?: ServerText;
     // #1955: the result is about a sub-agent of the agent firstname and blockid name.
     subagent?: boolean;
 };

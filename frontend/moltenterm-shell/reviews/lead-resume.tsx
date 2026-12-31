@@ -12,6 +12,7 @@ import { useEffect, useRef } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { OptionNames } from "../termupdate/option-names";
 
 export type LeadResumeAnswer = "resume" | "new";
 
@@ -23,6 +24,8 @@ export type LeadResumeRequest = {
     // Where its session would resume, and whether that is only the CLI's most recent session of the folder.
     folder: string;
     guessed: boolean;
+    // What resuming loses of the options it was started with (#3177), "" when nothing.
+    losses?: string;
 };
 
 export type PendingLeadResume = LeadResumeRequest & { answer: (choice: LeadResumeAnswer) => void };
@@ -70,9 +73,11 @@ export function LeadResumeHost() {
 
 export function LeadResumeDialog({ pending }: { pending: PendingLeadResume }) {
     const t = useT();
-    const resumeRef = useRef<HTMLButtonElement>(null);
+    // What would be lost is read before it is agreed to: Enter then cancels, as before a restart (#3041).
+    const loses = !!pending.losses;
+    const defaultRef = useRef<HTMLButtonElement>(null);
     useEffect(() => {
-        resumeRef.current?.focus();
+        defaultRef.current?.focus();
     }, []);
     const vars = { number: pending.number, name: pending.name, agent: pending.agent, folder: pending.folder };
     return (
@@ -87,6 +92,8 @@ export function LeadResumeDialog({ pending }: { pending: PendingLeadResume }) {
                 <>
                     <MoltenButton
                         variant="secondary"
+                        ref={loses ? defaultRef : undefined}
+                        autoFocus={loses}
                         type="button"
                         className="rounded-4 py-1"
                         onClick={() => pending.answer(null)}
@@ -105,7 +112,7 @@ export function LeadResumeDialog({ pending }: { pending: PendingLeadResume }) {
                     </MoltenButton>
                     <MoltenButton
                         variant="primary"
-                        ref={resumeRef}
+                        ref={loses ? undefined : defaultRef}
                         type="button"
                         className="rounded-4 py-1"
                         onClick={() => pending.answer("resume")}
@@ -117,6 +124,11 @@ export function LeadResumeDialog({ pending }: { pending: PendingLeadResume }) {
             }
         >
             <div className="flex flex-col gap-3 text-12 leading-5" data-testid="lead-resume">
+                {loses ? (
+                    <p className="text-warning" data-testid="lead-resume-losses">
+                        <OptionNames text={pending.losses} />
+                    </p>
+                ) : null}
                 <p className="text-secondary">{t("reviews.lead.dialog.what", vars)}</p>
                 {pending.guessed ? (
                     <p className="text-muted" data-testid="lead-resume-guessed">

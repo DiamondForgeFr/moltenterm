@@ -15,6 +15,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -67,6 +68,9 @@ type LeadSession struct {
 	Args      []string
 	Folder    string
 	Guessed   bool
+	// Losses: what Args does not repeat of the options the lead was started with, by name, "" when nothing is lost (#3177).
+	Losses     string
+	LossesText *uimsg.Text
 }
 
 // cleanLeadText keeps a name or a title on one line, without control characters, bounded.
@@ -145,6 +149,7 @@ func (r *Restarter) leadGone(ctx context.Context, req FinishRequest, lead *LeadR
 	offer.Status, offer.Lead = RestartLeadGone, true
 	offer.FirstName, offer.Agent, offer.AgentName = lead.FirstName, sess.Agent, sess.AgentName
 	offer.LeadFolder, offer.LeadGuessed = sess.Folder, sess.Guessed
+	offer.LeadLosses, offer.LeadLossesText = sess.Losses, sess.LossesText
 	return offer
 }
 

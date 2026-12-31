@@ -15,12 +15,10 @@ import { AgentStates } from "../agent-state-store";
 import type { PanelOrigin } from "../app-panel-model";
 import { t } from "../i18n/i18n";
 import { errorPhrase, phrase, type Phrase } from "../i18n/phrase";
+import { serverText } from "../i18n/server-text";
 import { openMoltentermView } from "../open-view";
 import { showTabFromHere } from "../opener-tab";
 import { requestAssist } from "../review/review-assist";
-import { panelOf } from "../review/review-explanation-panel";
-import { wireExplanationSource } from "../review/review-explanation-wire";
-import { requestFile } from "../review/review-file-request";
 import type { ReviewCleanupPr, ReviewCleanupResult } from "../review/review-cleanup";
 import {
     askReviewFinish,
@@ -32,6 +30,9 @@ import {
     ReviewPrMetaKey,
     ReviewStackedPr,
 } from "../review/review-client";
+import { panelOf } from "../review/review-explanation-panel";
+import { wireExplanationSource } from "../review/review-explanation-wire";
+import { requestFile } from "../review/review-file-request";
 import { MoltentermReviewView } from "../review/review-model";
 import { showPanel } from "../review/review-panels";
 import type { PlaceFamily } from "../review/review-place-model";
@@ -348,7 +349,13 @@ export class ReviewsModel {
     // one starts (#758): out of sight, or in its own tab shown by this window; never the PR's Review tab. An agent
     // reached marks the row until the PR's head changes. mergedPr: the merge that put the PR in conflict (#691).
     // unstack: the closed PR the branch was built on (#2953), whose commits the agent leaves out.
-    async askRebase(dir: string, pr: ReviewPr, repo: string, mergedPr?: number, unstack?: number): Promise<RebaseOutcome> {
+    async askRebase(
+        dir: string,
+        pr: ReviewPr,
+        repo: string,
+        mergedPr?: number,
+        unstack?: number
+    ): Promise<RebaseOutcome> {
         const outcome = await this.askRebaseOnce(dir, pr, repo, null, mergedPr, unstack);
         if (outcome?.kind !== "offer") {
             return outcome;
@@ -776,6 +783,7 @@ export class ReviewsModel {
             agent: gone.result?.agentname || lead?.agentName || "",
             folder: gone.result?.leadfolder ?? "",
             guessed: gone.result?.leadguessed ?? true,
+            losses: serverText(gone.result?.leadlossestext, gone.result?.leadlosses),
         });
         if (answer === "resume") {
             return this.finishOnce(dir, pr, repo, null, markReady, lead, true);

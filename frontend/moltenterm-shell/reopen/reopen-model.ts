@@ -5,6 +5,7 @@
 // back.
 
 import { t } from "../i18n/i18n";
+import { serverText, type ServerText } from "../i18n/server-text";
 import { MoltentermNotificationKind } from "../notifications-model";
 import { placeSentenceName } from "../view360/places-names";
 import { viewNameText } from "../workspace-views/workspace-views-model";
@@ -67,7 +68,15 @@ export const ReopenIdCommand = "moltenreopenid";
 // must match ResumeAgentMetaKey in pkg/molten/reopen/reopen.go
 export const ResumeAgentMetaKey = "molten:reopenagent";
 
-export type ResumeAgent = { agent: string; name?: string; command: string; guessed?: boolean };
+// losses: what the command does not repeat of the options the agent was started with (#3177): asked before it is typed.
+export type ResumeAgent = {
+    agent: string;
+    name?: string;
+    command: string;
+    guessed?: boolean;
+    losses?: string;
+    lossestext?: ServerText;
+};
 
 export type PutAwayView = {
     id: string;
@@ -92,5 +101,11 @@ export function readResumeAgent(value: unknown): ResumeAgent {
         name: typeof v.name === "string" ? v.name : undefined,
         command: v.command,
         guessed: v.guessed === true,
+        losses: typeof v.losses === "string" ? v.losses : undefined,
+        lossestext: v.lossestext != null ? (v.lossestext as ServerText) : undefined,
     };
+}
+
+export function resumeLosses(agent: ResumeAgent): string {
+    return serverText(agent?.lossestext, agent?.losses);
 }

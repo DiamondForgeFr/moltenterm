@@ -12,6 +12,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
+	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
 	"github.com/wavetermdev/waveterm/pkg/remote/conncontroller"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -39,6 +40,12 @@ func liveLeadSession(ctx context.Context, name string, agent string, dir string)
 	sess := LeadSession{Agent: agent, AgentName: adapter.Name(), Program: adapter.Executable(), Args: adapter.LastSessionArgs(),
 		Folder: dir, Guessed: true}
 	block := leadTerminal(ctx, name)
+	// Without its terminal, nothing tells which options the lead was started with, and that is said (#3177).
+	var meta waveobj.MetaMapType
+	if block != nil {
+		meta = block.Meta
+	}
+	sess.Losses, sess.LossesText = termupdate.ResumeLosses(adapter.Name(), termupdate.NotedOptions(meta, agent))
 	if block == nil {
 		return sess, true
 	}
