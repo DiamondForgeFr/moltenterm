@@ -471,6 +471,63 @@ button.mt-conv-step-line:focus-visible {
     min-height: 34px;
 }
 
+/* The line of the steps before the last ones (#3184): three dots on the rail where steps are folded away. Its counts wrap under
+   one another when the list is too narrow for them, with the dots still at the rail's gap, so nothing is cut. */
+.mt-conv-before {
+    --mt-conv-rail: color-mix(in srgb, var(--mt-state-ready) 55%, transparent);
+}
+
+.mt-conv-before > .mt-conv-step-line {
+    align-items: flex-start;
+    padding-block: 7px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    line-height: 20px;
+}
+
+.mt-conv-before > .mt-conv-step-line:hover {
+    color: var(--mt-text-1);
+}
+
+.mt-conv-before .mt-conv-step-mark,
+.mt-conv-before .mt-conv-step-line > svg,
+.mt-conv-before .mt-conv-step-meta > svg {
+    height: 20px;
+}
+
+.mt-conv-before .mt-conv-step-line > svg {
+    flex: none;
+    width: 14px;
+}
+
+.mt-conv-before .mt-conv-step-meta {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    row-gap: 0;
+}
+
+.mt-conv-before-count {
+    flex: none;
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-conv-before-failures {
+    color: var(--mt-state-blocked-text);
+}
+
+.mt-conv-dots {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mt-conv-dots > i {
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: var(--mt-state-ready);
+}
+
 .mt-conv-step[data-status="doing"] > .mt-conv-step-line {
     width: 100%;
     background: color-mix(in srgb, var(--mt-state-running) 9%, transparent);

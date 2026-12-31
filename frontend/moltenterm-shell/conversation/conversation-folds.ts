@@ -15,9 +15,19 @@ export type FoldStore = {
     subscribe: (listener: () => void) => () => void;
 };
 
-// The fold of a block's list of steps, which is open until the developer folds it in one line.
+// The three states of a block's list of steps are two folds (#3184): this one, open until the developer folds the list in one
+// line, and allFoldOf, which shows every step instead of the last ones. Folding the list leaves the other alone, so the list
+// opens again in the state it had.
 export function listFoldOf(workKey: string): string {
     return `${workKey}:list`;
+}
+
+export function allFoldOf(workKey: string): string {
+    return `${workKey}:all`;
+}
+
+export function stepFoldOf(workKey: string, stepKey: string): string {
+    return `${workKey}/${stepKey}`;
 }
 
 export function makeFoldStore(initial: Folds = {}, onChange?: (folds: Folds) => void): FoldStore {

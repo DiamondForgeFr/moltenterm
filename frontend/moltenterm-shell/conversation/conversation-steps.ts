@@ -6,11 +6,13 @@
 // in wavesrv: the steps come from the agent's own plan when it keeps one (the snapshots of its task list the timeline
 // records), and from what it says between its tool calls when it does not.
 
-import type { ConvEdit, ConvItem, ConvPlanStep, ConvTurn } from "./conversation-model";
+import { askedLines, type ConvEdit, type ConvItem, type ConvPlanStep, type ConvTurn } from "./conversation-model";
 
 // More steps to come than this fold: the first ones show, the others are behind a line that counts them.
 export const FoldToComeAfter = 4;
 export const ToComeShown = 2;
+// The steps a list shows until the developer asks for all of them (#3184).
+export const LastShown = 5;
 export const TitleMaxChars = 80;
 
 export type StepStatus = "done" | "doing" | "todo" | "left" | "stopped";
@@ -553,6 +555,54 @@ export function splitToCome(steps: Step[]): { listed: Step[]; folded: Step[] } {
     }
     const folded = new Set(toCome.slice(ToComeShown));
     return { listed: steps.filter((step) => !folded.has(step)), folded: [...folded] };
+}
+
+// The steps the agent began, which the last ones are counted among: a step to come has its own rule (splitToCome), and one the
+// turn ended before is not work that was done.
+function begunSteps(steps: Step[]): Step[] {
+    return steps.filter((step) => step.status !== "todo" && step.status !== "left");
+}
+
+// The steps a list folds under "N steps before" (#3184): all but the last LastShown of those begun. A step in progress, or one
+// whose detail the developer unfolded, stays in view with those after it. One step alone is never folded: the line that counts
+// it takes its room.
+export function stepsBefore(steps: Step[], unfolded: (step: Step) => boolean): Step[] {
+    const begun = begunSteps(steps);
+    const held = begun.findIndex((step) => step.status === "doing" || unfolded(step));
+    const last = begun.length - LastShown;
+    const count = held < 0 ? last : Math.min(held, last);
+    return count > 1 ? begun.slice(0, count) : [];
+}
+
+// How long a step that is over took, as its line says it: 0 when the record does not say.
+export function stepMs(step: Step): number {
+    return step.status === "done" && step.start != null && step.end != null ? Math.max(0, step.end - step.start) : 0;
+}
+
+export type StepsSum = {
+    added: number;
+    removed: number;
+    // The calls the detail of a step marks as failed, and a step that was stopped on a call with no result.
+    failures: number;
+    questions: number;
+    // The sum of the times on the steps' lines, not the span from the first to the last.
+    ms: number;
+};
+
+export function sumOfSteps(steps: Step[]): StepsSum {
+    const sum: StepsSum = { added: 0, removed: 0, failures: 0, questions: 0, ms: 0 };
+    for (const step of steps) {
+        // A question the developer declined ended in error without failing (ToolHeader, conversation-parts.tsx).
+        const failed = step.items.filter((item) => item.tool?.error && item.tool.family !== "question").length;
+        sum.added += step.added;
+        sum.removed += step.removed;
+        sum.failures += failed === 0 && step.status === "stopped" ? 1 : failed;
+        sum.ms += stepMs(step);
+        for (const item of step.items) {
+            sum.questions += askedLines(item.tool)?.length ?? 0;
+        }
+    }
+    return sum;
 }
 
 // What a plan or a narration of the whole turn says when it is folded: the done and the total of its steps.
