@@ -592,6 +592,11 @@ type paneInput struct {
 	imageDoubt int
 	imagesHeld int
 	sessionAt  int64
+	// counter: the highest other number the process gave, as seen drawn (#3194): a "[Pasted text #N]", which takes a number of
+	// the images', and one drawn after a paste of MoltenTerm's that was too far above to answer it. carried: the highest number
+	// before the session that runs now, which the same process may go on from.
+	counter int
+	carried int
 	// strOpen: the last chunk started a string of the terminal's and did not end it (stringTail); str its content so far, and
 	// strEsc: that chunk ended on the ESC of its ST. Until it ends, the prompt is not known.
 	strOpen bool
@@ -931,11 +936,12 @@ func writesText(data []byte) bool {
 	return false
 }
 
-// anotherSession forgets which numbers were an older message's: they were another transcript's. A compaction reports a start
-// too, and changes nothing for long: its old numbers drawn again are a doubt that its transcript settles, as after a resume. A
-// doubt already there stays, since the prompt does.
+// anotherSession forgets which numbers were an older message's: they were another transcript's, and the process may count from 1
+// again, or go on. A compaction reports a start too, and changes nothing for long: its old numbers drawn again are a doubt that
+// its transcript settles, as after a resume. A doubt already there stays, since the prompt does.
 func (p *paneInput) anotherSession(run molten.AgentRunInfo) {
-	p.sessionAt, p.imagesHeld, p.drawn = run.SessionStartAt, 0, nil
+	p.carried = max(p.carried, p.imageMax, p.imagesHeld, p.counter)
+	p.sessionAt, p.imagesHeld, p.drawn, p.own, p.counter = run.SessionStartAt, 0, nil, 0, 0
 }
 
 func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneInput {

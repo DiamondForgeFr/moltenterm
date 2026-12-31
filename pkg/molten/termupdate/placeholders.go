@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 )
 
 // The images of a message written in the conversation view (FR-CONV-003, AC-7, #3070). The window hands wavesrv the bytes
@@ -25,13 +27,14 @@ import (
 //   - the watch is armed right before the first paste and let go before anything else is typed;
 //   - for each image, only a number drawn after that image's own paste was written counts, and the first one only: a second
 //     number drawn before the next paste counts for nothing;
-//   - it must be above the one before (the base for the first image) and at most placeholderReach above it: an agent that
-//     prints "[Image #400]" in an answer is not drawing a placeholder, and a screen redrawn or an older message printed again
-//     shows numbers at or below the base;
-//   - the base is the session's own highest number: what its transcript holds plus the numbers counted for MoltenTerm's own
-//     pastes, never the highest number the agent printed (which only stands in when the transcript cannot be read).
-// A text of the agent that looks like a placeholder but is not that answer, and anything typed in the message, which follows
-// the wait, never counts.
+//   - it is no number the agent's process may draw again (#3194): it is above every image the process loaded when it started or
+//     recorded since, no text it holds names it, and it was not drawn before. A process that starts after a compaction may
+//     number its images from 1 again, so what the transcript holds from before does not count;
+//   - it is above the one before and at most placeholderReach above it: an agent that prints "[Image #400]" in an answer is
+//     not drawing a placeholder. For the first image, the one before is any number the process may count on from: how it
+//     chooses among them was seen, never documented, and the rule above does not rest on it.
+// A number that could be both a new one and an old one drawn again refuses the image. A text of the agent that looks like a
+// placeholder but is not that answer, and anything typed in the message, which follows the wait, never counts.
 //
 // A number that is drawn without a paste waiting for it may be content of the prompt that nobody typed: the prompt is then not
 // known (a late placeholder of an image that was given up on, a picture a human pasted) until it is seen emptied. A number the
@@ -78,7 +81,10 @@ const (
 	InputReasonImageTooMany = "imagetoomany"
 )
 
-var placeholderHint = []byte("Image")
+var placeholderHint, pastedTextHint = []byte("Image"), []byte("Pasted")
+
+// pastedTextPattern: a long paste, which the agent numbers with the images: "[Pasted text #414 +8 lines]" (#3194).
+var pastedTextPattern = regexp.MustCompile(`\[Pasted text(?: | ?\n *)#(\d{1,7})[ \n\]]`)
 
 // placeholderPattern: the space of a placeholder at the end of a line may be where the agent wraps it, with the blanks that
 // indent the next line (#3194).
@@ -89,15 +95,12 @@ const elsewhere = 0x00
 
 // Placeholders is what the input watch tells of the "[Image #N]" placeholders the agent draws.
 type Placeholders struct {
-	// Floor: the number every placeholder of a new image must be above, and whether it is known. transcript is the highest
-	// number the session's transcript holds, readable says whether it could be read: then the floor is that and the numbers
-	// counted for MoltenTerm's own pastes, followed by the numbers the watch saw drawn one after the other above it (a picture
-	// a human pasted and removed took one); a number the agent only printed far above does not raise it. Not readable: the
-	// highest number the watch saw drawn, known only if it heard the run from its start (a number it did not hear may be
-	// higher).
-	Floor func(blockId string, transcript int, readable bool) (floor int, known bool)
-	// Watch arms the count for the pastes that follow; base is the number every placeholder must be above.
-	Watch func(blockId string, base int) PasteWatch
+	// Base: what the placeholder of a new image is told from, and whether it is known. numbers is what the transcript tells of
+	// the agent's process, readable says whether it could be read. Not readable: the highest number the watch saw drawn, known
+	// only if it heard the run from its start (a number it did not hear may be higher).
+	Base func(blockId string, numbers companion.ImageNumbers, readable bool) (base PlaceholderBase, known bool)
+	// Watch arms the count for the pastes that follow.
+	Watch func(blockId string, base PlaceholderBase) PasteWatch
 	// Unknown records that the prompt of the terminal's agent holds something nobody can tell the content of, until it is
 	// seen emptied.
 	Unknown func(blockId string)
@@ -105,6 +108,23 @@ type Placeholders struct {
 	Held func(blockId string, transcript int)
 	// Drawn is the highest number the watch saw drawn in the run, and whether it heard the run from its start.
 	Drawn func(blockId string) (highest int, heard bool)
+}
+
+// PlaceholderBase tells the number of a new image from the others: it is above Above, not in Named, and at most placeholderReach
+// above one of From.
+type PlaceholderBase struct {
+	Above int
+	Named map[int]struct{}
+	From  []int
+}
+
+func (b PlaceholderBase) old(n int) bool {
+	_, named := b.Named[n]
+	return n <= b.Above || named
+}
+
+func (b PlaceholderBase) reaches(n int) bool {
+	return slices.ContainsFunc(b.From, func(from int) bool { return n > from && n <= from+placeholderReach })
 }
 
 // PasteWatch follows the pastes of one message's images.
@@ -133,17 +153,30 @@ type PasteLook struct {
 }
 
 type placeholderHolder struct {
-	base, last, count, want int
-	numbers                 []int
-	name                    []byte
-	compact                 []byte
-	echoed, stray           bool
+	base              PlaceholderBase
+	last, count, want int
+	numbers           []int
+	name              []byte
+	compact           []byte
+	echoed, stray     bool
 }
 
-// placeholderNumbers reads the numbers of the placeholders a text holds, in order.
-func placeholderNumbers(text []byte) []int {
+// answers tells whether a number the process had not drawn yet is the placeholder of the paste that waits.
+func (h *placeholderHolder) answers(n int) bool {
+	if h.count >= h.want || h.base.old(n) {
+		return false
+	}
+	if h.count == 0 {
+		return h.base.reaches(n)
+	}
+	return n > h.last && n <= h.last+placeholderReach
+}
+
+// placeholderNumbers reads the numbers of the placeholders a text holds, in order; pattern: placeholderPattern or
+// pastedTextPattern.
+func placeholderNumbers(pattern *regexp.Regexp, text []byte) []int {
 	var rtn []int
-	for _, m := range placeholderPattern.FindAllSubmatch(text, -1) {
+	for _, m := range pattern.FindAllSubmatch(text, -1) {
 		if n, err := strconv.Atoi(string(m[1])); err == nil && n > 0 {
 			rtn = append(rtn, n)
 		}
@@ -267,7 +300,7 @@ func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 	}
 	waiting := w.holders[blockId] != nil
 	w.lock.Unlock()
-	hinted := bytes.Contains(joined, placeholderHint)
+	hinted := bytes.Contains(joined, placeholderHint) || bytes.Contains(joined, pastedTextHint)
 	if !hinted && !waiting {
 		return
 	}
@@ -286,12 +319,22 @@ func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 	if ok && run.Running {
 		p = w.paneLocked(blockId, run)
 	}
-	for _, n := range placeholderNumbers(text) {
-		counted := h != nil && h.count < h.want && n > h.last && n <= h.last+placeholderReach
+	if p != nil {
+		for _, n := range placeholderNumbers(pastedTextPattern, text) {
+			p.counter = max(p.counter, n)
+			p.noteDrawn(n)
+		}
+	}
+	for _, n := range placeholderNumbers(placeholderPattern, text) {
+		drawn := p != nil && !p.noteDrawn(n)
+		counted := h != nil && !drawn && h.answers(n)
 		if counted {
 			h.last, h.count, h.numbers = n, h.count+1, append(h.numbers, n)
-		} else if h != nil && n > h.base {
+		} else if h != nil && !drawn && !h.base.old(n) {
 			h.stray = true
+			if p != nil && h.count < h.want {
+				p.counter = max(p.counter, n)
+			}
 		}
 		if p == nil {
 			continue
@@ -299,18 +342,22 @@ func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 		p.imageMax = max(p.imageMax, n)
 		if counted {
 			p.own = max(p.own, n)
-		}
-		if _, drawn := p.drawn[n]; drawn {
-			continue
-		}
-		if p.drawn == nil || len(p.drawn) >= maxDrawnNumbers {
-			p.drawn = map[int]struct{}{}
-		}
-		p.drawn[n] = struct{}{}
-		if !counted && n > p.imagesHeld {
+		} else if !drawn && n > p.imagesHeld {
 			p.imageDoubt = max(p.imageDoubt, n)
 		}
 	}
+}
+
+// noteDrawn remembers that the agent drew a number, and tells whether it is the first time.
+func (p *paneInput) noteDrawn(n int) bool {
+	if _, drawn := p.drawn[n]; drawn {
+		return false
+	}
+	if p.drawn == nil || len(p.drawn) >= maxDrawnNumbers {
+		p.drawn = map[int]struct{}{}
+	}
+	p.drawn[n] = struct{}{}
+	return true
 }
 
 // highestPlaceholder is the highest placeholder number the watch saw in the terminal's run, the highest it counted for a paste
@@ -348,19 +395,29 @@ func (w *inputWatch) placeholdersHeld(blockId string, transcript int) {
 	}
 }
 
-// placeholderFloor is Placeholders.Floor.
-func (w *inputWatch) placeholderFloor(blockId string, transcript int, readable bool) (int, bool) {
+// placeholderBase is Placeholders.Base. A number the process may count on from is followed by those drawn one after the other
+// above it: a picture a human pasted and removed took one.
+func (w *inputWatch) placeholderBase(blockId string, numbers companion.ImageNumbers, readable bool) (PlaceholderBase, bool) {
 	drawn, own, heard := w.highestPlaceholder(blockId)
 	if !readable {
-		return max(drawn, own), heard
+		return PlaceholderBase{Above: max(drawn, own), From: []int{max(drawn, own)}}, heard
 	}
+	base := PlaceholderBase{Above: max(numbers.Highest, own), Named: numbers.Named}
+	from := append([]int{base.Above}, numbers.Counters...)
 	run, ok := w.runOf(blockId)
 	if !ok || !run.Running {
-		return max(transcript, own), true
+		base.From = from
+		return base, true
 	}
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	return w.paneLocked(blockId, run).chainFrom(max(transcript, own)), true
+	p := w.paneLocked(blockId, run)
+	for _, n := range append(from, p.counter, p.carried) {
+		if n = p.chainFrom(n); !slices.Contains(base.From, n) && (n >= base.Above) {
+			base.From = append(base.From, n)
+		}
+	}
+	return base, true
 }
 
 // chainFrom follows the numbers drawn one after the other above from, each at most placeholderReach above the one before.
@@ -392,9 +449,9 @@ func (w *inputWatch) promptUnknown(blockId string) {
 	w.paneLocked(blockId, run).known = false
 }
 
-// watchPlaceholders arms the count right before MoltenTerm pastes the first image's path, for the numbers above base.
-func (w *inputWatch) watchPlaceholders(blockId string, base int) PasteWatch {
-	h := &placeholderHolder{base: base, last: base}
+// watchPlaceholders arms the count right before MoltenTerm pastes the first image's path.
+func (w *inputWatch) watchPlaceholders(blockId string, base PlaceholderBase) PasteWatch {
+	h := &placeholderHolder{base: base, last: base.Above}
 	w.lock.Lock()
 	w.holders[blockId] = h
 	w.lock.Unlock()

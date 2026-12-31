@@ -21,6 +21,11 @@ func placeholderWatch() *inputWatch {
 	return makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, true }, func(string) bool { return true })
 }
 
+// above is the base of a session whose images go up to n.
+func above(n int) PlaceholderBase {
+	return PlaceholderBase{Above: n, From: []int{n}}
+}
+
 // emptied tells the watch the prompt of "b1" was seen emptied (Enter).
 func emptied(w *inputWatch) {
 	w.input("b1", []byte("\r"))
@@ -28,7 +33,7 @@ func emptied(w *inputWatch) {
 
 func TestOnlyNumbersAboveTheBaseCountForAnArmedWatch(t *testing.T) {
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 4)
+	pw := w.watchPlaceholders("b1", above(4))
 	defer pw.Release()
 	pw.Expect("a1")
 	for _, drawn := range []string{"[Image #1] [Image #4]", "[Image #2]"} {
@@ -53,22 +58,22 @@ func TestOnlyNumbersAboveTheBaseCountForAnArmedWatch(t *testing.T) {
 }
 
 // One number answers one paste: a second number drawn before the next paste is not the next image's placeholder, so that an
-// agent that prints the numbers ahead cannot answer a paste that was not made.
+// agent that prints the numbers ahead cannot answer a paste that was not made, nor when it draws them again after it (#3194).
 func TestOneNumberAnswersOnePaste(t *testing.T) {
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 4)
+	pw := w.watchPlaceholders("b1", above(4))
 	defer pw.Release()
 	pw.Expect("a1")
 	w.output("b1", []byte("[Image #5] [Image #6] [Image #7]"))
 	if pw.Seen() != 1 {
 		t.Fatalf("one paste was answered %d times", pw.Seen())
 	}
-	w.output("b1", []byte("[Image #8]"))
-	if pw.Seen() != 1 {
-		t.Fatalf("a number drawn between two pastes counted: %d", pw.Seen())
-	}
 	pw.Expect("a2")
 	w.output("b1", []byte("[Image #6]"))
+	if pw.Seen() != 1 {
+		t.Fatalf("a number drawn before the paste answered it: %d", pw.Seen())
+	}
+	w.output("b1", []byte("[Image #8]"))
 	if pw.Seen() != 2 {
 		t.Fatalf("the second paste's own number did not count: %d", pw.Seen())
 	}
@@ -78,7 +83,7 @@ func TestOneNumberAnswersOnePaste(t *testing.T) {
 // must be above.
 func TestANumberFarAboveTheOthersIsNotAnAnswer(t *testing.T) {
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 4)
+	pw := w.watchPlaceholders("b1", above(4))
 	defer pw.Release()
 	pw.Expect("a1")
 	w.output("b1", []byte("The agent says [Image #400] shows a cart."))
@@ -96,7 +101,7 @@ func TestANumberFarAboveTheOthersIsNotAnAnswer(t *testing.T) {
 
 func TestAnUnarmedWatchCountsNothingButKeepsTheNumbers(t *testing.T) {
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 0)
+	pw := w.watchPlaceholders("b1", above(0))
 	pw.Expect("a1")
 	pw.Release()
 	w.output("b1", []byte("[Image #3] and [Image #7]"))
@@ -115,7 +120,7 @@ func TestAnUnarmedWatchCountsNothingButKeepsTheNumbers(t *testing.T) {
 
 func TestAPlaceholderSplitBetweenTwoChunksCounts(t *testing.T) {
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 0)
+	pw := w.watchPlaceholders("b1", above(0))
 	defer pw.Release()
 	pw.Expect("a1")
 	w.output("b1", []byte("> [Ima"))
@@ -139,7 +144,7 @@ func TestAPlaceholderDrawnInManySmallChunksCounts(t *testing.T) {
 		"a wrap split":          {"[Image\r", "\n  #1", "2]"},
 	} {
 		w := placeholderWatch()
-		pw := w.watchPlaceholders("b1", 10)
+		pw := w.watchPlaceholders("b1", above(10))
 		pw.Expect("a1")
 		for _, c := range chunks {
 			w.output("b1", []byte(c))
@@ -184,7 +189,7 @@ func TestACursorMoveBetweenTwoPlacesIsNotPartOfAPlaceholder(t *testing.T) {
 		"another text on the next line":         {"[Image\r\n> #3]", 0},
 	} {
 		w := placeholderWatch()
-		pw := w.watchPlaceholders("b1", 0)
+		pw := w.watchPlaceholders("b1", above(0))
 		pw.Expect("a1")
 		w.output("b1", []byte(tc.drawn))
 		if pw.Seen() != tc.want {
@@ -196,7 +201,7 @@ func TestACursorMoveBetweenTwoPlacesIsNotPartOfAPlaceholder(t *testing.T) {
 
 func TestAPlaceholderInStylesCounts(t *testing.T) {
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 0)
+	pw := w.watchPlaceholders("b1", above(0))
 	defer pw.Release()
 	pw.Expect("a1")
 	w.output("b1", []byte("\x1b[2K\x1b[1G\x1b[38;5;214m[Image #3]\x1b[0m \x1b[7m \x1b[0m"))
@@ -207,7 +212,7 @@ func TestAPlaceholderInStylesCounts(t *testing.T) {
 
 func TestWhatIsNotAPlaceholderDoesNotCount(t *testing.T) {
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 0)
+	pw := w.watchPlaceholders("b1", above(0))
 	defer pw.Release()
 	pw.Expect("a1")
 	for _, drawn := range []string{
@@ -223,9 +228,9 @@ func TestWhatIsNotAPlaceholderDoesNotCount(t *testing.T) {
 
 func TestEachTerminalHasItsOwnCount(t *testing.T) {
 	w := placeholderWatch()
-	a := w.watchPlaceholders("a", 0)
+	a := w.watchPlaceholders("a", above(0))
 	defer a.Release()
-	b := w.watchPlaceholders("b", 0)
+	b := w.watchPlaceholders("b", above(0))
 	defer b.Release()
 	a.Expect("a1")
 	b.Expect("b1")
@@ -237,8 +242,8 @@ func TestEachTerminalHasItsOwnCount(t *testing.T) {
 
 func TestReleasingAWatchLeavesTheOthersArmed(t *testing.T) {
 	w := placeholderWatch()
-	a := w.watchPlaceholders("a", 0)
-	b := w.watchPlaceholders("b", 0)
+	a := w.watchPlaceholders("a", above(0))
+	b := w.watchPlaceholders("b", above(0))
 	defer b.Release()
 	b.Expect("b1")
 	a.Release()
@@ -283,7 +288,7 @@ func TestANumberDrawnWithNoPasteWaitingMakesThePromptNotKnown(t *testing.T) {
 func TestAPlaceholderAfterTheWatchWasReleasedIsLate(t *testing.T) {
 	w := placeholderWatch()
 	emptied(w)
-	pw := w.watchPlaceholders("b1", 4)
+	pw := w.watchPlaceholders("b1", above(4))
 	pw.Expect("a1")
 	pw.Release()
 	w.input("b1", []byte("\x03"))
@@ -299,7 +304,7 @@ func TestAPlaceholderAfterTheWatchWasReleasedIsLate(t *testing.T) {
 func TestAnAnswerToAPasteDoesNotMakeThePromptNotKnown(t *testing.T) {
 	w := placeholderWatch()
 	emptied(w)
-	pw := w.watchPlaceholders("b1", 4)
+	pw := w.watchPlaceholders("b1", above(4))
 	defer pw.Release()
 	pw.Expect("a1")
 	w.output("b1", []byte("[Image #5]"))
@@ -340,7 +345,7 @@ func TestWhatThePasteLeftInThePromptShowsInTheOutput(t *testing.T) {
 		"a number at the base":    {"[Image #4]", false},
 	} {
 		w := placeholderWatch()
-		pw := w.watchPlaceholders("b1", 4)
+		pw := w.watchPlaceholders("b1", above(4))
 		pw.Expect("a1b2c3d4e5f6")
 		if tc.drawn != "" {
 			w.output("b1", []byte(tc.drawn))
@@ -351,7 +356,7 @@ func TestWhatThePasteLeftInThePromptShowsInTheOutput(t *testing.T) {
 		pw.Release()
 	}
 	w := placeholderWatch()
-	pw := w.watchPlaceholders("b1", 4)
+	pw := w.watchPlaceholders("b1", above(4))
 	defer pw.Release()
 	pw.Expect("a1b2c3d4e5f6")
 	w.output("b1", []byte("[Image #5]"))
