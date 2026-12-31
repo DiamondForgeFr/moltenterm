@@ -265,9 +265,7 @@ function BeforeLine({ before, all, onToggle }: { before: Step[]; all: boolean; o
                                     {tc("conversation.steps.questions", sum.questions)}
                                 </span>
                             ) : null}{" "}
-                            {sum.ms > 0 ? (
-                                <span className="mt-conv-time">{duration(sum.ms, "precise")}</span>
-                            ) : null}{" "}
+                            {sum.ms > 0 ? <span className="mt-conv-time">{duration(sum.ms, "precise")}</span> : null}{" "}
                             <span className="sr-only">{t("conversation.steps.showAll")}</span>
                             <ChevronRight aria-hidden />
                         </span>

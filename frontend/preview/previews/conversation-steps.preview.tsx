@@ -218,8 +218,7 @@ const frames: FrameSpec[] = [
     { name: "short", state: () => ready([turnOf("short", Thirty.slice(0, 6), { ended: true })]) },
     {
         name: "asked",
-        state: () =>
-            ready([turnOf("asked", [...Thirty.slice(0, 4), Asked, ...Thirty.slice(4, 14)], { ended: true })]),
+        state: () => ready([turnOf("asked", [...Thirty.slice(0, 4), Asked, ...Thirty.slice(4, 14)], { ended: true })]),
     },
     {
         name: "long",
