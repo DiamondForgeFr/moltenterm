@@ -174,6 +174,87 @@ func TestAnEarlierMessagePutBackInThePromptKeepsItNotKnown(t *testing.T) {
 	}
 }
 
+// Every way to that list: another name of the command, a prefix that Enter completes, a digit that moves in the list.
+func TestEveryWayToTheListOfEarlierMessagesKeepsThePromptNotKnown(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"the other name": {"/checkpoint\r", "\r"}, "a prefix": {"/rew\r", "\r"}, "a digit": {"\x1b", "\x1b", "2", "\r"},
+	} {
+		fx := longSession()
+		fx.watch.input("b1", []byte("\r"))
+		for _, data := range keys {
+			fx.watch.input("b1", []byte(data))
+		}
+		if st := fx.watch.state("b1"); st.Known {
+			t.Errorf("%s: %+v", name, st)
+		}
+	}
+}
+
+// Two Escapes that opened no list, or one the person left: the message typed after them is a message, and its Enter empties the
+// prompt.
+func TestAMessageTypedAfterTwoEscapesLeavesThePromptKnown(t *testing.T) {
+	fx := longSession()
+	fx.watch.input("b1", []byte("\r"))
+	for _, data := range []string{"\x1b", "\x1b", "h", "i", "\r"} {
+		fx.watch.input("b1", []byte(data))
+	}
+	fx.watch.output("b1", []byte("  ? for shortcuts"))
+	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(longSessionImages+1)), "Look", "img1"); out.Result != InputSent {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+// Ctrl+U at the start of the line deletes nothing: the picture a person pasted is still there.
+func TestCtrlUDoesNotProveAPromptWithAPastedPictureEmpty(t *testing.T) {
+	fx := longSession()
+	fx.watch.input("b1", []byte("\r"))
+	fx.watch.output("b1", []byte(fmt.Sprintf("> [Image #%d]", longSessionImages+1)))
+	fx.watch.input("b1", []byte("\x1b[H"))
+	fx.watch.input("b1", []byte("\x15"))
+	out := imageSend(fx.updater(fx.live(), fx.agentDraws(longSessionImages+2)), "Look", "img1")
+	if out.Reason != InputReasonUnknownPrompt || typedKeys(fx.f) != "" {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
+	}
+}
+
+// /clear starts another session in the same run: a picture a person pastes there has a low number, which the transcript before
+// it held. 2 was drawn before the /clear too.
+func TestAPicturePastedAfterAClearCommandIsNoOldNumber(t *testing.T) {
+	fx := longSession()
+	fx.watch.input("b1", []byte("\r"))
+	fx.redraws(1, 3)
+	u := fx.updater(fx.live(), fx.agentDraws(longSessionImages+1))
+	if out := imageSend(u, "Look", "img1"); out.Result != InputSent {
+		t.Fatalf("before: %+v", out)
+	}
+	sent := typedKeys(fx.f)
+	fx.watch.input("b1", []byte("/clear\r"))
+	fx.f.setRun(func(run *molten.AgentRunInfo) { run.SessionStartAt = run.Started + 5000 })
+	fx.highest = 0
+	fx.watch.input("b1", []byte("\x03"))
+	fx.watch.output("b1", []byte("> [Image #2]"))
+	out := imageSend(u, "Look again", "img2")
+	if out.Reason != InputReasonUnknownPrompt || typedKeys(fx.f) != sent {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
+	}
+}
+
+// A compaction reports a start as /clear does, in the same transcript: its old numbers drawn again refuse nothing.
+func TestACompactionDoesNotMakeOldNumbersADoubt(t *testing.T) {
+	fx := longSession()
+	fx.redraws(300, longSessionImages)
+	u := fx.updater(fx.live(), fx.agentDraws(longSessionImages+1))
+	if out := imageSend(u, "Look", "img1"); out.Result != InputSent {
+		t.Fatalf("before: %+v", out)
+	}
+	fx.highest = longSessionImages + 1
+	fx.f.setRun(func(run *molten.AgentRunInfo) { run.SessionStartAt = run.Started + 5000 })
+	fx.redraws(300, longSessionImages+1)
+	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(longSessionImages+2)), "Look again", "img2"); out.Result != InputSent {
+		t.Fatalf("after: %+v", out)
+	}
+}
+
 // What a transcript held says nothing of the numbers of the session that follows in the same process.
 func TestAnotherSessionOfTheSameProcessStartsWithNoNumberHeld(t *testing.T) {
 	fx := longSession()

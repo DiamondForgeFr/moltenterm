@@ -587,8 +587,11 @@ type paneInput struct {
 	// imageDoubt: the highest number drawn since the prompt was last seen emptied that no paste waited for, 0 for none: it may
 	// be content of the prompt. imagesHeld: the highest number the session's transcript was last seen to hold, which no doubt
 	// comes from at or below (#3194).
+	// sessionAt: the start of the session (AgentRunInfo.SessionStartAt) that imagesHeld and drawn are about. /clear starts
+	// another one in the same run, which numbers its images its own way.
 	imageDoubt int
 	imagesHeld int
+	sessionAt  int64
 	// strOpen: the last chunk started a string of the terminal's and did not end it (stringTail); str its content so far, and
 	// strEsc: that chunk ended on the ESC of its ST. Until it ends, the prompt is not known.
 	strOpen bool
@@ -660,6 +663,12 @@ func (t *lineTracker) dropLast() {
 	}
 	_, size := utf8.DecodeLastRune(t.text)
 	t.text = t.text[:len(t.text)-size]
+}
+
+// writesMessage tells a submitted line that is a message from the keys that move in a list of the agent's, which are digits, j
+// and k: Enter after those chose an entry of the list.
+func writesMessage(line string) bool {
+	return strings.Trim(line, "0123456789jk ") != ""
 }
 
 // feed applies the input: submitted holds each line Enter sent; closes: a key that leaves a menu, or one level of it, was
@@ -922,6 +931,13 @@ func writesText(data []byte) bool {
 	return false
 }
 
+// anotherSession forgets which numbers were an older message's: they were another transcript's. A compaction reports a start
+// too, and changes nothing for long: its old numbers drawn again are a doubt that its transcript settles, as after a resume. A
+// doubt already there stays, since the prompt does.
+func (p *paneInput) anotherSession(run molten.AgentRunInfo) {
+	p.sessionAt, p.imagesHeld, p.drawn = run.SessionStartAt, 0, nil
+}
+
 func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneInput {
 	p := w.panes[blockId]
 	codex := run.Agent == molten.AgentIdCodex
@@ -937,6 +953,9 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 				p.known, p.shellKnown, p.counted = false, false, false
 			}
 		}
+		if p.sessionAt != run.SessionStartAt {
+			p.anotherSession(run)
+		}
 		return p
 	}
 	if p != nil && run.Pid != 0 && p.pid == run.Pid && p.pidStart == run.PidStartMs {
@@ -944,12 +963,11 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 		// queue are the ones the watch followed.
 		next := *p
 		next.run = run.Started
-		// Another session's transcript, which numbers its images its own way.
-		next.imagesHeld = 0
+		next.anotherSession(run)
 		w.panes[blockId] = &next
 		return &next
 	}
-	next := &paneInput{run: run.Started, pid: run.Pid, pidStart: run.PidStartMs}
+	next := &paneInput{run: run.Started, pid: run.Pid, pidStart: run.PidStartMs, sessionAt: run.SessionStartAt}
 	// A process the watch saw start had every key followed: its prompt started empty and in the normal mode (#3094).
 	followed := w.followedSince(blockId, run, p != nil)
 	next.known, next.shellKnown = followed && !w.typedAheadLocked(blockId), followed
@@ -1233,7 +1251,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	lineForeign := was || (!own && writesText(data))
 	submitted, closes, doubleEsc := p.line.feed(data, w.now())
 	menuWasOpen := p.menu.isOpen
-	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r')
+	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r') && !slices.ContainsFunc(submitted, writesMessage)
 	if closes {
 		p.menu.close(run.HookedAt)
 	}
@@ -1245,7 +1263,8 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	for _, line := range submitted {
 		if kind := menuOpening(run.Agent, line); kind != "" {
 			p.menu.begin(kind, run.HookedAt)
-			p.menu.rewinds = strings.EqualFold(strings.TrimSpace(line), "/rewind")
+			// A command that is not known may be /checkpoint, another name of /rewind, or a prefix Enter completed into it.
+			p.menu.rewinds = kind == menuUnknown || strings.EqualFold(strings.TrimSpace(line), "/rewind")
 		}
 	}
 	// A line submitted while the agent works is queued by it, and stopping it may put the queue back in the prompt, so that
@@ -1315,7 +1334,8 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		p.foreign = false
 		// Only a key that empties the line proves the prompt empty: a Backspace on a prompt not followed proves nothing.
 		// Ctrl+U empties one line: it proves the prompt empty only where the watch followed every line of it.
-		if bytes.ContainsAny(data, "\r\x03") || p.known && bytes.ContainsRune(data, 0x15) {
+		// A picture pasted there is no key the watch followed, and Ctrl+U leaves what follows the cursor (#3194).
+		if bytes.ContainsAny(data, "\r\x03") || p.known && p.imageDoubt == 0 && bytes.ContainsRune(data, 0x15) {
 			// The Enter that chose an earlier message puts it back in the prompt, with its images: it emptied nothing.
 			p.known = !rewound
 			p.imageDoubt = 0
