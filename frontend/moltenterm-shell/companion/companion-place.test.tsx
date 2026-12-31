@@ -145,6 +145,19 @@ describe("where the agent works, as the companion draws it", () => {
         expect(facts.get("branch").words).toBe("fix/51-code-promo");
     });
 
+    it("takes from the probe what only the popover of the branch says", () => {
+        const probed = {
+            behind: 3,
+            upstream: "origin/x",
+            detached: true,
+            detachedBranch: "develop",
+            sha: "0123456789",
+        };
+        m.tree = tree({ ...Clean, ...probed });
+        expect(treeParts(m.tree).find((part) => part.key === "branch")).toMatchObject(probed);
+        expect(drawnFacts().get("branch").tag).toContain("behind: 3 commits to pull");
+    });
+
     it("opens with a click what the same part of the header opens", () => {
         const parts = treeParts(m.tree);
         const place = runComponent(CompanionPlace, { blockId: "b1" }, globalStore);
