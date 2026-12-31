@@ -11,11 +11,13 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
+import { Check, Copy } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { typeCommandWhenReady } from "../palette/palette-actions";
 import { MoltenButton } from "../suite/button";
+import { useCopiedFlash } from "../suite/use-copied-flash";
 import { OptionNames } from "../termupdate/option-names";
 import { readResumeAgent, ResumeAgent, ResumeAgentMetaKey, resumeLosses } from "./reopen-model";
 
@@ -100,6 +102,32 @@ export function ResumeAgentHost({ blockId, value }: { blockId: string; value: un
     );
 }
 
+// Cancel is the way to keep the options, by typing the command again with them: it must be easy to take along.
+export function CopyCommand({ command }: { command: string }) {
+    const t = useT();
+    const [copied, flashCopied] = useCopiedFlash();
+    const label = copied ? t("conversation.copy.done") : t("conversation.copy.command");
+    const copy = () =>
+        fireAndForget(async () => {
+            await navigator.clipboard.writeText(command);
+            flashCopied();
+        });
+    return (
+        <MoltenButton
+            type="button"
+            variant="icon"
+            size="sm"
+            className="absolute top-0.5 right-1"
+            onClick={copy}
+            aria-label={label}
+            data-tip={label}
+            data-testid="molten-resume-copy"
+        >
+            {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+        </MoltenButton>
+    );
+}
+
 export function ResumeAgentDialog({
     agent,
     onResume,
@@ -132,9 +160,10 @@ export function ResumeAgentDialog({
                 <OptionNames text={resumeLosses(agent)} />
             </p>
             <p className="text-secondary">{t("reopen.resume.body")}</p>
-            <pre className="rounded-4 border border-border bg-sink/30 px-2 py-1.5 font-mono text-11 text-secondary select-text">
-                {agent.command}
-            </pre>
+            <div className="relative rounded-4 border border-border bg-sink/30 py-1.5 pr-10 pl-2 font-mono text-11 text-secondary">
+                <pre className="m-0 whitespace-pre-wrap break-all select-text">{agent.command}</pre>
+                <CopyCommand command={agent.command} />
+            </div>
             <p className="text-muted">{t("reopen.resume.note")}</p>
         </DialogFrame>
     );

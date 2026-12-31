@@ -664,3 +664,42 @@ func TestHookedKimiBellKeepsBackgroundChildState(t *testing.T) {
 		t.Fatalf("background child completed: %+v", got)
 	}
 }
+
+// #3177: what is noted of a run must not pass for the next one's, which keeps its pane's first name.
+func TestEachRunOfAPaneHasItsOwnStart(t *testing.T) {
+	h := makeAgentHarness()
+	seen := map[int64]bool{}
+	isNew := func(what string, want bool) {
+		t.Helper()
+		start := h.states.lastRunStarts()["b1"]
+		if start == 0 || seen[start] == want {
+			t.Fatalf("%s: start %d, seen before %v", what, start, seen[start])
+		}
+		seen[start] = true
+	}
+	h.out("b1", cmdMark("claude"))
+	isNew("a run", true)
+	h.states.processAgent("b1", molten.AgentProcess{Agent: "claude", Pid: 200, StartMs: 10}, true)
+	isNew("its process found", false)
+	h.out("b1", doneMark(0)+promptMark)
+	isNew("its end", false)
+	h.out("b1", cmdMark("claude")+doneMark(0)+promptMark)
+	isNew("a run that is over already", true)
+
+	if err := h.report("b1", molten.AgentStateWorking, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	isNew("a run its hook tells of", true)
+	h.states.processAgent("b1", molten.AgentProcess{Agent: "claude", Pid: 201, StartMs: 20}, true)
+	isNew("its process found", false)
+	h.states.processAgent("b1", molten.AgentProcess{Agent: "claude", Pid: 202, StartMs: 30}, true)
+	isNew("another process of a hooked agent", true)
+	if err := h.report("b1", molten.AgentStateWorking, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	isNew("another agent", true)
+	h.states.forget("b1")
+	if len(h.states.lastRunStarts()) != 0 {
+		t.Fatal("a closed terminal is kept")
+	}
+}

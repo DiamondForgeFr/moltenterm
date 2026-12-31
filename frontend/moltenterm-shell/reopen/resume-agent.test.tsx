@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const app = vi.hoisted(() => ({ calls: [] as string[], refuseMeta: false }));
+const buttons = vi.hoisted(() => [] as Record<string, any>[]);
 
 vi.mock("@/app/store/wos", () => ({ makeORef: (type: string, id: string) => `${type}:${id}` }));
 vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: {} }));
@@ -32,6 +33,16 @@ vi.mock("../palette/palette-actions", () => ({
 vi.mock("../i18n/i18n", async (original) => {
     const real = await original<typeof import("../i18n/i18n")>();
     return { ...real, useT: () => real.t };
+});
+vi.mock("../suite/button", async (original) => {
+    const real = await original<typeof import("../suite/button")>();
+    return {
+        ...real,
+        MoltenButton: (props: any) => {
+            buttons.push(props);
+            return <real.MoltenButton {...props} />;
+        },
+    };
 });
 vi.mock("../dialog-frame", () => ({
     DialogFrame: ({ title, children, buttons }: any) => (
@@ -133,6 +144,22 @@ describe("the question", () => {
         expect(cancel).toContain("autofocus");
         expect(go).not.toContain("autofocus");
         expect(go).toContain("Resume Olivia");
+    });
+
+    it("lets the command be taken along: it can be selected, and one press copies exactly it", async () => {
+        const writeText = vi.fn(async () => {});
+        vi.stubGlobal("navigator", { clipboard: { writeText } });
+        try {
+            buttons.length = 0;
+            expect(draw(Losing)).toMatch(new RegExp(`<pre class="[^"]*select-text[^"]*">${Command}</pre>`));
+            const copy = buttons.find((b) => b["data-testid"] === "molten-resume-copy");
+            expect(copy["aria-label"]).toBe("Copy the command");
+            copy.onClick();
+            await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(Command));
+            expect(app.calls).toEqual([]);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it("shows wavesrv's English for a sentence this window does not know", () => {
