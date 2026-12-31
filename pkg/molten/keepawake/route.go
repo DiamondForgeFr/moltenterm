@@ -17,6 +17,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpreview"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
+	"github.com/wavetermdev/waveterm/pkg/molten/subagentwork"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
@@ -333,7 +334,10 @@ func makeService(hooks Hooks) *service {
 		agentRun:    attention.AgentRun,
 	}
 	s.procs = readProcs
-	gateEnv := GateEnv{Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, AgentRun: s.agentRun, Approved: s.logHeldApproval, Resumed: attention.AnsweredInWindow}
+	gateEnv := GateEnv{
+		Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, AgentRun: s.agentRun, Approved: s.logHeldApproval,
+		Resumed: attention.AnsweredInWindow, Open: attention.SetOpenRequests, SubagentOver: subagentwork.Default.OverAt,
+	}
 	if dataDir := wavebase.GetWaveDataDir(); dataDir != "" {
 		s.approvalLog = makeApprovalLog(dataDir)
 		always := makeAlwaysStore(dataDir)

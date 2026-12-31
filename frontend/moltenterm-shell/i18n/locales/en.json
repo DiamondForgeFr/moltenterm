@@ -13866,7 +13866,8 @@
             "backgroundCommand": "1 background command running",
             "backgroundCommandNamed": "In the background: {description}",
             "backgroundCommands": "{count} background commands running",
-            "backgroundTasks": "{count} background tasks running"
+            "backgroundTasks": "{count} background tasks running",
+            "requestInTerminal": "A permission request waits for your answer in the terminal"
         },
         "review": {
             "batchempty": "Select the pull requests to merge first.",

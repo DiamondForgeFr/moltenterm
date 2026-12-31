@@ -4,10 +4,12 @@
 package keepawake
 
 import (
+	"slices"
 	"sync/atomic"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 )
 
 // A permission request in flight (FR-CONV-003, #3070): one whose dialog may be on the agent's screen, whatever the gate did
@@ -37,7 +39,16 @@ import (
 //     3. the main session's hook reporting a done or an error after the request ends the requests of the main session, and
 //     the sub-agent that stopped its own: a turn that ended has no dialog. A sub-agent in the background goes on after the
 //     main session's turn, and so does its dialog;
-//     4. the run ending, another run taking the terminal, and the terminal closing end all.
+//     4. a sub-agent that was killed, or whose lead was interrupted, reports no stop: its files and its lead's transcript say
+//     that it is over (GateEnv.SubagentOver, read by the companion), and what it asked before is over with it. Its silence
+//     alone says nothing: it is silent while its dialog waits;
+//     5. the run ending, another run taking the terminal, and the terminal closing end all.
+//     Whatever none of these ends (files that cannot be read) is ended from the terminal by sign 2: with no dialog there, the
+//     next message a person sends is the Enter that a hook confirms.
+//   - A request may be over without being known to be: refused with the mouse, its asker works on. It stays in flight, but
+//     its card does not come back from behind a newer one once its asker was seen at work (flightEntry.doubt), and it keeps
+//     the agent's state to waiting (flight.waits) only while nothing better than another tool's end says it is over
+//     (flightEntry.left). Every other one does, card or not: the agent waits for the developer.
 //   - Sign 1 has no id of the call, only what it runs. A request that ended without it is remembered (flight.spent), so that
 //     the end of its call, which comes later, is not read as the end of a newer request for a call that is word for word the
 //     same.
@@ -59,6 +70,12 @@ type flightEntry struct {
 	at    int64
 	owner string
 	call  string
+	// beside: it is held, or was, beside its dialog (HoldRequest.Beside).
+	beside bool
+	// doubt: whoever asked it was seen at work since. A tool that ran beside it says as much, so its card stays while it is
+	// the only one. left: the agent is not said to wait for it any more.
+	doubt bool
+	left  bool
 }
 
 // flightCall is a tool call and who made it.
@@ -86,6 +103,8 @@ type flight struct {
 	endedAt  int64
 	// closingUntil: until when the dialog of a request decided beside it may still be on the screen (Unix milliseconds).
 	closingUntil int64
+	// keySpentAt: the answers typed up to then (Unix milliseconds) were for requests that ended.
+	keySpentAt int64
 }
 
 // take ends the entry at i, which leaves the end of its call to be reported when ran.
@@ -101,8 +120,10 @@ func (f *flight) take(i int, ran bool) {
 	}
 }
 
-// endOwner ends what one session, or sub-agent, asked up to a time (Unix milliseconds): its turn is over.
-func (f *flight) endOwner(owner string, until int64) {
+// endOwner ends what one session, or sub-agent, asked up to a time (Unix milliseconds): its turn is over. It tells whether
+// that was anything.
+func (f *flight) endOwner(owner string, until int64) bool {
+	had := len(f.entries)
 	entries := f.entries[:0:0]
 	for _, e := range f.entries {
 		if e.owner != owner || e.at > until {
@@ -116,24 +137,39 @@ func (f *flight) endOwner(owner string, until int64) {
 		}
 	}
 	f.entries, f.spent = entries, spent
+	if len(entries) == had {
+		return false
+	}
+	f.keySpentAt = max(f.keySpentAt, until)
+	return true
+}
+
+// doubtOwner puts in doubt what one session, or sub-agent, asked up to a time: it was seen at work since. newTurn: not by a
+// tool's end, which may have run beside the dialog.
+func (f *flight) doubtOwner(owner string, until int64, newTurn bool) {
+	for i := range f.entries {
+		if e := &f.entries[i]; e.owner == owner && e.at <= until {
+			e.doubt, e.left = true, e.left || newTurn
+		}
+	}
 }
 
 // endCall reads the reported end of a call: it is the one of a request that already ended, or else ends the oldest request
-// that asked for it.
-func (f *flight) endCall(c flightCall, at int64) bool {
+// that asked for it. asked: it was a request's.
+func (f *flight) endCall(c flightCall, at int64) (ended bool, asked bool) {
 	for i, s := range f.spent {
 		if s == c {
 			f.spent = append(f.spent[:i:i], f.spent[i+1:]...)
-			return false
+			return false, true
 		}
 	}
 	for i, e := range f.entries {
 		if e.call == c.call && e.owner == c.owner && e.at <= at {
 			f.take(i, false)
-			return true
+			return true, true
 		}
 	}
-	return false
+	return false, false
 }
 
 // readSigns ends what the reports that came since the last read end. An answer confirmed by the end of the very call that
@@ -144,12 +180,22 @@ func (f *flight) readSigns(signs []molten.AgentHookSign, answered int) {
 			continue
 		}
 		f.signSeq = s.Seq
-		ended := s.ToolCall != "" && f.endCall(flightCall{s.Subagent, s.ToolCall}, s.At)
+		ended, asked := false, false
+		if s.ToolCall != "" {
+			ended, asked = f.endCall(flightCall{s.Subagent, s.ToolCall}, s.At)
+		}
 		if s.Answered && f.answered < answered {
 			f.answered++
 			if !ended && len(f.entries) > 0 {
 				f.take(0, true)
+				ended = true
 			}
+		}
+		if ended {
+			f.keySpentAt = max(f.keySpentAt, s.At)
+		}
+		if s.Worked && !asked {
+			f.doubtOwner(s.Subagent, s.At, s.ToolCall == "")
 		}
 		if s.Stopped && s.Subagent != "" {
 			f.endOwner(s.Subagent, s.At)
@@ -190,7 +236,9 @@ type flightSigns struct {
 	run      RunRef
 	answered int
 	endedAt  int64
-	hooks    []molten.AgentHookSign
+	// keyAt: when an answer was last typed in the terminal (AgentRunInfo.AnswerKeyAt).
+	keyAt int64
+	hooks []molten.AgentHookSign
 }
 
 func (s flightSigns) lastSeq() int64 {
@@ -207,7 +255,7 @@ func (g *Gate) signsOf(blockId string) flightSigns {
 			return flightSigns{}
 		}
 		run, _ := runRefOf(info, ok)
-		return flightSigns{have: true, running: info.Running, run: run, answered: info.Answered, endedAt: info.EndedAt, hooks: info.HookSigns}
+		return flightSigns{have: true, running: info.Running, run: run, answered: info.Answered, endedAt: info.EndedAt, keyAt: info.AnswerKeyAt, hooks: info.HookSigns}
 	}
 	signs := flightSigns{have: true, running: true}
 	if g.env.RunOf != nil {
@@ -254,6 +302,11 @@ func (g *Gate) DecideRequest(blockId string, seq int64, decision string) {
 	if seq == 0 {
 		return
 	}
+	g.decideAway(blockId, seq, decision)
+	g.tellOpen(blockId)
+}
+
+func (g *Gate) decideAway(blockId string, seq int64, decision string) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	if f := g.flights[blockId]; f != nil {
@@ -273,8 +326,9 @@ func (f *flight) decide(seq int64, decision string) bool {
 }
 
 // decideBeside is DecideRequest for a request whose dialog is on the screen, which closes a moment later. It tells whether
-// the terminal has no other request left: the agent goes on.
+// the agent waits for no other request of the terminal: it goes on.
 func (g *Gate) decideBeside(blockId string, seq int64, decision string) bool {
+	keyAt := g.signsOf(blockId).keyAt
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	f := g.flights[blockId]
@@ -282,7 +336,82 @@ func (g *Gate) decideBeside(blockId string, seq int64, decision string) bool {
 		return false
 	}
 	f.closingUntil = g.env.Now().Add(dialogCloses).UnixMilli()
-	return len(f.entries) == 0 && !f.saturated
+	other := slices.ContainsFunc(f.entries, func(e flightEntry) bool { return !e.beside && !e.left })
+	return f.waits(keyAt) == 0 && !other && !f.saturated
+}
+
+// leaveOut notes that the agent is not said to wait for the request numbered seq any more.
+func (g *Gate) leaveOut(blockId string, seq int64) {
+	g.editEntry(blockId, seq, func(e *flightEntry) { e.left = true })
+}
+
+func (g *Gate) editEntry(blockId string, seq int64, edit func(e *flightEntry)) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	f := g.flights[blockId]
+	if f == nil {
+		return
+	}
+	for i := range f.entries {
+		if f.entries[i].seq == seq {
+			edit(&f.entries[i])
+		}
+	}
+}
+
+// waits is when the oldest request held beside its dialog that still waits for the developer came, 0 when none does. One key
+// answers one dialog: typed for the only request there is, that one is taken for answered; typed while there are two, one of
+// them still waits, whichever it is.
+func (f *flight) waits(keyAt int64) int64 {
+	n, oldest, latest := 0, int64(0), int64(0)
+	for _, e := range f.entries {
+		if !e.beside || e.left {
+			continue
+		}
+		if n++; n == 1 {
+			oldest = e.at
+		}
+		latest = e.at
+	}
+	if n == 1 && keyAt >= latest && keyAt > f.keySpentAt {
+		return 0
+	}
+	return oldest
+}
+
+// openOf is what the terminal's agent is told of its requests (GateEnv.Open).
+func (g *Gate) openOf(blockId string, keyAt int64) attention.OpenRequests {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	f := g.flights[blockId]
+	if f == nil {
+		return attention.OpenRequests{}
+	}
+	open := attention.OpenRequests{InFlight: len(f.entries) > 0 || f.saturated, Since: f.waits(keyAt)}
+	for _, e := range f.entries {
+		open.Subagents = open.Subagents || e.owner != ""
+	}
+	for _, e := range g.pending {
+		open.Card = open.Card || e.view.BlockId == blockId
+	}
+	return open
+}
+
+// tellOpen tells the agent states which requests of the terminal may still be open there. One at a time, so that what is told
+// last is what holds.
+func (g *Gate) tellOpen(blockId string) {
+	g.tellOpenOver(blockId, false)
+}
+
+func (g *Gate) tellOpenOver(blockId string, over bool) {
+	if g.env.Open == nil {
+		return
+	}
+	g.openLock.Lock()
+	defer g.openLock.Unlock()
+	open := g.openOf(blockId, g.signsOf(blockId).keyAt)
+	open.Over = over && !open.InFlight
+	g.env.Open(blockId, open)
 }
 
 func (g *Gate) dropEmptyFlightLocked(blockId string, f *flight) {
@@ -328,20 +457,55 @@ func (g *Gate) settleFlight(blockId string) {
 	if !g.followed(blockId) {
 		return
 	}
-	signs := g.signsOf(blockId)
+	over := g.settleSigns(blockId, g.signsOf(blockId), g.subagentsOver(blockId))
+	g.tellOpenOver(blockId, over)
+}
+
+// subagentsOver is when the sub-agents that asked something in the terminal surely ended, by id.
+func (g *Gate) subagentsOver(blockId string) map[string]int64 {
+	if g.env.SubagentOver == nil {
+		return nil
+	}
+	over := map[string]int64{}
+	for _, id := range g.askingSubagents(blockId) {
+		if at := g.env.SubagentOver(blockId, id); at > 0 {
+			over[id] = at
+		}
+	}
+	return over
+}
+
+func (g *Gate) askingSubagents(blockId string) []string {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	f := g.flights[blockId]
 	if f == nil {
-		return
+		return nil
+	}
+	var ids []string
+	for _, e := range f.entries {
+		if e.owner != "" && !slices.Contains(ids, e.owner) {
+			ids = append(ids, e.owner)
+		}
+	}
+	return ids
+}
+
+// settleSigns tells whether it ended a request because its sub-agent is over.
+func (g *Gate) settleSigns(blockId string, signs flightSigns, subagentsOver map[string]int64) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	f := g.flights[blockId]
+	if f == nil {
+		return false
 	}
 	if signs.have && (!signs.running || (f.run.Known() && signs.run.Known() && !SameRun(f.run, signs.run))) {
 		delete(g.flights, blockId)
-		return
+		return false
 	}
 	if !signs.have && g.env.AgentRun != nil {
 		delete(g.flights, blockId)
-		return
+		return false
 	}
 	if signs.answered < f.answered {
 		// Another record of the agent counts from zero again.
@@ -361,7 +525,12 @@ func (g *Gate) settleFlight(blockId string) {
 			f.take(0, true)
 		}
 	}
+	ended := false
+	for id, at := range subagentsOver {
+		ended = f.endOwner(id, at) || ended
+	}
 	g.dropEmptyFlightLocked(blockId, f)
+	return ended
 }
 
 func (g *Gate) followed(blockId string) bool {

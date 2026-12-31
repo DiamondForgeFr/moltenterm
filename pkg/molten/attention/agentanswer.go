@@ -101,7 +101,7 @@ func mayAnswer(data []byte) bool {
 
 // noteSignLocked keeps a report that may end a request, for the gate to read with the rest of the run.
 func (a *agentStates) noteSignLocked(rec *agentRecord, sign molten.AgentHookSign) {
-	if rec.agent != molten.AgentIdClaude || (sign.ToolCall == "" && !sign.Stopped && !sign.Answered) {
+	if rec.agent != molten.AgentIdClaude || (sign.ToolCall == "" && !sign.Stopped && !sign.Answered && !sign.Worked) {
 		return
 	}
 	a.signSeq++
@@ -126,7 +126,7 @@ func waiterLocked(rec *agentRecord, req molten.AgentStateRequest) {
 // typed in the terminal when that sub-agent had asked something, and it may end the very call a request was about.
 func (a *agentStates) noteSubagentHookLocked(rec *agentRecord, req molten.AgentStateRequest) {
 	stopped := req.State != molten.AgentStateWorking && req.State != molten.AgentStateWaiting
-	sign := molten.AgentHookSign{Subagent: req.Subagent, ToolCall: req.ToolCall, Stopped: stopped}
+	sign := molten.AgentHookSign{Subagent: req.Subagent, ToolCall: req.ToolCall, Stopped: stopped, Worked: req.State == molten.AgentStateWorking}
 	if rec.waiters[req.Subagent] && rec.answerPending && req.State != molten.AgentStateWaiting {
 		rec.answerPending, rec.answerChar = false, false
 		rec.answerCount++

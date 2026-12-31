@@ -55,6 +55,9 @@ type SubagentIdentity struct {
 	// Stopped (#3169): it finished because it was stopped, on evidence (Claude Code: the lead's transcript; Codex: its
 	// last turn was aborted), never because it went quiet. Ended is then when, 0 when that is not recorded.
 	Stopped bool
+	// CallFailed (#3203): when the lead's call that started it was answered with an error, 0 when it was not
+	// (failedCallsOf).
+	CallFailed int64
 	// Waiting: its last turn ended on background work of its own that has not reported yet (#2498): it runs on,
 	// although its meta says finished, and goes quiet only after SubagentWaitingQuietAfter of silence.
 	Waiting bool
@@ -560,7 +563,9 @@ func (m *Manager) PaneSubagents(blockId string, hooks []SubagentHookEvent) []Sub
 	var listed []SubagentIdentity
 	if el, ok := adapter.(evidenceLister); ok {
 		listed = el.listSubagents(path, m.leadEvidence(blockId))
-		applyLeadStops(listed, claudeLeadStops(path))
+		ends := readLeadEnds(path)
+		applyLeadStops(listed, ends.stops)
+		noteFailedCalls(listed, ends.failed)
 	} else {
 		listed = lister.ListSubagents(path)
 	}

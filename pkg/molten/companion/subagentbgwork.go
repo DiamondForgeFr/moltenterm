@@ -54,6 +54,7 @@ var (
 	notificationMarker   = []byte("<task-notification>")
 	launchMarkers        = [][]byte{[]byte(`"backgroundTaskId"`), []byte(`"toolUseResult":{"taskId"`)}
 	stopMarker           = []byte("Successfully stopped task")
+	failedMarker         = []byte(`"is_error":true`)
 	backgroundCallMarker = []byte(`"run_in_background":true`)
 	monitorCallMarker    = []byte(`"name":"Monitor"`)
 )

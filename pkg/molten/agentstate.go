@@ -393,10 +393,11 @@ type AgentHookSign struct {
 	// Subagent: the sub-agent that reported, "" for the main session.
 	Subagent string
 	// ToolCall: the call that ended. Stopped: the sub-agent stopped. Answered: the report confirms an answer typed in the
-	// terminal, which AgentRunInfo.Answered counts too.
+	// terminal, which AgentRunInfo.Answered counts too. Worked: the report says that session, or sub-agent, is at work.
 	ToolCall string
 	Stopped  bool
 	Answered bool
+	Worked   bool
 }
 
 // AgentStateSeenRequest: the window showed the block's done agent, at Version of its state.
@@ -516,7 +517,8 @@ type AgentRunInfo struct {
 	Started int64
 	Running bool
 	// State: the main session's, never its sub-agents' (#1092): a handoff is typed when it is neither working nor
-	// waiting, sub-agents running or not.
+	// waiting, sub-agents running or not. A sub-agent's permission request still open in the terminal makes it waiting
+	// (HeldState).
 	State string
 	// Subagents: how many sub-agents of the session run now (#1092).
 	Subagents int
@@ -562,4 +564,16 @@ type AgentRunInfo struct {
 	// in place.
 	AnswerKeyAt int64
 	HookSigns   []AgentHookSign
+	// HeldState, HeldSince: the main session's own state and since when, while State says waiting for a permission request
+	// that is still open in the terminal (#3203); "" when State is its own.
+	HeldState string
+	HeldSince int64
+}
+
+// OwnState is the main session's own state, and since when, whatever request another dialog waits for.
+func (r AgentRunInfo) OwnState() (string, int64) {
+	if r.HeldState != "" {
+		return r.HeldState, r.HeldSince
+	}
+	return r.State, r.StateSince
 }

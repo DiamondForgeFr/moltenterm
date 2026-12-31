@@ -71,6 +71,66 @@ func TestSubagentStoppedByItsLeadReadsStopped(t *testing.T) {
 	}
 }
 
+// leadCallResult is the lead's answer to the call that started an agent.
+func leadCallResult(agentId string, failed bool, at time.Time) string {
+	end := `"content":"Async agent launched"}]},"toolUseResult":{"status":"async_launched"}`
+	if failed {
+		end = `"content":"[Request interrupted by user for tool use]","is_error":true}]},"toolUseResult":"Error: interrupted"`
+	}
+	return `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_` + agentId + `",` + end + `,"timestamp":"` + evStamp(at) + `"}`
+}
+
+// #3203: a permission request of a sub-agent is over once something written says the sub-agent is, and never because it went
+// quiet: it is quiet while its dialog waits.
+func TestTheGateLearnsThatASubagentIsOver(t *testing.T) {
+	t.Parallel()
+	skipWithoutEvidence(t)
+	now := time.Now()
+	stopAt := now.Add(-90 * time.Minute)
+	stopMs := stopAt.Truncate(time.Millisecond).UnixMilli()
+	for _, tc := range []struct {
+		name string
+		lead []string
+		over int64
+	}{
+		{"nothing said of its end", nil, 0},
+		{"launched in the background", []string{leadCallResult(stoppedAgent, false, stopAt)}, 0},
+		{"another agent stopped", []string{leadTaskStop("a3169000000000s2", stopAt)}, 0},
+		{"TaskStop", []string{leadTaskStop(stoppedAgent, stopAt)}, stopMs},
+		{"killed", []string{leadNotice(stoppedAgent, "killed", "Agent was stopped", stopAt)}, stopMs},
+		{"interrupted with its lead's turn", []string{leadCallResult(stoppedAgent, true, stopAt)}, stopMs},
+		{"interrupted before its current turn", []string{leadCallResult(stoppedAgent, true, now.Add(-4*time.Hour))}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := makeSettleFixture(t)
+			writeSilentAgent(t, f, now)
+			writeLead(t, f, now.Add(-time.Minute), tc.lead...)
+			m, reg := evManager(t, f, now, nil)
+			m.PaneSubagents("lead-2783", evHook(f, stoppedAgent, now))
+			if got := reg.OverAt("lead-2783", stoppedAgent); got != tc.over {
+				t.Errorf("over at %d, want %d", got, tc.over)
+			}
+		})
+	}
+}
+
+// The failed call is read as the transcript grows, and is kept once the part that held it was read.
+func TestLeadFailedCallsAreKeptAsTheTranscriptGrows(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	f := makeSettleFixture(t)
+	first := leadCallResult("a-1", true, now.Add(-time.Hour))
+	writeLines(t, f.session, first)
+	if failed := readLeadEnds(f.session).failed; failed["toolu_a-1"] == 0 {
+		t.Fatalf("the first: %v", failed)
+	}
+	writeLines(t, f.session, first, leadCallResult("a-2", true, now))
+	if failed := readLeadEnds(f.session).failed; len(failed) != 2 || failed["toolu_a-1"] == 0 || failed["toolu_a-2"] == 0 {
+		t.Fatalf("both: %v", failed)
+	}
+}
+
 // An agent its lead resumed after it stopped it works again: the old stop says nothing of the new turn.
 func TestSubagentResumedAfterItsStopIsNotStopped(t *testing.T) {
 	t.Parallel()
