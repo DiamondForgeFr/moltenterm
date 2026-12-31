@@ -99,7 +99,10 @@ func TestCodexFirstMessageWorksUntilItsOwnEnd(t *testing.T) {
 	// Neither the start nor the title's end waited for a tick.
 	r.write(codexEvent(h.clock, "task_started", "turn-1"))
 	h.clock = h.clock.Add(time.Second)
-	if codexReceive(t, h, codexTitleEnd()) {
+	// Only the open turn proves this one foreign, and only the report itself reads it.
+	title := codexTitleEnd()
+	title.SessionUnknown = false
+	if codexReceive(t, h, title) || codexReceive(t, h, codexTitleEnd()) {
 		t.Fatal("the title's end was read")
 	}
 	settleFor(h, 20*time.Second)
@@ -165,8 +168,10 @@ func TestCodexTurnEndWithNoRollout(t *testing.T) {
 	}
 	h := pane(codexOwnThread)
 	wantUntouched(t, h, codexTitleEnd())
-	if !codexReceive(t, h, codexOwnEnd("turn-1")) {
-		t.Fatal("the reported session's end was not read")
+	mine := codexOwnEnd("turn-1")
+	mine.SessionUnknown = true
+	if !codexReceive(t, h, mine) {
+		t.Fatal("the reported session's end was not read, its transcript found or not")
 	}
 	wantRest(t, h, "the reported session's end")
 	h = pane("")
