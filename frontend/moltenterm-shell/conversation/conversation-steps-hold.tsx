@@ -22,7 +22,7 @@ export type ListHold = {
 export const ListHoldContext = createContext<ListHold>(null);
 
 const StepRows = ".mt-conv-step:not(.mt-conv-before)";
-export const BeforeRow =".mt-conv-before";
+export const BeforeRow = ".mt-conv-before";
 const CountRow = ".mt-conv-work-head";
 
 // What of the work is in view, by what must stay still first: the steps, then the line that counts the ones before them, then

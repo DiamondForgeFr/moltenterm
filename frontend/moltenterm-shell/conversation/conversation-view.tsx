@@ -181,8 +181,6 @@ function ConversationList({
         // Short of room to scroll, it stays where it could be put: what arrives later must not bring it back.
         spot.top = top();
     };
-    // The row that was put at the end of the list before it was measured, for its next measure alone.
-    const endedRow = useRef<number>(null);
     const rowOf = (el: Element) => el?.closest<HTMLElement>("[data-index]");
     // A row is measured only after it is drawn: until then the list has the height of the row as it was, and no room to scroll
     // as far as the step went. The height is the one the next draw gives it. Says how much the row grew.
@@ -195,15 +193,11 @@ function ConversationList({
         row.parentElement.style.height = `${virtualizer.getTotalSize() + grew}px`;
         return grew;
     };
-    // A row that was put in its place already: the virtualizer, which moves the list by what a row grew when its top is out of
-    // view, would count it twice.
+    // The virtualizer moves the list by what a row grew when its top is out of view. It would count it twice for the row that
+    // holds the step, put back from the step itself, and for a list that follows its end, which goes there by itself.
     virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, _delta, instance) => {
-        const ended = endedRow.current === row.index;
-        if (ended) {
-            endedRow.current = null;
-        }
         const holder = rowOf(held.current?.el);
-        if (ended || (holder != null && Number(holder.dataset.index) === row.index)) {
+        if (following.current || (holder != null && Number(holder.dataset.index) === row.index)) {
             return false;
         }
         return row.start < (instance.scrollOffset ?? 0) + instance["scrollAdjustments"];
@@ -221,7 +215,6 @@ function ConversationList({
                 const el = scrollRef.current;
                 const row = rowOf(work);
                 if (el != null && row != null && Math.abs(makeRoom(row)) >= RoundingPx) {
-                    endedRow.current = Number(row.dataset.index);
                     el.scrollTop = el.scrollHeight;
                 }
             },
