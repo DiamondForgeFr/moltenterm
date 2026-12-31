@@ -62,6 +62,8 @@ type gateService struct {
 	s       *service
 	reports map[string]molten.AgentIntegrationReport
 	runs    map[string]molten.AgentRunInfo
+	// resumed: the terminals the gate said go on after a window's answer (gate_beside_test.go).
+	resumed []string
 }
 
 func claudeReport(block string) molten.AgentIntegrationReport {

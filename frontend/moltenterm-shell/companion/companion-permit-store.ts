@@ -148,8 +148,9 @@ export class PermitModel {
         return result;
     }
 
-    // Says that this window shows the terminal's companion (wavesrv holds its requests only then) and reads what the
-    // terminal's agent session can do. viewId: the window shows the terminal's conversation, by a view of its own, which
+    // Says that this window shows the terminal's companion (wavesrv holds the requests of an agent whose dialog waits for its
+    // hook only then; a Claude Code that draws its dialog meanwhile needs no window, #3203) and reads what the terminal's agent
+    // session can do. viewId: the window shows the terminal's conversation, by a view of its own, which
     // answers the agent's questions: only then does wavesrv hold one, and for as long as that view keeps saying so.
     async watch(blockId: string, viewId = ""): Promise<PermitWatch> {
         const result = await this.call<PermitWatch>(
@@ -183,14 +184,14 @@ const NoWatch: PermitWatch = { blockid: "", available: false, holds: false };
 type Scheduler = Pick<TabActivity, "every"> & Partial<Pick<TabActivity, "shown" | "onShownChange">>;
 
 // While the companion of a terminal shows in a window that can be seen, the window says so every few seconds: that is
-// what makes wavesrv hold the terminal's requests for it. The tab activity pauses it while another view is on screen or
-// the window is minimised, so no request waits for a click nobody can make, and says it again at once when the view
-// comes back. Returns what ends it.
+// what makes wavesrv hold for it a request whose agent shows no dialog until its hook answers. The tab activity pauses it
+// while another view is on screen or the window is minimised, so no such request waits for a click nobody can make, and says
+// it again at once when the view comes back. Returns what ends it.
 //
 // A conversation view (viewId, its own for each view that shows the terminal) says it every few seconds too, and also says when
 // it leaves: when it ends, and when it stops being seen (another tab or workspace, a minimised window). wavesrv then gives what
 // it held for nobody else back to the agent's own prompt, instead of holding a question or a permission nobody can see until
-// its lease lapses. The calls go one after the other, so that a leave never overtakes the watch before it.
+// its lease lapses; a request shown in the terminal at the same time stays held (#3203). The calls go one after the other, so that a leave never overtakes the watch before it.
 export function startPermitWatch(
     model: PermitModel,
     blockId: string,

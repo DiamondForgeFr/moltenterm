@@ -128,6 +128,35 @@ func TestPlanMoltenAgentLaunchBrowser(t *testing.T) {
 	}
 }
 
+// #3203: the report says how long the run's own settings let the permission hook wait, from the program really started.
+func TestPlanMoltenAgentLaunchReportsTheApprovalBudget(t *testing.T) {
+	env, _ := launchEnv(t)
+	getenv := func(name string) string { return env[name] }
+	real := filepath.Join(t.TempDir(), "versions", molten.ClaudeDialogBesideHookVersion)
+	if err := os.MkdirAll(filepath.Dir(real), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	report, _, _ := planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), real, []string{"hi"}, getenv, time.Now())
+	report.Agent = molten.AgentIdClaude
+	if want := molten.ClaudeHeldPermissionHookTimeout; report.ApprovalBudget != want || report.ApprovalHoldWithoutWindow() != time.Duration(want)*time.Second-molten.PermissionHookMargin {
+		t.Fatalf("report %+v", report)
+	}
+	content, err := os.ReadFile(report.Settings)
+	if err != nil || !strings.Contains(string(content), `"timeout": 43200`) {
+		t.Fatalf("settings %s (%v)", content, err)
+	}
+	if dry := planMoltenAgentLaunchDry(agentlaunch.FindAdapter("claude"), real, getenv); dry.ApprovalBudget != report.ApprovalBudget {
+		t.Fatalf("dry run %+v", dry)
+	}
+	older, _, _ := planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), "/real/claude", []string{"hi"}, getenv, time.Now())
+	if older.ApprovalBudget != 0 || !older.CanHoldApprovals() || older.ApprovalHoldWithoutWindow() != 0 {
+		t.Fatalf("an unknown version %+v", older)
+	}
+}
+
 // FR-LRN-009 (#3041): the launcher reads what the developer turned off for this terminal's agent, hands it over in the run's
 // own settings file and says what it applied. Another terminal's agent is started as before.
 func TestPlanMoltenAgentLaunchTurnsOffTheChoices(t *testing.T) {

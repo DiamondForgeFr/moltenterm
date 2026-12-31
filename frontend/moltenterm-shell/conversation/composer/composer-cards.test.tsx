@@ -326,7 +326,7 @@ describe("a permission request of the agent", () => {
     it("takes the place of the field, with the exact command, the three answers and the time left", () => {
         const { model, ask } = makeModel();
         model.edit("a draft");
-        ask(permission());
+        ask(permission({ deadline: Date.now() + 5 * 60_000 }));
         const html = draw(model);
         expect(html).toContain('data-testid="composer-permission"');
         expect(html).not.toContain('data-testid="composer-field"');
@@ -392,6 +392,29 @@ describe("a permission request of the agent", () => {
         expect(html).not.toContain('data-testid="companion-permit-allow"');
         expect(html).not.toContain('data-testid="companion-permit-deny"');
         expect(globalStore.get(model.slotAtom)).toBe("permission");
+    });
+
+    it("takes the field's place for a request that came while no window showed the terminal, and once its time is over (#3203)", () => {
+        const { model, ask } = makeModel({ waiting: true });
+        ask(permission({ at: Date.now() - 8 * 3_600_000, deadline: Date.now() + 4 * 3_600_000 }));
+        const held = draw(model);
+        expect(globalStore.get(model.slotAtom)).toBe("permission");
+        expect(held).toContain('data-testid="companion-permit-allow"');
+        expect(held).toContain('data-testid="companion-permit-deny"');
+        expect(held).not.toContain("companion-permit-countdown");
+        expect(held).not.toContain('data-testid="composer-field"');
+        ask(
+            permission({
+                state: "terminal",
+                expired: true,
+                deadline: undefined,
+                reason: "MoltenTerm kept this request for as long as the agent lets it",
+            })
+        );
+        const over = draw(model);
+        expect(over).toContain("Only the terminal can answer it now.");
+        expect(over).not.toContain('data-testid="companion-permit-allow"');
+        expect(over).not.toContain('data-testid="composer-field"');
     });
 
     it("does not hold the field for a request the gate keeps while the agent does not wait", () => {

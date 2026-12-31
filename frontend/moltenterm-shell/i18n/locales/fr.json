@@ -2733,6 +2733,7 @@
             "denyList": "{reason}. Celle-ci se valide toujours dans le terminal, même en mode autonome.",
             "denyListPlain": "Celle-ci se valide toujours dans le terminal, même en mode autonome.",
             "denyListLabel": "Se valide dans le terminal seulement",
+            "holdOver": "{reason}. Seul le terminal peut encore y répondre.",
             "tool": "Autorisations : {mode}",
             "toolLabel": "Autorisations de {name} : {mode}",
             "toolTip": "Quand {name} demande une autorisation",
@@ -14931,7 +14932,8 @@
                 "noagent": "aucun agent ne tourne dans ce terminal",
                 "norun": "MoltenTerm ne sait pas encore distinguer ce lancement de l'agent",
                 "nosession": "MoltenTerm n'a pas encore vu la session de cet agent : elle arrive avec son premier tour",
-                "othersession": "ce n'est pas la session que l'agent exécute maintenant"
+                "othersession": "ce n'est pas la session que l'agent exécute maintenant",
+                "holdover": "MoltenTerm a gardé cette demande aussi longtemps que l'agent le permet"
             },
             "why": {
                 "working": "{agent} : au travail",

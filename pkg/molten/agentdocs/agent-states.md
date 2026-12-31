@@ -221,7 +221,12 @@ MoltenTerm's launcher. For a Claude Code started otherwise in a MoltenTerm termi
 }
 ```
 
-With the coffee off it prints nothing, and Claude Code asks you as usual. In Brokk's own session MoltenTerm's launcher gives
+With the coffee off, or for a request a coffee never approves, Claude Code asks you as usual. A `claude` that MoltenTerm's
+launcher started, 2.1.358 or newer, draws its own prompt while this hook waits, so MoltenTerm also keeps the request answerable
+from the companion and the conversation (Allow, Deny), whether or not a window shows the terminal, for up to 12 hours. The first
+answer wins, there or in the terminal; past 12 hours only the terminal can answer. An older Claude Code, or one whose version
+the launcher cannot read, keeps its request for the companion only while a window shows its terminal, and for 2 minutes at
+most. In Brokk's own session MoltenTerm's launcher gives
 the hook a longer timeout, and it waits for your answer in his talk window instead, so you never have to open his terminal. Every decision taken while a coffee is on is
 kept in the status bar's sleep list and in `molten/coffee-approvals.jsonl` in MoltenTerm's data folder.
 

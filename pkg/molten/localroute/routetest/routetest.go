@@ -177,6 +177,16 @@ func Send(t *testing.T, link *localroute.Link, from From, command string, data a
 	link.SendRpcMessage(msg, from.Link, "")
 }
 
+// Start sends a request that wants an answer to link as from, and does not wait for it.
+func Start(t *testing.T, link *localroute.Link, from From, command string, data any) {
+	t.Helper()
+	msg, err := json.Marshal(wshutil.RpcMessage{Command: command, ReqId: uuid.NewString(), Source: from.Source, Data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link.SendRpcMessage(msg, from.Link, "")
+}
+
 // Ask sends one request to link as from and waits for its answer. Calls on one link must not overlap.
 func Ask(t *testing.T, link *localroute.Link, from From, command string, data any) (any, string) {
 	t.Helper()

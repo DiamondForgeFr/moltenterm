@@ -990,7 +990,7 @@ func (g *Gate) besideOf(id string) *gateEntry {
 	return nil
 }
 
-func (g *Gate) answer(a GateAnswer,current RunRef, running bool) GateResult {
+func (g *Gate) answer(a GateAnswer, current RunRef, running bool) GateResult {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	e := g.pending[a.Id]
