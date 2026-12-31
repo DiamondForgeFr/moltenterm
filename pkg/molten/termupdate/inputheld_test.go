@@ -165,6 +165,33 @@ func TestTheNextKeyIsNotTypedOnceCodexIsBusy(t *testing.T) {
 	}
 }
 
+// A message of the conversation's field, one that names another agent (#842) included, passes the same barrier: before its
+// text, and before its Enter. The field writes to no Codex today; the day it does, this holds.
+func TestAConversationMessageIsHeldToo(t *testing.T) {
+	for _, text := range []string{"yes", "ask @Zoé "} {
+		f := convTerm()
+		out := convSend(convUpdater(f, func(env *Env) {
+			env.InputHeld = func(string) string { return molten.AgentStateWaiting }
+		}), text)
+		if out.Result != InputRefused || typedKeys(f) != "" {
+			t.Errorf("%q: %+v, typed %q", text, out, typedKeys(f))
+		}
+		f = convTerm()
+		held := ""
+		out = convSend(convUpdater(f, func(env *Env) {
+			env.InputHeld = func(string) string { return held }
+			send := env.SendInput
+			env.SendInput = func(blockId string, data []byte) error {
+				held = molten.AgentStateWaiting
+				return send(blockId, data)
+			}
+		}), text)
+		if out.Result == InputSent || typedKeys(f) != pasteStart+text+pasteEnd {
+			t.Errorf("%q, a dialog that opens before Enter: %+v, typed %q", text, out, typedKeys(f))
+		}
+	}
+}
+
 func TestTheInterruptKeyStillStopsAHeldTurn(t *testing.T) {
 	h := makeHeldTerm(t)
 	h.wronglyAtRest()
