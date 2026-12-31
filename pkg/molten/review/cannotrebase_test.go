@@ -286,7 +286,7 @@ func TestAStackWhoseLowerPrWasRebasedIsRefusedThenMergesWithItsOwnCommitsOnly(t 
 		t.Fatalf("#4 ended %s (%s, merge commit %v), want stopped on commits GitHub cannot replay", four.State, four.Reason, four.MergeCommit)
 	}
 	english, msg := batchReasonText(four, "develop")
-	if strings.Contains(english, "merge commit") || msg.Code !="notif.review.batch.why.cannotreplay" {
+	if strings.Contains(english, "merge commit") || msg.Code != "notif.review.batch.why.cannotreplay" {
 		t.Errorf("the notification names no merge commit: %q %+v", english, msg)
 	}
 	f.agent.oldCopies = map[int]string{4: lastOld}
