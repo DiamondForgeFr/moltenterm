@@ -183,11 +183,12 @@ func (m *Manager) SweepLeadNow(blockId string) bool {
 	return m.registry().Count(blockId) > 0 || commands || m.registry().Asking(blockId)
 }
 
-// overAt is when a sub-agent surely ended, 0 when nothing written says so: its own files or its lead's transcript say it
-// finished or was stopped, or the call that started it failed (#3203). Quiet is no such word: a sub-agent that waits for
-// the developer's answer is quiet too.
+// overAt is when a sub-agent that reports no stop of its own surely ended, 0 when nothing written says so: it was stopped,
+// or the call that started it failed (#3203). Quiet is no such word: a sub-agent that waits for the developer's answer is
+// quiet too. Nor is a completion: that sub-agent's own hook reported it, and a busy lead is told of it so late that the
+// sub-agent may have been given a new turn since, and be asking.
 func overAt(id SubagentIdentity) int64 {
-	if id.Finished {
+	if id.Stopped {
 		return max(id.Ended, id.CallFailed)
 	}
 	return id.CallFailed
