@@ -2611,8 +2611,8 @@
                 "other": "{count} commits à pousser"
             },
             "behind": {
-                "one": "en retard : {count} commit à récupérer",
-                "other": "en retard : {count} commits à récupérer"
+                "one": "en retard : {count} commit à récupérer",
+                "other": "en retard : {count} commits à récupérer"
             },
             "uncommitted": "non enregistré",
             "detached": "Sur le commit {sha}, pas sur une branche",
