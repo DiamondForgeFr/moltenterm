@@ -82,10 +82,24 @@ type ImageNumbers struct {
 // milliseconds; 0: not known, so every record counts). It fails when the numbers cannot be told: ErrImagesReading when ctx
 // ended before the whole transcript was read, another error for a transcript that is not Claude Code's, not known for certain
 // or unreadable. A transcript the agent has not written yet holds none.
+//
+// A process that went to this session later (/resume in a running agent) loaded it then, after a compaction that may be more
+// recent than its own start (#3194).
 func ConversationImageNumbers(ctx context.Context, blockId string, since int64) (ImageNumbers, error) {
-	path, err := imageTranscript(blockId)
+	m := defaultManager
+	if m == nil {
+		return ImageNumbers{}, errImagesUnknown
+	}
+	return m.imageNumbers(ctx, blockId, since)
+}
+
+func (m *Manager) imageNumbers(ctx context.Context, blockId string, since int64) (ImageNumbers, error) {
+	path, err := m.imageTranscript(blockId)
 	if err != nil || path == "" {
 		return ImageNumbers{}, err
+	}
+	if report, ok := m.report(blockId); ok && report.path == path {
+		since = max(since, report.changed)
 	}
 	return sessionPasteNumbers.numbers(ctx, path, since)
 }
@@ -93,20 +107,28 @@ func ConversationImageNumbers(ctx context.Context, blockId string, since int64) 
 // ConversationImageProgress is how much of that transcript was read, and its size then, in bytes: what the log of a refused
 // message tells. Zeros when none was read.
 func ConversationImageProgress(blockId string) (read int64, total int64) {
-	path, err := imageTranscript(blockId)
+	m := defaultManager
+	if m == nil {
+		return 0, 0
+	}
+	path, err := m.imageTranscript(blockId)
 	if err != nil || path == "" {
 		return 0, 0
 	}
 	return sessionPasteNumbers.progress(path)
 }
 
-// imageTranscript is the transcript of the agent running in a block, "" for one it has not written yet.
-func imageTranscript(blockId string) (string, error) {
-	agent, path, ok := LinkedSession(blockId)
+// imageTranscript is the transcript of the agent running in a block, "" for one it has not written yet: a new session, or the
+// one /clear starts, which only the agent's own hook tells of (PendingSession).
+func (m *Manager) imageTranscript(blockId string) (string, error) {
+	agent, path, ok := m.LinkedSession(blockId)
+	if !ok || path == "" {
+		agent, path, ok = m.PendingSession(blockId)
+	}
 	if !ok || path == "" {
 		return "", errImagesUnknown
 	}
-	adapter, isClaude := AdapterFor(agent).(*ClaudeAdapter)
+	adapter, isClaude := m.adapterFor(agent).(*ClaudeAdapter)
 	if !isClaude {
 		return "", errImagesUnknown
 	}

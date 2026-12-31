@@ -74,6 +74,71 @@ func TestAJumpThatNothingExplainsIsRefusedOnce(t *testing.T) {
 	}
 }
 
+// An agent that prints the placeholder of a long paste with a high number hides no number the counter really reached.
+func TestAPrintedLongPasteDoesNotHideWhereTheCounterIs(t *testing.T) {
+	fx := makeImageFixture()
+	fx.watch.output("b1", []byte("it showed [Pasted text #900 +8 lines] then\r\n"))
+	fx.prime()
+	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(firstNew+10)), "Look", "img1"); out.Reason != InputReasonImageMissing {
+		t.Fatalf("got %+v", out)
+	}
+	if out := clearAndSend(fx.updater(fx.live(), fx.agentDraws(firstNew+11)), "Look", "img1"); out.Result != InputSent {
+		t.Fatalf("sent again: %+v", out)
+	}
+}
+
+// The loaded texts name 1 to 12, and the process starts again from 1: the first number is refused, and the ones that follow it
+// paste after paste are taken, two in one message too.
+func TestNumbersTheTextsNameAreRefusedOnce(t *testing.T) {
+	fx := resumedAfterCompaction()
+	fx.named = map[int]struct{}{}
+	for n := 1; n <= 12; n++ {
+		fx.named[n] = struct{}{}
+	}
+	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(1)), "Look", "img1"); out.Reason != InputReasonImageMissing {
+		t.Fatalf("got %+v", out)
+	}
+	if out := clearAndSend(fx.updater(fx.live(), fx.agentDraws(2)), "Look \uFFFC and \uFFFC", "img1", "img2"); out.Result != InputSent {
+		t.Fatalf("sent again: %+v", out)
+	}
+	for n := 4; n <= 14; n++ {
+		if out := imageSend(fx.updater(fx.live(), fx.agentDraws(n)), "Look", "img1"); out.Result != InputSent {
+			t.Fatalf("%d: %+v", n, out)
+		}
+	}
+}
+
+// Only the number right after the only one the paste before drew is taken: a text drawn again shows several, or another one, and
+// an image that was simply answered says nothing of a named number.
+func TestANamedNumberOutOfStepIsRefused(t *testing.T) {
+	named := map[int]struct{}{2: {}, 3: {}, 4: {}, 5: {}}
+	for name, tc := range map[string]struct{ first, second string }{
+		"a number was skipped":        {"[Image #2]", "[Image #4]"},
+		"several drawn at first":      {"[Image #2] [Image #3]", "[Image #4]"},
+		"another one drawn before it": {"[Image #2]", "[Image #5] [Image #3]"},
+		"an image answered before":    {"[Image #1]", "[Image #2]"},
+	} {
+		fx := resumedAfterCompaction()
+		fx.named = named
+		draws := tc.first
+		tweak := afterKey(pasteStart+"/", func() { fx.watch.output("b1", []byte(draws)) })
+		imageSend(fx.updater(fx.live(), tweak), "Look", "img1")
+		draws = tc.second
+		if out := clearAndSend(fx.updater(fx.live(), tweak), "Look", "img1"); out.Result == InputSent {
+			t.Errorf("%s: %+v", name, out)
+		}
+	}
+}
+
+// The first message of a new session holds an image: no transcript is written yet, and nothing was typed before.
+func TestTheFirstMessageOfANewSessionMayHoldAnImage(t *testing.T) {
+	fx := makeImageFixture()
+	fx.highest = 0
+	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(1)), "Look", "img1"); out.Result != InputSent {
+		t.Fatalf("got %+v", out)
+	}
+}
+
 // The process drew an old #1 already, or holds a text that names it: that number again, while the image's own is awaited, is
 // no answer, and the image's own is, once it comes.
 func TestAnOldNumberDrawnAgainIsNoAnswer(t *testing.T) {

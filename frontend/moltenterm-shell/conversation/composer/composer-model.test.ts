@@ -1050,23 +1050,25 @@ describe("a message with images (AC-7, #3159)", () => {
     });
 
     it.each([
-        ["the numbers counted", [{ n: 2 }, { n: 1 }], true],
-        ["one image less", [{ n: 1 }], false],
-        ["another number", [{ n: 1 }, { n: 3 }], false],
-        ["no word of its images", undefined, false],
-    ])(
-        "says that an image may be missing unless the record holds the numbers counted: %s (#3194)",
-        async (_, held, whole) => {
+        ["the numbers counted", "user", [{ n: 2 }, { n: 1 }], ""],
+        ["one image less", "user", [{ n: 1 }], "imageUnsure"],
+        ["another number", "user", [{ n: 1 }, { n: 3 }], "imageUnsure"],
+        ["no word of its images", "user", undefined, "imageUnsure"],
+        ["one more, from the terminal", "user", [{ n: 1 }, { n: 2 }, { n: 3 }], "imageMore"],
+        ["a message held for the next turn", "queued", undefined, ""],
+    ] as const)(
+        "says what the record tells of the images, by the numbers counted: %s (#3194)",
+        async (_, kind, held, said) => {
             const f = await withImages(2);
             const [first, second] = f.marks();
             f.model.edit(`compare ${first} with ${second}`);
             f.model.sendFromField();
             f.calls[0].answer({ ...sentAt(100500), imagenumbers: [1, 2] });
             await flush();
-            const record = { ...echo("user", "compare [Image #1] with [Image #2]", 100520), images: held };
+            const record = { ...echo(kind, "compare [Image #1] with [Image #2]", 100520), images: held?.slice() };
             f.model.observe(conversation(record));
             expect(f.pending()).toHaveLength(0);
-            expect(f.shownNotice()?.localKey ?? "").toBe(whole ? "" : "conversation.composer.imageUnsure");
+            expect(f.shownNotice()?.localKey ?? "").toBe(said && `conversation.composer.${said}`);
         }
     );
 

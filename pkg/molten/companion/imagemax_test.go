@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
 // #3157: the highest image number of a transcript of any length, read once and then only where it grew.
@@ -93,6 +95,61 @@ func TestImageNumbersAreThoseOfTheProcess(t *testing.T) {
 			t.Errorf("%s: got %+v, %v", name, got, err)
 		}
 	}
+}
+
+// #3194: a new session has no transcript until its first message, and its images start from no number at all. The other terminal
+// of the folder, whose hook reported nothing, is still not known.
+func TestImageNumbersOfASessionNotWrittenYet(t *testing.T) {
+	m, _, dir, path := newSessionFixture(t)
+	if got, err := m.imageNumbers(context.Background(), "b1", 0); err != nil || got.Highest != 0 || len(got.Named) != 0 {
+		t.Fatalf("the new session: %+v, %v", got, err)
+	}
+	if _, err := m.imageNumbers(context.Background(), "b2", 0); err == nil {
+		t.Fatal("a terminal with no session of its own has numbers")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	appendFile(t, path, pasteRecord(3)+"\n")
+	if got, err := m.imageNumbers(context.Background(), "b1", 0); err != nil || got.Highest != 3 {
+		t.Fatalf("once written: %+v, %v", got, err)
+	}
+}
+
+// #3194: /resume in a running agent goes to a session that another agent compacted after this one started. The process loaded
+// it then: the numbers before that compaction are not its own. A compaction reports the same transcript and changes nothing.
+func TestImageNumbersOfASessionResumedInARunningAgent(t *testing.T) {
+	m, _, dir, first := newSessionFixture(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	m.now = func() time.Time { return start }
+	boundary := func(at time.Time) string {
+		return fmt.Sprintf(`{"type":"system","subtype":"compact_boundary","timestamp":%q}`, at.UTC().Format(time.RFC3339Nano)) + "\n"
+	}
+	appendFile(t, first, pasteRecord(40)+"\n")
+	other := filepath.Join(dir, "d0000022-0000-0000-0000-000000000022.jsonl")
+	appendFile(t, other, pasteRecord(325)+"\n"+boundary(start.Add(time.Minute))+pasteRecord(2)+"\n")
+	report := func(path string, at time.Time) {
+		t.Helper()
+		m.now = func() time.Time { return at }
+		if err := m.ReportSession(molten.AgentSessionRequest{BlockId: "b1", Agent: "claude", Path: path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, highest int) {
+		t.Helper()
+		if got, err := m.imageNumbers(context.Background(), "b1", start.UnixMilli()); err != nil || got.Highest != highest {
+			t.Fatalf("%s: %+v, %v", when, got, err)
+		}
+	}
+	want("its first session", 40)
+	report(other, start.Add(2*time.Minute))
+	want("the session it went to", 2)
+	appendFile(t, other, pasteRecord(7)+"\n"+boundary(start.Add(3*time.Minute))+pasteRecord(5)+"\n")
+	report(other, start.Add(3*time.Minute+time.Second))
+	want("after its own compaction", 7)
 }
 
 func wantHighest(t *testing.T, c *pasteNumbers, path string, want int) {

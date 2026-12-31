@@ -2539,6 +2539,7 @@
             "imageDrop": "Drop the images to add them",
             "imageTooMany": "No more images fit in one message: send this one first.",
             "imageNotSent": "Nothing was sent.",
+            "imageMore": "Your last message was sent with all its images, and with another one that was already in the terminal's prompt. Check it in the terminal.",
             "imageUnsure": "Your last message was sent, but the session does not show its images as they were added: one may be missing. Check it in the terminal.",
             "imageKeeping": "An image is still being added, so nothing was sent: send again once it is there.",
             "clearGone": "The agent of this terminal changed since, so nothing was cleared and nothing was sent: send your message again.",
