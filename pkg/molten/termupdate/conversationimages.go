@@ -148,8 +148,10 @@ func (u *Updater) transcriptImages(ctx context.Context, blockId string, trace *s
 	if u.env.ImageNumbers == nil {
 		return companion.ImageNumbers{}, errNoImageBase
 	}
+	// /resume in a running agent loads the session then, after a compaction that may be more recent than the process. A
+	// compaction reports no start of a session.
 	run, _ := u.agentRun(blockId)
-	numbers, err := u.env.ImageNumbers(ctx, blockId, run.PidStartMs)
+	numbers, err := u.env.ImageNumbers(ctx, blockId, max(run.PidStartMs, run.SessionStartAt))
 	trace.baseRead(numbers.Highest, err)
 	if err == nil && u.env.Placeholders.Held != nil {
 		u.env.Placeholders.Held(blockId, numbers.Highest)

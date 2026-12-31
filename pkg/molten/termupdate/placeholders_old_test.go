@@ -239,8 +239,8 @@ func TestAPicturePastedAfterAClearCommandIsNoOldNumber(t *testing.T) {
 	}
 }
 
-// A compaction reports a start as /clear does, in the same transcript: its old numbers drawn again refuse nothing.
-func TestACompactionDoesNotMakeOldNumbersADoubt(t *testing.T) {
+// A start reported in the same transcript (/resume of the session that runs): its old numbers drawn again refuse nothing.
+func TestAStartInTheSameTranscriptDoesNotMakeOldNumbersADoubt(t *testing.T) {
 	fx := longSession()
 	fx.redraws(300, longSessionImages)
 	u := fx.updater(fx.live(), fx.agentDraws(longSessionImages+1))
