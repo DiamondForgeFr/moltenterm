@@ -83,8 +83,8 @@ func TestOnlyATriedClaudeCodeGetsTheLongHold(t *testing.T) {
 		"Brokk's session":   {place(molten.ClaudeDialogBesideHookVersion), true, 0},
 	}
 	for name, c := range cases {
-		ctx := tree.ctx("-p", "hi")
-		ctx.RealPath = c.path
+		ctx := tree.ctx("hi")
+		ctx.RealPath, ctx.Interactive = c.path, true
 		short := molten.ClaudePermissionHookTimeout
 		if c.own {
 			short = molten.ClaudeOwnSessionPermissionHookTimeout
@@ -109,9 +109,43 @@ func TestOnlyATriedClaudeCodeGetsTheLongHold(t *testing.T) {
 	}
 	// The user's own hook keeps its own budget, so nothing is promised for it.
 	tree.write(t, tree.userSettings(), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"molten agent permission --agent claude","timeout":15}]}]}}`)
-	ctx := tree.ctx("-p", "hi")
-	ctx.RealPath = place("2.2.0")
+	ctx := tree.ctx("hi")
+	ctx.RealPath, ctx.Interactive = place("2.2.0"), true
 	if plan, _, _ := planOf(t, ctx); plan.ApprovalBudget != 0 {
 		t.Errorf("the user's own hook: %d", plan.ApprovalBudget)
+	}
+}
+
+// A run that draws no dialog waits for its hook: holding it for hours hangs the script that started it.
+func TestARunThatAsksNobodyKeepsTheShortHold(t *testing.T) {
+	t.Parallel()
+	tree := makeFakeTree(t)
+	path := tree.program(t, ".local", "share", "claude", "versions", molten.ClaudeDialogBesideHookVersion)
+	budget := func(interactive bool, args ...string) int {
+		t.Helper()
+		ctx := tree.ctx(args...)
+		ctx.RealPath, ctx.Interactive = path, interactive
+		plan, gen, _ := planOf(t, ctx)
+		timeout := gen.Hooks[molten.ClaudePermissionHookEvent][0].Hooks[0].Timeout
+		if (plan.ApprovalBudget != 0) != (timeout == molten.ClaudeHeldPermissionHookTimeout) {
+			t.Errorf("%q: the plan says %d, the hook has %d s", args, plan.ApprovalBudget, timeout)
+		}
+		return timeout
+	}
+	for _, args := range [][]string{
+		{"-p", "hi"}, {"--print", "hi"}, {"hi", "-p"}, {"-cp", "hi"}, {"--model", "opus", "-p"}, {"--output-format", "json", "hi"},
+		{"--output-format=stream-json"}, {"--input-format", "stream-json"}, {"--permission-prompt-tool", "mcp__x__y"}, {"--init-only"},
+	} {
+		if got := budget(true, args...); got != molten.ClaudePermissionHookTimeout {
+			t.Errorf("%q gets %d s", args, got)
+		}
+	}
+	for _, args := range [][]string{{}, {"hi"}, {"-c"}, {"-r", "abc"}, {"--permission-mode", "plan"}, {"--plugin-dir", "x"}, {"--", "-p"}} {
+		if got := budget(true, args...); got != molten.ClaudeHeldPermissionHookTimeout {
+			t.Errorf("%q gets %d s", args, got)
+		}
+	}
+	if got := budget(false, "hi"); got != molten.ClaudePermissionHookTimeout {
+		t.Errorf("a run without a terminal gets %d s", got)
 	}
 }

@@ -5,6 +5,7 @@ package attention
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -52,7 +53,7 @@ func wantUntouched(t *testing.T, h *agentHarness, req molten.AgentStateRequest) 
 		t.Fatal("a foreign turn's end was read")
 	}
 	after, _ := h.states.runOf("b1")
-	if after != before || len(h.states.records["b1"].dialogs) != dialogs {
+	if !reflect.DeepEqual(after, before) || len(h.states.records["b1"].dialogs) != dialogs {
 		t.Fatalf("a foreign turn's end changed the run:\n%+v\n%+v", before, after)
 	}
 }

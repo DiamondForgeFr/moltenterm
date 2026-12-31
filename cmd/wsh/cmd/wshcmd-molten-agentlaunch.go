@@ -19,6 +19,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
+	"golang.org/x/term"
 )
 
 // The agent launcher (FR-SHELL-036, FR-SHELL-038, DS-SHELL-045). `claude` and `codex` in a local MoltenTerm terminal
@@ -349,6 +350,12 @@ func moltenLaunchPlanWithin(adapter agentlaunch.LaunchAdapter, real string, args
 	}
 }
 
+// moltenLaunchInteractive: the agent, which gets this process's own input and output, has a terminal to ask in. A test
+// replaces it.
+var moltenLaunchInteractive = func() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
 // moltenLaunchPlan asks the adapter what to add to a run started now with these arguments in this folder. A project
 // that starts the run in its repository has the plan read the settings of that folder, where the agent will run.
 func moltenLaunchPlan(adapter agentlaunch.LaunchAdapter, real string, args []string, getenv func(string) string, project agentlaunch.ProjectPlaces) (agentlaunch.LaunchPlan, string, error) {
@@ -359,13 +366,14 @@ func moltenLaunchPlan(adapter agentlaunch.LaunchAdapter, real string, args []str
 	home, _ := os.UserHomeDir()
 	cwd, _ := os.Getwd()
 	ctx := agentlaunch.LaunchContext{
-		Args:       args,
-		Env:        molten.AgentEnv{Home: home, DataDir: dataDir, Getenv: getenv},
-		Cwd:        cwd,
-		BlockId:    getenv("WAVETERM_BLOCKID"),
-		RealPath:   real,
-		MoltenPath: agentlaunch.MoltenPath(dataDir),
-		Project:    project,
+		Args:        args,
+		Env:         molten.AgentEnv{Home: home, DataDir: dataDir, Getenv: getenv},
+		Cwd:         cwd,
+		BlockId:     getenv("WAVETERM_BLOCKID"),
+		RealPath:    real,
+		Interactive: moltenLaunchInteractive(),
+		MoltenPath:  agentlaunch.MoltenPath(dataDir),
+		Project:     project,
 	}
 	// What the developer turned off for this terminal's agent (#3041). A file that cannot be read turns nothing off: the
 	// report then names nothing as turned off, and the companion keeps showing the change as waiting.

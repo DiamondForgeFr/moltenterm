@@ -112,6 +112,7 @@ func permissionRequestOf(input permissionHookInput, blockId string, agent string
 	return keepawake.PermissionRequest{
 		BlockId: blockId, Agent: agent, SessionId: input.SessionId, Cwd: input.Cwd, PermissionMode: input.PermissionMode,
 		ToolName: input.ToolName, ToolInput: input.ToolInput, Suggestions: input.PermissionSuggestions,
+		AgentId: input.AgentId, ToolCall: agenthook.ToolCallKey(input.ToolName, input.ToolInput),
 		HoldMs: permissionHoldMs(agent, os.Getenv(molten.OwnSessionEnvVar) == "1"), Pid: int32(os.Getpid()),
 	}
 }
@@ -211,6 +212,7 @@ func exchangePermission(call permissionCall, req keepawake.PermissionRequest, ow
 		return keepawake.PermissionAnswer{}, nil
 	}
 	if answer.Waiting {
+		quitWithTheAgent()
 		waits()
 	}
 	return call(keepawake.PermissionWaitCommand, keepawake.PermissionWait{BlockId: req.BlockId, Id: answer.Wait}, wait+moltenAgentPermissionReplyMs)
@@ -227,7 +229,8 @@ func orphaned(parent func() int, tick func()) {
 
 // quitWithTheAgent ends a hook that may wait for hours as soon as its agent gave it up. The agent runs the hook through a
 // shell, and killing the shell alone would leave this process waiting, and its request shown, with nobody to read the answer.
-func quitWithTheAgent() {
+// A test replaces it.
+var quitWithTheAgent = func() {
 	go func() {
 		orphaned(os.Getppid, func() { time.Sleep(moltenAgentPermissionParentEvery) })
 		os.Exit(0)
@@ -252,10 +255,7 @@ func sendPermissionRequest(req keepawake.PermissionRequest, waits func()) (keepa
 		err = utilfn.ReUnmarshal(&rtn, out)
 		return rtn, err
 	}
-	return exchangePermission(call, req, os.Getenv(molten.OwnSessionEnvVar) == "1", func() {
-		quitWithTheAgent()
-		waits()
-	})
+	return exchangePermission(call, req, os.Getenv(molten.OwnSessionEnvVar) == "1", waits)
 }
 
 // Never an error or an exit code: a failing hook must leave the agent's prompt as it is.

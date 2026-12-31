@@ -51,6 +51,12 @@ func readToolField(input *HookInput, key string, raw json.RawMessage) {
 		if len(raw) <= maxKeptToolInput {
 			input.ToolInput = string(raw)
 		}
+		var whole map[string]any
+		if json.Unmarshal(raw, &whole) == nil {
+			input.toolInputDigest, _ = toolInputDigest(whole)
+		}
+	case "is_interrupt":
+		_ = json.Unmarshal(raw, &input.Interrupted)
 	case "tool_response":
 		if !bytes.Contains(raw, backgroundTaskIdKey) {
 			return

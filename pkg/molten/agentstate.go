@@ -377,6 +377,26 @@ type AgentStateRequest struct {
 	// SignedOut: the error report says the agent refused its sign-in (Claude Code's StopFailure with the error type
 	// authentication_failed, FR-BOSS-018). Only that fact is carried: the hook's error text may hold anything.
 	SignedOut bool `json:"signedout,omitempty"`
+	// ToolCall: the tool call of Claude Code this report is the end of, as agenthook.ToolCallKey tells it from another: it
+	// ends the permission request that asked for that very call (#3203).
+	ToolCall string `json:"toolcall,omitempty"`
+	// Reminder: the waiting report comes from the notification Claude Code sends once a permission dialog has been up for
+	// a few seconds, so it says nothing of a dialog that has just been answered (#3203).
+	Reminder bool `json:"reminder,omitempty"`
+}
+
+// AgentHookSign is a report of a terminal's Claude Code that may end one of its permission requests (keepawake/flight.go,
+// #3203). Seq numbers the signs of every terminal, growing; At is when it came, Unix milliseconds.
+type AgentHookSign struct {
+	Seq int64
+	At  int64
+	// Subagent: the sub-agent that reported, "" for the main session.
+	Subagent string
+	// ToolCall: the call that ended. Stopped: the sub-agent stopped. Answered: the report confirms an answer typed in the
+	// terminal, which AgentRunInfo.Answered counts too.
+	ToolCall string
+	Stopped  bool
+	Answered bool
 }
 
 // AgentStateSeenRequest: the window showed the block's done agent, at Version of its state.
@@ -536,7 +556,10 @@ type AgentRunInfo struct {
 	StartKnown     bool
 	Answered       int
 	EndedAt        int64
-	// AnswerKeyAt: when a key that may answer a dialog (Enter, Escape, a lone digit, y or n) was last typed in Claude Code's
-	// terminal, 0 for never. It ends a request held beside its dialog at once (#3203), long before a hook confirms the answer.
+	// AnswerKeyAt: when a key that may answer a dialog (Enter, Escape, Shift+Tab, Ctrl+C, a lone digit, y or n) was last typed
+	// in Claude Code's terminal, 0 for never. It ends a request held beside its dialog at once (#3203), long before a hook
+	// confirms the answer. HookSigns: the latest reports of its hooks that may end a request, the oldest first; never changed
+	// in place.
 	AnswerKeyAt int64
+	HookSigns   []AgentHookSign
 }

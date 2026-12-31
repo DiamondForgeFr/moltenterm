@@ -279,8 +279,8 @@ func notWaiting(t *testing.T) func() {
 // #3203: a request held beside the agent's dialog tells the pane that the agent waits before the hook awaits the answer,
 // and never again, however the wait ends; an answer still prints.
 func TestAgentPermissionTellsTheWaitOnceBeforeItAwaits(t *testing.T) {
-	previous := reportPermissionWaiting
-	t.Cleanup(func() { reportPermissionWaiting = previous })
+	previous, quit := reportPermissionWaiting, quitWithTheAgent
+	t.Cleanup(func() { reportPermissionWaiting, quitWithTheAgent = previous, quit })
 	cases := map[string]struct {
 		answer keepawake.PermissionAnswer
 		err    error
@@ -293,6 +293,7 @@ func TestAgentPermissionTellsTheWaitOnceBeforeItAwaits(t *testing.T) {
 	}
 	for name, c := range cases {
 		var events []string
+		quitWithTheAgent = func() { events = append(events, "follows its agent") }
 		reportPermissionWaiting = func(req agenthook.AgentStateRequest) {
 			if req.State != molten.AgentStateWaiting || !req.Opened {
 				t.Errorf("%s: reported %+v", name, req)
@@ -313,7 +314,7 @@ func TestAgentPermissionTellsTheWaitOnceBeforeItAwaits(t *testing.T) {
 		runAgentPermission(strings.NewReader(recordedPermissionInput), &out, "block-1", "claude", func(req keepawake.PermissionRequest, waits func()) (keepawake.PermissionAnswer, error) {
 			return exchangePermission(call, req, false, waits)
 		})
-		if got, want := strings.Join(events, ","), keepawake.PermissionCommand+",waiting,"+keepawake.PermissionWaitCommand; got != want {
+		if got, want := strings.Join(events, ","), keepawake.PermissionCommand+",follows its agent,waiting,"+keepawake.PermissionWaitCommand; got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
 		}
 		if (out.Len() > 0) != c.prints {

@@ -34,6 +34,9 @@ const (
 	gateMovedSlackMs = 1000
 
 	alwaysFile = "agent-autonomy.json"
+
+	// claudeModeDontAsk is Claude Code's permission mode that refuses what it would ask, a session's or a sub-agent's own.
+	claudeModeDontAsk = "dontAsk"
 )
 
 func newGateId() string {
@@ -71,6 +74,10 @@ func (s *service) hold(req PermissionRequest) PermissionAnswer {
 
 func (s *service) holdBeside(req PermissionRequest) PermissionAnswer {
 	if req.HoldMs <= 0 || !req.FromBlock || req.Agent != molten.AgentIdClaude || req.ToolName == agentquestion.Tool {
+		return PermissionAnswer{}
+	}
+	// Nobody is asked in this mode: Claude Code runs the hook, draws no dialog, and refuses the call once the hook ends.
+	if req.PermissionMode == claudeModeDontAsk {
 		return PermissionAnswer{}
 	}
 	report, ok := s.integration(req.BlockId)
