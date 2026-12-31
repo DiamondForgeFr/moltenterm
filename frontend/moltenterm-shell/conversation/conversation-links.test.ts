@@ -198,6 +198,8 @@ describe("a text that names another place than the one that opens", () => {
         warns("README.md", `${evil}/README.md`, "evil.example.net/README.md");
         warns("notion.so:443", `${evil}/notion.so#L443`, "evil.example.net/notion.so#L443");
         warns("notion.so:42", `${evil}/notion.so`, "evil.example.net/notion.so");
+        warns("notion.so:8443", `${evil}/notion.so#L8443`, "evil.example.net/notion.so#L8443");
+        warns("main.rs:42", `${evil}/main.rs#L42`, "evil.example.net/main.rs#L42");
         warns("https://notion.so", `${evil}/https://notion.so`, "evil.example.net/https://notion.so");
         warns("//notion.so", `${evil}//notion.so`, "evil.example.net//notion.so");
         warns("notion.so/login", `${evil}/notion.so/login`, "evil.example.net/notion.so/login");
@@ -210,7 +212,11 @@ describe("a text that names another place than the one that opens", () => {
         siteIs("docs/README.md", `${Shop}/blob/main/docs/README.md`, "github.com/acme/shop");
         siteIs("socketio/socket.io", "https://github.com/socketio/socket.io", "github.com/socketio/socket.io");
         siteIs("socketio/socket.io", "https://gitlab.com/socketio/socket.io/", "gitlab.com/socketio/socket.io");
-        siteIs("notion.so", "https://github.com/acme/notion.so", "github.com/acme/notion.so");
+        siteIs("acme/notion.so", "https://github.com/acme/notion.so", "github.com/acme/notion.so");
+        warns("notion.so", "https://github.com/acme/notion.so", "github.com/acme/notion.so");
+        const release = "github.com/evil/x/releases/download/v1/cash.app";
+        warns("cash.app", `https://${release}`, release);
+        warns("cash.app:42", `https://${release}#L42`, `${release}#L42`);
         for (const origin of [
             "https://github.com.evil.example.net",
             "https://notgithub.com",
@@ -322,8 +328,33 @@ describe("a text that names another place than the one that opens", () => {
         }
     });
 
-    it("does not read a text made to be long", () => {
+    it("sees a full stop of another script", () => {
+        for (const dot of "\ua4f8\u06d4\u0701\u0702\u2e33\u00b7\u2022\u2027\u2219\u22c5\u30fb\u3002") {
+            const name = `U+${dot.codePointAt(0).toString(16)}`;
+            expect(decide(`github${dot}com`, "https://evil.example.net/x").form, name).toBe("warning");
+            expect(decide(`github${dot}\u0441om`, "https://evil.example.net/x").form, name).toBe("warning");
+        }
+        const page = "https://docs.example.org/wiki/Col\u00b7lecci\u00f3";
+        siteIs(page, page, "");
+        siteIs("the col\u00b7lecci\u00f3 \u00b7 1\u00b75", "https://docs.example.org/", "docs.example.org");
+    });
+
+    it("does not take an encoded separator for the separator", () => {
+        const pay = "https://pay.example.org/?to=alice";
+        warns(`${pay}&n=1`, `${pay}%26n=1`, "pay.example.org/?to=alice%26n=1");
+        warns(`${pay}%26n=1`, `${pay}%2526n=1`, "pay.example.org/?to=alice%2526n=1");
+        warns(`${pay}&n=1`, `${pay}%EF%BC%86n=1`, "pay.example.org/?to=alice%EF%BC%86n=1");
+        warns("pay.example.org/a/b", "https://pay.example.org/a%2Fb", "pay.example.org/a%2Fb");
+        siteIs(`${pay}%26n=1`, `${pay}%26n=1`, "");
+        siteIs("https://pay.example.org/%C3%A9t%C3%A9", "https://pay.example.org/\u00e9t\u00e9", "");
+    });
+
+    it("does not read a text made to be long, and passes over a long run of punctuation", () => {
         warns(")".repeat(200_000), "https://docs.example.org/", "docs.example.org");
+        warns(`a.co/${"\u2026".repeat(1990)}x`, "https://a.co/z", "a.co/z");
+        warns(`docs.example.org${"\u2026".repeat(800)}`, "https://docs.example.org/", "docs.example.org");
+        warns(`a.co/${".".repeat(1900)}x`, "https://a.co/z", "a.co/z");
+        siteIs(`docs.example.org/a${")".repeat(1900)}`, "https://docs.example.org/a", "docs.example.org");
     });
 });
 

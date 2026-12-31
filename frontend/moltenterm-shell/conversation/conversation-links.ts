@@ -67,22 +67,33 @@ const NameRegex =
 
 const DotSegmentRegex = /[/\\](?:\.|%2e){1,2}(?=[/\\?#]|$)/i;
 
-const TrailingPunctuationRegex = /[.,;:!?'"»”’)\]}>]+$/;
+const Punctuation = ".,;:!?'\"»”’)]}>";
+
+// Read back from the end, a character at a time: a pattern that ends on $ tries again from every character of a long run.
+function withoutPunctuation(text: string): string {
+    let end = text.length;
+    while (end > 0 && Punctuation.includes(text[end - 1])) {
+        end--;
+    }
+    return text.slice(0, end);
+}
+
+// Drawn as a full stop, whatever the script they come from. The text's and the address's are read the same way.
+const DotRegex =
+    /(?<=[\x21-\x7e])[\u00b7\u06d4\u0701\u0702\u1427\u16eb\u2022\u2027\u2219\u22c5\u2e30\u2e31\u2e33\u3002\u30fb\ua4f8\ua78f](?=[\p{L}\p{N}])/gu;
 
 // What draws nothing, by its Unicode property: a list of them always lacks one.
 const UnseenRegex = /[\p{Default_Ignorable_Code_Point}\p{Cf}]|(?![\t-\r])\p{Cc}/gu;
 
 // The marks left once each letter is composed with its own: they are drawn over a letter, or not at all.
 function withoutMarks(text: string): string {
-    return text.normalize("NFKC").replace(/\p{M}/gu, "");
+    return text.normalize("NFKC").replace(/\p{M}/gu, "").replace(DotRegex, ".");
 }
 
 // The text as it is compared: without the characters nobody sees, and with the letters that only are another drawing of a
 // plain one (full-width, the ideographic full stop) read as the address parser reads them.
 function comparable(text: string): string {
-    return withoutMarks(text.replace(UnseenRegex, ""))
-        .replace(/(?<=[\x21-\x7e])\u3002(?=[\x21-\x7e])/g, ".")
-        .trim();
+    return withoutMarks(text.replace(UnseenRegex, "")).trim();
 }
 
 function isKnownEnding(ending: string): boolean {
@@ -194,14 +205,21 @@ function schemeOf(url: URL): string {
     return url.protocol.slice(0, -1);
 }
 
+// An encoded character that would mean something bare stays encoded: "to=alice%26n=1" is not "to=alice&n=1".
+const EncodedMeaningRegex = /%(2[3-6bcf]|3[abdf]|40)/gi;
+
 function readable(path: string): string {
     let text = path;
     try {
-        text = decodeURIComponent(path);
+        text = decodeURIComponent(path.replace(EncodedMeaningRegex, (_, hex) => `%25${hex.toUpperCase()}`));
     } catch {
         // a percent sign that encodes nothing: compared as it is
     }
-    return withoutMarks(text).replace(/\/$/, "");
+    // A full-width "&" would become a plain one below.
+    const kept = text.replace(/\P{ASCII}/gu, (ch) =>
+        /[;/?:@&=+$,#%]/.test(ch.normalize("NFKC")) ? encodeURIComponent(ch) : ch
+    );
+    return withoutMarks(kept).replace(/\/$/, "");
 }
 
 function pathOf(url: URL): string {
@@ -255,17 +273,27 @@ function checkedSite(named: NamedSite, url: URL): NamedSite {
     if (matchSite(named, url) !== "other") {
         return named;
     }
-    const trimmed = { ...named, path: named.path.replace(TrailingPunctuationRegex, "") };
+    const trimmed = { ...named, path: withoutPunctuation(named.path) };
     return trimmed.path === named.path || matchSite(trimmed, url) === "other" ? null : trimmed;
 }
 
 const WordStartRegex = /[\s([{<"'`«“‘]/;
 
-// A name with an ending that is a site's too (notion.so, main.rs) is a file only when the text writes what a site's name
-// never has, a folder before it or the line the address points at, and the address is that file's.
+function isForge(url: URL): boolean {
+    return url.protocol === "https:" && Forges.has(url.host);
+}
+
+// On a forge a bare name is enough, but for the endings that are more often a site's or an app's: notion.so, cash.app.
+function isForgeFile(host: string): boolean {
+    const ending = host.slice(host.lastIndexOf(".") + 1);
+    return FileEndings.has(ending) && ending !== "so" && ending !== "app";
+}
+
+// A name with an ending that is a site's too (notion.so, main.rs) is a file only when the text writes a folder before it, or
+// on a forge the line the address points at, and the address is that file's.
 function namesFileOf(text: string, named: NamedSite, url: URL): boolean {
     const ending = named.host.slice(named.host.lastIndexOf(".") + 1);
-    const anchor = named.path.replace(TrailingPunctuationRegex, "");
+    const anchor = withoutPunctuation(named.path);
     if (named.scheme !== "" || !FileEndings.has(ending) || (anchor !== "" && anchor !== url.hash)) {
         return false;
     }
@@ -280,7 +308,10 @@ function namesFileOf(text: string, named: NamedSite, url: URL): boolean {
     const line = /^#L(\d+)/.exec(url.hash)?.[1];
     // "notion.so:443" is how a site is written, whatever line the address points at.
     const hasLine = named.port !== "" && named.port === line && !["80", "443"].includes(named.port);
-    if (named.port !== "" ? !hasLine : folder === "") {
+    if (named.port !== "" && !hasLine) {
+        return false;
+    }
+    if (folder === "" && !(hasLine && isForge(url) && isForgeFile(named.host))) {
         return false;
     }
     return readable(url.pathname).toLowerCase().endsWith(`/${folder.toLowerCase()}${named.host}`);
@@ -401,8 +432,7 @@ function numbersDisagree(numbers: NamedNumber[], page: ForgePage): boolean {
 // when the text names no site, but for a last name that is a file's or the repository's.
 function endsForgePath(text: string, url: URL): boolean {
     if (
-        url.protocol !== "https:" ||
-        !Forges.has(url.host) ||
+        !isForge(url) ||
         !/^(?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+$/u.test(text) ||
         !readable(url.pathname).endsWith(`/${text}`)
     ) {
@@ -419,7 +449,7 @@ function endsForgePath(text: string, url: URL): boolean {
         named.host === last.toLowerCase() &&
         !named.host.startsWith("www.") &&
         endsAsSite(named.host) &&
-        (isRepository || FileEndings.has(named.host.slice(named.host.lastIndexOf(".") + 1)))
+        (isRepository || isForgeFile(named.host))
     );
 }
 
@@ -435,6 +465,10 @@ function decideAddress(label: string, address: string, project: LinkProject): Li
         return warning;
     }
     const text = comparable(label);
+    // Again once normalised, which makes three full stops of an ellipsis.
+    if (text.length > MaxLabelLength) {
+        return warning;
+    }
     if (text === "") {
         return { form: "site", url: opens, site: shownAddress(opens) };
     }
@@ -496,8 +530,8 @@ export function fileTargetOf(href: string): FileTarget {
     let line: number;
     let col: number;
     const anchored = /^L(\d{1,7})(?:C(\d{1,7}))?(?:-|$)/.exec(hash);
-    const suffixed = /^(.*[./].*?):(\d{1,7})(?::(\d{1,7}))?$/.exec(path);
-    if (suffixed != null) {
+    const suffixed = /^(.*?):(\d{1,7})(?::(\d{1,7}))?$/.exec(path);
+    if (suffixed != null && /[./]/.test(suffixed[1])) {
         path = suffixed[1];
         line = Number(suffixed[2]);
         col = suffixed[3] == null ? undefined : Number(suffixed[3]);

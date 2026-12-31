@@ -52,6 +52,13 @@ function thingTip(
         .join("\n");
 }
 
+const MaxTipAddress = 400;
+
+// A tip taller than the window loses its first lines, where the site is: a very long address loses its end instead.
+function tipAddress(url: string): string {
+    return url.length > MaxTipAddress ? `${url.slice(0, MaxTipAddress)}…` : url;
+}
+
 function fileTip(t: TFunction, target: FileTarget): string {
     const where =
         target.line == null
@@ -129,11 +136,11 @@ function FormView({ form, label, shown, onLink }: { form: LinkForm; label: strin
         case "page":
             return (
                 <>
-                    {form.before === "" ? <Raw text={label} /> : form.before}
+                    {form.before === "" ? <Raw text={label} /> : copyText(form.before).text}
                     <LinkMark
                         kind="page"
                         label={t("conversation.link.page", { path: form.name })}
-                        tip={`${form.url}\n${t("conversation.link.opensPage")}`}
+                        tip={`${tipAddress(form.url)}\n${t("conversation.link.opensPage")}`}
                         href={form.url}
                         onOpen={onLink != null ? () => onLink(form.url) : undefined}
                         data-testid="conversation-link"
@@ -165,7 +172,7 @@ function FormView({ form, label, shown, onLink }: { form: LinkForm; label: strin
     );
     if (onLink == null) {
         return (
-            <span className="mt-conv-md-link" data-testid="conversation-link" data-tip={form.url}>
+            <span className="mt-conv-md-link" data-testid="conversation-link" data-tip={tipAddress(form.url)}>
                 {body}
             </span>
         );
@@ -175,7 +182,7 @@ function FormView({ form, label, shown, onLink }: { form: LinkForm; label: strin
             className="mt-conv-md-link"
             data-clickable=""
             data-testid="conversation-link"
-            data-tip={form.url}
+            data-tip={tipAddress(form.url)}
             href={form.url}
             rel="noreferrer noopener"
             onClick={(e) => {
