@@ -149,6 +149,8 @@ export type BatchItem = BatchPr & {
     status?: number;
     // count: the review threads still open when the plan held the merge for them (code threadsopen).
     count?: number;
+    // mergecommit: the branch GitHub cannot rebase holds a merge commit (reason cannotrebase, #3188).
+    mergecommit?: boolean;
     byyou?: boolean;
     head?: string;
     rebases?: number;
@@ -648,11 +650,10 @@ export function batchReasonText(item: BatchItem, base: string): string {
     if (item.reason === "linearchanged" && (item.names ?? []).includes("merges")) {
         return t("reviews.batch.why.linearmerges", vars);
     }
-    if (item.reason === "cannotrebase" && item.fork) {
-        return t("reviews.batch.why.cannotrebaseFork", vars);
-    }
-    if (item.reason === "cannotrebase" && (item.names ?? []).length > 0 && item.names.every((m) => m === "rebase")) {
-        return t("reviews.batch.why.cannotrebaseOnly", vars);
+    if (item.reason === "cannotrebase") {
+        const cause = item.mergecommit ? "cannotrebase" : "cannotreplay";
+        const only = (item.names ?? []).length > 0 && item.names.every((m) => m === "rebase");
+        return t(`reviews.batch.why.${cause}${item.fork ? "Fork" : only ? "Only" : ""}`, vars);
     }
     if (item.reason === "unavailable") {
         return item.status

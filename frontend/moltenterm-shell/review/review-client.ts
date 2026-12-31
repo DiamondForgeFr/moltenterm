@@ -248,8 +248,10 @@ export type ReviewMergePlan = {
     methodrefused?: ReviewMergeMethod;
     // A release pull request (#2562): a merge commit by default, any other method asks for confirmation.
     release?: ReviewReleasePr;
-    // GitHub cannot rebase the branch, a merge commit in it (#2946): a rebase merge would be refused.
+    // GitHub cannot rebase the branch (#2946): a rebase merge would be refused. mergecommit: the branch holds a merge commit,
+    // which is why; without it, its commits cannot be replayed on the base (#3188).
     cannotrebase?: boolean;
+    mergecommit?: boolean;
     // The open PRs the branch is built on (#2953), as the Reviews forecast found them: merging alone is refused.
     stacked?: ReviewStackedPr[];
     checks: ReviewMergeCheck[];
@@ -297,6 +299,8 @@ export type ReviewMergeRecord = {
     minutes?: number;
     // status: GitHub's HTTP status when it did not answer (code unavailable, #1871).
     status?: number;
+    // mergecommit: the branch GitHub refused to rebase holds a merge commit (code cannotrebase, #3188).
+    mergecommit?: boolean;
     // The English text of records made before #672.
     message?: string;
     updated?: boolean;
@@ -741,6 +745,8 @@ export function askReviewRebase(
         mergedpr?: number;
         // unstack: the closed PR the branch was built on (#2953); only the PR's own commits are rebased.
         unstack?: number;
+        // cannotrebase: no conflict, GitHub refuses to rebase the PR (#3188).
+        cannotrebase?: boolean;
     } & AgentStart
 ): Promise<ReviewRestartResult> {
     return call(RebaseCommand, req, RestartTimeoutMs);
@@ -763,7 +769,7 @@ export type InvestigateCheck = {
 // The blockers a row read (#1020), as InvestigateRequest in pkg/molten/review/investigate.go names them.
 export type InvestigateBlockers = {
     checks?: InvestigateCheck[];
-    merge?: "behind" | "conflicts";
+    merge?: "behind" | "conflicts" | "cannotrebase";
     changesrequested?: boolean;
     noreport?: boolean;
     localseen?: boolean;
@@ -805,6 +811,7 @@ export function askReviewFinish(
         url?: string;
         ticket?: number;
         conflicts?: boolean;
+        cannotrebase?: boolean;
         failedchecks?: string[];
         changesrequested?: boolean;
         noreport?: boolean;

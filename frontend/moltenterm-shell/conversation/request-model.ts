@@ -64,6 +64,7 @@ export type RequestMarkKind = (typeof RequestMarkKinds)[number];
 export const RequestLeftKinds = [
     "checks",
     "conflicts",
+    "cannotrebase",
     "behind",
     "changes",
     "draft",

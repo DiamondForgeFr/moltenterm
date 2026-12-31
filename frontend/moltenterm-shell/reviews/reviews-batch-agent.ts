@@ -10,7 +10,7 @@ import type { AgentStatesData } from "../agent-state-model";
 import { shownNumber } from "../agent-work-model";
 import { phrase, Phrase } from "../i18n/phrase";
 import { batchActive, BatchItem, BatchItemState, batchMissingChecks, BatchRun } from "./reviews-batch-model";
-import type { ReviewPr } from "./reviews-model";
+import { needsRebase, type ReviewPr } from "./reviews-model";
 import { AgentBarFacts, panelFacts } from "./reviews-upcoming-model";
 
 // The steps where the queue works on its current PR. Waiting its turn, set aside on a failing check or out of the
@@ -29,7 +29,7 @@ export function batchWorkItem(run: BatchRun, pr: ReviewPr): BatchItem {
         return null;
     }
     const hasAgent = !!(run.blockid || run.agentname);
-    if (!hasAgent && item.state !== "rebasing" && pr.merge !== "conflicts") {
+    if (!hasAgent && item.state !== "rebasing" && !needsRebase(pr)) {
         return null;
     }
     return item;

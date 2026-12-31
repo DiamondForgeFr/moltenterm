@@ -16,7 +16,7 @@ const RunningStates: ReviewMergeState[] = ["checking", "updating", "waitingci", 
 // must match mergeErrorPrefix and MergeErr… in pkg/molten/review/merge.go
 const MergeErrorRe = /molten-review-merge:(running|stale|old|blocked|confirm|nomerge|method|cannotrebase)/;
 
-// rebaseRefused (#2946): the method picked is a rebase, and GitHub cannot rebase the branch (a merge commit in it). The
+// rebaseRefused (#2946): the method picked is a rebase, and GitHub cannot rebase the branch. The
 // sheet then offers another method; Merge waits for one.
 export function rebaseRefused(plan: ReviewMergePlan, method?: ReviewMergeMethod): boolean {
     return !!plan?.cannotrebase && !plan.queue && chosenMethod(plan, method) === "rebase";
@@ -171,7 +171,9 @@ export function mergeDisabledReason(
         );
     }
     if (rebaseRefused(plan, method)) {
-        return t("review.validate.cannotRebase", { base: plan.baseref });
+        return t(plan.mergecommit ? "review.validate.cannotRebase" : "review.validate.cannotReplay", {
+            base: plan.baseref,
+        });
     }
     if (needsConfirmation(plan, method) && !override) {
         return t("review.merge.confirmWarnings");

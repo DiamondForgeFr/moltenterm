@@ -25,6 +25,7 @@ const Checks: ReviewMergeCheck[] = [
     { id: "comments", state: "warn", code: "unpublished", count: 2 },
     { id: "restart", state: "warn", code: "inflight" },
     { id: "rebase", state: "info", code: "mergecommit", base: "develop" },
+    { id: "rebase", state: "info", code: "cannotreplay", base: "develop" },
     { id: "stacked", state: "fail", code: "stacked", names: ["2939"], base: "develop" },
     { id: "review", state: "fail", code: "changes" },
     { id: "threads", state: "fail", code: "threadsopen", count: 1 },

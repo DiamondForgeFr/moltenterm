@@ -10,7 +10,7 @@ import { phrase, type Phrase } from "../i18n/phrase";
 import { duration } from "../time-format";
 import { batchStatePhrase } from "./reviews-batch-agent";
 import type { CardInput, CardStateKind } from "./reviews-card-model";
-import { checkNames, checksOf, type ReviewCheck } from "./reviews-model";
+import { checkNames, checksOf, rebaseReason, type ReviewCheck } from "./reviews-model";
 import { type AgentBarFacts } from "./reviews-upcoming-model";
 import { holdingFix, securityFixStatePhrase } from "./security-card-model";
 
@@ -129,7 +129,7 @@ function idleWhy(input: CardInput, kind: CardStateKind, who: StatusWho, now: num
         case "interrupted":
             return phrase("reviews.card.status.why.interrupted", { name: who.taskName });
         case "conflicts":
-            return phrase("reviews.card.status.why.conflicts", { base: pr.base });
+            return phrase(`reviews.card.status.why.${rebaseReason(pr) || "conflicts"}`, { base: pr.base });
         case "security-alert":
             return ciEndedWhy(input, now, false);
         case "failing":

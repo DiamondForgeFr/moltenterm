@@ -322,9 +322,11 @@ export abstract class ReviewTabModel implements ViewModel {
             assistedReview: () => this.askAssistedReview(),
             showFile: async (path) => this.showFileOfWindow(path),
             rebase: {
-                ask: async () => {
+                ask: async (refused) => {
                     const row = this.listPrOfWindow();
-                    return row == null ? null : ReviewsModel.getInstance().askRebase(this.pr().dir, row.pr, row.repo);
+                    return row == null
+                        ? null
+                        : ReviewsModel.getInstance().rebaseGestureOf(this.pr().dir, row.pr, row.repo).ask(refused);
                 },
                 asked: () => {
                     const row = this.listPrOfWindow();

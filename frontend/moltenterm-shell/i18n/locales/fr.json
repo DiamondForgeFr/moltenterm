@@ -2261,6 +2261,7 @@
                 "checks": "La vérification {name} échoue.",
                 "checksUnnamed": "Une vérification échoue.",
                 "conflicts": "La branche est en conflit avec {name}.",
+                "cannotrebase": "GitHub ne peut pas rejouer les commits de la branche sur {name}.",
                 "behind": "La branche est en retard sur {name}.",
                 "changes": "La revue demande des changements.",
                 "draft": "La pull request est encore un brouillon.",
@@ -10473,6 +10474,7 @@
             },
             "left": {
                 "conflicts": "des conflits avec {base} restent",
+                "cannotrebase": "GitHub ne peut toujours pas rejouer ses commits sur {base}",
                 "ci": "la CI est toujours rouge",
                 "changes": "des changements sont toujours demandés",
                 "report": "pas encore de rapport de test",
@@ -10774,6 +10776,9 @@
                 "stacked": "Elle est construite sur #{names}, qui n'a pas été fusionnée : elle ne peut pas être fusionnée avant.",
                 "cannotrebaseFork": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase, et elle vit dans un fork, où l'agent ne peut pas pousser : rien n'a été fusionné. Fusionnez-la avec une autre méthode, ou demandez à son auteur de la rebaser en ligne droite.",
                 "cannotrebaseOnly": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase, la seule méthode que ce dépôt autorise : rien n'a été fusionné. Faites-la rebaser en ligne droite par l'agent.",
+                "cannotreplay": "GitHub ne peut pas rejouer ses commits sur {base}, il ne peut donc pas la fusionner par rebase\u00a0: rien n'a été fusionné. Faites-la rebaser sur {base} par l'agent, ou fusionnez-la avec une autre méthode.",
+                "cannotreplayFork": "GitHub ne peut pas rejouer ses commits sur {base}, il ne peut donc pas la fusionner par rebase, et elle vit dans un fork, où l'agent ne peut pas pousser\u00a0: rien n'a été fusionné. Fusionnez-la avec une autre méthode, ou demandez à son auteur de la rebaser sur {base}.",
+                "cannotreplayOnly": "GitHub ne peut pas rejouer ses commits sur {base}, il ne peut donc pas la fusionner par rebase, la seule méthode que ce dépôt autorise\u00a0: rien n'a été fusionné. Faites-la rebaser sur {base} par l'agent.",
                 "linearchanged": "La ligne droite de l'agent ne contient pas exactement ce que contenait la branche (un changement fait dans le commit de fusion, ou un correctif ajouté par l'agent) : rien n'a été fusionné. Relisez la branche poussée, puis validez-la de nouveau.",
                 "linearmerges": "Le push de l'agent contient encore un commit de fusion : rien n'a été fusionné. Relisez la branche poussée, puis validez-la de nouveau.",
                 "fork": "Sa branche vit dans un fork, où l'agent ne peut pas pousser : rien n'a été fusionné. Demandez à son auteur de la rebaser, ou fusionnez-la sur GitHub.",
@@ -10853,7 +10858,7 @@
             "stop": {
                 "mergefailed": "GitHub a refusé la fusion : rien n'a été fusionné.",
                 "refused": {
-                    "cannotrebase": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase : rien n'a été fusionné.",
+                    "cannotrebase": "GitHub ne peut pas rejouer ses commits sur {base}, il ne peut donc pas la fusionner par rebase : rien n'a été fusionné.",
                     "conflict": "GitHub indique que la branche ne fusionne plus proprement dans {base} : rien n'a été fusionné.",
                     "checks": "GitHub exige des checks qui ne sont pas passés sur ce commit : rien n'a été fusionné.",
                     "review": "GitHub exige l'approbation d'une autre personne : rien n'a été fusionné.",
@@ -10871,7 +10876,7 @@
                 "rebase": "Rebaser",
                 "rebaseTitle": "Demander à l'agent de rebaser #{number} sur {base}",
                 "linear": "Rebaser avec l'agent",
-                "linearTitle": "L'agent de la file rebase #{number} en ligne droite sur {base}, sans le commit de fusion, le pousse avec bail, et #{number} reprend sa place dans la file une fois ses checks passés",
+                "linearTitle": "L'agent de la file rebase #{number} en ligne droite sur {base}, avec ses seuls commits, le pousse avec bail, et #{number} reprend sa place dans la file une fois ses checks passés",
                 "method": "Fusionner avec une autre méthode",
                 "methodTitle": "Ouvrir la feuille de validation de #{number} pour la fusionner avec un commit de fusion ou un squash, selon ce que le dépôt autorise",
                 "stackedClosed": "Elle est construite sur #{names}, fermée sans fusion : fusionnée telle quelle, elle amènerait les commits de #{names} dans {base}.",
@@ -11036,6 +11041,7 @@
                 "puts": "Met {prs} en conflit",
                 "rebaseAfter": "Rebase après {prs}",
                 "after": "Après {prs}, qu'elle mettrait en conflit",
+                "cannotRebase": "GitHub ne peut pas rejouer ses commits sur {base}\u00a0: rebase quel que soit l'ordre",
                 "conflictsBase": "Déjà en conflit avec {base} : rebase quel que soit l'ordre",
                 "outside": "Hors de l'ordre : déjà en conflit avec {base}",
                 "missing": "Pas encore prévue",
@@ -11099,6 +11105,10 @@
                 "waiting": {
                     "one": "{prs} attend : la raison est sur sa carte",
                     "other": "{prs} attendent : la raison est sur leur carte"
+                },
+                "refused": {
+                    "one": "{prs} hors file\u00a0: GitHub ne peut pas rejouer ses commits sur {base}",
+                    "other": "{prs} hors file\u00a0: GitHub ne peut pas rejouer leurs commits sur {base}"
                 },
                 "outside": {
                     "one": "{prs} hors file : déjà en conflit avec {base}",
@@ -11242,6 +11252,8 @@
             "behind": "en retard sur {base} : GitHub la met à jour",
             "behindTitle": "En retard sur {base} : GitHub la rebase sur {base} à la fusion, puis la CI tourne à nouveau.",
             "conflicts": "conflits avec {base}",
+            "cannotrebase": "rebase nécessaire",
+            "cannotrebaseTitle": "Rebase nécessaire\u00a0: GitHub ne peut pas rejouer ses commits sur {base}.",
             "conflictsTitle": "Conflits avec {base} : la branche doit être rebasée avant de pouvoir être fusionnée.",
             "blocked": "bloquée",
             "blockedTitle": "GitHub bloque la fusion : une vérification ou une revue obligatoire manque.",
@@ -11256,6 +11268,7 @@
                 "failed": "{names} en échec",
                 "pending": "vérifications encore en cours : {names}",
                 "conflicts": "conflits avec {base}",
+                "cannotrebase": "rebase nécessaire\u00a0: GitHub ne peut pas rejouer ses commits sur {base}",
                 "review": "une revue approuvée est requise",
                 "changes": "des modifications ont été demandées",
                 "rule": "une règle de branche (vérification ou revue requise) n'est pas remplie"
@@ -11371,6 +11384,7 @@
                 "failed": "« Analyser et résoudre » n'a pas pu être demandé : {message}",
                 "blocker": {
                     "behind": "en retard sur {base} : rebase",
+                    "cannotrebase": "GitHub ne peut pas rejouer ses commits sur {base}\u00a0: rebase",
                     "conflicts": "en conflit avec {base} : rebase",
                     "remote": "CI en échec : {names}",
                     "local": "CI locale en échec : {names}",
@@ -11513,6 +11527,7 @@
                 },
                 "interrupted": "Travail interrompu",
                 "conflicts": "Conflits avec {base}",
+                "cannotrebase": "Rebase nécessaire\u00a0: GitHub ne peut pas rejouer ses commits sur {base}",
                 "fixWaits": "En attente du correctif {fix}",
                 "fixWaitsNoRef": "En attente du correctif de sécurité",
                 "fixMerge": "Correctif de sécurité · à fusionner d'abord",
@@ -11547,6 +11562,7 @@
             },
             "why": {
                 "conflicts": "conflits avec {base}",
+                "cannotrebase": "GitHub ne peut pas rejouer ses commits sur {base}",
                 "ciFailing": "CI en échec : {names}",
                 "board": "colonne {status}",
                 "recentCommit": "un commit vient d'arriver",
@@ -11651,6 +11667,7 @@
                 "noReport": "sans rapport de test",
                 "noReportTitle": "Pas encore de commentaire de rapport de test sur cette pull request. L'agent en publie un une fois le changement testé. Rien n'est bloqué sans lui : c'est une information, pas un problème.",
                 "conflicts": "conflits avec {base}",
+                "cannotrebase": "GitHub ne peut pas rejouer ses commits sur {base}",
                 "behind": "en retard sur {base}, GitHub la mettra à jour",
                 "changes": "modifications demandées",
                 "unpublished": "{count} commentaires non publiés",
@@ -11692,6 +11709,7 @@
                     "agentFinish": "{name} s'est arrêté avant de la marquer prête",
                     "interrupted": "la tâche de {name} s'est arrêtée avant la fin",
                     "conflicts": "conflits avec {base}",
+                    "cannotrebase": "la branche doit être rebasée",
                     "changes": "modifications demandées",
                     "threadsOpen": "une conversation de revue est encore ouverte",
                     "threadsUnread": "les conversations de revue n’ont pas pu être lues",
@@ -12748,6 +12766,7 @@
                     "one": "1 commentaire écrit ici n'est pas publié : il reste ici, non publié.",
                     "other": "{count} commentaires écrits ici ne sont pas publiés : ils restent ici, non publiés."
                 },
+                "cannotreplay": "GitHub ne peut pas rejouer ses commits sur {base}, il ne peut donc pas la fusionner par rebase. Faites-la rebaser sur {base} par l'agent (Rebaser avec l'agent), ou choisissez une autre méthode ci-dessous si le dépôt en autorise une.",
                 "mergecommit": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase. Choisissez un commit de fusion ou un squash ci-dessous, ou faites-la rebaser en ligne droite sur {base} par l'agent (Rebaser avec l'agent, dans le panneau Intégration).",
                 "inflight": "Une reprise du travail a été envoyée sur ce head et rien n'a été poussé depuis : un agent y travaille peut-être encore.",
                 "stacked": "Construite sur la {prs}, encore ouverte : fusionnée seule, elle amènerait les commits de la {prs} dans {base}."
@@ -12812,6 +12831,7 @@
                 "cifailed": "La CI a échoué sur le head mis à jour ({names}) : rien n'a été fusionné.",
                 "conflict": "La branche mise à jour est en conflit avec sa base : rien n'a été fusionné.",
                 "basemoved": "La base a encore bougé pendant la CI : rien n'a été fusionné. Validez à nouveau.",
+                "cannotreplay": "GitHub ne peut pas rejouer ses commits sur {base}, il ne peut donc pas la fusionner par rebase\u00a0: rien n'a été fusionné. Faites-la rebaser sur {base} par l'agent, ou validez de nouveau pour choisir une autre méthode si le dépôt en autorise une.",
                 "rebasedblocked": "GitHub bloque la fusion du head mis à jour : une vérification ou une revue obligatoire manque. Rien n'a été fusionné.",
                 "cannotrebase": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase : rien n'a été fusionné. Validez de nouveau pour choisir un commit de fusion ou un squash, ou faites-la rebaser en ligne droite sur {base} par l'agent.",
                 "state": {
@@ -12830,7 +12850,7 @@
                 "blocked": "Le plan ne permet pas la fusion : revérifiez.",
                 "confirm": "Confirmez les avertissements pour fusionner quand même.",
                 "nomerge": "Aucune fusion de cette pull request n'est en cours.",
-                "cannotrebase": "GitHub ne peut pas fusionner cette branche par rebase (elle contient un commit de fusion) : choisissez un commit de fusion ou un squash.",
+                "cannotrebase": "GitHub ne peut pas rejouer les commits de cette branche sur sa base, il ne peut donc pas la fusionner par rebase : faites-la rebaser par l'agent, ou choisissez une autre méthode si le dépôt en autorise une.",
                 "method": "Cette méthode de fusion n'est plus autorisée pour ce dépôt : validez à nouveau."
             },
             "loss": {
@@ -13077,6 +13097,7 @@
                 "repair": "Ce sync-back a été fusionné avec {method}, pas un commit de fusion : le commit de release ne fait pas partie de l'historique de {base}, et les branches ont divergé. Pour réparer, ouvrez une nouvelle pull request de sync-back (molten release sync-back) et fusionnez-la avec un commit de fusion."
             },
             "greenOnly": "Les checks tournent encore, et « Valider seulement une fois la CI verte » est activé (Réglages › Agents › Revue de code).",
+            "cannotReplay": "GitHub ne peut pas rejouer les commits de cette branche sur {base}, il ne peut donc pas la fusionner par rebase\u00a0: faites-la rebaser sur {base} par l'agent, ou choisissez une autre méthode si le dépôt en autorise une.",
             "cannotRebase": "GitHub ne peut pas fusionner cette branche par rebase (elle contient un commit de fusion) : choisissez un commit de fusion ou un squash, ou faites-la rebaser en ligne droite sur {base} par l'agent.",
             "queued": "Validée, dans la file de fusion de {base} : {place}.",
             "stacked": {
@@ -14535,6 +14556,7 @@
                         "heldchanges": "un relecteur a demandé des changements",
                         "heldthreads": "des fils de relecture sont encore ouverts",
                         "heldunread": "GitHub n'a pas répondu sur ses fils de relecture",
+                        "cannotreplay": "GitHub ne peut pas rejouer ses commits sur {base}, il ne peut donc pas la fusionner par rebase",
                         "cannotrebase": "sa branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase",
                         "stacked": "elle est construite sur #{names}, qui n'a pas été fusionnée",
                         "linearmerges": "la ligne droite de l'agent contient encore un commit de fusion",
