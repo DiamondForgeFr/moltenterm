@@ -152,6 +152,7 @@ describe("the question", () => {
         try {
             buttons.length = 0;
             expect(draw(Losing)).toMatch(new RegExp(`<pre class="[^"]*select-text[^"]*">${Command}</pre>`));
+            expect(draw(Losing)).toContain("copy this command before you cancel, then start Olivia again");
             const copy = buttons.find((b) => b["data-testid"] === "molten-resume-copy");
             expect(copy["aria-label"]).toBe("Copy the command");
             copy.onClick();

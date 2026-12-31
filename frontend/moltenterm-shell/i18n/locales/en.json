@@ -10160,7 +10160,7 @@
         "resume": {
             "title": "Resume {agent}?",
             "body": "It ran in this terminal when you closed it. MoltenTerm resumes its conversation with this command:",
-            "note": "To keep its options, cancel, then type this command with them in the terminal.",
+            "note": "To keep its options, copy this command before you cancel, then start {agent} again in the terminal with it and its options.",
             "start": "Resume {agent}"
         }
     },

@@ -164,7 +164,7 @@ export function ResumeAgentDialog({
                 <pre className="m-0 whitespace-pre-wrap break-all select-text">{agent.command}</pre>
                 <CopyCommand command={agent.command} />
             </div>
-            <p className="text-muted">{t("reopen.resume.note")}</p>
+            <p className="text-muted">{t("reopen.resume.note", { agent: name })}</p>
         </DialogFrame>
     );
 }

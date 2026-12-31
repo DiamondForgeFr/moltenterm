@@ -49,5 +49,5 @@ func resumeOf(run molten.AgentRunInfo, known func(blockId string, agent string) 
 // StartReopenAgents lets the reopen stack read the agents, and notes the options of those that run; wavesrv calls it once.
 func StartReopenAgents() {
 	reopen.SetAgentResume(AgentResume)
-	go makeOptionNotes().loop()
+	go defaultOptionNotes.loop()
 }

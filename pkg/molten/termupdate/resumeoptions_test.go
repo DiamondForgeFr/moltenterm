@@ -243,3 +243,38 @@ func TestASecondRunNeverPassesForTheFirst(t *testing.T) {
 		})
 	}
 }
+
+func TestANoteIsCurrentOnlyForTheLastRun(t *testing.T) {
+	f := makeOptionNotesFixture(t)
+	current := func(what string, want bool) {
+		t.Helper()
+		if got := f.notes.current(f.blockId); got != want {
+			t.Fatalf("%s: current %v", what, got)
+		}
+	}
+	current("no run since the launch", true)
+	f.start(200, "claude")
+	current("a run not noted yet", false)
+	f.pass(1)
+	f.exit()
+	current("noted, then gone", true)
+	f.start(0)
+	current("a second run", false)
+	f.pass(1)
+	current("a second run whose process is not found yet", false)
+	f.pass(1)
+	current("noted as unread", true)
+}
+
+// A terminal deleted without its close event is still among the runs: it is not tried again at each pass.
+func TestADeletedTerminalIsNotNotedForEver(t *testing.T) {
+	f := makeOptionNotesFixture(t)
+	f.start(200, "claude")
+	if err := wstore.DBDelete(context.Background(), waveobj.OType_Block, f.blockId); err != nil {
+		t.Fatal(err)
+	}
+	f.pass(3)
+	if f.saves != 1 {
+		t.Fatalf("tried %d times", f.saves)
+	}
+}

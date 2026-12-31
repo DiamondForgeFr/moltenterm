@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
@@ -40,6 +41,8 @@ func TestAGoneLeadTellsTheOptionsItsResumeLoses(t *testing.T) {
 		cwd     string
 		options any
 		guessed bool
+		// runs: an agent ran there since, whose options are not noted yet.
+		runs bool
 	}
 	for name, tc := range map[string]struct {
 		terminals []terminal
@@ -54,6 +57,7 @@ func TestAGoneLeadTellsTheOptionsItsResumeLoses(t *testing.T) {
 		// A lead resumed once: its first terminal keeps the name too.
 		"Felix":  {[]terminal{{cwd: project, options: none}, {cwd: project, options: limited}}, unread},
 		"Gaston": {[]terminal{{cwd: project, options: none, guessed: true}}, unread},
+		"Hugo":   {[]terminal{{cwd: project, options: none, runs: true}}, unread},
 	} {
 		sure := map[string]bool{}
 		for i, term := range tc.terminals {
@@ -63,6 +67,10 @@ func TestAGoneLeadTellsTheOptionsItsResumeLoses(t *testing.T) {
 			}
 			id := name + string(rune('0'+i))
 			sure[id] = !term.guessed
+			if term.runs {
+				t.Cleanup(func() { attention.ForgetBlock(id) })
+				attention.ScanTerminalOutput(id, []byte("\x1b]16162;C;{\"cmd64\":\"Y2xhdWRl\"}\x07\x1b]16162;D;{\"exitcode\":0}\x07"))
+			}
 			if err := wstore.DBInsert(ctx, &waveobj.Block{OID: id, Meta: meta}); err != nil {
 				t.Fatal(err)
 			}
