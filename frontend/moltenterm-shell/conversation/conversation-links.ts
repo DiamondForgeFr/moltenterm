@@ -89,7 +89,13 @@ function isKnownEnding(ending: string): boolean {
     return parse(`a.${ending}`).isIcann === true;
 }
 
-function endsAsSite(host: string): boolean {
+// "github.com." is github.com, written to its root.
+function withoutRoot(host: string): string {
+    return host.replace(/\.$/, "");
+}
+
+function endsAsSite(name: string): boolean {
+    const host = withoutRoot(name);
     const ending = host.slice(host.lastIndexOf(".") + 1).toLowerCase();
     if (/^\d+$/.test(ending)) {
         return false;
@@ -111,7 +117,8 @@ function endsAsSite(host: string): boolean {
 type NamedSite = { scheme: string; host: string; port: string; path: string; start: number; end: number };
 
 function isSite(named: NamedSite, text: string): boolean {
-    const { scheme, host, port, path } = named;
+    const { scheme, port, path } = named;
+    const host = withoutRoot(named.host);
     if (scheme !== "" || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
         return true;
     }
@@ -132,11 +139,11 @@ function withoutTail(name: string): string {
     return dot < 0 || cut <= 0 || /^(xn--|\d+[-_])/i.test(ending) ? name : name.slice(0, dot + 1 + cut);
 }
 
-// The sites a text names, all of them the one that opens; null when it names another one. The text is read name by name, and
-// the only words passed over are the ones checked against the address: what follows a name that is no site is read too.
-function sitesIn(text: string, url: URL): NamedSite[] {
-    const found: NamedSite[] = [];
+// The next site a text names from a place on, its end being the end of its name; null when there is none. The only reading of
+// a site there is. What follows a name that is no site is read too: nothing is passed over here.
+function nextSite(text: string, from: number): NamedSite {
     const names = new RegExp(NameRegex);
+    names.lastIndex = from;
     for (let match = names.exec(text); match != null; match = names.exec(text)) {
         const [whole, scheme = "", written] = match;
         const name = scheme === "" ? withoutTail(written) : written;
@@ -145,19 +152,32 @@ function sitesIn(text: string, url: URL): NamedSite[] {
         const start = match.index;
         const nameEnd = start + whole.indexOf(written, scheme === "" ? 0 : scheme.length + 3) + name.length;
         // A full stop after a site's name ends a sentence; one before a path or a port is part of the host.
-        const host = port === "" && path === "" ? name.replace(/\.$/, "") : name;
+        const host = port === "" && path === "" ? withoutRoot(name) : name;
         const named = { scheme: scheme.toLowerCase(), host: host.toLowerCase(), port, path, start, end: nameEnd };
+        if (isSite(named, text)) {
+            return named;
+        }
         names.lastIndex = nameEnd;
-        if (!isSite(named, text) || namesFileOf(text, named, url)) {
+    }
+    return null;
+}
+
+// The sites a text names, all of them the one that opens; null when it names another one. The only words passed over are the
+// ones checked against the address.
+function sitesIn(text: string, url: URL): NamedSite[] {
+    const found: NamedSite[] = [];
+    let from = 0;
+    for (let named = nextSite(text, from); named != null; named = nextSite(text, from)) {
+        from = named.end;
+        if (namesFileOf(text, named, url)) {
             continue;
         }
         const checked = checkedSite(named, url);
         if (checked == null) {
             return null;
         }
-        checked.end = nameEnd + (port === "" ? 0 : port.length + 1) + checked.path.length;
-        names.lastIndex = checked.end;
-        found.push(checked);
+        from = named.end + (named.port === "" ? 0 : named.port.length + 1) + checked.path.length;
+        found.push({ ...checked, end: from });
     }
     return found;
 }
@@ -378,15 +398,28 @@ function numbersDisagree(numbers: NamedNumber[], page: ForgePage): boolean {
 
 // "README.md" or "socketio/socket.io" on a forge: the whole text is the end of the address's path. An agent writes them all
 // day, and a warning seen every day is no longer read. Only on a forge itself, whose name shows beside the text, and only
-// the last name may read as a site: "gitlab.com/acme" is an address, wherever it is a folder.
+// when the text names no site, but for a last name that is a file's or the repository's.
 function endsForgePath(text: string, url: URL): boolean {
-    const names = text.split("/");
+    if (
+        url.protocol !== "https:" ||
+        !Forges.has(url.host) ||
+        !/^(?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+$/u.test(text) ||
+        !readable(url.pathname).endsWith(`/${text}`)
+    ) {
+        return false;
+    }
+    const named = nextSite(text, 0);
+    if (named == null) {
+        return true;
+    }
+    const last = text.slice(text.lastIndexOf("/") + 1);
+    const isRepository = /^[\w.-]+\/[\w.-]+$/.test(text) && readable(url.pathname) === `/${text}`;
     return (
-        url.protocol === "https:" &&
-        Forges.has(url.host) &&
-        names.every((name) => /^[\p{L}\p{N}_.-]+$/u.test(name)) &&
-        names.slice(0, -1).every((name) => !name.includes(".") || !endsAsSite(name)) &&
-        readable(url.pathname).endsWith(`/${text}`)
+        named.start === text.length - last.length &&
+        named.host === last.toLowerCase() &&
+        !named.host.startsWith("www.") &&
+        endsAsSite(named.host) &&
+        (isRepository || FileEndings.has(named.host.slice(named.host.lastIndexOf(".") + 1)))
     );
 }
 
