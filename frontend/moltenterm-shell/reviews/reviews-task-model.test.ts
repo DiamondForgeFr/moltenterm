@@ -143,6 +143,7 @@ describe("Check the agents (#954 AC8)", () => {
     it("reads what is left from the list's facts", () => {
         expect(prLeft(red)).toEqual({
             conflicts: false,
+            cannotRebase: false,
             ciRed: true,
             failedChecks: ["build"],
             changesRequested: false,
