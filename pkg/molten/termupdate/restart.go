@@ -123,8 +123,11 @@ func (u *Updater) careful(blockId string, agent string, name string, session com
 	}
 	run, found := u.env.AgentRun(blockId)
 	// Without hooks of this run's own, a turn that shows nothing looks idle, and the Escape that comes before the exit would
-	// stop it: only the transcript can then tell that the agent rests. One not written yet holds no turn.
-	precise := hooksTellTheState(u.inputState(blockId), run, found && run.Running)
+	// stop it: only the transcript can then tell that the agent rests. One not written yet holds no turn. A Codex whose hooks
+	// reported is no better known: they are trusted one by one, so they may have told nothing of a turn's start, and what
+	// proves it busy (agentBusy) finds nothing while its session file is not known to be its own (#3104). That file records
+	// the start and the end of each turn.
+	precise := agent != molten.AgentIdCodex && hooksTellTheState(u.inputState(blockId), run, found && run.Running)
 	if !precise && rest != companion.RestAtRest && rest != companion.RestNone {
 		rtn.Message = fmt.Sprintf("MoltenTerm cannot tell whether %s has finished its turn, so it does not restart it: the turn would stop. Try again once it has.", name)
 		rtn.MessageText = uimsg.Make("termupdate.restart.unsettled", "agent", name)

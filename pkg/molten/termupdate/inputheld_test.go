@@ -57,8 +57,11 @@ func (h *heldTerm) write(kind string, turn string) {
 	h.r.Advance(100 * time.Millisecond)
 	at := h.r.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	line := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":%q,"turn_id":%q}}`, at, kind, turn)
-	if kind == "session_meta" {
+	switch kind {
+	case "session_meta":
 		line = fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"id":%q,"cwd":"/tmp/demo"}}`, at, heldThread)
+	case "item_completed":
+		line = fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"item_completed","turn_id":%q,"item":{"type":"Plan","id":"plan-1","text":"# Demo plan"}}}`, at, turn)
 	}
 	f, err := os.OpenFile(h.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -121,6 +124,19 @@ var heldPaths = []struct {
 	}},
 	{"restart", func(h *heldTerm) (bool, string) {
 		out := h.u.RestartAgent(context.Background(), AgentRestartRequest{BlockId: "b1", Agent: molten.AgentIdCodex})
+		return out.Status == StatusAgentBusy, InputReasonWorking
+	}},
+	// The companion's Context block (#3041).
+	{"compact", func(h *heldTerm) (bool, string) {
+		out := h.ask(agentcontinuity.ActionCompact, true)
+		return out.Result == InputRefused, out.Reason
+	}},
+	{"start over", func(h *heldTerm) (bool, string) {
+		out := h.ask(agentcontinuity.ActionClear, true)
+		return out.Result == InputRefused, out.Reason
+	}},
+	{"careful restart", func(h *heldTerm) (bool, string) {
+		out := h.restartCarefully()
 		return out.Status == StatusAgentBusy, InputReasonWorking
 	}},
 }
