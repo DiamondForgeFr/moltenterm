@@ -150,6 +150,9 @@ type AgentInputState struct {
 	Own     bool
 	Known   bool
 	Precise bool
+	// ImageDoubt: Known is false only for an image number the agent drew that nobody waited for, this one the highest (#3194);
+	// 0: for none. The session's transcript may tell that it is an older message's (settleImages).
+	ImageDoubt int
 	// Shell: the watch saw the prompt's shell mode open ("!" first) and no key leave it; ShellKnown: it followed the mode
 	// since a key that settles it, so a shell mode it did not see open is ruled out (#3094, shellmode.go).
 	Shell      bool

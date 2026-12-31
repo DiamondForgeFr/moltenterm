@@ -59,22 +59,38 @@ var sessionPasteNumbers = makePasteNumbers()
 // that cannot be told: ErrImagesReading when ctx ended before the whole transcript was read, another error for a transcript
 // that is not Claude Code's, not known for certain or unreadable. A transcript the agent has not written yet holds none.
 func ConversationImageMax(ctx context.Context, blockId string) (int, error) {
+	path, err := imageTranscript(blockId)
+	if err != nil || path == "" {
+		return 0, err
+	}
+	return sessionPasteNumbers.highest(ctx, path)
+}
+
+// ConversationImageProgress is how much of that transcript was read, and its size then, in bytes: what the log of a refused
+// message tells. Zeros when none was read.
+func ConversationImageProgress(blockId string) (read int64, total int64) {
+	path, err := imageTranscript(blockId)
+	if err != nil || path == "" {
+		return 0, 0
+	}
+	return sessionPasteNumbers.progress(path)
+}
+
+// imageTranscript is the transcript of the agent running in a block, "" for one it has not written yet.
+func imageTranscript(blockId string) (string, error) {
 	agent, path, ok := LinkedSession(blockId)
 	if !ok || path == "" {
-		return 0, errImagesUnknown
+		return "", errImagesUnknown
 	}
 	adapter, isClaude := AdapterFor(agent).(*ClaudeAdapter)
 	if !isClaude {
-		return 0, errImagesUnknown
+		return "", errImagesUnknown
 	}
 	resolved, pending, err := ValidateReportedSessionPath(adapter, path)
-	if err != nil {
-		return 0, err
+	if err != nil || pending {
+		return "", err
 	}
-	if pending {
-		return 0, nil
-	}
-	return sessionPasteNumbers.highest(ctx, resolved)
+	return resolved, nil
 }
 
 // pasteNumbers remembers, for each transcript, the highest number read and how far it was read.
@@ -131,6 +147,30 @@ func (c *pasteNumbers) dropOldestLocked() {
 		}
 	}
 	delete(c.files, oldest)
+}
+
+func (c *pasteNumbers) known(path string) *imageNumberFile {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.files[path]
+}
+
+// progress never waits: a transcript another call reads at this moment tells nothing.
+func (c *pasteNumbers) progress(path string) (read int64, total int64) {
+	f := c.known(path)
+	if f == nil {
+		return 0, 0
+	}
+	select {
+	case f.turn <- struct{}{}:
+	default:
+		return 0, 0
+	}
+	defer func() { <-f.turn }()
+	if f.info == nil {
+		return 0, 0
+	}
+	return f.offset, f.info.Size()
 }
 
 func (c *pasteNumbers) highest(ctx context.Context, path string) (int, error) {

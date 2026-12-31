@@ -136,6 +136,7 @@ func TestAPlaceholderDrawnInManySmallChunksCounts(t *testing.T) {
 		"three chunks":          {"[Im", "age ", "#12]"},
 		"a style split":         {"[Image #12\x1b[0", "m]"},
 		"a style split earlier": {"x [Im", "age\x1b[", "1m #12", "\x1b[22m]"},
+		"a wrap split":          {"[Image\r", "\n  #1", "2]"},
 	} {
 		w := placeholderWatch()
 		pw := w.watchPlaceholders("b1", 10)
@@ -172,6 +173,15 @@ func TestACursorMoveBetweenTwoPlacesIsNotPartOfAPlaceholder(t *testing.T) {
 		"one column, bare":         {"[Image\x1b[C#3]", 1},
 		"colours":                  {"\x1b[1m[Image\x1b[0m\x1b[38;5;214m #3\x1b[0m]", 1},
 		"a title":                  {"[Image\x1b]0;a title\x07 #3]", 1},
+		// #3194: the agent wraps a line at the space.
+		"the end of a line":                     {"[Image\r\n#3]", 1},
+		"the end of a line, the next indented":  {"[Image \x1b[0m\r\n\x1b[2m  #3]", 1},
+		"the rest of the line erased, then cut": {"[Image\x1b[K\r\n  #3]", 1},
+		"a wrap and a move to another place":    {"[Image\r\n\x1b[7;4H#3]", 0},
+		"two lines between":                     {"[Image\r\n\r\n#3]", 0},
+		"a line feed alone":                     {"[Image\n#3]", 0},
+		"cut inside the number":                 {"[Image #1\r\n3]", 0},
+		"another text on the next line":         {"[Image\r\n> #3]", 0},
 	} {
 		w := placeholderWatch()
 		pw := w.watchPlaceholders("b1", 0)

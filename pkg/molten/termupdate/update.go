@@ -148,6 +148,10 @@ type Env struct {
 	ImagePath    func(blockId string, id string) (string, bool)
 	ImageMax     func(ctx context.Context, blockId string) (int, error)
 	Placeholders Placeholders
+	// ImageProgress: the bytes of the transcript ImageMax read, and its size then; nil: not known. Logf writes the line of a
+	// refused message (sendtrace.go); nil: the log.
+	ImageProgress func(blockId string) (read int64, total int64)
+	Logf          func(format string, args ...any)
 	// SessionCommands: the commands and skills the agent's session has, read for the folder it runs in (never typed from
 	// the window's word); nil: only the commands the view knows (inlineCommands, menuCommands).
 	SessionCommands func(agent string, cwd string) []SlashCommand

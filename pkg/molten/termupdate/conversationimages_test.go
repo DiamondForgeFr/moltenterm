@@ -56,7 +56,8 @@ func (fx *imageFixture) updater(tweak ...func(env *Env)) *Updater {
 			return path, ok
 		}
 		env.ImageMax = func(context.Context, string) (int, error) { return fx.highest, nil }
-		env.Placeholders = Placeholders{Floor: fx.watch.placeholderFloor, Watch: fx.watch.watchPlaceholders, Unknown: fx.watch.promptUnknown}
+		env.Placeholders = Placeholders{Floor: fx.watch.placeholderFloor, Watch: fx.watch.watchPlaceholders, Unknown: fx.watch.promptUnknown,
+			Held: fx.watch.placeholdersHeld, Drawn: fx.watch.drawnPlaceholders}
 	}
 	return convUpdater(fx.f, append([]func(env *Env){base}, tweak...)...)
 }

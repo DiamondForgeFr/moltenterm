@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -238,6 +239,16 @@ func convRefusal(r AgentInputResult, typed bool) ConversationResult {
 }
 
 func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest) ConversationResult {
+	began := u.env.Now()
+	trace := makeSendTrace(req)
+	res := u.typeMessage(ctx, req, trace)
+	if res.Result != InputSent {
+		u.logRefused(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
+	}
+	return res
+}
+
+func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trace *sendTrace) ConversationResult {
 	blockId := req.BlockId
 	text, lead := placeImages(cleanMessage(req.Text), len(req.Images))
 	if text == "" && len(req.Images) == 0 {
@@ -258,10 +269,12 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		return convRefusal(refusedBusy(), false)
 	}
 	defer u.end(blockId)
+	trace.step = stepTerminal
 	st, out := u.inspect(ctx, blockId)
 	if out != nil {
 		return convRefusal(u.unreadable(blockId, out), false)
 	}
+	trace.agent = st.agent.Agent
 	if st.adapter == nil {
 		if st.busy != "" {
 			return convRefusal(refusedNotForeground(st.busy, molten.AgentDisplayName(req.Agent)), false)
@@ -334,11 +347,17 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		in := u.inputState(blockId)
 		run, found := u.agentRun(blockId)
 		running := found && run.Running
+		trace.gated, trace.prompt, trace.state, trace.byHook = true, in, "", false
+		trace.rest, trace.request, trace.queueing = "", false, queues()
+		if running {
+			trace.state, trace.byHook = run.State, run.StateByHook
+		}
 		if running && req.RunStarted != 0 && run.Started != req.RunStarted {
 			return refuse(refused(InputReasonOtherRun, uimsg.Make("termupdate.conversation.otherrun", "agent", name),
 				fmt.Sprintf("This is not the run of %s the message was written for: nothing was typed.", name)))
 		}
 		precise := hooksTellTheState(in, run, running)
+		trace.precise = precise
 		if running {
 			switch run.State {
 			case molten.AgentStateWaiting:
@@ -357,12 +376,14 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		// transcript is the only sign there is.
 		if !(running && run.State == molten.AgentStateWorking) {
 			rest := u.rest(blockId)
+			trace.rest = rest
 			if rest == companion.RestPending || (!precise && rest != companion.RestAtRest) {
 				return refuse(refused(InputReasonUnsettled, uimsg.Make("termupdate.line.unsettled", "agent", name),
 					fmt.Sprintf("%s's state is not known yet: nothing was typed.", name)))
 			}
 		}
 		if u.env.RequestInFlight(blockId) {
+			trace.request = true
 			r := refused(InputReasonRequestPending, uimsg.Make("termupdate.conversation.requestpending", "agent", name),
 				fmt.Sprintf("%s may be asking for permission in its terminal: answer it there first. Enter was not pressed.", name))
 			r.Offer = OfferGoto
@@ -384,11 +405,15 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		}
 		return nil
 	}
+	trace.step = stepGate
 	if r := gate(false); r != nil {
 		return *r
 	}
+	trace.step = stepPrompt
+	unsettled := u.settleImages(ctx, blockId, trace)
 	working := u.agentWorking(blockId)
 	in := u.inputState(blockId)
+	trace.prompt = in
 	humanDraft := func(r AgentInputResult) ConversationResult {
 		r.Offer = OfferGoto
 		return convRefusal(base(r), false)
@@ -396,6 +421,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	// The keys that empty the prompt, read once with the facts they rest on. Only Codex has a prompt that no key empties
 	// safely: its Ctrl+C closes it when the prompt is empty (#3152).
 	restored, restoredForeign := u.restoredText(blockId, in)
+	trace.restored = restored
 	clearKeys, clearable := clearLineKeys(agent, in, restored, !working)
 	shellMaybe := agent == molten.AgentIdCodex && (in.Shell || !in.ShellKnown)
 	clear := false
@@ -442,6 +468,10 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		if u.freshRun(blockId, in) {
 			break
 		}
+		if len(paths) > 0 && in.ImageDoubt > 0 && errors.Is(unsettled, companion.ErrImagesReading) {
+			// The numbers drawn may all be older messages': sending again goes on with the read that tells.
+			return convRefusal(base(baseRefusal(name, unsettled)), false)
+		}
 		r := refused(InputReasonUnknownPrompt, uimsg.Make("termupdate.line.unknownprompt", "agent", name),
 			fmt.Sprintf("%s's prompt may hold text MoltenTerm did not see: nothing was typed.", name))
 		if !working {
@@ -463,7 +493,8 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		if late := gate(typed); late != nil {
 			return late
 		}
-		if u.inputState(blockId).Foreign {
+		if now := u.inputState(blockId); now.Foreign {
+			trace.prompt = now
 			r := refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
 				fmt.Sprintf("Text was typed in %s's terminal while the message was on its way: nothing more was pressed.", name))
 			r.Offer = OfferGoto
@@ -494,6 +525,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		return nil
 	}
 	if clear {
+		trace.step = stepClear
 		// The one way to empty a prompt (#3094, shellmode.go): the keys that empty it whole, then those that leave the shell
 		// mode a "!" opened, which Claude Code's Ctrl+C keeps. The agent is at rest here: a clear is never made while it works.
 		for _, k := range clearKeys {
@@ -505,6 +537,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	// Read again after the clear: the prompt is empty, and the shell mode is what the keys left of it. Text from the view is
 	// never submitted into the shell mode (#3094): makePromptEntry gives the keys that leave it, or refuses. A clear sent
 	// them already, so they go only on a prompt that was known empty.
+	trace.step = stepShell
 	if len(paths) > 0 {
 		// The text follows the images' placeholders, a space apart.
 		text = " " + text
@@ -528,7 +561,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	if len(paths) > 0 {
 		drawn, r := u.typeImages(imageTyping{
 			ctx: ctx, blockId: blockId, name: name, paths: paths, key: key, stillClear: stillClear,
-			wrap: base, agent: agent,
+			wrap: base, agent: agent, trace: trace,
 		})
 		if r != nil {
 			return imagesLeft(*r)
@@ -557,11 +590,13 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	}
 	hasText := strings.TrimSpace(text) != ""
 	if hasText {
+		trace.step = stepText
 		if r := key(inPrompt, typedText); r != nil {
 			return leave(r, false)
 		}
 	}
 	// Taken before the key: the agent's record of the message is dated by the key, not by the pause after it.
+	trace.step = stepEnter
 	enterAt := u.env.Now().UnixMilli()
 	if r := key(true, "\r"); r != nil {
 		return leave(r, hasText)

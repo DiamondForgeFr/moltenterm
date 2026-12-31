@@ -127,22 +127,47 @@ func (u *Updater) imageRefusal(blockId string, ids []string) ([]string, *AgentIn
 // read, the highest number the watch saw drawn stands in, if it heard the run from its start (a number it did not hear may be
 // higher): then no placeholder can be told from an older one (errNoImageBase). A transcript the time ran out on is neither:
 // companion.ErrImagesReading, and the next send goes on with it.
-func (u *Updater) placeholderBase(ctx context.Context, blockId string) (int, error) {
+func (u *Updater) placeholderBase(ctx context.Context, blockId string, trace *sendTrace) (int, error) {
 	if u.env.Placeholders.Watch == nil || u.env.Placeholders.Floor == nil {
 		return 0, errNoImageBase
 	}
-	transcript, err := 0, errNoImageBase
-	if u.env.ImageMax != nil {
-		transcript, err = u.env.ImageMax(ctx, blockId)
-	}
+	transcript, err := u.transcriptImages(ctx, blockId, trace)
 	if errors.Is(err, companion.ErrImagesReading) {
 		return 0, err
 	}
 	floor, known := u.env.Placeholders.Floor(blockId, transcript, err == nil)
+	trace.floor, trace.floored = floor, true
 	if !known {
 		return 0, errNoImageBase
 	}
 	return floor, nil
+}
+
+// transcriptImages is the highest image number the session's transcript holds, which the watch is told of: a number drawn at or
+// below it from now on is an older message's.
+func (u *Updater) transcriptImages(ctx context.Context, blockId string, trace *sendTrace) (int, error) {
+	if u.env.ImageMax == nil {
+		return 0, errNoImageBase
+	}
+	highest, err := u.env.ImageMax(ctx, blockId)
+	trace.baseRead(highest, err)
+	if err == nil && u.env.Placeholders.Held != nil {
+		u.env.Placeholders.Held(blockId, highest)
+	}
+	return highest, err
+}
+
+// settleImages asks the transcript about the image numbers the agent drew with no paste waiting for them (#3194): a resumed,
+// resized or scrolled session shows its older messages again, and their numbers are no content of the prompt. Only a prompt
+// known in every other way is asked about: nothing here makes one known. The error is why the doubt stays.
+func (u *Updater) settleImages(ctx context.Context, blockId string, trace *sendTrace) error {
+	if u.inputState(blockId).ImageDoubt == 0 {
+		return nil
+	}
+	readCtx, cancel := baseContext(ctx)
+	defer cancel()
+	_, err := u.transcriptImages(readCtx, blockId, trace)
+	return err
 }
 
 // baseContext bounds the read of the session's transcript: imageBaseBudget, and never the time that one image and what
@@ -205,6 +230,7 @@ type imageTyping struct {
 	key                  func(typed bool, data string) *ConversationResult
 	stillClear           func(typed bool) *ConversationResult
 	wrap                 func(AgentInputResult) AgentInputResult
+	trace                *sendTrace
 }
 
 // typeImages pastes each image's path into the prompt and waits for the agent to turn it into its placeholder, one after the
@@ -217,8 +243,9 @@ type imageTyping struct {
 // placeholder for a path it has not yet read. The prompt is then recorded as not known, and a later message needs the writer's
 // "clear and send" before it types anything.
 func (u *Updater) typeImages(t imageTyping) (numbers []int, rtn *ConversationResult) {
+	t.trace.step = stepBase
 	baseCtx, cancel := baseContext(t.ctx)
-	floor, err := u.placeholderBase(baseCtx, t.blockId)
+	floor, err := u.placeholderBase(baseCtx, t.blockId, t.trace)
 	cancel()
 	if err != nil {
 		res := convRefusal(t.wrap(baseRefusal(t.name, err)), false)
@@ -226,6 +253,7 @@ func (u *Updater) typeImages(t imageTyping) (numbers []int, rtn *ConversationRes
 	}
 	watch := u.env.Placeholders.Watch(t.blockId, floor)
 	defer watch.Release()
+	t.trace.watch = watch.Look
 	pasted := false
 	defer func() {
 		if pasted && rtn != nil {
@@ -234,6 +262,7 @@ func (u *Updater) typeImages(t imageTyping) (numbers []int, rtn *ConversationRes
 	}()
 	end := u.imagesEnd(t.ctx)
 	for i, path := range t.paths {
+		t.trace.step, t.trace.image = stepImage, i+1
 		typed := i > 0
 		if typed {
 			if !u.env.Now().Before(end) {

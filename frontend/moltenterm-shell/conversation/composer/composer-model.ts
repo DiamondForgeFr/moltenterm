@@ -433,6 +433,10 @@ export class ComposerModel {
         this.write(this.noticeAtom, { ...notice, id: this.noticeSequence });
     }
 
+    private sayNotSent(reason: string, localKey: string, run: string) {
+        this.say({ reason, message: "Nothing was sent.", localKey, offer: "", typed: false, pasted: false, run });
+    }
+
     dismissNotice() {
         this.write(this.noticeAtom, null);
     }
@@ -496,13 +500,15 @@ export class ComposerModel {
             return;
         }
         // "Clear and send" answers an offer that was made for this agent's prompt: once the agent is another, or the offer is gone,
-        // it sends nothing and the writer reads the field again.
+        // it sends nothing, and says so (#3194).
         if (clear && this.read(this.shownNoticeAtom)?.offer !== "clear") {
-            this.write(this.noticeAtom, null);
+            this.sayNotSent("cleargone", "conversation.composer.clearGone", facts.run);
             return;
         }
-        // An image still being kept would leave the message behind: the message waits for it.
+        // An image still being kept would leave the message behind: the message waits for it. The send button is held then, but
+        // Enter and the offers of a notice are not.
         if (this.attach.keeping()) {
+            this.sayNotSent("imagekeeping", "conversation.composer.imageKeeping", facts.run);
             return;
         }
         const text = this.read(this.draftAtom).trim();
