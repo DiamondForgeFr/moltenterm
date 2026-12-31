@@ -734,7 +734,7 @@ function seedPlace() {
         version: 1,
         meta: {
             view: "term",
-            "cmd:cwd": cwd,
+            "cmd:cwd": PlaceStates[PlaceFixture]?.dir ?? cwd,
             ...(PlaceStates[PlaceFixture]?.linked != null ? { [WorktreeMetaKey]: cwd } : {}),
         } as MetaType,
     } as Block);
