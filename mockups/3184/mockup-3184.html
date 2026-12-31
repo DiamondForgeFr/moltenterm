@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#3184 Les 5 dernières étapes</title>
+<style>
+:root{
+  --s0:#141210;--s1:#1a1815;--t1:#f2ede6;--t2:#c3bbb1;--t3:#a0968b;--l2:rgba(242,237,230,.14);
+  --action:#ff7c0d;--run:#ffb547;--ok:#4cc38a;--draft:#8e8780;--bad:#ff8a9a;--badline:#ee4f6b;--veil:#fff;--sink:#000;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+html[data-theme=light]{
+  --s0:#efeae3;--s1:#f8f5f0;--t1:#1f1a15;--t2:#4d453d;--t3:#6b6158;--l2:rgba(31,26,21,.16);
+  --run:#b86e00;--ok:#1e7f52;--draft:#77706a;--bad:#b42e4a;--badline:#b42e4a;--veil:#1f1a15;--sink:#b5aca2;
+}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--s0);color:var(--t1);font:13px/1.55 "IBM Plex Sans",Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:left}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--action) 65%,transparent);outline-offset:-2px}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Outils de la maquette, hors de l'app */
+.lab{flex:none;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 16px;border-bottom:1px dashed var(--l2);font-size:12px;color:var(--t3)}
+.lab div{display:flex;flex-wrap:wrap;gap:2px;align-items:center}
+.lab b{color:var(--t2);font-weight:500;margin-right:4px}
+.lab button{padding:3px 8px;border-radius:4px}
+.lab button[aria-pressed=true]{background:color-mix(in srgb,var(--veil) 10%,transparent);color:var(--t1)}
+.why{flex:none;margin:0;padding:8px 16px;font-size:12px;color:var(--t3);border-bottom:1px dashed var(--l2)}
+
+/* La conversation, aux mesures de l'app */
+.pane{flex:1;min-height:0;overflow:auto;width:100%;margin:0 auto;padding:28px 20px 60px;background:var(--s1);overflow-anchor:none}
+.pane.narrow{max-width:430px;border-inline:1px solid var(--l2)}
+.col{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.me{margin-left:auto;max-width:82%;padding:9px 14px;border-radius:8px;background:color-mix(in srgb,var(--veil) 8%,transparent);font-size:15px;line-height:1.6}
+.ai{font-size:15px;line-height:1.65}
+.ai p{margin:0 0 10px}
+.work{display:flex;flex-direction:column;gap:2px}
+.line{display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;min-height:34px;padding:0 8px 0 6px;border-radius:4px;color:var(--t2);font-size:13px}
+button.line:hover{background:color-mix(in srgb,var(--veil) 6%,transparent)}
+.head{min-height:28px;color:var(--t3);font-size:12px;font-weight:500;gap:6px}
+.steps{list-style:none;margin:0;padding:0}
+.step{--rail:var(--l2);position:relative}
+.step.done,.step.before{--rail:color-mix(in srgb,var(--ok) 55%,transparent)}
+.step::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:2px;background:linear-gradient(to bottom,var(--rail) 0 11px,transparent 11px 23px,var(--rail) 23px)}
+.steps>.step:first-child::before{top:23px;background:var(--rail)}
+.steps>.step:last-child::before{bottom:auto;height:11px;background:var(--rail)}
+.mark{width:12px;height:12px;flex:none;display:grid;place-items:center}
+.ring{width:12px;height:12px;border:2px solid var(--draft);border-radius:50%}
+.done .ring{border-color:var(--ok)}
+.fail{width:10px;height:10px;border-radius:50%;background:var(--badline)}
+.title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.title span{color:var(--t3);font:12px var(--mono)}
+.todo .title{color:var(--t3)}
+.meta{flex:none;display:inline-flex;align-items:center;gap:10px;color:var(--t3);font-size:12px;font-variant-numeric:tabular-nums}
+.plus{color:var(--ok);font-family:var(--mono)}.minus{color:var(--bad);font-family:var(--mono)}
+.doing .line{width:100%;background:color-mix(in srgb,var(--run) 9%,transparent);color:var(--t1);font-weight:500}
+.doing .title{flex:1 1 auto}.doing .meta{font-weight:400}
+.detail{margin:0 0 0 28px;padding:0 0 12px;color:var(--t2)}
+.detail pre{margin:0;padding:8px 12px;border-radius:4px;background:color-mix(in srgb,var(--sink) 25%,transparent);font:12px/1.6 var(--mono);overflow-x:auto}
+
+/* La ligne des étapes d'avant : trois points sur le fil, là où il y a des étapes cachées */
+.before .line{color:var(--t3);font-size:12px}
+.before .line:hover{color:var(--t1)}
+.dots{display:flex;flex-direction:column;gap:2px;align-items:center}
+.dots i{width:2px;height:2px;border-radius:50%;background:var(--ok)}
+.before .n{font-weight:500}
+.before .bad{color:var(--bad)}
+.dom{display:inline-flex;gap:2px;align-items:flex-end;height:11px}
+.dom i{width:2px;height:10px;background:var(--run);border-radius:1px;transform-origin:bottom;animation:fall 1.2s infinite}
+.dom i:nth-child(2){animation-delay:.15s}.dom i:nth-child(3){animation-delay:.3s}
+@keyframes fall{0%,50%,100%{transform:rotate(0)}25%{transform:rotate(28deg)}}
+@media (prefers-reduced-motion:reduce){.dom i{animation:none}}
+</style>
+</head>
+<body>
+<div class="lab">
+  <div id="cases"><b>Cas</b>
+    <button data-case="done">Terminé, 30 étapes</button><button data-case="live">En cours</button><button data-case="plan">Avec un plan</button><button data-case="short">6 étapes</button>
+  </div>
+  <div id="states"><b>Liste</b>
+    <button data-state="0">Repliée</button><button data-state="1">5 dernières</button><button data-state="2">Tout</button>
+  </div>
+  <div id="views"><b>Vue</b>
+    <button data-narrow="0">Large</button><button data-narrow="1">Étroite</button><button id="theme">Clair / sombre</button>
+  </div>
+</div>
+<p class="why" id="why"></p>
+<main class="pane" id="pane"><div class="col" id="col"></div></main>
+<script>
+const Shown = 5;
+const cmd = (what, secs, extra = {}) => ({ label: "Commande", what, secs, ...extra });
+const say = (label, secs, extra = {}) => ({ label, secs, ...extra });
+const thirty = [
+  say("Je lis la demande et le ticket", 4), cmd("git status", 0), cmd("git fetch origin", 1), cmd("git worktree list", 0),
+  { label: "Lecture", what: "src/cart/total.ts", secs: 0 }, { label: "Lecture", what: "src/cart/total.test.ts", secs: 0 },
+  say("Le total oublie la remise", 6), { label: "Modification", what: "src/cart/total.ts", secs: 1, add: 12, del: 4 },
+  { label: "Modification", what: "src/cart/total.test.ts", secs: 1, add: 31, del: 2 }, cmd("npm test -- cart", 9, { fail: true }),
+  say("Un arrondi manquait", 5), { label: "Modification", what: "src/cart/total.ts", secs: 1, add: 3, del: 1 }, cmd("npm test -- cart", 8),
+  { label: "Lecture", what: "src/cart/view.tsx", secs: 0 }, { label: "Lecture", what: "src/cart/view.css", secs: 0 },
+  { label: "Modification", what: "src/cart/view.tsx", secs: 1, add: 9, del: 6 }, cmd("npm run lint", 7), cmd("npm run types", 11),
+  { label: "Recherche", what: "formatPrice", secs: 0 }, { label: "Modification", what: "src/price.ts", secs: 1, add: 2, del: 2 },
+  cmd("npm test", 42), cmd("git diff --stat", 0), cmd("git add src", 0), cmd("git commit -F message.txt", 2), cmd("git log -1", 0),
+  cmd("git push origin fix/12-total", 3), cmd("gh pr create --draft --body-file corps.md", 2), say("La PR est ouverte", 1),
+  cmd("gh pr checks 14 --watch", 95), cmd("gh pr view 14 --json state", 1),
+];
+const planned = [
+  "Lire les écrans du panier", "Écrire le test de la remise", "Corriger le total", "Corriger l'arrondi", "Mettre à jour l'écran",
+  "Relire les prix affichés", "Passer le contrôle du style", "Lancer tous les tests", "Écrire la description de la PR", "Ouvrir la PR",
+].map((label, i) => ({ label, secs: 8 + i * 3, state: i < 7 ? "done" : i === 7 ? "doing" : "todo" }));
+const next = [
+  { label: "Lecture", what: "README.md", secs: 1 }, cmd("npm test -- price", 7), { label: "Modification", what: "src/price.ts", secs: 1, add: 5, del: 1 },
+  cmd("npm run lint", 6), say("Je vérifie l'écran", 4), cmd("npm run build", 21),
+];
+const Why = {
+  done: "Le compteur replie ou rouvre la liste. La ligne « 25 étapes avant » montre tout, et la même ligne revient aux 5 dernières. Cliquez aussi sur une étape pour son détail.",
+  live: "Une étape arrive toutes les 3 secondes : la plus ancienne passe dans la ligne du dessus. Si vous dépliez le détail d'une étape, elle reste en place tant que vous la lisez.",
+  plan: "Quand l'agent suit un plan, les 5 comptent l'étape en cours et les faites. Les étapes à venir restent affichées comme aujourd'hui.",
+  short: "Cacher une seule étape prendrait autant de place que la montrer : la liste s'affiche entière jusqu'à 6 étapes.",
+};
+let view = "done", state = 1, live = [], opened = new Set(), tick = 0;
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const time = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+const many = (n, one, other) => `${n} ${n > 1 ? other : one}`;
+const chev = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${{ right: "m9 6 6 6-6 6", down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6" }[d]}"/></svg>`;
+const counts = (add, del) => (add ? `<span class="plus">+${add}</span>` : "") + (del ? `<span class="minus">−${del}</span>` : "");
+const stateOf = (s) => s.state ?? "done";
+
+function steps() {
+  if (view === "plan") return planned;
+  if (view === "short") return thirty.slice(0, 6);
+  if (view === "live") return live;
+  return thirty;
+}
+function stepHtml(s, i) {
+  const st = stateOf(s), open = opened.has(i);
+  const mark = st === "doing" ? '<span class="dom"><i></i><i></i><i></i></span>' : s.fail ? '<span class="fail" role="img" aria-label="Échec"></span>' : '<span class="ring"></span>';
+  return `<li class="step ${st}"><button class="line" data-step="${i}" aria-expanded="${open}"><span class="mark">${mark}</span>
+    <span class="title">${esc(s.label)}${s.what ? ` <span>${esc(s.what)}</span>` : ""}</span>
+    <span class="meta">${counts(s.add, s.del)}${st === "todo" ? "" : `<span>${time(s.secs)}</span>`}${chev(open ? "down" : "right")}</span></button>
+    ${open ? `<div class="detail"><pre>${esc(s.what ?? s.label)}\nLe détail de l'étape, comme aujourd'hui.</pre></div>` : ""}</li>`;
+}
+function draw() {
+  const all = steps(), began = all.filter((s) => stateOf(s) !== "todo").length;
+  let from = began > Shown + 1 ? began - Shown : 0;
+  if (view === "live") for (const i of opened) if (i < from) from = i;
+  const hidden = all.slice(0, from), sum = (k) => hidden.reduce((n, s) => n + (s[k] ?? 0), 0), fails = hidden.filter((s) => s.fail).length;
+  const before = from === 0 ? "" : `<li class="step before"><button class="line" id="before" aria-expanded="${state === 2}">
+    <span class="mark"><span class="dots"><i></i><i></i><i></i></span></span>
+    ${state === 2 ? `<span class="n">Ne montrer que les ${Shown} dernières</span>${chev("up")}`
+      : `<span class="n">${many(from, "étape avant", "étapes avant")}</span><span class="meta">${counts(sum("add"), sum("del"))}${fails ? `<span class="bad">${many(fails, "échec", "échecs")}</span>` : ""}<span>${time(sum("secs"))}</span>${chev("right")}</span>`}</button></li>`;
+  const head = view === "plan" ? `${planned.filter((s) => s.state === "done").length} étapes faites sur ${planned.length}` : many(all.length, "étape", "étapes");
+  const list = state === 0 ? "" : `<ol class="steps">${before}${all.map((s, i) => (state === 1 && i < from ? "" : stepHtml(s, i))).join("")}</ol>`;
+  const over = view === "done" || view === "short";
+  col.innerHTML = `<div class="me">Le total du panier est faux quand il y a une remise, tu peux corriger ?</div>
+    <section class="work"><button class="line head" id="head" aria-expanded="${state > 0}">${head} ${chev(state > 0 ? "down" : "right")}</button>${list}</section>
+    ${over ? '<div class="ai"><p>C\'est corrigé : la remise compte maintenant dans le total, et l\'arrondi se fait une seule fois, à la fin.</p><p>Tous les tests passent. La PR est ouverte en brouillon.</p></div>' : ""}`;
+  why.textContent = Why[view];
+  const press = (id, on) => document.querySelectorAll(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", String(on(b))));
+  press("cases", (b) => b.dataset.case === view);
+  press("states", (b) => Number(b.dataset.state) === state);
+  press("views", (b) => b.dataset.narrow != null && (b.dataset.narrow === "1") === pane.classList.contains("narrow"));
+}
+let lastOpen = 1;
+function setState(n) {
+  // La dernière étape reste où elle est à l'écran quand la liste s'ouvre ou se réduit.
+  const end = () => col.querySelector(".steps > :last-child")?.getBoundingClientRect().bottom;
+  const at = end();
+  if (n > 0) lastOpen = n;
+  state = n; draw();
+  const now = end();
+  if (at != null && now != null) pane.scrollTop += now - at;
+}
+function pick(name) {
+  view = name; state = 1; lastOpen = 1; opened = new Set(); tick = 0;
+  live = thirty.slice(0, 11).map((s) => ({ ...s })); live.push({ ...thirty[11], state: "doing", secs: 0 });
+  draw(); pane.scrollTop = 0;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.case) return pick(b.dataset.case);
+  if (b.dataset.state) return setState(Number(b.dataset.state));
+  if (b.dataset.narrow) { pane.classList.toggle("narrow", b.dataset.narrow === "1"); return draw(); }
+  if (b.id === "theme") { const r = document.documentElement; r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light"; return; }
+  if (b.id === "head") return setState(state > 0 ? 0 : lastOpen);
+  if (b.id === "before") return setState(state === 2 ? 1 : 2);
+  if (b.dataset.step) { const i = Number(b.dataset.step); opened.has(i) ? opened.delete(i) : opened.add(i); draw(); }
+});
+setInterval(() => {
+  if (view !== "live") return;
+  const now = live[live.length - 1]; now.secs += 1;
+  if (++tick % 3 === 0) { now.state = "done"; live.push({ ...next[(tick / 3) % next.length], state: "doing", secs: 0, fail: false }); }
+  draw();
+}, 1000);
+pick("done");
+</script>
+</body>
+</html>
