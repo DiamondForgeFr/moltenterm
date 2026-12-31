@@ -122,7 +122,10 @@ func batchReasonText(it BatchItem, base string) (string, *uimsg.Text) {
 		}
 		return "the merge failed: " + it.Detail + it.Code, uimsg.Make("notif.review.batch.why.mergefailed", "detail", it.Detail+it.Code)
 	case BatchReasonCannotRebase:
-		return "its branch contains a merge commit, so GitHub cannot merge it by rebase", uimsg.Make("notif.review.batch.why.cannotrebase")
+		if it.MergeCommit {
+			return "its branch contains a merge commit, so GitHub cannot merge it by rebase", uimsg.Make("notif.review.batch.why.cannotrebase")
+		}
+		return "GitHub cannot replay its commits on " + base + ", so it cannot merge it by rebase", uimsg.Make("notif.review.batch.why.cannotreplay", "base", base)
 	case BatchReasonStacked:
 		return "it is built on #" + names + ", which was not merged", uimsg.Make("notif.review.batch.why.stacked", "names", names)
 	case BatchReasonLinearChanged:

@@ -38,6 +38,8 @@ const (
 	// What the Reviews row read of the PR's merge with its base (pkg/molten/mission/reviews.go).
 	InvestigateMergeBehind    = "behind"
 	InvestigateMergeConflicts = "conflicts"
+	// GitHub refuses to rebase the PR, which merges by rebase (#3188).
+	InvestigateMergeCannotRebase = "cannotrebase"
 )
 
 type InvestigateCheck struct {
@@ -64,7 +66,7 @@ type InvestigateRequest struct {
 	Ticket  int    `json:"ticket,omitempty"`
 	// Checks: the failed checks of the PR's head, remote and local.
 	Checks []InvestigateCheck `json:"checks,omitempty"`
-	// The other blockers the row read (#1020): Merge behind or conflicts with the base, changes requested by a
+	// The other blockers the row read (#1020): Merge behind, conflicts with the base or cannotrebase, changes requested by a
 	// reviewer, no test report. LocalSeen: the head carries a local CI status, failed or not.
 	Merge            string `json:"merge,omitempty"`
 	ChangesRequested bool   `json:"changesrequested,omitempty"`
@@ -112,9 +114,9 @@ func (req InvestigateRequest) check() error {
 		return fmt.Errorf("baseref must be the PR's base branch")
 	}
 	switch req.Merge {
-	case "", InvestigateMergeBehind, InvestigateMergeConflicts:
+	case "", InvestigateMergeBehind, InvestigateMergeConflicts, InvestigateMergeCannotRebase:
 	default:
-		return fmt.Errorf("merge must be %s or %s", InvestigateMergeBehind, InvestigateMergeConflicts)
+		return fmt.Errorf("merge must be %s, %s or %s", InvestigateMergeBehind, InvestigateMergeConflicts, InvestigateMergeCannotRebase)
 	}
 	for _, c := range req.Checks {
 		if strings.TrimSpace(c.Name) == "" || c.RunId < 0 || c.JobId < 0 {
@@ -203,7 +205,8 @@ func (r *Restarter) AskInvestigate(ctx context.Context, req InvestigateRequest) 
 	if held, ok := r.handedAlready(HandoffInvestigate, req.PrKey, req.HeadOid); ok {
 		return held, nil
 	}
-	now, stale := r.guardPr(ctx, req.PrKey, req.Dir, req.HeadRef, req.HeadOid)
+	readsRebase := req.Merge != "" && r.readsRebase(ctx, req.restartRequest(), req.Merge == InvestigateMergeCannotRebase)
+	now, stale := r.guardPr(ctx, req.PrKey, req.Dir, req.HeadRef, req.HeadOid, readsRebase)
 	if stale != nil {
 		return *stale, nil
 	}
@@ -228,6 +231,7 @@ func (r *Restarter) AskInvestigate(ctx context.Context, req InvestigateRequest) 
 			pruneInvestigate(&again, now)
 			return !r.readBlockers(again).empty()
 		},
+		rebase: readsRebase,
 		resend: resendAction(HandoffInvestigate, req.restartRequest(), false, nil)})
 	res, err := r.handInvestigate(ctx, req, b)
 	if err == nil {
@@ -237,26 +241,15 @@ func (r *Restarter) AskInvestigate(ctx context.Context, req InvestigateRequest) 
 }
 
 // pruneInvestigate keeps of the blockers the card named the ones GitHub still shows on the PR (the rebase it needs is
-// the one it has now: behind or conflicting); true when something the card named is gone.
+// the one it has now: behind, conflicting or refused by GitHub); true when something the card named is gone.
 func pruneInvestigate(req *InvestigateRequest, now prNow) bool {
 	if !now.read {
 		return false
 	}
 	changed := false
-	switch req.Merge {
-	case InvestigateMergeBehind, InvestigateMergeConflicts:
-		merge := req.Merge
-		switch {
-		case now.conflicts:
-			merge = InvestigateMergeConflicts
-		case now.behind:
-			merge = InvestigateMergeBehind
-		case now.computing:
-		default:
-			merge = ""
-		}
-		changed = changed || merge == ""
-		req.Merge = merge
+	if req.Merge != "" {
+		req.Merge = now.rebaseNeed(req.Merge)
+		changed = req.Merge == ""
 	}
 	var red []InvestigateCheck
 	for _, c := range req.Checks {
@@ -348,6 +341,8 @@ func promptBlockers(req InvestigateRequest, b blockers) []string {
 	switch b.rebase {
 	case InvestigateMergeConflicts:
 		parts = append(parts, "conflicts with "+req.BaseRef+": rebase on origin/"+req.BaseRef)
+	case InvestigateMergeCannotRebase:
+		parts = append(parts, "GitHub cannot replay its commits: rebase its own ones on origin/"+req.BaseRef)
 	case InvestigateMergeBehind:
 		parts = append(parts, "behind "+req.BaseRef+": rebase on origin/"+req.BaseRef)
 	}
@@ -441,13 +436,18 @@ func renderInvestigateBrief(req InvestigateRequest, b blockers, tree string, tic
 		fmt.Fprintf(&sb, "\n## %d. %s\n\n", step, title)
 	}
 	if b.rebase != "" {
-		what := "is behind"
-		if b.rebase == InvestigateMergeConflicts {
-			what = "conflicts with"
-		}
 		section("Rebase on " + req.BaseRef)
-		fmt.Fprintf(&sb, "The branch %s %s. `git rebase origin/%s` (never merge %s into the branch: no `git merge`, no `git pull` without `--rebase`). Resolve each conflict keeping the intent of both sides; when the right resolution is unclear, `git rebase --abort` and ask the developer. Run the project's checks on the rebased branch, then `git push --force-with-lease` (never a plain `--force`).\n",
-			what, req.BaseRef, req.BaseRef, req.BaseRef)
+		if b.rebase == InvestigateMergeCannotRebase {
+			fmt.Fprintf(&sb, "%s, and the pull request merges by rebase. %s ", cannotRebaseSentence(req.BaseRef), ownCommitsStep(req.Repo, req.BaseRef))
+		} else {
+			what := "is behind"
+			if b.rebase == InvestigateMergeConflicts {
+				what = "conflicts with"
+			}
+			fmt.Fprintf(&sb, "The branch %s %s. `git rebase origin/%s` (never merge %s into the branch: no `git merge`, no `git pull` without `--rebase`). ",
+				what, req.BaseRef, req.BaseRef, req.BaseRef)
+		}
+		sb.WriteString("Resolve each conflict keeping the intent of both sides; when the right resolution is unclear, `git rebase --abort` and ask the developer. Run the project's checks on the rebased branch, then `git push --force-with-lease` (never a plain `--force`).\n")
 		fmt.Fprintf(&sb, "Before pushing, look at `git log --format='%%h %%an %%s' origin/%s ^HEAD`: when origin/%s holds commits whose author is neither the developer nor you, the push would rewrite someone else's work: do not push, stop and ask the developer.\n",
 			req.HeadRef, req.HeadRef)
 	}

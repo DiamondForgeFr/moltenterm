@@ -348,7 +348,7 @@ func (u *unblockRun) updateThroughGithub(ctx context.Context, number int, facts 
 // securityRebaseApplies is whether the request that waits for an agent still applies: the pull request is open and its head
 // lacks the fix, whatever head the agent pushed meanwhile. GitHub not answering proves nothing: it keeps applying.
 func (r *Restarter) securityRebaseApplies(ctx context.Context, req RebaseRequest) bool {
-	now := r.readPrNow(ctx, req.PrKey, req.Dir)
+	now := r.readPrNow(ctx, req.PrKey, req.Dir, false)
 	if !now.read {
 		return true
 	}

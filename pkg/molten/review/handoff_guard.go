@@ -90,6 +90,8 @@ type handoffTask struct {
 	head string
 	// remains: some problem the request names is still on the PR; nil when the request names none.
 	remains func(now prNow) bool
+	// rebase: what remains reads whether GitHub can rebase the PR (#3188).
+	rebase bool
 	// resend: the notification action that asks the same task again, from the card's own flow.
 	resend *molten.NotificationAction
 	// applies, when set, replaces the checks above: a rebase asked after a security fix merged stays valid whatever head the
@@ -149,7 +151,7 @@ func (r *Restarter) taskApplies(ctx context.Context, task *handoffTask) bool {
 	if task.applies != nil {
 		return task.applies(ctx)
 	}
-	now := r.readPrNow(ctx, task.req.PrKey, task.req.Dir)
+	now := r.readPrNow(ctx, task.req.PrKey, task.req.Dir, task.rebase)
 	if !now.read {
 		return true
 	}
@@ -173,7 +175,10 @@ type prNow struct {
 	// computing: GitHub has not computed the mergeability yet (right after a push or a merge).
 	computing bool
 	behind    bool
-	changes   bool
+	// rebase: whether GitHub can rebase the branch (mission.ReviewRebase…), "" when the task does not ask for it or GitHub
+	// did not say.
+	rebase  string
+	changes bool
 	// checks: each check's state (success, failure, pending, neutral), by name.
 	checks map[string]string
 }
@@ -188,7 +193,9 @@ type ghGuardPr struct {
 	StatusCheckRollup json.RawMessage `json:"statusCheckRollup"`
 }
 
-func (r *Restarter) readPrNow(ctx context.Context, k PrKey, dir string) prNow {
+// readPrNow reads the PR on GitHub. rebase: the task asks whether GitHub can rebase it too, one more call that a conflict
+// or a mergeability still being computed makes useless.
+func (r *Restarter) readPrNow(ctx context.Context, k PrKey, dir string, rebase bool) prNow {
 	if r.env.Gh == nil {
 		return prNow{}
 	}
@@ -210,6 +217,10 @@ func (r *Restarter) readPrNow(ctx context.Context, k PrKey, dir string) prNow {
 		now.conflicts = true
 	case mission.ReviewConflictComputing:
 		now.computing = true
+	default:
+		if rebase {
+			now.rebase = r.rebaseFact(ctx, k, dir, pr)
+		}
 	}
 	if ci, err := mission.ParseReviewChecks(pr.StatusCheckRollup); err == nil {
 		now.checks = map[string]string{}
@@ -236,11 +247,6 @@ func (n prNow) stillRed(name string) bool {
 	return true
 }
 
-// needsRebase: the branch conflicts with its base or is behind it.
-func (n prNow) needsRebase() bool {
-	return n.conflicts || n.behind
-}
-
 func (r *Restarter) staleResult(k PrKey, dir string, branch string, reason string, cardHead string, now prNow) RestartResult {
 	res := RestartResult{Status: RestartStale, Reason: reason, Branch: branch, Head: now.head}
 	switch reason {
@@ -258,9 +264,10 @@ func (r *Restarter) staleResult(k PrKey, dir string, branch string, reason strin
 }
 
 // guardPr reads the PR and refuses the hand-off of a card that does not know its head any more, or of a PR that is not
-// open. A nil result lets the hand-off go on with the facts read (read false when GitHub did not answer).
-func (r *Restarter) guardPr(ctx context.Context, k PrKey, dir string, branch string, cardHead string) (prNow, *RestartResult) {
-	now := r.readPrNow(ctx, k, dir)
+// open. A nil result lets the hand-off go on with the facts read (read false when GitHub did not answer). rebase: see
+// readPrNow.
+func (r *Restarter) guardPr(ctx context.Context, k PrKey, dir string, branch string, cardHead string, rebase bool) (prNow, *RestartResult) {
+	now := r.readPrNow(ctx, k, dir, rebase)
 	if !now.read {
 		return now, nil
 	}

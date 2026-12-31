@@ -46,6 +46,9 @@ func aboutFinish(req FinishRequest) agentrequest.Request {
 	if req.Conflicts {
 		about.Whole.Left = append(about.Whole.Left, agentrequest.Left{Kind: agentrequest.LeftConflicts, Name: req.BaseRef})
 	}
+	if req.CannotRebase {
+		about.Whole.Left = append(about.Whole.Left, agentrequest.Left{Kind: agentrequest.LeftCannotRebase, Name: req.BaseRef})
+	}
 	for _, name := range req.FailedChecks {
 		about.Whole.Left = append(about.Whole.Left, agentrequest.Left{Kind: agentrequest.LeftChecks, Name: name})
 	}
@@ -89,6 +92,8 @@ func aboutInvestigate(req InvestigateRequest, b blockers) agentrequest.Request {
 	switch b.rebase {
 	case InvestigateMergeConflicts:
 		left(agentrequest.LeftConflicts, req.BaseRef)
+	case InvestigateMergeCannotRebase:
+		left(agentrequest.LeftCannotRebase, req.BaseRef)
 	case InvestigateMergeBehind:
 		left(agentrequest.LeftBehind, req.BaseRef)
 	}
@@ -123,7 +128,7 @@ func aboutSubagent(req UpcomingResumeRequest) agentrequest.Request {
 }
 
 // aboutBatch: the merge queue asks for a rebase by itself when a pull request conflicts; the developer asks for the
-// straight line of one that holds a merge commit.
+// straight line of one GitHub cannot rebase.
 func aboutBatch(item BatchItem, base string) agentrequest.Request {
 	about := aboutPr(agentrequest.KindRebaseBatch, item.Number, item.Title, 0, item.Linear)
 	about.Params["base"] = base

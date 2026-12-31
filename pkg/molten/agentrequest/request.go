@@ -109,14 +109,15 @@ const (
 // What is left on a pull request, each a kind with its name. must match
 // frontend/moltenterm-shell/conversation/request-model.ts
 const (
-	LeftChecks    = "checks"
-	LeftConflicts = "conflicts"
-	LeftBehind    = "behind"
-	LeftChanges   = "changes"
-	LeftDraft     = "draft"
-	LeftReport    = "report"
-	LeftRound     = "round"
-	LeftLocalCi   = "localci"
+	LeftChecks       = "checks"
+	LeftConflicts    = "conflicts"
+	LeftBehind       = "behind"
+	LeftCannotRebase = "cannotrebase"
+	LeftChanges      = "changes"
+	LeftDraft        = "draft"
+	LeftReport       = "report"
+	LeftRound        = "round"
+	LeftLocalCi      = "localci"
 )
 
 // MaxText is how much of a parameter is kept, in characters: a sentence. A caller gives a longer text whole in Detail.

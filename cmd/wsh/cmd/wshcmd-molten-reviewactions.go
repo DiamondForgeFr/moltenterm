@@ -105,6 +105,7 @@ type moltenReviewMerge struct {
 	MovedFrom      string             `json:"movedfrom,omitempty"`
 	MovedTo        string             `json:"movedto,omitempty"`
 	Minutes        int                `json:"minutes,omitempty"`
+	MergeCommit    bool               `json:"mergecommit,omitempty"`
 	PlanHead       string             `json:"planhead"`
 	Head           string             `json:"head,omitempty"`
 	MergedOid      string             `json:"mergedoid,omitempty"`

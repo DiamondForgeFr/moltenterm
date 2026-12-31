@@ -363,9 +363,13 @@ func (m *Merger) keepRules(key string, r branchRules) {
 func (m *Merger) forgetMethods(repo string) {
 	m.lock.Lock()
 	defer m.lock.Unlock()
+	if r, ok := m.repoMethods[repo]; ok {
+		m.oldRepoMethods[repo] = r
+	}
 	delete(m.repoMethods, repo)
-	for key := range m.branchRules {
+	for key, rules := range m.branchRules {
 		if strings.HasPrefix(key, repo+"\x00") {
+			m.oldBranchRules[key] = rules
 			delete(m.branchRules, key)
 		}
 	}

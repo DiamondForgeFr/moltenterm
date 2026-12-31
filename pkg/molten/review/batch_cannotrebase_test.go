@@ -111,6 +111,9 @@ func TestBatchRebaseRefusedOnAMergeCommitStopsWithItsOwnReason(t *testing.T) {
 	if one.State != BatchItemStopped || one.Reason != BatchReasonCannotRebase {
 		t.Fatalf("#1 ended %s (%s), want stopped on cannotrebase, not mergefailed: %+v", one.State, one.Reason, one)
 	}
+	if english, msg := batchReasonText(one, "develop"); !one.MergeCommit || !strings.Contains(english, "merge commit") || msg.Code !="notif.review.batch.why.cannotrebase" {
+		t.Errorf("the merge commit is the cause: %v, %q %+v", one.MergeCommit, english, msg)
+	}
 	if !strings.Contains(one.Detail, "can't be rebased") {
 		t.Errorf("Details keeps GitHub's words: %q", one.Detail)
 	}

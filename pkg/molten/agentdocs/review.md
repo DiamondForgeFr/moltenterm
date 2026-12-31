@@ -34,7 +34,7 @@ it: name the button that does it, as their MoltenTerm shows it (English and Fren
 
 | Asked for | The button | Where |
 | --- | --- | --- |
-| Rebase the branch on its base | **Ask for a rebase** / **Demander un rebase** | the PR's row in the Integration panel (Intégration), shown when it conflicts with its base |
+| Rebase the branch on its base | **Ask for a rebase** / **Demander un rebase** | the PR's row in the Integration panel (Intégration), shown when it conflicts with its base, or when it merges by rebase and GitHub cannot replay its commits |
 | Rerun failed CI jobs | **Rerun failed jobs** / **Relancer les jobs en échec** | the PR's row in the Integration panel (Intégration), shown when a check failed |
 | Resolve what blocks a PR | **Analyze and resolve** / **Analyser et résoudre** | the PR's row in the Integration panel (Intégration), shown when something blocks it (behind or in conflict with its base, failed remote checks, failed local CI statuses, no test report, changes requested): a work agent resolves the blockers in that order (a rebase, a fix on the branch, the local CI run until green, a rerun with a ticket for a flaky test), never merges, and the developer is told when no check fails on the pushed head or why it needs them |
 | Apply the review's comments | **Restart work** / **Relancer le travail** | the Review tab's header, once a review round is published |

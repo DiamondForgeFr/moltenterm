@@ -242,7 +242,12 @@ func (r *Reviews) readPushed(key headKey, f headFollow) bool {
 		return false
 	}
 	open := strings.EqualFold(pr.State, "OPEN")
-	if _, ok := r.collector.ReplacePr(key.dir, key.number, json.RawMessage(out), open); ok {
+	raw := json.RawMessage(out)
+	if open && r.asksRebaseable(key.dir, snap.Github.Repo, pr.ghReviewPr) {
+		pr.Rebaseable = r.readRebaseable(ctx, key.dir, ghRepoRef(snap.Github.Repo, snap.Github.Url), key.number)
+		raw = withRebaseable(raw, pr.Rebaseable)
+	}
+	if _, ok := r.collector.ReplacePr(key.dir, key.number, raw, open); ok {
 		r.publishCurrent(key.dir)
 	}
 	if !open {
@@ -252,6 +257,9 @@ func (r *Reviews) readPushed(key headKey, f headFollow) bool {
 		return false
 	}
 	if ReviewConflictOf(pr.Mergeable, pr.MergeStateStatus) == ReviewConflictComputing {
+		return false
+	}
+	if ReviewRebaseOf(pr.Mergeable, pr.MergeStateStatus, pr.Rebaseable) == ReviewRebaseComputing {
 		return false
 	}
 	if len(pr.StatusCheckRollup) > 0 || f.checks >= headChecksTries {

@@ -166,11 +166,12 @@ func moltenReviewOpenView() error {
 }
 
 var moltenReviewMergeWords = map[string]string{
-	"clean":     "clean",
-	"behind":    "behind: will be rebased",
-	"conflicts": "conflicts",
-	"blocked":   "blocked",
-	"failing":   "checks failing",
+	"clean":        "clean",
+	"behind":       "behind: will be rebased",
+	"conflicts":    "conflicts",
+	"cannotrebase": "rebase needed: GitHub cannot replay its commits on the base",
+	"blocked":      "blocked",
+	"failing":      "checks failing",
 }
 
 var moltenReviewReportWords = map[string]string{

@@ -23,12 +23,15 @@ import (
 // types exist before a search (one more call each time) and takes ISSUE_ADVANCED when it can, whose query it wraps in
 // parentheses, which the legacy search takes for a term and finds nothing. The same qualifiers find the same pull
 // requests (checked against gh's own list of this repository).
+//
+// canBeRebased is not one of gh's fields (#3188): a GitHub that does not know it gets the query without it
+// (collectWithoutRebase).
 const githubCollectQuery = `query MoltenGithub($owner:String!,$repo:String!,$prs:Int!,$releases:Int!,$closedQuery:String!,$closed:Int!){
 repository(owner:$owner,name:$repo){nameWithOwner,url,
 prs:pullRequests(states:OPEN,first:$prs,orderBy:{field:CREATED_AT,direction:DESC}){nodes{...openPr}},
 releases(first:$releases,orderBy:{field:CREATED_AT,direction:DESC}){nodes{name,tagName,isDraft,isLatest,isPrerelease,createdAt,publishedAt}}},
 merged:search(query:$closedQuery,type:ISSUE,first:$closed){nodes{...on PullRequest{...closedPr}}}}
-fragment openPr on PullRequest{number,title,body,author{login,...on User{id,name}},headRefName,baseRefName,headRefOid,baseRefOid,isDraft,isCrossRepository,createdAt,updatedAt,url,mergeable,mergeStateStatus,reviewDecision,
+fragment openPr on PullRequest{number,title,body,author{login,...on User{id,name}},headRefName,baseRefName,headRefOid,baseRefOid,isDraft,isCrossRepository,createdAt,updatedAt,url,mergeable,mergeStateStatus,canBeRebased,reviewDecision,
 statusCheckRollup:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename...on StatusContext{context,state,targetUrl,createdAt},...on CheckRun{name,checkSuite{workflowRun{workflow{name}}},status,conclusion,startedAt,completedAt,detailsUrl}}}}}}},
 closingIssuesReferences(first:100){nodes{id,number,url,repository{id,name,owner{id,login}}}}}
 fragment closedPr on PullRequest{number,title,url,author{login,...on User{id,name}},state,headRefName,headRefOid,baseRefName,isCrossRepository,mergedAt,closedAt,mergedBy{login,...on User{id,name}},mergeCommit{oid},
@@ -53,6 +56,18 @@ func githubCollectArgs(dir string, now time.Time) []string {
 	return []string{"api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}",
 		"-F", "prs=" + githubCollectOpenLimit, "-F", "releases=" + githubCollectReleasesLimit, "-F", "closed=" + mergedPrsListLimit,
 		"-F", "closedQuery=" + closed, "-f", "query=" + githubCollectQuery}
+}
+
+// collectWithoutRebase is the read's arguments without the field an older GitHub Enterprise does not know, which would
+// refuse the whole query and leave the panel without its list.
+func collectWithoutRebase(args []string) []string {
+	rtn := append([]string{}, args...)
+	for i, arg := range rtn {
+		if strings.HasPrefix(arg, "query=") {
+			rtn[i] = strings.Replace(arg, canBeRebasedField+",", "", 1)
+		}
+	}
+	return rtn
 }
 
 type ghqNodes struct {
@@ -230,12 +245,13 @@ type ghqOpenPr struct {
 	Url                     string           `json:"url"`
 	Mergeable               string           `json:"mergeable"`
 	MergeStateStatus        string           `json:"mergeStateStatus"`
+	CanBeRebased            *bool            `json:"canBeRebased"`
 	ReviewDecision          *string          `json:"reviewDecision"`
 	StatusCheckRollup       *ghqRollup       `json:"statusCheckRollup"`
 	ClosingIssuesReferences ghqClosingIssues `json:"closingIssuesReferences"`
 }
 
-// openPrsJson is `gh pr list --state open --json prFields`.
+// openPrsJson is `gh pr list --state open --json prFields`, and rebaseable when GitHub answered it, under REST's name.
 func openPrsJson(nodes []json.RawMessage) (json.RawMessage, error) {
 	rtn := make([]any, 0, len(nodes))
 	for _, raw := range nodes {
@@ -243,12 +259,16 @@ func openPrsJson(nodes []json.RawMessage) (json.RawMessage, error) {
 		if err := json.Unmarshal(raw, &pr); err != nil {
 			return nil, fmt.Errorf("unreadable pull request: %w", err)
 		}
-		rtn = append(rtn, map[string]any{"number": pr.Number, "title": pr.Title, "body": stringOr(pr.Body, ""),
+		row := map[string]any{"number": pr.Number, "title": pr.Title, "body": stringOr(pr.Body, ""),
 			"author": actorJson(pr.Author), "headRefName": pr.HeadRefName, "baseRefName": pr.BaseRefName,
 			"headRefOid": pr.HeadRefOid, "baseRefOid": pr.BaseRefOid, "isDraft": pr.IsDraft,
 			"isCrossRepository": pr.IsCrossRepository, "createdAt": pr.CreatedAt, "updatedAt": pr.UpdatedAt, "url": pr.Url,
 			"mergeable": pr.Mergeable, "mergeStateStatus": pr.MergeStateStatus, "reviewDecision": stringOr(pr.ReviewDecision, ""),
-			"statusCheckRollup": rollupJson(pr.StatusCheckRollup), "closingIssuesReferences": pr.ClosingIssuesReferences.json()})
+			"statusCheckRollup": rollupJson(pr.StatusCheckRollup), "closingIssuesReferences": pr.ClosingIssuesReferences.json()}
+		if pr.CanBeRebased != nil {
+			row["rebaseable"] = *pr.CanBeRebased
+		}
+		rtn = append(rtn, row)
 	}
 	out, err := json.Marshal(rtn)
 	return out, err
