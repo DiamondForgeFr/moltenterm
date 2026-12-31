@@ -270,6 +270,7 @@ describe("a text that names another place than the one that opens", () => {
             "notion.so/notion.so",
             "127.0.0.1",
             "localhost",
+            "a/gitlab.com",
             "a/b/gitlab.com",
         ]) {
             const href = `https://github.com/evil/x/tree/main/${label}`;
@@ -434,6 +435,7 @@ describe("a file", () => {
             "mailto:me@example.org",
             "tel:123",
             "evil.example.net/acme",
+            "evil.example.net./acme",
             "evil.com",
             "src/\u202etxt.exe",
             "src/%E2%80%AEtxt.exe",
