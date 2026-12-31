@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #3199</title>
+<style>
+:root{--s0:#141210;--s2:#23201c;--t1:#f2ede6;--t2:#c3bbb1;--t3:#a0968b;--line:rgba(242,237,230,.14);--hair:rgba(242,237,230,.085);--veil:#fff;--bad:#ff8a9a;--warn:#f0b45a;--acct:#64a89e;--acctfg:#10201d}
+.light{--s0:#efeae3;--s2:#fff;--t1:#1f1a15;--t2:#4d453d;--t3:#6b6158;--line:rgba(31,26,21,.16);--hair:rgba(31,26,21,.1);--veil:#1f1a15;--bad:#b42e4a;--warn:#8a5a00;--acct:#2f7d72;--acctfg:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--s0);color:var(--t1);font:13px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:28px 20px 48px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+h2{font-size:13px;font-weight:600;margin:28px 0 8px}
+p{margin:0;color:var(--t2);max-width:68ch}
+.card{background:var(--s2);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.above,.below{height:30px;padding:0 12px;display:flex;align-items:center;color:var(--t3);font-size:12px}
+.below{border-top:1px solid var(--hair);justify-content:space-around}
+.row{display:flex;gap:10px;align-items:center;min-height:30px;padding:4px 12px;border-top:1px solid var(--hair);font-size:12px}
+.k{width:104px;color:var(--t3)}
+.line{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;min-height:30px;padding:2px 6px;border-top:1px solid var(--hair)}
+.f{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:26px;padding:0 6px;border:0;border-radius:4px;background:none;color:var(--t1);font:inherit;font-size:12px}
+button.f{cursor:pointer}
+button.f:hover{background:color-mix(in srgb,var(--veil) 7%,transparent)}
+button.f:focus-visible{outline:2px solid var(--warn);outline-offset:-2px}
+.f>svg{width:13px;height:13px;flex:none;color:var(--t3)}
+.f .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m{color:var(--t3);flex:none}.bad,.f.bad>svg{color:var(--bad)}.dot{color:var(--warn);flex:none;font-size:10px}
+.tag{flex:none;display:inline-flex;align-items:center;gap:4px;height:16px;padding:0 6px 0 7px;background:var(--acct);color:var(--acctfg);font-size:10px;font-weight:600;border-radius:0 4px 4px 0;clip-path:polygon(5px 0,100% 0,100% 100%,5px 100%,0 50%)}
+.tag:before{content:"";width:3px;height:3px;border-radius:50%;background:var(--acctfg)}
+.end{margin-left:auto}
+.two{display:grid;grid-template-columns:360px minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.lt{background:var(--s0);color:var(--t1);padding:16px;border-radius:6px}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="tree" viewBox="0 0 24 24"><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5"/><circle cx="13" cy="12" r="2"/><path d="M18 19c-2.8 0-5-2.2-5-5v8"/><circle cx="20" cy="19" r="2"/></symbol>
+<symbol id="branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+<symbol id="fail" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></symbol>
+<symbol id="pr" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/></symbol>
+</defs></svg>
+<main>
+<h1>Où travaille l'agent, sur une ligne</h1>
+<p>L'icône remplace le nom de chaque information. Passez la souris pour le lire en entier. Les clics d'aujourd'hui restent.</p>
+
+<h2>Aujourd'hui</h2>
+<div class="card"><div class="above">L'agent et son plan</div>
+<div class="row"><span class="k">Projet</span>MoltenTerm</div>
+<div class="row"><span class="k">Branche</span>develop</div>
+<div class="row"><span class="k">Compte</span><span class="tag">P</span>Perso</div>
+<div class="below"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div></div>
+
+<h2>Proposé</h2>
+<div class="card"><div class="above">L'agent et son plan</div>
+<div class="line">
+<button class="f" title="Projet : MoltenTerm"><svg><use href="#folder"/></svg><span class="v">MoltenTerm</span></button>
+<button class="f" title="Branche : develop"><svg><use href="#branch"/></svg><span class="v">develop</span></button>
+<button class="f end" title="Compte : Perso"><span class="tag">P</span><span class="v">Perso</span></button>
+</div>
+<div class="below"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div></div>
+
+<h2>Le cas le plus chargé</h2>
+<p style="margin-bottom:8px">Six informations : six lignes aujourd'hui. Compagnon étroit à gauche, large à droite.</p>
+<div class="two" id="full">
+<div class="card"><div class="line">
+<button class="f" title="Projet : MoltenTerm"><svg><use href="#folder"/></svg><span class="v">MoltenTerm</span></button>
+<button class="f" title="Dossier de travail : fix-3193"><svg><use href="#tree"/></svg><span class="v">fix-3193</span></button>
+<button class="f" title="Branche : fix/3193-send-button, 2 commits non poussés, modifications non enregistrées"><svg><use href="#branch"/></svg><span class="v">fix/3193-send-button</span><span class="m">↑2</span><span class="dot">●</span></button>
+<button class="f bad" title="Vérifications en échec sur 19d10c5"><svg><use href="#fail"/></svg><span class="v">en échec</span></button>
+<button class="f" title="Pull request 3195, brouillon"><svg><use href="#pr"/></svg><span class="v">#3195</span><span class="m">brouillon</span></button>
+<button class="f end" title="Compte : Perso"><span class="tag">P</span><span class="v">Perso</span></button>
+</div></div>
+<div class="card"><div class="line">
+<button class="f" title="Projet : MoltenTerm"><svg><use href="#folder"/></svg><span class="v">MoltenTerm</span></button>
+<button class="f" title="Dossier de travail : fix-3193"><svg><use href="#tree"/></svg><span class="v">fix-3193</span></button>
+<button class="f" title="Branche : fix/3193-send-button, 2 commits non poussés, modifications non enregistrées"><svg><use href="#branch"/></svg><span class="v">fix/3193-send-button</span><span class="m">↑2</span><span class="dot">●</span></button>
+<button class="f bad" title="Vérifications en échec sur 19d10c5"><svg><use href="#fail"/></svg><span class="v">en échec</span></button>
+<button class="f" title="Pull request 3195, brouillon"><svg><use href="#pr"/></svg><span class="v">#3195</span><span class="m">brouillon</span></button>
+<button class="f end" title="Compte : Perso"><span class="tag">P</span><span class="v">Perso</span></button>
+</div></div>
+</div>
+
+<h2>Thème clair</h2>
+<div class="light lt"><div class="card"><div class="line">
+<button class="f" title="Projet : MoltenTerm"><svg><use href="#folder"/></svg><span class="v">MoltenTerm</span></button>
+<button class="f" title="Branche : develop"><svg><use href="#branch"/></svg><span class="v">develop</span></button>
+<button class="f end" title="Compte : Perso"><span class="tag">P</span><span class="v">Perso</span></button>
+</div></div></div>
+</main>
+</body>
+</html>
