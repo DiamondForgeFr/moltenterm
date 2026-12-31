@@ -29,7 +29,9 @@ import {
     checkNames,
     checksOf,
     mergeableNow,
+    needsRebase,
     ReadiedPrs,
+    rebaseReason,
     ReviewPr,
     ReviewsAnswer,
     splitReviews,
@@ -347,7 +349,7 @@ export function waitsForAction(pr: ReviewPr): boolean {
     if (pr.draft) {
         return false;
     }
-    if (pr.merge === "conflicts" || pr.merge === "behind") {
+    if (needsRebase(pr) || pr.merge === "behind") {
         return true;
     }
     if ((pr.reviewdecision ?? "").toUpperCase() === "CHANGES_REQUESTED") {
@@ -357,8 +359,9 @@ export function waitsForAction(pr: ReviewPr): boolean {
 }
 
 function unblockReason(pr: ReviewPr): TextRef {
-    if (pr.merge === "conflicts") {
-        return { key: "reviews.merge.why.conflicts", vars: { base: pr.base ?? "" } };
+    const rebase = rebaseReason(pr);
+    if (rebase) {
+        return { key: `reviews.merge.why.${rebase}`, vars: { base: pr.base ?? "" } };
     }
     if ((pr.reviewdecision ?? "").toUpperCase() === "CHANGES_REQUESTED") {
         return { key: "reviews.merge.why.changes" };

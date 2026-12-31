@@ -14,7 +14,7 @@
 
 import { wordPhrase, type Phrase } from "../i18n/phrase";
 import { batchActive, batchIsGroup, batchReasonText, type BatchItem, type BatchRun } from "./reviews-batch-model";
-import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
+import { needsRebase, type ReviewPr, type ReviewsAnswer } from "./reviews-model";
 import type { AfterMergeNeed, QueueMemory, ShownNumbers } from "./reviews-queue-model";
 import { LedgerMaxAgeMs, type LedgerView, type ReadParts } from "./reviews-report-ledger";
 
@@ -58,7 +58,7 @@ export type ReportWords = {
 
 // A PR its merge may have put in conflict stays on the message while GitHub says it conflicts or has not computed yet.
 function mayConflict(pr: ReviewPr): boolean {
-    return pr.merge === "conflicts" || pr.merge === "unknown";
+    return needsRebase(pr) || pr.merge === "unknown";
 }
 
 // reportOfRead: the steps of the remembered queue the new read lists as merged, the PRs still waiting for review their

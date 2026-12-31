@@ -2261,6 +2261,7 @@
                 "checks": "The check {name} fails.",
                 "checksUnnamed": "A check fails.",
                 "conflicts": "The branch conflicts with {name}.",
+                "cannotrebase": "GitHub cannot replay the branch's commits on {name}.",
                 "behind": "The branch is behind {name}.",
                 "changes": "The review asks for changes.",
                 "draft": "The pull request is still a draft.",
@@ -10473,6 +10474,7 @@
             },
             "left": {
                 "conflicts": "conflicts with {base} remain",
+                "cannotrebase": "GitHub still cannot replay its commits on {base}",
                 "ci": "the CI is still red",
                 "changes": "changes are still requested",
                 "report": "no test report yet",
@@ -10774,6 +10776,9 @@
                 "stacked": "It is built on #{names}, which was not merged: it cannot be merged before it.",
                 "cannotrebaseFork": "This branch contains a merge commit, so GitHub cannot merge it by rebase, and it lives in a fork, where the agent cannot push: nothing was merged. Merge it with another method, or ask its author to rebase it into a straight line.",
                 "cannotrebaseOnly": "This branch contains a merge commit, so GitHub cannot merge it by rebase, the only method this repository allows: nothing was merged. Have the agent rebase it into a straight line.",
+                "cannotreplay": "GitHub cannot replay its commits on {base}, so it cannot merge it by rebase: nothing was merged. Have the agent rebase it on {base}, or merge it with another method.",
+                "cannotreplayFork": "GitHub cannot replay its commits on {base}, so it cannot merge it by rebase, and it lives in a fork, where the agent cannot push: nothing was merged. Merge it with another method, or ask its author to rebase it on {base}.",
+                "cannotreplayOnly": "GitHub cannot replay its commits on {base}, so it cannot merge it by rebase, the only method this repository allows: nothing was merged. Have the agent rebase it on {base}.",
                 "linearchanged": "The agent's straight line does not hold exactly what the branch held (a change made in the merge commit, or a fix the agent added): nothing was merged. Review the pushed branch, then validate it again.",
                 "linearmerges": "The agent's push still holds a merge commit: nothing was merged. Review the pushed branch, then validate it again.",
                 "fork": "Its branch lives in a fork, where the agent cannot push: nothing was merged. Ask its author to rebase it, or merge it on GitHub.",
@@ -10853,7 +10858,7 @@
             "stop": {
                 "mergefailed": "GitHub refused the merge: nothing was merged.",
                 "refused": {
-                    "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged.",
+                    "cannotrebase": "GitHub cannot replay its commits on {base}, so it cannot merge it by rebase: nothing was merged.",
                     "conflict": "GitHub says the branch no longer merges cleanly into {base}: nothing was merged.",
                     "checks": "GitHub requires checks that have not passed on this commit: nothing was merged.",
                     "review": "GitHub requires an approving review from someone else: nothing was merged.",
@@ -10871,7 +10876,7 @@
                 "rebase": "Rebase",
                 "rebaseTitle": "Ask the agent to rebase #{number} on {base}",
                 "linear": "Rebase with the agent",
-                "linearTitle": "The queue's agent rebases #{number} into a straight line on {base}, without the merge commit, pushes it with lease, and #{number} goes back to its place in the queue once its checks pass",
+                "linearTitle": "The queue's agent rebases #{number} into a straight line on {base}, with its own commits only, pushes it with lease, and #{number} goes back to its place in the queue once its checks pass",
                 "method": "Merge with another method",
                 "methodTitle": "Open the Validate sheet on #{number} to merge it with a merge commit or a squash, as the repository allows",
                 "stackedClosed": "It is built on #{names}, which was closed without a merge: merged as it is, it would bring #{names}'s commits into {base}.",
@@ -11037,6 +11042,7 @@
                 "rebaseAfter": "Rebase after {prs}",
                 "after": "After {prs}, which it would put in conflict",
                 "conflictsBase": "Already conflicts with {base}: rebase in any order",
+                "cannotRebase": "GitHub cannot replay its commits on {base}: rebase in any order",
                 "outside": "Outside the order: already conflicts with {base}",
                 "missing": "Not forecast yet",
                 "ciFailing": "CI failing",
@@ -11103,6 +11109,10 @@
                 "outside": {
                     "one": "{prs} out of the queue: already conflicts with {base}",
                     "other": "{prs} out of the queue: already conflict with {base}"
+                },
+                "refused": {
+                    "one": "{prs} out of the queue: GitHub cannot replay its commits on {base}",
+                    "other": "{prs} out of the queue: GitHub cannot replay their commits on {base}"
                 }
             },
             "merge": "Merge in this order…",
@@ -11243,6 +11253,8 @@
             "behindTitle": "Behind {base}: GitHub rebases it on {base} at the merge, then CI runs again.",
             "conflicts": "conflicts with {base}",
             "conflictsTitle": "Conflicts with {base}: the branch needs a rebase before it can be merged.",
+            "cannotrebase": "rebase needed",
+            "cannotrebaseTitle": "Rebase needed: GitHub cannot replay its commits on {base}.",
             "blocked": "blocked",
             "blockedTitle": "GitHub blocks the merge: a required check or review is missing.",
             "failing": "checks failing",
@@ -11256,6 +11268,7 @@
                 "failed": "{names} failed",
                 "pending": "checks still running: {names}",
                 "conflicts": "conflicts with {base}",
+                "cannotrebase": "rebase needed: GitHub cannot replay its commits on {base}",
                 "review": "an approving review is required",
                 "changes": "changes were requested",
                 "rule": "a branch rule (a required check or review) is not met"
@@ -11372,6 +11385,7 @@
                 "blocker": {
                     "behind": "behind {base}: rebase",
                     "conflicts": "conflicts with {base}: rebase",
+                    "cannotrebase": "GitHub cannot replay its commits on {base}: rebase",
                     "remote": "CI failed: {names}",
                     "local": "local CI failed: {names}",
                     "report": "no test report",
@@ -11513,6 +11527,7 @@
                 },
                 "interrupted": "Work interrupted",
                 "conflicts": "Conflicts with {base}",
+                "cannotrebase": "Rebase needed: GitHub cannot replay its commits on {base}",
                 "fixWaits": "Waits for the fix {fix}",
                 "fixWaitsNoRef": "Waits for the security fix",
                 "fixMerge": "Security fix · merge it first",
@@ -11547,6 +11562,7 @@
             },
             "why": {
                 "conflicts": "conflicts with {base}",
+                "cannotrebase": "GitHub cannot replay its commits on {base}",
                 "ciFailing": "CI failing: {names}",
                 "board": "column {status}",
                 "recentCommit": "a commit landed lately",
@@ -11651,6 +11667,7 @@
                 "noReport": "no test report",
                 "noReportTitle": "No test report comment on this pull request yet. The agent posts one once it has tested the change. Nothing is blocked without it: it is information, not a problem.",
                 "conflicts": "conflicts with {base}",
+                "cannotrebase": "GitHub cannot replay its commits on {base}",
                 "behind": "behind {base}, GitHub will update it",
                 "changes": "changes requested",
                 "unpublished": "{count} unpublished comments",
@@ -11692,6 +11709,7 @@
                     "agentFinish": "{name} stopped before marking it ready",
                     "interrupted": "{name}'s task stopped before it was done",
                     "conflicts": "conflicts with {base}",
+                    "cannotrebase": "the branch needs a rebase",
                     "changes": "changes requested",
                     "threadsOpen": "a review thread is still open",
                     "threadsUnread": "the review threads could not be read",
@@ -12742,6 +12760,7 @@
                     "other": "{count} comments written here are not published: they stay here, unpublished."
                 },
                 "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it.",
+                "cannotreplay": "GitHub cannot replay its commits on {base}, so it cannot merge it by rebase. Have the agent rebase it on {base} (Rebase with the agent), or pick another method below when the repository allows one.",
                 "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase with the agent, in the Integration panel).",
                 "stacked": "Built on {prs}, still open: merged alone, it would bring {prs}'s commits into {base}.",
                 "changes": "A reviewer asked for changes: they hold the merge until the review is settled.",
@@ -12813,6 +12832,7 @@
                 "conflict": "The updated branch conflicts with its base: nothing was merged.",
                 "basemoved": "The base moved again while CI ran: nothing was merged. Validate again.",
                 "rebasedblocked": "GitHub blocks the merge of the updated head: a required check or review is missing. Nothing was merged.",
+                "cannotreplay": "GitHub cannot replay its commits on {base}, so it cannot merge it by rebase: nothing was merged. Have the agent rebase it on {base}, or validate again to pick another method when the repository allows one.",
                 "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged. Validate again to pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
                 "state": {
                     "refused": "The merge was refused.",
@@ -12831,7 +12851,7 @@
                 "confirm": "Confirm the warnings to merge anyway.",
                 "nomerge": "No merge of this pull request is running.",
                 "method": "This merge method is not allowed for this repository any more: Validate again.",
-                "cannotrebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash."
+                "cannotrebase": "GitHub cannot replay this branch's commits on its base, so it cannot merge it by rebase. Have the agent rebase it, or pick another method when the repository allows one."
             },
             "loss": {
                 "files": {
@@ -13077,6 +13097,7 @@
                 "repair": "This sync-back was merged with {method}, not a merge commit: the release commit is not part of {base}'s history, and the branches have diverged. To repair it, open a new sync-back pull request (molten release sync-back) and merge it with a merge commit."
             },
             "greenOnly": "Checks are still running, and \"Validate only once CI is green\" is on (Settings › Agents › Code review).",
+            "cannotReplay": "GitHub cannot replay this branch's commits on {base}, so it cannot merge it by rebase: have the agent rebase it on {base}, or pick another method when the repository allows one.",
             "cannotRebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
             "stacked": {
                 "sentence": "PR #{number} is built on {prs}, which is still open: merged alone, it would bring {prs}'s commits into {base} with it. Merge them in order, {prs} first, or open {prs}.",
@@ -14535,6 +14556,7 @@
                         "heldchanges": "a reviewer asked for changes",
                         "heldthreads": "review threads are still open",
                         "heldunread": "GitHub did not answer about its review threads",
+                        "cannotreplay": "GitHub cannot replay its commits on {base}, so it cannot merge it by rebase",
                         "cannotrebase": "its branch contains a merge commit, so GitHub cannot merge it by rebase",
                         "stacked": "it is built on #{names}, which was not merged",
                         "linearmerges": "the agent's straight line still holds a merge commit",

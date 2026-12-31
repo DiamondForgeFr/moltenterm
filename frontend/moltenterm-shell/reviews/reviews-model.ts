@@ -18,8 +18,17 @@ import type { SecurityFix } from "./security-fix-model";
 
 export const MoltentermReviewsView = "molten-reviews";
 
-// must match the constants in pkg/molten/mission/reviews.go
-export type ReviewMerge = "clean" | "behind" | "conflicts" | "blocked" | "failing" | "running" | "unknown";
+// must match the constants in pkg/molten/mission/reviews.go and reviews_rebase.go. cannotrebase (#3188): the pull request
+// would merge by rebase and GitHub cannot replay its commits, although the merge itself is clean.
+export type ReviewMerge =
+    | "clean"
+    | "behind"
+    | "conflicts"
+    | "cannotrebase"
+    | "blocked"
+    | "failing"
+    | "running"
+    | "unknown";
 // "optional": no report, in a project that does not use SaaSFoundry, whose workflow alone asks for one (#2701).
 export type ReviewReportState = "present" | "missing" | "unknown" | "optional";
 // A local CI check nothing here runs (#1713, pkg/molten/mission/ci_stalled.go): interrupted (a run of this computer
@@ -184,6 +193,25 @@ export type ReviewsAnswer = {
 
 export type Tone = "success" | "failure" | "pending" | "neutral";
 
+// rebaseReason (#3188): why the pull request cannot merge before its branch is rebased, "" when nothing asks for it: it
+// conflicts with its base, or GitHub refuses the rebase it would merge with. The one test of it, for the card, the queue,
+// the counts and the tasks: every one of them treats both the same way, each with its own words.
+export type RebaseReason = "conflicts" | "cannotrebase";
+
+export function rebaseReason(pr: ReviewPr): RebaseReason | "" {
+    return pr?.merge === "conflicts" || pr?.merge === "cannotrebase" ? pr.merge : "";
+}
+
+export function needsRebase(pr: ReviewPr): boolean {
+    return rebaseReason(pr) !== "";
+}
+
+// refusedRebasePr: the row as the Validate window's plan read it since, when GitHub refuses the rebase and the list does
+// not say so yet: what the agent is asked carries that reason.
+export function refusedRebasePr(pr: ReviewPr, refused: boolean): ReviewPr {
+    return refused && pr != null && !needsRebase(pr) ? { ...pr, merge: "cannotrebase" } : pr;
+}
+
 // FR-REV-001-AC2, #683: ready to merge, behind (GitHub updates it at the merge), conflicts (a warning: an agent can
 // rebase it), blocked, checking while GitHub computes the mergeability.
 export function mergeLabel(merge: ReviewMerge, base: string): { label: string; tone: Tone; title: string } {
@@ -201,6 +229,12 @@ export function mergeLabel(merge: ReviewMerge, base: string): { label: string; t
                 label: t("reviews.merge.conflicts", { base }),
                 tone: "pending",
                 title: t("reviews.merge.conflictsTitle", { base }),
+            };
+        case "cannotrebase":
+            return {
+                label: t("reviews.merge.cannotrebase"),
+                tone: "pending",
+                title: t("reviews.merge.cannotrebaseTitle", { base }),
             };
         case "blocked":
             return {
@@ -228,8 +262,9 @@ export function blockedReasons(pr: ReviewPr): string[] {
     if (running.length > 0) {
         reasons.push(t("reviews.merge.why.pending", { names: checkNames(running) }));
     }
-    if (pr.merge === "conflicts") {
-        reasons.push(t("reviews.merge.why.conflicts", { base: pr.base }));
+    const rebase = rebaseReason(pr);
+    if (rebase) {
+        reasons.push(t(`reviews.merge.why.${rebase}`, { base: pr.base }));
     }
     switch ((pr.reviewdecision ?? "").toUpperCase()) {
         case "REVIEW_REQUIRED":
@@ -257,7 +292,8 @@ export function mergeLabelOf(pr: ReviewPr): { label: string; tone: Tone; title: 
 // validateBlocked is why a row's Validate cannot open the sheet, "" when it can (#683). It names only what GitHub
 // refuses and the row already knows (pkg/molten/review/merge.go's evaluate): a draft, conflicts, a blocked state. Red
 // checks GitHub does not require (merge "failing", GitHub's UNSTABLE) never block: the sheet asks to confirm them
-// (#943). Running checks and a merge state still computing do not block either: the sheet waits for them.
+// (#943). Running checks and a merge state still computing do not block either: the sheet waits for them. A refused rebase
+// (#3188) opens it too: the sheet offers the other methods the repository allows (#2946).
 export function validateBlocked(pr: ReviewPr): string {
     if (pr.draft) {
         return t("reviews.validate.draft");
@@ -613,7 +649,7 @@ export function isLocalCheck(check: ReviewCheck): boolean {
 // What blocks a PR, in the order Analyze and resolve hands it to the agent (#1020, FR-REV-028 AC6): the rebase first,
 // then the remote checks, the local CI, the test report and the review round.
 export type ReviewBlocker =
-    | { kind: "rebase"; conflicts: boolean }
+    | { kind: "rebase"; why: RebaseReason | "behind" }
     | { kind: "remote"; checks: ReviewCheck[] }
     | { kind: "local"; checks: ReviewCheck[] }
     | { kind: "report" }
@@ -624,8 +660,9 @@ export function prBlockers(pr: ReviewPr): ReviewBlocker[] {
         return [];
     }
     const blockers: ReviewBlocker[] = [];
-    if (pr.merge === "behind" || pr.merge === "conflicts") {
-        blockers.push({ kind: "rebase", conflicts: pr.merge === "conflicts" });
+    const why = pr.merge === "behind" ? pr.merge : rebaseReason(pr);
+    if (why) {
+        blockers.push({ kind: "rebase", why });
     }
     const failed = checksOf(pr.ci, "failure");
     const remote = failed.filter((c) => !isLocalCheck(c));
@@ -648,9 +685,7 @@ export function prBlockers(pr: ReviewPr): ReviewBlocker[] {
 export function blockerText(blocker: ReviewBlocker, base: string): string {
     switch (blocker.kind) {
         case "rebase":
-            return blocker.conflicts
-                ? t("reviews.ci.investigate.blocker.conflicts", { base })
-                : t("reviews.ci.investigate.blocker.behind", { base });
+            return t(`reviews.ci.investigate.blocker.${blocker.why}`, { base });
         case "remote":
             return t("reviews.ci.investigate.blocker.remote", { names: checkNames(blocker.checks) });
         case "local":
@@ -676,7 +711,7 @@ export function investigateBlockers(pr: ReviewPr): InvestigateBlockers {
             jobid: c.jobid,
             local: isLocalCheck(c) || undefined,
         })),
-        merge: pr?.merge === "behind" || pr?.merge === "conflicts" ? pr.merge : undefined,
+        merge: (pr?.merge === "behind" ? pr.merge : rebaseReason(pr)) || undefined,
         changesrequested: (pr?.reviewdecision ?? "").toUpperCase() === "CHANGES_REQUESTED" || undefined,
         noreport: pr?.report?.state === "missing" || undefined,
         localseen: (pr?.ci?.checks ?? []).some((c) => c.name.toLowerCase().startsWith("local-")) || undefined,

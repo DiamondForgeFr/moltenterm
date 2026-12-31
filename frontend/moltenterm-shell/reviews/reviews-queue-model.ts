@@ -11,7 +11,7 @@
 import { joinPhrases, phrase, type Phrase } from "../i18n/phrase";
 import { groupMergeRunning, type BatchRun } from "./reviews-batch-model";
 import { Forecast, impactedBy, impactsOf, pathsText } from "./reviews-forecast-model";
-import { reviewHolds, type ReviewPr } from "./reviews-model";
+import { needsRebase, reviewHolds, type ReviewPr } from "./reviews-model";
 import { orderTier, putFirst, suggestedMergeOrder, type FirstInOrder } from "./reviews-order-model";
 
 // Merge in this order is offered from this many chosen steps (#1211: "Merge this 1" when one PR can merge now).
@@ -41,6 +41,8 @@ export type MergeQueue = {
     steps: QueueStep[];
     // The PRs left out because they already conflict with the base (#1059): Hand the rebase over, in Blocked.
     outside: number[];
+    // Those of outside that do not conflict: GitHub refuses the rebase they would merge with (#3188).
+    refused?: number[];
     // Rebases (hence CI runs) merging in the queue's order, and in the list's order.
     cost: number;
     listCost: number;
@@ -93,7 +95,12 @@ function ciWaits(pr: ReviewPr): boolean {
 }
 
 function conflictsBase(pr: ReviewPr): boolean {
-    return pr.merge === "conflicts";
+    return needsRebase(pr);
+}
+
+function refusedIn(candidates: readonly ReviewPr[]): { refused?: number[] } {
+    const refused = candidates.filter((pr) => pr.merge === "cannotrebase").map((pr) => pr.number);
+    return refused.length > 0 ? { refused } : {};
 }
 
 // queueCandidates: the PRs the queue may hold: ready for review, and mergeable now or waiting for their CI; those
@@ -188,6 +195,7 @@ export function mergeQueue(
             usable: false,
             steps,
             outside: candidates.filter(conflictsBase).map((pr) => pr.number),
+            ...refusedIn(candidates),
             cost: 0,
             listCost: 0,
             uptodate: order.uptodate,
@@ -211,6 +219,7 @@ export function mergeQueue(
         usable: true,
         steps,
         outside: order.outside.map((s) => s.number),
+        ...refusedIn(candidates),
         cost: order.cost,
         listCost: order.currentCost,
         uptodate: order.uptodate,
@@ -381,16 +390,20 @@ export function queueLegend(queue: MergeQueue, base: string): Phrase {
             })
         );
     }
-    if (queue.outside.length > 0) {
-        parts.push(
-            phrase(
-                queue.outside.length === 1 ? "reviews.queue.legend.outside.one" : "reviews.queue.legend.outside.other",
-                {
-                    prs: prsPhrase(queue.outside, queue.ids),
+    const refused = queue.outside.filter((n) => queue.refused?.includes(n));
+    const conflicting = queue.outside.filter((n) => !refused.includes(n));
+    for (const [key, numbers] of [
+        ["outside", conflicting],
+        ["refused", refused],
+    ] as const) {
+        if (numbers.length > 0) {
+            parts.push(
+                phrase(`reviews.queue.legend.${key}.${numbers.length === 1 ? "one" : "other"}`, {
+                    prs: prsPhrase(numbers, queue.ids),
                     base: base || "base",
-                }
-            )
-        );
+                })
+            );
+        }
     }
     return parts.length === 0 ? null : joinPhrases(parts, " · ");
 }

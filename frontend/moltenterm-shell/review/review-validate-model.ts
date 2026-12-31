@@ -134,9 +134,10 @@ export type ReviewValidateHost = {
     openReview?(): Promise<void>;
     // The Integration panel's own Rebase with the agent (ReviewsModel.askRebase), for a PR in conflict: the agent on the
     // branch, else the developer's choice of how one starts. asked: the ask the panel holds for this head, or one that
-    // waits for a busy agent, null when none. available: false where the PR is not one of the panel's list.
+    // waits for a busy agent, null when none. available: false where the PR is not one of the panel's list. refused: the
+    // plan says GitHub cannot rebase the PR (#3188), which the list may not know, and the agent is told why.
     rebase?: {
-        ask(): Promise<RebaseOutcome>;
+        ask(refused?: boolean): Promise<RebaseOutcome>;
         asked(): { name?: string; queued?: boolean } | null;
         available?(): boolean;
     };
@@ -470,11 +471,12 @@ export class ReviewValidateModel {
             return;
         }
         const current = this.inOpening(this.opening);
-        const head = globalStore.get(this.validateAtom).plan?.headoid;
+        const plan = globalStore.get(this.validateAtom).plan;
+        const head = plan?.headoid;
         globalStore.set(this.validateAtom, (v) => ({ ...v, rebase: { phase: "asking" }, rebasehead: head }));
         let outcome: RebaseOutcome;
         try {
-            outcome = await this.host.rebase.ask();
+            outcome = await this.host.rebase.ask(!!plan?.cannotrebase);
         } catch (e) {
             outcome = { kind: "failed", text: errorPhrase(e) };
         }

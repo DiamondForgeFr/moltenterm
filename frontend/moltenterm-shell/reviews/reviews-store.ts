@@ -61,6 +61,7 @@ import {
     rebaseAskShown,
     rebaseOutcome,
     RebaseOutcome,
+    refusedRebasePr,
     repoOfPrUrl,
     ReviewPr,
     reviewPrOfCleanup,
@@ -282,7 +283,7 @@ export class ReviewsModel {
     // it, the ask it shows until the PR's head changes or one waiting for a busy agent.
     rebaseGestureOf(dir: string, pr: ReviewPr, repo: string): NonNullable<ReviewValidateHost["rebase"]> {
         return {
-            ask: () => this.askRebase(dir, pr, repo),
+            ask: (refused) => this.askRebase(dir, refusedRebasePr(pr, refused), repo),
             asked: () => {
                 const ask = globalStore.get(this.rebaseAsksAtom)[rebaseAskKey(dir, pr.number)];
                 if (rebaseAskShown(ask, pr)) {
@@ -393,6 +394,7 @@ export class ReviewsModel {
                 ticket: pr.ticket,
                 mergedpr: mergedPr || undefined,
                 unstack: unstack || undefined,
+                cannotrebase: pr.merge === "cannotrebase" || undefined,
                 ...(mode != null ? agentStartOf("rebase", pr.number, mode, choice.agent) : {}),
             });
             this.showStarted(showStartedAgent(mode, result));
@@ -812,6 +814,7 @@ export class ReviewsModel {
                 url: pr.url,
                 ticket: pr.ticket,
                 conflicts: left.conflicts || undefined,
+                cannotrebase: left.cannotRebase || undefined,
                 failedchecks: left.failedChecks.length > 0 ? left.failedChecks : undefined,
                 changesrequested: left.changesRequested || undefined,
                 noreport: left.noReport || undefined,

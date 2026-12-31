@@ -30,6 +30,8 @@ export type PrTaskState = "running" | "stuck" | "done";
 // What the Reviews list reads as left on a PR.
 export type PrLeft = {
     conflicts: boolean;
+    // No conflict, but GitHub refuses the rebase it would merge with (#3188).
+    cannotRebase: boolean;
     ciRed: boolean;
     failedChecks: string[];
     changesRequested: boolean;
@@ -44,6 +46,7 @@ export function prLeft(pr: ReviewPr): PrLeft {
     const failedChecks = checksOf(pr?.ci, "failure").map((c) => c.name);
     return {
         conflicts: pr?.merge === "conflicts",
+        cannotRebase: pr?.merge === "cannotrebase",
         ciRed: failedChecks.length > 0 || pr?.ci?.state === "failure",
         failedChecks,
         changesRequested: pr?.reviewdecision === "CHANGES_REQUESTED",
@@ -52,7 +55,11 @@ export function prLeft(pr: ReviewPr): PrLeft {
 }
 
 export function prNeedsWork(left: PrLeft): boolean {
-    return left.conflicts || left.ciRed || left.changesRequested || left.noReport;
+    return rebaseLeft(left) || left.ciRed || left.changesRequested || left.noReport;
+}
+
+function rebaseLeft(left: PrLeft): boolean {
+    return left.conflicts || left.cannotRebase;
 }
 
 // taskGoal: reached, pending (the CI runs, the outcome is not known yet) or left.
@@ -64,15 +71,15 @@ export function taskGoal(task: PrTask, pr: ReviewPr): "reached" | "pending" | "l
     const ciRuns = pr.ci?.state === "pending";
     switch (task.kind) {
         case "rebase":
-            return left.conflicts ? "left" : "reached";
+            return rebaseLeft(left) ? "left" : "reached";
         case "investigate":
             // Analyze and resolve (#1020) takes every blocker, not only the CI.
-            if (left.conflicts || left.ciRed || left.changesRequested) {
+            if (rebaseLeft(left) || left.ciRed || left.changesRequested) {
                 return "left";
             }
             return ciRuns ? "pending" : "reached";
         case "finish":
-            if (left.conflicts || left.ciRed || left.changesRequested || (task.markReady && pr.draft)) {
+            if (rebaseLeft(left) || left.ciRed || left.changesRequested || (task.markReady && pr.draft)) {
                 return "left";
             }
             return ciRuns ? "pending" : "reached";
@@ -194,6 +201,9 @@ export function leftText(t: TFunction, left: PrLeft, base: string): string {
     const parts: string[] = [];
     if (left.conflicts) {
         parts.push(t("reviewsAgents.task.left.conflicts", { base }));
+    }
+    if (left.cannotRebase) {
+        parts.push(t("reviewsAgents.task.left.cannotrebase", { base }));
     }
     if (left.ciRed) {
         parts.push(t("reviewsAgents.task.left.ci"));

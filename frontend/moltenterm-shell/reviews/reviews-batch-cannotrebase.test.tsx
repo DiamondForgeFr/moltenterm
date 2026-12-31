@@ -36,7 +36,7 @@ describe("a PR GitHub cannot merge by rebase (#2946)", () => {
     });
 
     it("says why in plain words and offers Rebase with the agent and Merge with another method", () => {
-        const help = batchStopHelp(item({ reason: "cannotrebase", detail: Refused }), "develop");
+        const help = batchStopHelp(item({ reason: "cannotrebase", mergecommit: true, detail: Refused }), "develop");
         expect(help.sentence).toBe(
             "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged. Have the agent rebase it into a straight line, or merge it with another method."
         );
@@ -46,10 +46,11 @@ describe("a PR GitHub cannot merge by rebase (#2946)", () => {
         expect(help.action).not.toBe("retry");
     });
 
-    it("maps an older bare refusal with the same message to the same sentence and actions", () => {
+    // GitHub's message does not say why it cannot rebase: the sentence is true with a merge commit and without (#3188).
+    it("maps an older bare refusal with the same message to the same actions, without guessing the cause", () => {
         const help = batchStopHelp(item({ reason: "mergefailed", detail: Refused, code: "mergeerror" }), "develop");
         expect(help.sentence).toBe(
-            "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged."
+            "GitHub cannot replay its commits on develop, so it cannot merge it by rebase: nothing was merged."
         );
         expect([help.action, help.also]).toEqual(["linear", "method"]);
         expect(help.detail).toBe(`${Refused} mergeerror`);

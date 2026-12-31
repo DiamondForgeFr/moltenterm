@@ -8,7 +8,7 @@
 
 import { t } from "../i18n/i18n";
 import { Forecast, forecastBaseOid, ForecastUpToDate, impactsOf, rowOf } from "./reviews-forecast-model";
-import { mergeableNow, type ReviewPr } from "./reviews-model";
+import { mergeableNow, needsRebase, type ReviewPr } from "./reviews-model";
 
 // Past this many PRs linked by conflicts, the exact search (2^n states) gives way to a greedy.
 export const ExactOrderMaxPrs = 20;
@@ -74,7 +74,7 @@ export function orderTier(pr: ReviewPr): OrderTier {
     if (mergeableNow(pr)) {
         return 0;
     }
-    if (pr.ci?.state === "failure" || pr.merge === "failing" || pr.merge === "conflicts") {
+    if (pr.ci?.state === "failure" || pr.merge === "failing" || needsRebase(pr)) {
         return 2;
     }
     if (pr.merge === "blocked" && !blockedOnRunningChecks(pr)) {
@@ -108,7 +108,7 @@ export function orderNodes(forecast: Forecast, ready: ReviewPr[], listed: Review
     const nodes = ready.map((pr, index): OrderNode => {
         const row = rowOf(forecast, pr, baseoid);
         const group: OrderGroup =
-            pr.merge === "conflicts" || row?.state === "conflictsbase"
+            needsRebase(pr) || row?.state === "conflictsbase"
                 ? "conflictsbase"
                 : row == null || row.state === "missing"
                   ? "missing"
@@ -471,7 +471,12 @@ export function mergeOrderReason(
         parts.push(t("reviews.order.reason.stacked", { prs: prsText(step.on, ids) }));
     }
     if (step.group === "conflictsbase") {
-        parts.push(t("reviews.order.reason.conflictsBase", { base: base || "base" }));
+        const refused = pr?.merge === "cannotrebase";
+        parts.push(
+            t(refused ? "reviews.order.reason.cannotRebase" : "reviews.order.reason.conflictsBase", {
+                base: base || "base",
+            })
+        );
     } else if (step.group === "missing") {
         parts.push(t("reviews.order.reason.missing"));
     } else {

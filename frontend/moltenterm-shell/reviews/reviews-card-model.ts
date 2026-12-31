@@ -17,6 +17,8 @@ import {
     checkNames,
     checksOf,
     LeadFacts,
+    needsRebase,
+    rebaseReason,
     ReviewDependency,
     ReviewPr,
     threadsOf,
@@ -557,7 +559,8 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (input.taskState === "stuck" && input.taskLive && !localRunHolds) {
         return "interrupted";
     }
-    if (pr.merge === "conflicts") {
+    // #3188: a rebase GitHub refuses asks for the same gesture as a conflict, and has its state.
+    if (needsRebase(pr)) {
         return "conflicts";
     }
     if (scanOnly) {
@@ -688,8 +691,9 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
             title: phrase("reviews.card.fact.noReportTitle"),
         });
     }
-    if (pr.merge === "conflicts" && !said.has("conflicts")) {
-        facts.push({ id: "conflicts", text: phrase("reviews.card.fact.conflicts", { base: pr.base }), tone: "bad" });
+    const rebase = rebaseReason(pr);
+    if (rebase && !said.has("conflicts")) {
+        facts.push({ id: "conflicts", text: phrase(`reviews.card.fact.${rebase}`, { base: pr.base }), tone: "bad" });
     }
     if (pr.merge === "behind") {
         facts.push({ id: "behind", text: phrase("reviews.card.fact.behind", { base: pr.base }), tone: "muted" });
@@ -1007,8 +1011,8 @@ export function cardState(input: CardInput): CardState {
             // resolved, until GitHub is read again.
             if ((onTask && task.kind === "rebase") || onBatch) {
                 said.add("conflicts");
-            } else if (pr.merge === "conflicts") {
-                why = phrase("reviews.card.why.conflicts", { base: pr.base });
+            } else if (needsRebase(pr)) {
+                why = phrase(`reviews.card.why.${rebaseReason(pr)}`, { base: pr.base });
                 said.add("conflicts");
             } else if (failed.length > 0) {
                 why = phrase("reviews.card.why.ciFailing", { names: checkNames(failed) });
@@ -1071,10 +1075,10 @@ export function cardState(input: CardInput): CardState {
             // The lead that owns the work takes it back (#1779), named on the button; the menu keeps the explicit
             // choice of a fresh agent.
             lead = leadOf(input);
-            const blocked = pr.merge === "conflicts" || failed.length > 0;
+            const blocked = needsRebase(pr) || failed.length > 0;
             sentence = finishSentence(agents, lead?.name || ownName(agent), blocked);
-            if (pr.merge === "conflicts") {
-                why = phrase("reviews.card.why.conflicts", { base: pr.base });
+            if (needsRebase(pr)) {
+                why = phrase(`reviews.card.why.${rebaseReason(pr)}`, { base: pr.base });
                 said.add("conflicts");
             } else if (failed.length > 0) {
                 why = phrase("reviews.card.why.ciFailing", { names: checkNames(failed) });
@@ -1112,7 +1116,7 @@ export function cardState(input: CardInput): CardState {
             break;
         }
         case "conflicts":
-            sentence = phrase("reviews.card.state.conflicts", { base: pr.base });
+            sentence = phrase(`reviews.card.state.${rebaseReason(pr) || "conflicts"}`, { base: pr.base });
             why = phrase("reviews.card.why.nobody");
             said.add("conflicts");
             primary = action("rebase", "reviews.card.action.rebase");
