@@ -82,15 +82,20 @@ function sameWords(candidate: Candidate, wanted: EchoWanted): boolean {
     return candidate.cut ? norm.startsWith(candidate.norm) : candidate.norm === norm;
 }
 
-// Whether the record of a message holds the images it left with, by the numbers the agent gave them (#3194). A record that says
-// nothing of them does not. Without numbers (a message with no image) there is nothing to miss.
-export function holdsImages(turns: ConvTurn[], key: string, numbers: number[]): boolean {
-    if ((numbers?.length ?? 0) === 0) {
-        return true;
-    }
+// What the record of a message says of the images it left with, by the numbers the agent gave them (#3194): "missing" when it
+// lacks one, or says nothing of them; "more" when it holds them all and others, which were in the prompt already; "" when they
+// are the same. Without numbers (a message with no image), and for a message the agent holds for its next turn, whose line
+// names no image, there is nothing to tell.
+export function imagesInRecord(turns: ConvTurn[], key: string, numbers: number[]): "" | "missing" | "more" {
     const item = (turns ?? []).flatMap((turn) => turn.items ?? []).find((one) => one.key === key);
+    if ((numbers?.length ?? 0) === 0 || item?.kind === "queued") {
+        return "";
+    }
     const held = new Set((item?.images ?? []).map((image) => image.n));
-    return held.size === numbers.length && numbers.every((n) => held.has(n));
+    if (!numbers.every((n) => held.has(n))) {
+        return "missing";
+    }
+    return held.size > numbers.length ? "more" : "";
 }
 
 // The item that shows each message, by the message's id: a message of the developer or a queued one, with the same words,

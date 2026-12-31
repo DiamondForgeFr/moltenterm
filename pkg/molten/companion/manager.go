@@ -183,6 +183,9 @@ type sessionReport struct {
 	pending bool
 	// by: LinkHook, or LinkProcess for a transcript the agent's process holds open (processlink.go).
 	by string
+	// changed: when the reports of this terminal went from another transcript to this one (/clear, /resume, a new run), 0 when
+	// none is known before it. A compaction reports the same transcript again.
+	changed int64
 }
 
 func (r sessionReport) linkKind() string {
@@ -695,7 +698,11 @@ func (m *Manager) recordReport(blockId string, agent string, path string, pendin
 		// Kept even while no companion is open: the history still offers the session the pane moved on from.
 		m.addEarlierLocked(blockId, EarlierSession{Path: prev.path, Until: now.UnixMilli()})
 	}
-	m.reports[blockId] = sessionReport{agent: agent, path: path, at: now, pending: pending, by: by}
+	changed := prev.changed
+	if had && prev.path != path {
+		changed = now.UnixMilli()
+	}
+	m.reports[blockId] = sessionReport{agent: agent, path: path, at: now, pending: pending, by: by, changed: changed}
 	if w := m.watchers[blockId]; w != nil {
 		w.poke()
 	}

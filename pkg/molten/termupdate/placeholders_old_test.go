@@ -177,6 +177,7 @@ func TestAnEarlierMessagePutBackInThePromptKeepsItNotKnown(t *testing.T) {
 func TestEveryWayToTheListOfEarlierMessagesKeepsThePromptNotKnown(t *testing.T) {
 	for name, keys := range map[string][]string{
 		"the other name": {"/checkpoint\r", "\r"}, "a prefix": {"/rew\r", "\r"}, "a digit": {"\x1b", "\x1b", "2", "\r"},
+		"a text typed in the list": {"/rewind\r", "\x1b[A", "\r", "s", "u", "m", "\r"},
 	} {
 		fx := longSession()
 		fx.watch.input("b1", []byte("\r"))

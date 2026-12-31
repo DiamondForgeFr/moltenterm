@@ -34,7 +34,7 @@ import type { ConversationState } from "../conversation-model";
 import type { Mention, MentionFate } from "./composer-agents";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
-import { echoText, findEchoes, holdsImages } from "./composer-echo";
+import { echoText, findEchoes, imagesInRecord } from "./composer-echo";
 import { endsOnAgent, imageMarksOf, textToSend, wordsSent } from "./composer-marks";
 import {
     ConversationKind,
@@ -691,11 +691,15 @@ export class ComposerModel {
             }
             // The last net (#3194): Enter was pressed once the agent drew a number for each image, and its record tells whether
             // those numbers were the images'.
-            if (!holdsImages(state.turns, found.get(p.id), p.numbers)) {
+            const images = imagesInRecord(state.turns, found.get(p.id), p.numbers);
+            if (images !== "") {
+                const more = images === "more";
                 this.say({
                     reason: "imageunsure",
-                    message: "An image of this message may be missing.",
-                    localKey: "conversation.composer.imageUnsure",
+                    message: more
+                        ? "The message left with another image that was in the prompt."
+                        : "An image of this message may be missing.",
+                    localKey: more ? "conversation.composer.imageMore" : "conversation.composer.imageUnsure",
                     offer: "goto",
                     typed: false,
                     pasted: false,

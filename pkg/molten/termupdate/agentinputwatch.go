@@ -592,11 +592,15 @@ type paneInput struct {
 	imageDoubt int
 	imagesHeld int
 	sessionAt  int64
-	// counter: the highest other number the process gave, as seen drawn (#3194): a "[Pasted text #N]", which takes a number of
-	// the images', and one drawn after a paste of MoltenTerm's that was too far above to answer it. carried: the highest number
-	// before the session that runs now, which the same process may go on from.
+	// Other numbers the process may count on from (#3194). counter: the highest "[Pasted text #N]" drawn, which takes a number
+	// of the images'. stray: the last image number drawn after a paste of MoltenTerm's that was too far above to answer it; kept
+	// apart, since an agent may print any "[Pasted text #N]". carried: the highest number before the session that runs now.
 	counter int
+	stray   int
 	carried int
+	// step: the only new number drawn while the last paste of MoltenTerm's waited, when it was refused, or taken only because it
+	// came next after such a one; 0 for none (PlaceholderBase.Step).
+	step int
 	// strOpen: the last chunk started a string of the terminal's and did not end it (stringTail); str its content so far, and
 	// strEsc: that chunk ended on the ESC of its ST. Until it ends, the prompt is not known.
 	strOpen bool
@@ -634,8 +638,10 @@ type menuTrack struct {
 	closed       bool
 	openedHooked int64
 	closedHooked int64
-	// rewinds: the menu is the list of earlier messages, and the one Enter chooses goes back in the prompt.
+	// rewinds: the menu is the list of earlier messages, and the one Enter chooses goes back in the prompt. chose: an Enter
+	// chose one, so what is typed and submitted until the prompt is seen back answers the list (#3194).
 	rewinds      bool
+	chose        bool
 	text         bool
 	textHooked   int64
 	textAnswered int
@@ -941,7 +947,7 @@ func writesText(data []byte) bool {
 // its transcript settles, as after a resume. A doubt already there stays, since the prompt does.
 func (p *paneInput) anotherSession(run molten.AgentRunInfo) {
 	p.carried = max(p.carried, p.imageMax, p.imagesHeld, p.counter)
-	p.sessionAt, p.imagesHeld, p.drawn, p.own, p.counter = run.SessionStartAt, 0, nil, 0, 0
+	p.sessionAt, p.imagesHeld, p.drawn, p.own, p.counter, p.stray, p.step = run.SessionStartAt, 0, nil, 0, 0, 0, 0
 }
 
 func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneInput {
@@ -1257,7 +1263,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	lineForeign := was || (!own && writesText(data))
 	submitted, closes, doubleEsc := p.line.feed(data, w.now())
 	menuWasOpen := p.menu.isOpen
-	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r') && !slices.ContainsFunc(submitted, writesMessage)
+	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r') &&
+		(p.menu.chose || !slices.ContainsFunc(submitted, writesMessage))
+	p.menu.chose = p.menu.chose || rewound
 	if closes {
 		p.menu.close(run.HookedAt)
 	}
@@ -1422,6 +1430,7 @@ func isStopKey(data []byte) bool {
 // begin: a command that opens a menu was submitted; hookedAt: the run's HookedAt then.
 func (m *menuTrack) begin(kind string, hookedAt int64) {
 	m.isOpen, m.kind, m.closed, m.openedHooked, m.closedHooked, m.rewinds = true, kind, false, hookedAt, 0, false
+	m.chose = false
 }
 
 // close: a key that closes a menu, or one level of it, was seen. A menu of one level is closed by it; any other waits for the
