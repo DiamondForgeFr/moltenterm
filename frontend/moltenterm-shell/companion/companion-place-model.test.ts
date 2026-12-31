@@ -90,6 +90,11 @@ describe("the facts that have more to say", () => {
         expect(branchOf(over)).toMatchObject({ kind: "branch", name: "fix/51-code-promo" });
     });
 
+    it("say whether the branch follows one of a remote, without which nothing was sent", () => {
+        expect(branchOf({ ahead: 1, upstream: "origin/x" }).tracked).toBe(true);
+        expect(branchOf({ ahead: 1, upstream: "" }).tracked).toBe(false);
+    });
+
     it("copy the branch, the one a detached HEAD stands for, or else its commit", () => {
         expect(branchOf({ dirty: true })).toMatchObject({ copy: "fix/51-code-promo", copiesCommit: false });
         const named = { text: "detached at develop", detached: true, detachedBranch: "develop" };
