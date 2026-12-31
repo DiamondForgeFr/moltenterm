@@ -176,6 +176,18 @@ func TestTheInterruptKeyStillStopsAHeldTurn(t *testing.T) {
 	if out := h.ask(agentcontinuity.ActionInterrupt, false); out.Reason != InputReasonWaiting || len(h.f.input) != 0 {
 		t.Fatalf("a dialog takes no Escape: %+v, typed %q", out, h.f.input)
 	}
+	// The dialog opens after the path read the run, right before the key.
+	h = makeHeldTerm(t)
+	asked := 0
+	h.u.env.InputHeld = func(string) string {
+		if asked++; asked == 1 {
+			return ""
+		}
+		return molten.AgentStateWaiting
+	}
+	if out := h.ask(agentcontinuity.ActionInterrupt, false); out.Reason != InputReasonWaiting || len(h.f.input) != 0 {
+		t.Fatalf("a dialog that just opened takes no Escape: %+v, typed %q", out, h.f.input)
+	}
 }
 
 // What a stop, an effort key and Enter say when only the check before the key saw the agent busy.
