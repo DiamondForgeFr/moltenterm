@@ -708,6 +708,11 @@ const PlaceStates: Record<string, Partial<PaneState>> = {
     detached: { branch: "", detached: true, detachedbranch: "develop", upstream: "", ahead: 0, dirty: false },
     nobranch: { branch: "", detached: true, upstream: "", ahead: 2 },
     missing: { worktree: false, linked: { path: "", missing: true } },
+    outside: {
+        dir: "/home/demo/Projects/lantern/packages/theme",
+        worktree: false,
+        linked: { path: "", branch: "feature/812-settings-search", inside: false },
+    },
     long: {
         name: "lantern-settings-and-preferences-for-every-workspace-of-the-team",
         branch: "feature/812-settings-search-with-a-name-that-says-everything-it-changes-in-the-settings-page",
@@ -730,7 +735,7 @@ function seedPlace() {
         meta: {
             view: "term",
             "cmd:cwd": cwd,
-            ...(PlaceFixture === "missing" ? { [WorktreeMetaKey]: cwd } : {}),
+            ...(PlaceStates[PlaceFixture]?.linked != null ? { [WorktreeMetaKey]: cwd } : {}),
         } as MetaType,
     } as Block);
     installPreviewRpc("preview-companion-tab");

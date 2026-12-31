@@ -27,6 +27,8 @@ export type TreeMarker = {
     linked: boolean;
     // A linked terminal whose folder is now elsewhere.
     outside: boolean;
+    // That folder, when the terminal is outside its worktree (#3199).
+    outsideDir?: string;
     colorClass: string;
     icon: string;
     title: string;
@@ -97,8 +99,9 @@ export function treeMarker(state: PaneState, link: string): TreeMarker {
         // wavesrv compares the paths with symlinks resolved (/tmp is /private/tmp on macOS).
         const outside = state?.linked != null && !state.linked.inside;
         const lines = [branch ? t("worktree.linkedOn", { name, branch }) : t("worktree.linked", { name }), link];
-        if (outside && state?.dir) {
-            lines.push(t("worktree.outside", { dir: state.dir }));
+        const outsideDir = outside ? (state.dir ?? "") : "";
+        if (outsideDir) {
+            lines.push(t("worktree.outside", { dir: outsideDir }));
         }
         if (state?.linked?.dirty) {
             lines.push(t("worktree.dirty"));
@@ -111,6 +114,7 @@ export function treeMarker(state: PaneState, link: string): TreeMarker {
             path: link,
             linked: true,
             outside,
+            outsideDir,
             colorClass: worktreeColor(link),
             icon: WorktreeIcon,
             title: lines.join("\n"),

@@ -60,6 +60,13 @@ describe("the facts of where the agent works", () => {
         ).toEqual(["ci"]);
     });
 
+    it("say where a terminal went that left its worktree, in the fact's name and its detail", () => {
+        const marker = { kind: "worktree", path: Path, outside: true, outsideDir: "/tmp/demo/theme" } as TreeMarker;
+        const [fact] = factsOf([{ key: "worktree", text: "agent-51", marker }]);
+        expect(fact.name).toBe("Folder: agent-51, This terminal is now in /tmp/demo/theme, outside its worktree.");
+        expect(fact.detail).toMatchObject({ path: Path, outsideDir: "/tmp/demo/theme" });
+    });
+
     it("keep the click a part has in a header, and give none to the others", () => {
         const clicked = factsOf(Full).filter((fact) => fact.part != null);
         expect(clicked.map((fact) => fact.key)).toEqual(["branch", "ci", "pr"]);
@@ -71,7 +78,7 @@ describe("the facts that have more to say", () => {
     it("are the worktree, the checks and the pull request, and never the project", () => {
         const details = Object.fromEntries(factsOf(Full).map((fact) => [fact.key, fact.detail]));
         expect(details.project).toBeUndefined();
-        expect(details.worktree).toEqual({ kind: "worktree", path: Path, missing: false });
+        expect(details.worktree).toEqual({ kind: "worktree", path: Path, missing: false, outsideDir: "" });
         expect(details.ci).toEqual({ kind: "ci", status: "failure", sha: "0123456" });
         expect(details.pr).toEqual({ kind: "pr", number: 51, title: "Promo code", draft: true });
     });

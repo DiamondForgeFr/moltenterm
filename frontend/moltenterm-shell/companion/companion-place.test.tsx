@@ -229,12 +229,34 @@ describe("what a popover says", () => {
     });
 
     it("is the whole path of a worktree, with its copy button, and that it is gone", () => {
-        const html = draw({ kind: "worktree", path: Folder, missing: false });
+        const html = draw({ kind: "worktree", path: Folder, missing: false, outsideDir: "" });
         expect(textIn(html)).toBe("Working folder ~/shop/agent-51");
         expect(html).toContain('aria-label="Copy the path"');
-        expect(textIn(draw({ kind: "worktree", path: Folder, missing: true }))).toBe(
+        expect(textIn(draw({ kind: "worktree", path: Folder, missing: true, outsideDir: "" }))).toBe(
             "Missing working folder ~/shop/agent-51 It was removed outside MoltenTerm."
         );
+    });
+
+    it("warns that the terminal left its worktree, after the worktree's path", () => {
+        const outsideDir = "/home/demo/shop/theme";
+        const html = draw({ kind: "worktree", path: Folder, missing: false, outsideDir });
+        expect(textIn(html)).toBe(
+            "Working folder ~/shop/agent-51 This terminal is now in ~/shop/theme, outside its worktree."
+        );
+        expect(html).toMatch(/data-warning="">This terminal/);
+        expect(Css).toMatch(/\.mt-cplace-sub\[data-warning\] \{\s*color: var\(--mt-state-warning\);/);
+    });
+
+    it("keeps its clicks: they reach no handler of the companion through the portal", () => {
+        const body = runComponent(
+            PlaceTipBody,
+            { detail: { kind: "worktree", path: Folder, missing: false, outsideDir: "" } },
+            globalStore
+        );
+        const stopPropagation = vi.fn();
+        body.one((el) => el.props.className === "mt-cplace-tip").props.onClick?.({ stopPropagation });
+        expect(stopPropagation).toHaveBeenCalledTimes(1);
+        body.unmount();
     });
 
     it("is the branch and its commits in words, the drawing being hidden from assistive technology", () => {
