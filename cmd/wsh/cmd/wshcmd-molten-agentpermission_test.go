@@ -24,7 +24,7 @@ const recordedPermissionInput = `{"session_id":"abc123","transcript_path":"/User
 
 func TestAgentPermissionPrintsOnlyAnAllow(t *testing.T) {
 	var sent keepawake.PermissionRequest
-	allow := func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	allow := func(req keepawake.PermissionRequest, _ func()) (keepawake.PermissionAnswer, error) {
 		sent = req
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, nil
 	}
@@ -43,11 +43,11 @@ func TestAgentPermissionPrintsOnlyAnAllow(t *testing.T) {
 		t.Fatalf("sent %+v", sent)
 	}
 
-	cases := map[string]func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error){
-		"no decision": func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	cases := map[string]func(keepawake.PermissionRequest, func()) (keepawake.PermissionAnswer, error){
+		"no decision": func(keepawake.PermissionRequest, func()) (keepawake.PermissionAnswer, error) {
 			return keepawake.PermissionAnswer{Reason: "deny list"}, nil
 		},
-		"error": func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+		"error": func(keepawake.PermissionRequest, func()) (keepawake.PermissionAnswer, error) {
 			return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, errors.New("timeout")
 		},
 	}
@@ -61,7 +61,7 @@ func TestAgentPermissionPrintsOnlyAnAllow(t *testing.T) {
 	for name, input := range map[string]string{"not json": "nope", "no tool": `{"cwd":"/x"}`, "too large": strings.Repeat(" ", moltenAgentPermissionMaxStdin+1)} {
 		called := false
 		out.Reset()
-		runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+		runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(keepawake.PermissionRequest, func()) (keepawake.PermissionAnswer, error) {
 			called = true
 			return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, nil
 		})
@@ -88,8 +88,8 @@ func TestAgentPermissionReportsWaiting(t *testing.T) {
 	}
 	t.Cleanup(func() { reportPermissionWaiting = previous })
 	var out bytes.Buffer
-	answer := func(decision string, err error) func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
-		return func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	answer := func(decision string, err error) func(keepawake.PermissionRequest, func()) (keepawake.PermissionAnswer, error) {
+		return func(keepawake.PermissionRequest, func()) (keepawake.PermissionAnswer, error) {
 			return keepawake.PermissionAnswer{Decision: decision}, err
 		}
 	}
@@ -118,7 +118,7 @@ func TestAgentPermissionReportsWaiting(t *testing.T) {
 func TestAgentPermissionPrintsTheDevelopersAnswer(t *testing.T) {
 	var sent keepawake.PermissionRequest
 	var out bytes.Buffer
-	runAgentPermission(strings.NewReader(recordedPermissionInput), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	runAgentPermission(strings.NewReader(recordedPermissionInput), &out, "block-1", "claude", func(req keepawake.PermissionRequest, _ func()) (keepawake.PermissionAnswer, error) {
 		sent = req
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionDeny, Message: "denied in MoltenTerm"}, nil
 	})
@@ -129,11 +129,11 @@ func TestAgentPermissionPrintsTheDevelopersAnswer(t *testing.T) {
 		t.Fatalf("the agent's suggestions were not sent: %+v", sent.Suggestions)
 	}
 	// #2474: any terminal's request may be held for the companion, within the hook's budget; wavesrv decides.
-	if want := permissionHoldMs("claude", false); sent.HoldMs != want || want <= 0 || want >= int64(molten.ClaudePermissionHookTimeout)*1000 {
+	if want := permissionHoldMs("claude", false); sent.HoldMs != want || want <= 0 || want >= int64(molten.ClaudeHeldPermissionHookTimeout)*1000 {
 		t.Fatalf("a terminal's request asked to be held %d ms, want %d", sent.HoldMs, want)
 	}
 	out.Reset()
-	runAgentPermission(strings.NewReader(recordedPermissionInput), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	runAgentPermission(strings.NewReader(recordedPermissionInput), &out, "block-1", "claude", func(req keepawake.PermissionRequest, _ func()) (keepawake.PermissionAnswer, error) {
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow, Updated: req.Suggestions}, nil
 	})
 	if !strings.Contains(out.String(), `"behavior":"allow","updatedPermissions":[{"behavior":"allow","destination":"localSettings","rules":[{"ruleContent":"cat:*","toolName":"Bash"}],"type":"addRules"}]`) {
@@ -147,9 +147,9 @@ func TestAgentPermissionPrintsTheDevelopersAnswer(t *testing.T) {
 	if h := permissionHoldMs("codex", true); h <= 0 || h >= int64(molten.CodexPermissionHookTimeout)*1000 {
 		t.Fatalf("his Codex session holds %d ms", h)
 	}
-	// #2474: another terminal's hook holds for the companion's grace delay (2 minutes) and leaves the margin; Codex's
-	// hook definition is fixed by the developer's trust, so its budget stays the short one.
-	if h := permissionHoldMs("claude", false); h < int64(keepawake.GateGrace/time.Millisecond) || h >= int64(molten.ClaudePermissionHookTimeout)*1000 {
+	// #2474, #3203: another terminal's hook offers the longest hold and leaves the margin (wavesrv caps it by what the run
+	// was given); Codex's hook definition is fixed by the developer's trust, so its budget stays the short one.
+	if h := permissionHoldMs("claude", false); h < int64(keepawake.GateGrace/time.Millisecond) || h >= int64(molten.ClaudeHeldPermissionHookTimeout)*1000 {
 		t.Fatalf("another terminal's Claude Code hook holds %d ms, its grace is %v", h, keepawake.GateGrace)
 	}
 	if h := permissionHoldMs("codex", false); h <= 0 || h >= int64(molten.CodexPermissionHookTimeout)*1000 {
@@ -169,7 +169,7 @@ func TestAgentPermissionPrintsTheAnswersToAQuestion(t *testing.T) {
 	input := `{"session_id":"abc123","cwd":"/Users/me/brokk","hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion",` +
 		`"tool_input":{"questions":[{"question":"Where are the projects?","header":"Folder","options":[{"label":"Documents","description":"the usual place"},{"label":"Elsewhere","description":"another folder"}],"multiSelect":false}]}}`
 	var out bytes.Buffer
-	runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest, _ func()) (keepawake.PermissionAnswer, error) {
 		updated := map[string]any{"questions": req.ToolInput["questions"], "answers": map[string]any{"Where are the projects?": "Documents"}}
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow, Input: updated}, nil
 	})
@@ -190,7 +190,7 @@ func TestAgentPermissionPrintsTheAnswersToAQuestion(t *testing.T) {
 		t.Fatalf("printed %q", out.String())
 	}
 	out.Reset()
-	runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest, _ func()) (keepawake.PermissionAnswer, error) {
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionDeny, Message: "no", Input: map[string]any{"x": 1}}, nil
 	})
 	if strings.Contains(out.String(), "updatedInput") {
@@ -218,8 +218,8 @@ func TestAgentPermissionPrintsTheConversationViewsAnswerToAHeldQuestion(t *testi
 	}
 	printed := func(final keepawake.PermissionAnswer) string {
 		var out bytes.Buffer
-		runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
-			return exchangePermission(held(final), req, false)
+		runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest, _ func()) (keepawake.PermissionAnswer, error) {
+			return exchangePermission(held(final), req, false, notWaiting(t))
 		})
 		return out.String()
 	}
@@ -259,7 +259,7 @@ func TestAgentPermissionCodexInput(t *testing.T) {
 		`"tool_input":{"command":"*** Begin Patch\n*** Update File: src/a.go\n@@\n-a\n+b\n*** End Patch","description":null}}`
 	var sent keepawake.PermissionRequest
 	var out bytes.Buffer
-	runAgentPermission(strings.NewReader(input), &out, "block-2", "codex", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+	runAgentPermission(strings.NewReader(input), &out, "block-2", "codex", func(req keepawake.PermissionRequest, _ func()) (keepawake.PermissionAnswer, error) {
 		sent = req
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, nil
 	})
@@ -268,6 +268,73 @@ func TestAgentPermissionCodexInput(t *testing.T) {
 	}
 	if sent.Agent != "codex" || sent.SessionId != "019a-thread" || sent.ToolName != "apply_patch" || !strings.Contains(sent.ToolInput["command"].(string), "Update File: src/a.go") {
 		t.Fatalf("sent %+v", sent)
+	}
+}
+
+// notWaiting fails when a request that is not held beside the agent's dialog tells the pane so before it is awaited.
+func notWaiting(t *testing.T) func() {
+	return func() { t.Error("the pane was told its agent waits while the hook still holds the request") }
+}
+
+// #3203: a request held beside the agent's dialog tells the pane that the agent waits before the hook awaits the answer,
+// and never again, however the wait ends; an answer still prints.
+func TestAgentPermissionTellsTheWaitOnceBeforeItAwaits(t *testing.T) {
+	previous := reportPermissionWaiting
+	t.Cleanup(func() { reportPermissionWaiting = previous })
+	cases := map[string]struct {
+		answer keepawake.PermissionAnswer
+		err    error
+		prints bool
+	}{
+		"allowed in a window":    {answer: keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, prints: true},
+		"denied in a window":     {answer: keepawake.PermissionAnswer{Decision: keepawake.PermissionDeny}, prints: true},
+		"answered in a terminal": {},
+		"MoltenTerm quit":        {err: errors.New("the link ended")},
+	}
+	for name, c := range cases {
+		var events []string
+		reportPermissionWaiting = func(req agenthook.AgentStateRequest) {
+			if req.State != molten.AgentStateWaiting || !req.Opened {
+				t.Errorf("%s: reported %+v", name, req)
+			}
+			events = append(events, "waiting")
+		}
+		call := func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+			events = append(events, command)
+			if command == keepawake.PermissionCommand {
+				return keepawake.PermissionAnswer{Wait: "req-1", WaitMs: 11 * 3600_000, Waiting: true}, nil
+			}
+			if want := int64(11*3600_000 + moltenAgentPermissionReplyMs); timeoutMs != want {
+				t.Errorf("%s: awaited for %d ms, want %d", name, timeoutMs, want)
+			}
+			return c.answer, c.err
+		}
+		var out bytes.Buffer
+		runAgentPermission(strings.NewReader(recordedPermissionInput), &out, "block-1", "claude", func(req keepawake.PermissionRequest, waits func()) (keepawake.PermissionAnswer, error) {
+			return exchangePermission(call, req, false, waits)
+		})
+		if got, want := strings.Join(events, ","), keepawake.PermissionCommand+",waiting,"+keepawake.PermissionWaitCommand; got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+		if (out.Len() > 0) != c.prints {
+			t.Errorf("%s: printed %q", name, out.String())
+		}
+	}
+}
+
+// #3203: a waiting hook whose shell was killed has another parent, and only then ends.
+func TestAgentPermissionEndsWithItsAgent(t *testing.T) {
+	parents := []int{41, 41, 41, 1}
+	ticks := 0
+	orphaned(func() int {
+		p := parents[0]
+		if len(parents) > 1 {
+			parents = parents[1:]
+		}
+		return p
+	}, func() { ticks++ })
+	if ticks != 2 {
+		t.Fatalf("ended after %d looks", ticks)
 	}
 }
 
@@ -289,7 +356,7 @@ func TestAgentPermissionAsksWithTheShortTimeoutUnlessHeld(t *testing.T) {
 		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
 		return keepawake.PermissionAnswer{}, nil
 	}
-	if _, err := exchangePermission(notHeld, req, false); err != nil {
+	if _, err := exchangePermission(notHeld, req, false, notWaiting(t)); err != nil {
 		t.Fatal(err)
 	}
 	if len(calls) != 1 || calls[0].command != keepawake.PermissionCommand || calls[0].timeoutMs != moltenAgentPermissionTimeoutMs {
@@ -309,7 +376,7 @@ func TestAgentPermissionAwaitsAHeldRequestInASecondCall(t *testing.T) {
 		}
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, nil
 	}
-	answer, err := exchangePermission(call, req, false)
+	answer, err := exchangePermission(call, req, false, notWaiting(t))
 	if err != nil || answer.Decision != keepawake.PermissionAllow {
 		t.Fatalf("answer %+v, %v", answer, err)
 	}
@@ -327,7 +394,7 @@ func TestAgentPermissionAwaitsAHeldRequestInASecondCall(t *testing.T) {
 		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
 		return keepawake.PermissionAnswer{Wait: "req-2", WaitMs: 10 * req.HoldMs}, nil
 	}
-	exchangePermission(tooLong, req, false)
+	exchangePermission(tooLong, req, false, notWaiting(t))
 	if len(calls) != 2 || calls[1].timeoutMs != req.HoldMs+moltenAgentPermissionReplyMs {
 		t.Fatalf("the hook waits past its own budget: %+v", calls)
 	}
@@ -337,7 +404,7 @@ func TestAgentPermissionAwaitsAHeldRequestInASecondCall(t *testing.T) {
 		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
 		return keepawake.PermissionAnswer{Wait: "req-3", WaitMs: 0}, nil
 	}
-	if answer, err := exchangePermission(noTime, req, false); err != nil || answer.Decision != "" || len(calls) != 1 {
+	if answer, err := exchangePermission(noTime, req, false, notWaiting(t)); err != nil || answer.Decision != "" || len(calls) != 1 {
 		t.Fatalf("a request with no time left: %+v %v, %d calls", answer, err, len(calls))
 	}
 
@@ -347,7 +414,7 @@ func TestAgentPermissionAwaitsAHeldRequestInASecondCall(t *testing.T) {
 		}
 		return keepawake.PermissionAnswer{Wait: "req-4", WaitMs: 1000}, nil
 	}
-	if _, err := exchangePermission(failing, req, false); err == nil {
+	if _, err := exchangePermission(failing, req, false, notWaiting(t)); err == nil {
 		t.Fatal("a wait that failed is not told: the pane would not show the agent waiting")
 	}
 }
@@ -361,7 +428,7 @@ func TestAgentPermissionOwnSessionAsksInOneLongCall(t *testing.T) {
 		calls = append(calls, recordedPermissionCall{command, data, timeoutMs})
 		return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, nil
 	}
-	if answer, err := exchangePermission(call, req, true); err != nil || answer.Decision != keepawake.PermissionAllow {
+	if answer, err := exchangePermission(call, req, true, notWaiting(t)); err != nil || answer.Decision != keepawake.PermissionAllow {
 		t.Fatalf("answer %+v, %v", answer, err)
 	}
 	if len(calls) != 1 || calls[0].timeoutMs != req.HoldMs+moltenAgentPermissionReplyMs {

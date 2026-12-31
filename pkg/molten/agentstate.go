@@ -536,4 +536,7 @@ type AgentRunInfo struct {
 	StartKnown     bool
 	Answered       int
 	EndedAt        int64
+	// AnswerKeyAt: when a key that may answer a dialog (Enter, Escape, a lone digit, y or n) was last typed in Claude Code's
+	// terminal, 0 for never. It ends a request held beside its dialog at once (#3203), long before a hook confirms the answer.
+	AnswerKeyAt int64
 }

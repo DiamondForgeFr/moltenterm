@@ -156,11 +156,15 @@ type Route struct {
 	Handler Handler
 	// RunUnanswered runs requests without a reqid (they want no answer) instead of dropping them.
 	RunUnanswered bool
+	// EndWithCaller names the commands whose ctx also ends when the connection they came in on closes (#3203): a long wait
+	// that means nothing once its caller is gone. Any other command runs to its end, whoever still listens.
+	EndWithCaller map[string]bool
 }
 
 type pendingCall struct {
 	ingressLinkId baseds.LinkId
 	cancel        context.CancelFunc
+	endWithCaller bool
 }
 
 // Link is a route's leaf on the router.
@@ -181,7 +185,11 @@ func MakeLink(router *wshutil.WshRouter, route Route) (*Link, error) {
 	if err := route.Policy.check(); err != nil {
 		return nil, fmt.Errorf("route %s: %w", route.Id, err)
 	}
-	return &Link{route: route, router: router, output: make(chan []byte, outputQueueSize), pending: map[string]pendingCall{}}, nil
+	link := &Link{route: route, router: router, output: make(chan []byte, outputQueueSize), pending: map[string]pendingCall{}}
+	if router != nil && len(route.EndWithCaller) > 0 {
+		router.OnLinkEnd(link.callerGone)
+	}
+	return link, nil
 }
 
 // Register builds a route's link and registers it as a leaf of router.
@@ -243,6 +251,16 @@ func (l *Link) cancel(reqId string, ingressLinkId baseds.LinkId) {
 	}
 }
 
+func (l *Link) callerGone(linkId baseds.LinkId) {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+	for _, call := range l.pending {
+		if call.endWithCaller && call.ingressLinkId == linkId {
+			call.cancel()
+		}
+	}
+}
+
 func (l *Link) answer(req wshutil.RpcMessage, ingressLinkId baseds.LinkId) {
 	defer func() {
 		panichandler.PanicHandler(l.route.Id+":route", recover())
@@ -250,8 +268,13 @@ func (l *Link) answer(req wshutil.RpcMessage, ingressLinkId baseds.LinkId) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if req.ReqId != "" {
-		l.track(req.ReqId, pendingCall{ingressLinkId: ingressLinkId, cancel: cancel})
+		endWithCaller := l.route.EndWithCaller[req.Command] && l.router != nil
+		l.track(req.ReqId, pendingCall{ingressLinkId: ingressLinkId, cancel: cancel, endWithCaller: endWithCaller})
 		defer l.untrack(req.ReqId)
+		// Its connection may have closed before the call was followed.
+		if endWithCaller && !l.router.HasLink(ingressLinkId) {
+			cancel()
+		}
 	}
 	var data any
 	var err error

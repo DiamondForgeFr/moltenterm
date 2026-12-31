@@ -39,6 +39,8 @@ type LaunchContext struct {
 	Env     molten.AgentEnv
 	Cwd     string
 	BlockId string
+	// RealPath: the agent's own program, which the launcher runs; its place tells its version (claudeversion.go).
+	RealPath string
 	// ManagedSettings: Claude Code's managed settings file, "" for the system's (tests set their own).
 	ManagedSettings string
 	// CodexSystemConfig: Codex's system config.toml, "" for /etc/codex's (tests set their own).
@@ -79,6 +81,9 @@ type LaunchPlan struct {
 	KeptOn    []molten.AgentPartOff
 	// HoldsApprovals: the run's own PermissionRequest hook has the budget to wait for the companion's answer (#2474).
 	HoldsApprovals bool
+	// ApprovalBudget: that hook's timeout in seconds when the agent draws its dialog while the hook waits (#3203), 0
+	// when it is not known to.
+	ApprovalBudget int
 	StepAside      string
 	// StepAsideText: StepAside's code for the companion (#656).
 	StepAsideText *uimsg.Text

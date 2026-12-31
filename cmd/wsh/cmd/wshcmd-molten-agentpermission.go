@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -21,8 +22,8 @@ import (
 // The coffee approvals (FR-SHELL-063, DS-SHELL-110): Claude Code's PermissionRequest hook runs `molten agent
 // permission`, added by the launcher. It hands the request to wavesrv, which approves it while the pane's workspace
 // has its coffee on or the agent session was set to approve its own requests, and the deny list lets it through; and
-// which holds it, within the hook's budget, while a window shows the companion of the pane (#2474), where the developer
-// allows or denies it. It prints the allow or deny decision only then: any other answer, an error or a timeout prints
+// which holds it, within the hook's budget, for the developer to allow or deny it in a window: whenever Claude Code draws
+// its own dialog meanwhile (#3203), and otherwise while a window shows the companion of the pane (#2474). It prints the allow or deny decision only then: any other answer, an error or a timeout prints
 // nothing and exits 0, and the agent shows its own prompt (NFR-SHELL-033).
 
 const (
@@ -30,8 +31,10 @@ const (
 	moltenAgentPermissionMaxStdin  = 256 * 1024
 	// The hold leaves this much of the hook's budget for the reply and the print; the call waits that much longer
 	// than the hold for wavesrv's answer.
-	moltenAgentPermissionMarginMs = 3000
+	moltenAgentPermissionMarginMs = int64(molten.PermissionHookMargin / time.Millisecond)
 	moltenAgentPermissionReplyMs  = 1500
+	// How often a hook that waits looks whether its agent still wants it.
+	moltenAgentPermissionParentEvery = time.Second
 )
 
 var moltenAgentPermissionAgent string
@@ -114,17 +117,17 @@ func permissionRequestOf(input permissionHookInput, blockId string, agent string
 }
 
 // permissionHoldMs is how long wavesrv may keep the request for the developer's answer: the hook's budget less a
-// margin, so the hook always prints before the agent kills it. Brokk's own session asks in his layer (#2257) and has the
-// long budget; any other terminal's request is held only for the companion (#2474), which wavesrv decides: it does so
-// while a window shows that terminal's companion and the run's launcher gave the hook its budget, and answers at once
-// otherwise. A hook that names no agent, or one MoltenTerm does not answer, is never held.
+// margin, so the hook always prints before the agent kills it. Brokk's own session asks in his layer (#2257) and has a
+// budget of its own. For any other terminal it is the most a hook of this agent may have: wavesrv decides whether the
+// request is held (#2474, #3203), and never longer than what the launcher reported it gave this run's hook, which an older
+// MoltenTerm may have started. A hook that names no agent, or one MoltenTerm does not answer, is never held.
 func permissionHoldMs(agent string, ownSession bool) int64 {
 	budget := int64(0)
 	switch {
 	case agent == molten.AgentIdClaude && ownSession:
 		budget = int64(molten.ClaudeOwnSessionPermissionHookTimeout)
 	case agent == molten.AgentIdClaude:
-		budget = int64(molten.ClaudePermissionHookTimeout)
+		budget = int64(molten.ClaudeHeldPermissionHookTimeout)
 	case agent == molten.AgentIdCodex:
 		budget = int64(molten.CodexPermissionHookTimeout)
 	}
@@ -150,16 +153,27 @@ func permissionWaiting(input permissionHookInput, blockId string, agent string) 
 	return req
 }
 
-// runAgentPermission prints the hook's allow decision when wavesrv approves, nothing otherwise; the agent then asks
-// the developer, and the pane shows it waiting.
-func runAgentPermission(r io.Reader, w io.Writer, blockId string, agent string, send func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error)) {
+// permissionSend asks wavesrv for the answer to a request; it calls waits once when the request is held while the agent's
+// dialog is in the terminal, before it awaits the answer.
+type permissionSend func(req keepawake.PermissionRequest, waits func()) (keepawake.PermissionAnswer, error)
+
+// runAgentPermission prints the hook's decision when wavesrv has one, nothing otherwise; the agent then asks the developer,
+// and the pane shows it waiting. A request held beside the agent's dialog shows it at once, and only once (#3203).
+func runAgentPermission(r io.Reader, w io.Writer, blockId string, agent string, send permissionSend) {
 	input, ok := readPermissionInput(r, blockId)
 	if !ok {
 		return
 	}
-	answer, err := send(permissionRequestOf(input, blockId, agent))
+	told := false
+	tellWaiting := func() {
+		if !told {
+			told = true
+			reportPermissionWaiting(permissionWaiting(input, blockId, agent))
+		}
+	}
+	answer, err := send(permissionRequestOf(input, blockId, agent), tellWaiting)
 	if err != nil || (answer.Decision != keepawake.PermissionAllow && answer.Decision != keepawake.PermissionDeny) {
-		reportPermissionWaiting(permissionWaiting(input, blockId, agent))
+		tellWaiting()
 		return
 	}
 	decision := permissionHookDecision{Behavior: answer.Decision, UpdatedPermissions: answer.Updated, Message: answer.Message}
@@ -180,10 +194,10 @@ type permissionCall func(command string, data any, timeoutMs int64) (keepawake.P
 
 // exchangePermission asks wavesrv for the answer to a request. The first call takes the short time a hook always had,
 // however long the hook is willing to wait: a request that is not held (the usual one) is answered within it, or the
-// agent's own prompt takes it. Only when wavesrv says it holds the request for the companion does the hook wait, in a
-// second call, for what wavesrv said at most and what its own budget leaves. Brokk's own session (#2257) asks in one call
-// that waits for his answer.
-func exchangePermission(call permissionCall, req keepawake.PermissionRequest, ownSession bool) (keepawake.PermissionAnswer, error) {
+// agent's own prompt takes it. Only when wavesrv says it holds the request does the hook wait, in a second call, for what
+// wavesrv said at most and what its own budget leaves; waits is called first when the agent's dialog is up meanwhile.
+// Brokk's own session (#2257) asks in one call that waits for his answer.
+func exchangePermission(call permissionCall, req keepawake.PermissionRequest, ownSession bool, waits func()) (keepawake.PermissionAnswer, error) {
 	timeout := int64(moltenAgentPermissionTimeoutMs)
 	if ownSession && req.HoldMs > 0 {
 		timeout = max(req.HoldMs+moltenAgentPermissionReplyMs, timeout)
@@ -196,10 +210,31 @@ func exchangePermission(call permissionCall, req keepawake.PermissionRequest, ow
 	if wait <= 0 {
 		return keepawake.PermissionAnswer{}, nil
 	}
+	if answer.Waiting {
+		waits()
+	}
 	return call(keepawake.PermissionWaitCommand, keepawake.PermissionWait{BlockId: req.BlockId, Id: answer.Wait}, wait+moltenAgentPermissionReplyMs)
 }
 
-func sendPermissionRequest(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+// orphaned waits until parent answers another process than the first time: the shell that runs the hook was killed, so the
+// agent wants no answer any more. On Windows a process keeps the parent it was started by, and this never ends.
+func orphaned(parent func() int, tick func()) {
+	first := parent()
+	for parent() == first {
+		tick()
+	}
+}
+
+// quitWithTheAgent ends a hook that may wait for hours as soon as its agent gave it up. The agent runs the hook through a
+// shell, and killing the shell alone would leave this process waiting, and its request shown, with nobody to read the answer.
+func quitWithTheAgent() {
+	go func() {
+		orphaned(os.Getppid, func() { time.Sleep(moltenAgentPermissionParentEvery) })
+		os.Exit(0)
+	}()
+}
+
+func sendPermissionRequest(req keepawake.PermissionRequest, waits func()) (keepawake.PermissionAnswer, error) {
 	var answer keepawake.PermissionAnswer
 	jwtToken := os.Getenv(wshutil.WaveJwtTokenVarName)
 	if jwtToken == "" {
@@ -217,7 +252,10 @@ func sendPermissionRequest(req keepawake.PermissionRequest) (keepawake.Permissio
 		err = utilfn.ReUnmarshal(&rtn, out)
 		return rtn, err
 	}
-	return exchangePermission(call, req, os.Getenv(molten.OwnSessionEnvVar) == "1")
+	return exchangePermission(call, req, os.Getenv(molten.OwnSessionEnvVar) == "1", func() {
+		quitWithTheAgent()
+		waits()
+	})
 }
 
 // Never an error or an exit code: a failing hook must leave the agent's prompt as it is.

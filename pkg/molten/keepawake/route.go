@@ -330,7 +330,7 @@ func makeService(hooks Hooks) *service {
 		agentRun:    attention.AgentRun,
 	}
 	s.procs = readProcs
-	gateEnv := GateEnv{Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, AgentRun: s.agentRun, Approved: s.logHeldApproval}
+	gateEnv := GateEnv{Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, AgentRun: s.agentRun, Approved: s.logHeldApproval, Resumed: attention.AnsweredInWindow}
 	if dataDir := wavebase.GetWaveDataDir(); dataDir != "" {
 		s.approvalLog = makeApprovalLog(dataDir)
 		always := makeAlwaysStore(dataDir)
@@ -455,6 +455,8 @@ func (l *routeLink) route() localroute.Route {
 			},
 		},
 		Handler: l.handle,
+		// A hook that ended awaits nothing: its request goes (gate.go, #3203).
+		EndWithCaller: map[string]bool{PermissionWaitCommand: true},
 	}
 }
 
@@ -487,7 +489,7 @@ func (l *routeLink) handle(ctx context.Context, command string, caller localrout
 		if l.s.gate == nil {
 			return PermissionAnswer{}, nil
 		}
-		ctx, cancel := context.WithTimeout(ctx, MaxPermissionHold)
+		ctx, cancel := context.WithTimeout(ctx, maxGateWait)
 		defer cancel()
 		return l.s.gate.Wait(ctx, wait.Id, wait.BlockId), nil
 	}
@@ -524,8 +526,12 @@ func (l *routeLink) handle(ctx context.Context, command string, caller localrout
 	return nil, fmt.Errorf("unknown keep-awake command %q", command)
 }
 
-// MaxPermissionHold bounds how long a permission request may wait in wavesrv for the developer (#2257).
+// MaxPermissionHold bounds how long a request of Brokk's own session may wait in wavesrv for the developer (#2257).
 const MaxPermissionHold = 10 * time.Minute
+
+// maxGateWait bounds the hook's second call, whatever became of the request it awaits: the longest budget a hook gets. The
+// request's own deadline comes before it.
+const maxGateWait = molten.ClaudeHeldPermissionHookTimeout * time.Second
 
 func permissionTimeout(req PermissionRequest) time.Duration {
 	hold := time.Duration(req.HoldMs) * time.Millisecond

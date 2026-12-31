@@ -56,11 +56,34 @@ func gateAgent(agent string) bool {
 // to wait; otherwise the agent's own prompt answers at once, as it always did. The answer only says the request is held,
 // for how long: the hook awaits it with a second call (PermissionWaitCommand), so that a request that is not held never
 // costs more than the short time a hook always had. The time already spent since the request arrived counts in the hold.
+//
+// A Claude Code known to draw its dialog while its hook waits needs no window (#3203): its request is held as long as the
+// run's own settings let the hook wait, which the launcher reported, and the hook says at once that the agent waits.
 func (s *service) hold(req PermissionRequest) PermissionAnswer {
+	if held := s.holdBeside(req); held.Wait != "" {
+		return held
+	}
 	if !s.gate.Watching(req.BlockId) {
 		return PermissionAnswer{}
 	}
 	return s.holdFor(req, nil)
+}
+
+func (s *service) holdBeside(req PermissionRequest) PermissionAnswer {
+	if req.HoldMs <= 0 || !req.FromBlock || req.Agent != molten.AgentIdClaude || req.ToolName == agentquestion.Tool {
+		return PermissionAnswer{}
+	}
+	report, ok := s.integration(req.BlockId)
+	budget := report.ApprovalHoldWithoutWindow()
+	if !ok || budget <= 0 {
+		return PermissionAnswer{}
+	}
+	hold := min(time.Duration(req.HoldMs)*time.Millisecond, budget) - s.clock().Sub(req.Arrived)
+	id := s.gate.Open(HoldRequest{Req: req, Hold: hold, Beside: true})
+	if id == "" {
+		return PermissionAnswer{}
+	}
+	return PermissionAnswer{Wait: id, WaitMs: hold.Milliseconds(), Waiting: true}
 }
 
 // holdFor is hold once a window watches the terminal: the same conditions on the request and on the run's hook, for a

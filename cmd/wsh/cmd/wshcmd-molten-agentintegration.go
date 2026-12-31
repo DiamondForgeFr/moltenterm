@@ -193,12 +193,13 @@ func moltenPlannedIntegrationWith(adapter agentlaunch.LaunchAdapter, getenv func
 // planMoltenAgentLaunchDry plans like the launcher, without writing the generated file.
 func planMoltenAgentLaunchDry(adapter agentlaunch.LaunchAdapter, real string, getenv func(string) string) molten.AgentIntegrationReport {
 	report := molten.AgentIntegrationReport{Agent: adapter.Id(), RealPath: real}
-	plan, dataDir, err := moltenLaunchPlan(adapter, nil, getenv, agentlaunch.ProjectPlaces{})
+	plan, dataDir, err := moltenLaunchPlan(adapter, real, nil, getenv, agentlaunch.ProjectPlaces{})
 	if err != nil {
 		report.StepAside = err.Error()
 		return report
 	}
 	report.Added, report.Skipped, report.StepAside, report.HoldsApprovals = plan.Added, plan.Skipped, plan.StepAside, plan.HoldsApprovals
+	report.ApprovalBudget = plan.ApprovalBudget
 	report.TurnedOff, report.KeptOn = plan.TurnedOff, plan.KeptOn
 	var paths []string
 	for _, f := range plan.Files {

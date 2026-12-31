@@ -50,9 +50,22 @@ const (
 	ClaudePermissionHookEvent   = "PermissionRequest"
 	// Seconds: the command waits 5 s at most for wavesrv unless the companion holds the request for the developer's
 	// answer (#2474, keepawake.GateGrace plus the reply margin), which wavesrv does only while a window shows that
-	// terminal's companion. Claude Code shows its own prompt meanwhile, and the hook ends it when the developer answers
-	// there. Only a run whose report says HoldsApprovals got this budget: an older run keeps the hook it started with.
+	// terminal's companion. Only a run whose report says HoldsApprovals got this budget: an older run keeps the hook it
+	// started with. It is the budget of a Claude Code that is not known to draw its dialog while the hook waits
+	// (ClaudeDialogBesideHookVersion): there, a long hold could leave the developer with no prompt at all.
 	ClaudePermissionHookTimeout = 130
+	// ClaudeDialogBesideHookVersion is the oldest Claude Code tried and seen to draw its permission dialog while the
+	// PermissionRequest hook waits, in every permission mode, to take an allow the hook prints later, and to go on at
+	// once with an answer typed in the terminal (#3203). Its documentation does not say since when, so an older version,
+	// or one the launcher cannot tell, keeps the short budget and the hold that needs a window.
+	ClaudeDialogBesideHookVersion = "2.1.358"
+	// ClaudeHeldPermissionHookTimeout is that version's budget, in seconds: 12 hours, so that a request asked in the
+	// evening is still there to answer the next morning. Claude Code documents no maximum (its default is 600), and the
+	// hook costs one waiting process; past it the dialog is still in the terminal, and the card says so.
+	ClaudeHeldPermissionHookTimeout = 12 * 60 * 60
+	// PermissionHookMargin: what a hold leaves of the hook's budget for the reply and the print, so that the hook always
+	// ends before its agent kills it.
+	PermissionHookMargin = 3 * time.Second
 	// Brokk's own session (#2257, OwnSessionEnvVar in its terminal): its requests wait for the developer's answer in
 	// his layer, up to this budget.
 	ClaudeOwnSessionPermissionHookTimeout = 600
@@ -126,7 +139,10 @@ type AgentIntegrationReport struct {
 	KeptOn    []AgentPartOff `json:"kepton,omitempty"`
 	// HoldsApprovals: the run's PermissionRequest hook has the budget to wait for the developer's answer in the companion
 	// (#2474). Set by the launcher; a run started before it existed, or whose hook is the user's own, has none.
-	HoldsApprovals bool   `json:"holdsapprovals,omitempty"`
+	HoldsApprovals bool `json:"holdsapprovals,omitempty"`
+	// ApprovalBudget: the seconds the run's settings give that hook when its dialog stays in the terminal while the hook
+	// waits (#3203), so that a permission request is held with no window showing the terminal. 0: held only while one does.
+	ApprovalBudget int    `json:"approvalbudget,omitempty"`
 	StepAside      string `json:"stepaside,omitempty"`
 	// StepAsideText: StepAside's code for the companion (#656).
 	StepAsideText *uimsg.Text `json:"stepasidetext,omitempty"`
@@ -342,6 +358,15 @@ func (r AgentIntegrationReport) HasCoffeeApproval() bool {
 // CanHoldApprovals tells whether the run's hook may wait for the developer's answer in the companion (#2474).
 func (r AgentIntegrationReport) CanHoldApprovals() bool {
 	return r.StepAside == "" && r.HoldsApprovals && r.HasCoffeeApproval()
+}
+
+// ApprovalHoldWithoutWindow is the longest a permission request of the run is held whether or not a window shows the
+// terminal (#3203), 0 for a run that needs one.
+func (r AgentIntegrationReport) ApprovalHoldWithoutWindow() time.Duration {
+	if r.Agent != AgentIdClaude || !r.CanHoldApprovals() {
+		return 0
+	}
+	return max(time.Duration(r.ApprovalBudget)*time.Second-PermissionHookMargin, 0)
 }
 
 // CoffeeApprovalSkipped is why the launcher left the hook out of the run, "" when it did not say.
