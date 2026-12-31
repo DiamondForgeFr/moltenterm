@@ -5,18 +5,24 @@ package termupdate
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
+	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/reopen"
+	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
+	"github.com/wavetermdev/waveterm/pkg/wstore"
 )
 
 // An agent resumed once its terminal closed, or once it no longer runs, tells which of its options are lost (#3177).
@@ -71,97 +77,169 @@ func TestAClosedTerminalNotesTheOptionsItsAgentLoses(t *testing.T) {
 	}
 }
 
-// optionNotesFixture is one terminal whose agent, first name and meta the test drives.
+// optionNotesFixture is one real terminal of the store: its runs start and end by what its shell prints, through the app's
+// own agent states. Only the process behind a run is the test's (pid 0: none is found, as in tmux).
 type optionNotesFixture struct {
+	t       *testing.T
+	blockId string
 	notes   *optionNotes
-	runs    []molten.AgentRunInfo
+	pid     int32
 	args    []string
-	meta    waveobj.MetaMapType
 	saves   int
 	saveErr error
-	now     int64
 }
 
-func makeOptionNotesFixture() *optionNotesFixture {
-	f := &optionNotesFixture{now: 1000, meta: waveobj.MetaMapType{molten.AgentFirstNameAtMetaKey: float64(900)},
-		runs: []molten.AgentRunInfo{{BlockId: "b1", Agent: "claude", Running: true, Pid: 200, PidStartMs: 4000, FirstName: "Arthur"}},
-		args: []string{"claude", "--tools", startSecret}}
-	f.notes = &optionNotes{
-		runs:     func() []molten.AgentRunInfo { return f.runs },
-		readArgs: func(int32) (string, []string) { return "/opt/claude", f.args },
-		save: func(_ context.Context, blockId string, meta waveobj.MetaMapType) error {
-			if f.saveErr != nil {
-				return f.saveErr
-			}
-			f.saves++
-			f.meta = waveobj.MergeMeta(f.meta, meta, false)
-			return nil
-		},
-		now: func() time.Time { return time.UnixMilli(f.now) },
+func makeOptionNotesFixture(t *testing.T) *optionNotesFixture {
+	dataDir := t.TempDir()
+	saved := wavebase.DataHome_VarCache
+	wavebase.DataHome_VarCache = dataDir
+	t.Cleanup(func() { wavebase.DataHome_VarCache = saved })
+	if err := os.MkdirAll(filepath.Join(dataDir, wavebase.WaveDBDir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := wstore.InitWStore(); err != nil {
+		t.Fatal(err)
+	}
+	f := &optionNotesFixture{t: t, blockId: "notes-" + t.Name()}
+	block := &waveobj.Block{OID: f.blockId, Meta: waveobj.MetaMapType{waveobj.MetaKey_View: "term",
+		molten.AgentFirstNameMetaKey: "Arthur", molten.AgentFirstNameAtMetaKey: 900}}
+	if err := wstore.DBInsert(context.Background(), block); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { attention.ForgetBlock(f.blockId) })
+	f.notes = makeOptionNotes()
+	f.notes.integration = nil
+	f.notes.readArgs = func(int32) (string, []string) { return "/opt/claude", f.args }
+	f.notes.run = func(blockId string) (molten.AgentRunInfo, bool) {
+		run, ok := attention.AgentRun(blockId)
+		run.Pid = f.pid
+		return run, ok
+	}
+	save := f.notes.save
+	f.notes.save = func(ctx context.Context, blockId string, meta waveobj.MetaMapType) error {
+		if f.saveErr != nil {
+			return f.saveErr
+		}
+		f.saves++
+		return save(ctx, blockId, meta)
 	}
 	return f
 }
 
+func (f *optionNotesFixture) start(pid int32, args ...string) {
+	f.pid, f.args = pid, args
+	cmd := base64.StdEncoding.EncodeToString([]byte("claude"))
+	attention.ScanTerminalOutput(f.blockId, []byte(fmt.Sprintf("\x1b]16162;C;{\"cmd64\":\"%s\"}\x07", cmd)))
+}
+
+func (f *optionNotesFixture) exit() {
+	attention.ScanTerminalOutput(f.blockId, []byte("\x1b]16162;D;{\"exitcode\":0}\x07\x1b]16162;A\x07"))
+}
+
 func (f *optionNotesFixture) pass(times int) {
 	for range times {
-		f.now += 100
 		f.notes.pass(context.Background())
 	}
 }
 
+func (f *optionNotesFixture) meta() waveobj.MetaMapType {
+	f.t.Helper()
+	block, err := wstore.DBMustGet[*waveobj.Block](context.Background(), f.blockId)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return block.Meta
+}
+
+func (f *optionNotesFixture) wants(what string, saves int, want agentlaunch.StartFlags) {
+	f.t.Helper()
+	if got := NotedOptions(f.meta(), "claude"); f.saves != saves || !reflect.DeepEqual(got, want) {
+		f.t.Fatalf("%s: %d writes, %+v, want %d and %+v", what, f.saves, got, saves, want)
+	}
+}
+
+var (
+	notedUnread = agentlaunch.StartFlags{Unread: true}
+	notedNone   = agentlaunch.StartFlags{}
+	notedTools  = agentlaunch.StartFlags{Names: []string{"--tools"}, Limits: []string{"--tools"}}
+)
+
 func TestARunningAgentsOptionsAreNotedOnceForWhenItIsGone(t *testing.T) {
-	f := makeOptionNotesFixture()
-	unread := agentlaunch.StartFlags{Unread: true}
-	tools := agentlaunch.StartFlags{Names: []string{"--tools"}, Limits: []string{"--tools"}}
-	if got := NotedOptions(f.meta, "claude"); !reflect.DeepEqual(got, unread) {
-		t.Fatalf("nothing noted yet is unknown, never none: %+v", got)
-	}
-	f.pass(1)
-	if f.saves != 0 {
-		t.Fatal("noted before its first name is saved")
-	}
+	f := makeOptionNotesFixture(t)
+	f.wants("nothing noted yet is unknown, never none", 0, notedUnread)
+	f.start(200, "claude", "--tools", startSecret)
 	f.saveErr = errors.New("busy")
 	f.pass(1)
 	f.saveErr = nil
 	f.pass(3)
-	if f.saves != 1 {
-		t.Fatalf("noted %d times", f.saves)
-	}
-	if raw, _ := json.Marshal(f.meta); strings.Contains(string(raw), "made-up") {
+	f.wants("noted once", 1, notedTools)
+	if raw, _ := json.Marshal(f.meta()); strings.Contains(string(raw), "made-up") {
 		t.Fatalf("a value is kept: %s", raw)
 	}
-	if got := NotedOptions(f.meta, "claude"); !reflect.DeepEqual(got, tools) {
-		t.Fatalf("noted: %+v", got)
-	}
-	if got := NotedOptions(f.meta, "codex"); !reflect.DeepEqual(got, unread) {
+	if got := NotedOptions(f.meta(), "codex"); !reflect.DeepEqual(got, notedUnread) {
 		t.Fatalf("another agent's: %+v", got)
 	}
-
-	f.runs = nil
+	f.exit()
 	f.pass(2)
-	if got := NotedOptions(f.meta, "claude"); !reflect.DeepEqual(got, tools) {
-		t.Fatalf("kept once it is gone: %+v", got)
-	}
-	// A later run too short to be noted: the note is not its own.
-	f.meta[molten.AgentFirstNameAtMetaKey] = float64(f.now + 50)
-	if got := NotedOptions(f.meta, "claude"); !reflect.DeepEqual(got, unread) {
-		t.Fatalf("a later run's: %+v", got)
-	}
+	f.wants("kept once it is gone", 1, notedTools)
+}
 
-	f.args = []string{"claude"}
-	f.runs = []molten.AgentRunInfo{{BlockId: "b1", Agent: "claude", Running: true, Pid: 201, PidStartMs: 9000, FirstName: "Arthur"}}
-	f.pass(2)
-	if got := NotedOptions(f.meta, "claude"); f.saves != 2 || !reflect.DeepEqual(got, agentlaunch.StartFlags{}) {
-		t.Fatalf("a new run without options: %d saves, %+v", f.saves, got)
-	}
-	if text, coded := ResumeLosses("Claude Code", NotedOptions(f.meta, "claude")); text != "" || coded != nil {
-		t.Fatalf("nothing lost asks nothing: %q", text)
-	}
-
-	f.args = nil
-	f.runs[0].Pid = 202
-	f.pass(2)
-	if got := NotedOptions(f.meta, "claude"); !reflect.DeepEqual(got, unread) {
-		t.Fatalf("one that could not be read: %+v", got)
+// A second run in the same pane keeps its first name and that name's time: only the run itself tells the notes apart.
+func TestASecondRunNeverPassesForTheFirst(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		run   func(f *optionNotesFixture)
+		saves int
+		want  agentlaunch.StartFlags
+	}{
+		{"seen by one pass", func(f *optionNotesFixture) {
+			f.start(201, "claude", "--tools", startSecret)
+			f.pass(1)
+			f.exit()
+			f.pass(2)
+		}, 2, notedTools},
+		{"over before any pass", func(f *optionNotesFixture) {
+			f.start(201, "claude", "--tools", startSecret)
+			f.exit()
+			f.pass(2)
+		}, 2, notedUnread},
+		{"no process found, as in tmux", func(f *optionNotesFixture) {
+			f.start(0)
+			f.pass(3)
+		}, 2, notedUnread},
+		{"no process found, seen by one pass", func(f *optionNotesFixture) {
+			f.start(0)
+			f.pass(1)
+			f.exit()
+			f.pass(2)
+		}, 2, notedUnread},
+		{"its process found a moment later", func(f *optionNotesFixture) {
+			f.start(0)
+			f.pass(1)
+			f.pid, f.args = 201, []string{"claude", "--tools", startSecret}
+			f.pass(2)
+		}, 2, notedTools},
+		{"its process could not be read", func(f *optionNotesFixture) {
+			f.start(201)
+			f.pass(2)
+		}, 2, notedUnread},
+		{"the same options", func(f *optionNotesFixture) {
+			f.start(201, "claude")
+			f.pass(2)
+		}, 1, notedNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := makeOptionNotesFixture(t)
+			f.start(200, "claude")
+			f.pass(2)
+			f.exit()
+			f.pass(1)
+			f.wants("the first run", 1, notedNone)
+			if text, coded := ResumeLosses("Claude Code", NotedOptions(f.meta(), "claude")); text != "" || coded != nil {
+				t.Fatalf("nothing lost asks nothing: %q", text)
+			}
+			tc.run(f)
+			f.wants("the second run", tc.saves, tc.want)
+		})
 	}
 }

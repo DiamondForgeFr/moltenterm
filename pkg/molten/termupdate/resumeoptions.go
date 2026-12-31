@@ -5,8 +5,8 @@ package termupdate
 
 import (
 	"context"
-	"fmt"
 	"log"
+	"reflect"
 	"strings"
 	"time"
 
@@ -30,11 +30,9 @@ const (
 	optionNotesTimeout = 5 * time.Second
 )
 
-// AgentOptions is what AgentOptionsMetaKey holds.
+// AgentOptions is what AgentOptionsMetaKey holds: the options of the last run of the terminal.
 type AgentOptions struct {
-	Agent string `json:"agent"`
-	// At: when they were noted, in Unix milliseconds. A first name taken later is another run's, whose options were not noted.
-	At     int64    `json:"at"`
+	Agent  string   `json:"agent"`
 	Names  []string `json:"names,omitempty"`
 	Limits []string `json:"limits,omitempty"`
 	Others int      `json:"others,omitempty"`
@@ -53,7 +51,7 @@ func ResumeLosses(name string, flags agentlaunch.StartFlags) (string, *uimsg.Tex
 }
 
 // NotedOptions is what the terminal's meta tells of the options its last agent was started with: unread when it tells
-// nothing, or something of another run.
+// nothing, or something of another agent.
 func NotedOptions(meta waveobj.MetaMapType, agent string) agentlaunch.StartFlags {
 	unread := agentlaunch.StartFlags{Unread: true}
 	raw := meta[molten.AgentOptionsMetaKey]
@@ -64,55 +62,66 @@ func NotedOptions(meta waveobj.MetaMapType, agent string) agentlaunch.StartFlags
 	if err := utilfn.ReUnmarshal(&noted, raw); err != nil {
 		return unread
 	}
-	if noted.Unread || noted.Agent != agent || noted.At < int64(meta.GetFloat(molten.AgentFirstNameAtMetaKey, 0)) {
+	if noted.Unread || noted.Agent != agent {
 		return unread
 	}
 	return agentlaunch.StartFlags{Names: noted.Names, Limits: noted.Limits, Others: noted.Others}
 }
 
-// optionNotes notes each run's options once.
+// optionNotes notes each run's options, in one write at most: none when the terminal's note already says the same.
 type optionNotes struct {
-	runs        func() []molten.AgentRunInfo
+	starts      func() map[string]int64
+	run         func(blockId string) (molten.AgentRunInfo, bool)
 	readArgs    func(pid int32) (string, []string)
 	integration func(blockId string) (molten.AgentIntegrationReport, bool)
 	save        func(ctx context.Context, blockId string, meta waveobj.MetaMapType) error
-	now         func() time.Time
 
-	// seen: the runs of the last pass by terminal, and whether their options are noted.
-	seen map[string]notedRun
+	noted map[string]notedRun
 }
 
 type notedRun struct {
-	key  string
-	done bool
+	// start: the run that was last looked at (attention.AgentRunStarts); done: its options are noted.
+	start int64
+	done  bool
+	// saved: what the terminal's note says, nil while this process wrote none.
+	saved *AgentOptions
 }
 
 func (n *optionNotes) pass(ctx context.Context) {
-	seen := map[string]notedRun{}
-	for _, run := range n.runs() {
-		if !run.Running || run.Pid <= 0 {
-			continue
+	noted := map[string]notedRun{}
+	for blockId, start := range n.starts() {
+		last := n.noted[blockId]
+		if last.start != start || !last.done {
+			last = n.look(ctx, blockId, start, last)
 		}
-		cur := notedRun{key: fmt.Sprintf("%d:%d:%s:%s", run.Pid, run.PidStartMs, run.Agent, run.FirstName)}
-		last := n.seen[run.BlockId]
-		if last.key == cur.key {
-			cur.done = last.done || n.note(ctx, run)
-		}
-		// A run seen for the first time waits for the next pass: its first name is saved a moment after it starts, and a
-		// note older than the name reads as another run's.
-		seen[run.BlockId] = cur
+		noted[blockId] = last
 	}
-	n.seen = seen
+	n.noted = noted
 }
 
-func (n *optionNotes) note(ctx context.Context, run molten.AgentRunInfo) bool {
-	flags := startFlags(run.BlockId, run.Agent, run.Pid, n.readArgs, n.integration)
-	noted := AgentOptions{Agent: run.Agent, At: n.now().UnixMilli(), Names: flags.Names, Limits: flags.Limits, Others: flags.Others, Unread: flags.Unread}
-	if err := n.save(ctx, run.BlockId, waveobj.MetaMapType{molten.AgentOptionsMetaKey: noted}); err != nil {
-		log.Printf("molten: noting the start options of the agent of block %s: %v\n", run.BlockId, err)
-		return false
+// look notes the options of a run that is not noted yet. One whose process is not known, or that is already over, is noted
+// as unread: the note of the run before it must not pass for its own.
+func (n *optionNotes) look(ctx context.Context, blockId string, start int64, last notedRun) notedRun {
+	cur := notedRun{start: start, saved: last.saved}
+	run, ok := n.run(blockId)
+	alive := ok && run.Running
+	if alive && run.Pid <= 0 && last.start != start {
+		// The process tree finds a new run's process a moment after its command: it has until the next pass.
+		return cur
 	}
-	return true
+	options := AgentOptions{Agent: run.Agent, Unread: true}
+	if alive {
+		flags := startFlags(blockId, run.Agent, run.Pid, n.readArgs, n.integration)
+		options = AgentOptions{Agent: run.Agent, Names: flags.Names, Limits: flags.Limits, Others: flags.Others, Unread: flags.Unread}
+	}
+	if cur.saved == nil || !reflect.DeepEqual(*cur.saved, options) {
+		if err := n.save(ctx, blockId, waveobj.MetaMapType{molten.AgentOptionsMetaKey: options}); err != nil {
+			log.Printf("molten: noting the start options of the agent of block %s: %v\n", blockId, err)
+			return cur
+		}
+	}
+	cur.saved, cur.done = &options, true
+	return cur
 }
 
 func (n *optionNotes) loop() {
@@ -130,12 +139,12 @@ func (n *optionNotes) loop() {
 
 func makeOptionNotes() *optionNotes {
 	return &optionNotes{
-		runs:        attention.AgentRuns,
+		starts:      attention.AgentRunStarts,
+		run:         attention.AgentRun,
 		readArgs:    readProcessArgs,
 		integration: attention.AgentIntegration,
 		save: func(ctx context.Context, blockId string, meta waveobj.MetaMapType) error {
 			return wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Block, blockId), meta, false)
 		},
-		now: time.Now,
 	}
 }

@@ -10,14 +10,15 @@ import (
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
 )
 
-// #3177: a lead that no longer runs is offered with what its resume loses of its start options, as its terminal noted them;
-// a lead whose terminal is gone or noted nothing is said to be unknown, never without options.
+// #3177: a lead that no longer runs is offered with what its resume loses of its start options, as its terminal noted them.
+// They are unknown, never none, when nothing says for sure that the terminal and its note are the lead's.
 func TestAGoneLeadTellsTheOptionsItsResumeLoses(t *testing.T) {
 	serialTest(t, "opens the process-wide store")
 	dataDir := t.TempDir()
@@ -31,26 +32,44 @@ func TestAGoneLeadTellsTheOptionsItsResumeLoses(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	for name, options := range map[string]any{
-		"Arthur": termupdate.AgentOptions{Agent: molten.AgentIdClaude, At: 200, Names: []string{"--tools"}, Limits: []string{"--tools"}},
-		"Bruno":  termupdate.AgentOptions{Agent: molten.AgentIdClaude, At: 200},
-		"Chloe":  nil,
-	} {
-		meta := waveobj.MetaMapType{waveobj.MetaKey_View: "term", molten.AgentFirstNameMetaKey: name, molten.AgentFirstNameAtMetaKey: 100}
-		if options != nil {
-			meta[molten.AgentOptionsMetaKey] = options
-		}
-		if err := wstore.DBInsert(ctx, &waveobj.Block{OID: "block-" + name, Meta: meta}); err != nil {
-			t.Fatal(err)
-		}
+	project, other := filepath.Join(dataDir, "project"), filepath.Join(dataDir, "other")
+	limited := termupdate.AgentOptions{Agent: molten.AgentIdClaude, Names: []string{"--tools"}, Limits: []string{"--tools"}}
+	none := termupdate.AgentOptions{Agent: molten.AgentIdClaude}
+	const unread = "termupdate.resume.optionsunread"
+	type terminal struct {
+		cwd     string
+		options any
+		guessed bool
 	}
-	for name, code := range map[string]string{
-		"Arthur":  "termupdate.resume.onlylimit",
-		"Bruno":   "",
-		"Chloe":   "termupdate.resume.optionsunread",
-		"Delphin": "termupdate.resume.optionsunread",
+	for name, tc := range map[string]struct {
+		terminals []terminal
+		code      string
+	}{
+		"Arthur":  {[]terminal{{cwd: project, options: limited}}, "termupdate.resume.onlylimit"},
+		"Bruno":   {[]terminal{{cwd: filepath.Join(project, "sub"), options: none}}, ""},
+		"Chloe":   {[]terminal{{cwd: project}}, unread},
+		"Delphin": {nil, unread},
+		// An agent of another project drew the name once the lead was gone.
+		"Elise": {[]terminal{{cwd: other, options: none}}, unread},
+		// A lead resumed once: its first terminal keeps the name too.
+		"Felix":  {[]terminal{{cwd: project, options: none}, {cwd: project, options: limited}}, unread},
+		"Gaston": {[]terminal{{cwd: project, options: none, guessed: true}}, unread},
 	} {
-		sess, ok := liveLeadSession(ctx, name, molten.AgentIdClaude, dataDir)
+		sure := map[string]bool{}
+		for i, term := range tc.terminals {
+			meta := waveobj.MetaMapType{waveobj.MetaKey_View: "term", waveobj.MetaKey_CmdCwd: term.cwd, molten.AgentFirstNameMetaKey: name}
+			if term.options != nil {
+				meta[molten.AgentOptionsMetaKey] = term.options
+			}
+			id := name + string(rune('0'+i))
+			sure[id] = !term.guessed
+			if err := wstore.DBInsert(ctx, &waveobj.Block{OID: id, Meta: meta}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sess, ok := leadSessionOf(ctx, name, molten.AgentIdClaude, project, func(blockId string, _ string) companion.ResumeSession {
+			return companion.ResumeSession{Path: "/made-up/0a1b2c3d-1111-2222-3333-444455556666.jsonl", Sure: sure[blockId]}
+		})
 		if !ok {
 			t.Fatalf("%s cannot be resumed", name)
 		}
@@ -61,8 +80,8 @@ func TestAGoneLeadTellsTheOptionsItsResumeLoses(t *testing.T) {
 				got = first.Code
 			}
 		}
-		if got != code || (sess.Losses == "") != (code == "") {
-			t.Errorf("%s: %q, says %q, want %q", name, got, sess.Losses, code)
+		if got != tc.code || (sess.Losses == "") != (tc.code == "") {
+			t.Errorf("%s: %q, says %q, want %q", name, got, sess.Losses, tc.code)
 		}
 	}
 }

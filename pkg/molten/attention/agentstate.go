@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -252,6 +253,11 @@ type noticeMark struct {
 type agentStates struct {
 	lock    sync.Mutex
 	records map[string]*agentRecord
+	// runStarts: the number of each terminal's last run, which no other run of the app has. It outlives the run's record, so
+	// a run that is already over is still told from the one before it: neither the first name nor its time changes when an
+	// agent is started again in the same pane (#3177).
+	runStarts map[string]int64
+	runSeq    int64
 	// Blocks whose state changed since the publisher's last pass.
 	dirty    map[string]bool
 	version  int64
@@ -315,6 +321,7 @@ type agentStates struct {
 func makeAgentStates() *agentStates {
 	a := &agentStates{
 		records:      map[string]*agentRecord{},
+		runStarts:    map[string]int64{},
 		dirty:        map[string]bool{},
 		notices:      map[string]noticeMark{},
 		panes:        map[string]*paneActivity{},
@@ -423,6 +430,7 @@ func (a *agentStates) putRecordLocked(blockId string, rec *agentRecord) {
 	name, fresh := a.names.Take(blockId)
 	rec.firstName = name
 	a.records[blockId] = rec
+	a.runStartedLocked(blockId)
 	if !fresh {
 		return
 	}
@@ -432,6 +440,22 @@ func (a *agentStates) putRecordLocked(blockId string, rec *agentRecord) {
 		return
 	}
 	a.nameFinalLocked(blockId, rec)
+}
+
+func (a *agentStates) runStartedLocked(blockId string) {
+	a.runSeq++
+	a.runStarts[blockId] = a.runSeq
+}
+
+// AgentRunStarts gives each terminal's last run a number that changes with the run, also once that run is over.
+func AgentRunStarts() map[string]int64 {
+	return defaultAgentStates.lastRunStarts()
+}
+
+func (a *agentStates) lastRunStarts() map[string]int64 {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	return maps.Clone(a.runStarts)
 }
 
 // nameFinalLocked keeps a new final name in the block's meta and tells the developer when it replaces a name another
@@ -717,6 +741,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.located = false
 		rec.source = sourceHook
 		rec.pid, rec.pidStart = 0, 0
+		a.runStartedLocked(req.BlockId)
 		rec.sessionId = ""
 		rec.hookedAt, rec.sessionStartAt, rec.endedAt, rec.answerCount, rec.notifiedAt = 0, 0, 0, 0, 0
 		rec.byHook, rec.answered, rec.answerPending = false, false, false
@@ -908,6 +933,7 @@ func (a *agentStates) forgetRecord(blockId string) {
 	delete(a.holds, blockId)
 	a.removeLocked(blockId)
 	a.names.Forget(blockId)
+	delete(a.runStarts, blockId)
 }
 
 // processAgent applies what the process tree says of a terminal (procwatch.go). found: the agent running in its
@@ -932,6 +958,7 @@ func (a *agentStates) processAgent(blockId string, found molten.AgentProcess, ok
 		if (rec.agent == found.Agent && !newProcess) || rec.source == sourceHook {
 			if rec.pid != 0 && (rec.pid != found.Pid || rec.pidStart != found.StartMs) {
 				a.dropDialogsLocked(blockId, rec)
+				a.runStartedLocked(blockId)
 			}
 			rec.pid, rec.pidStart = found.Pid, found.StartMs
 			return
