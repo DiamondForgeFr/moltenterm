@@ -275,7 +275,7 @@ func (f *batchFixture) stackOverRebased() string {
 	return lower
 }
 
-func TestAStackWhoseLowerPrWasRebasedIsRefusedThenMergesWithItsOwnCommitsOnly(t *testing.T) {
+func TestARefusedStackMergesItsOwnCommits(t *testing.T) {
 	t.Parallel()
 	f := newBatchFixture(t, func(prs map[int]*hubPr) { prs[4].tellsRebaseable = true })
 	f.hub.repo = allMethodsRepo
