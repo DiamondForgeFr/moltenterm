@@ -253,7 +253,7 @@ function BeforeLine({ before, all, onToggle }: { before: Step[]; all: boolean; o
                 ) : (
                     <>
                         <span className="mt-conv-before-count">{tc("conversation.steps.before", before.length)}</span>{" "}
-                        <span className="mt-conv-step-meta">
+                        <span className="mt-conv-before-sum">
                             <LineCounts added={sum.added} removed={sum.removed} />{" "}
                             {sum.failures > 0 ? (
                                 <span className="mt-conv-before-failures" data-testid="conversation-before-failures">
