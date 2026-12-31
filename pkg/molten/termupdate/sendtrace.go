@@ -126,7 +126,7 @@ func (u *Updater) logRefused(line string) {
 	log.Printf("%s\n", line)
 }
 
-// refusedStageLine is the line of an image that was not kept: reason is a code of convimage.
+// refusedStageLine is the line of an image that was not kept: reason is a code of convimage, size what the window sent, encoded.
 func refusedStageLine(reason string, size int, took time.Duration) string {
-	return fmt.Sprintf("molten: conversation image refused: reason=%s bytes=%d ms=%d", reason, size, took.Milliseconds())
+	return fmt.Sprintf("molten: conversation image refused: reason=%s size=%d ms=%d", reason, size, took.Milliseconds())
 }

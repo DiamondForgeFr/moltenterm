@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
@@ -101,6 +102,13 @@ func TestEveryRefusedMessageLeavesALineWithItsReasonAndItsStep(t *testing.T) {
 				t.Errorf("%s: %q is not in %q", name, want, lines[0])
 			}
 		}
+	}
+}
+
+func TestARefusedImageLeavesItsReasonAndItsSize(t *testing.T) {
+	want := "molten: conversation image refused: reason=toolarge size=9 ms=2"
+	if got := refusedStageLine("toolarge", 9, 2*time.Millisecond); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
