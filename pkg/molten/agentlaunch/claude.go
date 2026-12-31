@@ -382,6 +382,14 @@ func planClaudeStateHooks(managed settingsSource, sources []settingsSource, plan
 		hooks = append(hooks, plannedHook{event: h.Event, matcher: h.Matcher, command: h.Command})
 		added = append(added, h.Event)
 	}
+	// A tool that failed ran all the same: its request was allowed in the terminal, and nothing else may say so (#3203). The
+	// hooks of agent-states.md do without it: they hold no request beside its dialog.
+	if where := hookWhere(all, agenthook.HookEventPostToolUseFailed, molten.IsAgentHookCommand); where != "" {
+		skipped, skippedIn = append(skipped, agenthook.HookEventPostToolUseFailed), where
+	} else {
+		hooks = append(hooks, plannedHook{event: agenthook.HookEventPostToolUseFailed, command: molten.ClaudeStateHookCommand})
+		added = append(added, agenthook.HookEventPostToolUseFailed)
+	}
 	// A sub-agent's `molten agent plan` keeps to its own plan (#2585): only this hook tells it from its lead's. The same hook
 	// runs the heavy commands through a heavy-work slot and names the sub-agent that runs them (#2772). Claude Code's `if` is
 	// one rule, so there is one handler for each: a call that is neither starts no process. The handlers of the heavy

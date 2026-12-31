@@ -245,6 +245,11 @@ type agentRecord struct {
 	answerCount                       int
 	// answerKeyAt: when a key that may answer a dialog was last typed (agentanswer.go, #3203).
 	answerKeyAt int64
+	// signs: the latest reports that may end a permission request (AgentRunInfo.HookSigns). waiters: the sub-agents that
+	// asked something and did not stop since. windowAnsweredAt: when a window last answered the agent's request.
+	signs            []molten.AgentHookSign
+	waiters          map[string]bool
+	windowAnsweredAt int64
 }
 
 type noticeMark struct {
@@ -260,6 +265,8 @@ type agentStates struct {
 	// agent is started again in the same pane (#3177).
 	runStarts map[string]int64
 	runSeq    int64
+	// signSeq numbers the signs of every terminal (AgentHookSign.Seq).
+	signSeq int64
 	// Blocks whose state changed since the publisher's last pass.
 	dirty    map[string]bool
 	version  int64
@@ -577,6 +584,9 @@ func (a *agentStates) input(blockId string, data []byte) {
 	now := a.now()
 	a.lock.Lock()
 	defer a.lock.Unlock()
+	if rec := a.records[blockId]; rec != nil && rec.agent == molten.AgentIdClaude {
+		data = plainKey(data)
+	}
 	a.typedLocked(blockId, now)
 	a.armCancelReadLocked(blockId, now, data)
 	a.noteAnswerKeyLocked(blockId, now, data)
@@ -749,6 +759,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.hookedAt, rec.sessionStartAt, rec.endedAt, rec.answerCount, rec.notifiedAt = 0, 0, 0, 0, 0
 		rec.byHook, rec.answered, rec.answerPending = false, false, false
 		rec.answerChar, rec.waitText = false, false
+		rec.signs, rec.waiters, rec.windowAnsweredAt = nil, nil, 0
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
@@ -793,6 +804,9 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		// would read as a sign after the cancellation (point 3 of the fourth review of #3102).
 		return nil, "", nil
 	}
+	if a.lateReminderLocked(rec, req) {
+		return nil, "", nil
+	}
 	if rolloutLateReportLocked(rec, req) {
 		// A late report of a Codex turn its rollout says is over (codexrollout.go, rule 4): it would bring back a state that
 		// nothing ends, so it is dropped before anything of it is noted, as the late wait above.
@@ -815,8 +829,10 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	if req.Subagent != "" {
 		a.dialogSubagentLocked(req.BlockId, rec, req.Subagent, req.State)
 		a.subagentLocked(req.BlockId, rec, req.Subagent, req.State)
+		a.noteSubagentHookLocked(rec, req)
 		return nil, "", nil
 	}
+	waiterLocked(rec, req)
 	rec.fromActivity = false
 	rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = false, "", 0
 	if !ofSubagent {
@@ -891,16 +907,20 @@ func (a *agentStates) noteHookLocked(rec *agentRecord, req molten.AgentStateRequ
 	if req.Start {
 		rec.sessionStartAt = now
 		rec.waitText = false
+		rec.waiters = nil
 		return
 	}
 	if req.State == molten.AgentStateDone || req.State == molten.AgentStateError {
 		rec.endedAt = now
 		rec.waitText = false
 	}
+	sign := molten.AgentHookSign{ToolCall: req.ToolCall}
 	if rec.answerPending && req.State != molten.AgentStateWaiting {
 		rec.answerPending, rec.answerChar = false, false
 		rec.answerCount++
+		sign.Answered = true
 	}
+	a.noteSignLocked(rec, sign)
 }
 
 // allowNotice tells whether a notification for the block may be raised now: not when the other source (a hook, or
@@ -1202,7 +1222,7 @@ func publishAgentState(info molten.AgentStateInfo) {
 
 // TerminalInput is called with what the user sends to a terminal (blockcontroller.SendInput).
 func TerminalInput(blockId string, data []byte) {
-	defaultAgentStates.input(blockId, data)
+	defaultAgentStates.inputTold(blockId, data)
 	defaultTermObservers.notify(true, blockId, data)
 }
 
@@ -1230,7 +1250,7 @@ func ReportAgentState(ctx context.Context, req molten.AgentStateRequest) (bool, 
 			return false, fmt.Errorf("block %s is not a terminal", req.BlockId)
 		}
 	}
-	applied, err := defaultAgentStates.receive(req)
+	applied, err := defaultAgentStates.receiveTold(req)
 	if applied && req.State == molten.AgentStateDone {
 		turnEnded(req.BlockId)
 	}
@@ -1335,7 +1355,7 @@ func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunI
 		SignedOut: rec.signedOut,
 		HookedAt:  rec.hookedAt, SessionStartAt: rec.sessionStartAt, StateByHook: rec.byHook, StateAnswered: rec.answered,
 		StartKnown: rec.source != sourceHook, Answered: rec.answerCount, EndedAt: rec.endedAt,
-		NotifiedAt: rec.notifiedAt, AnswerKeyAt: rec.answerKeyAt,
+		NotifiedAt: rec.notifiedAt, AnswerKeyAt: rec.answerKeyAt, HookSigns: rec.signs,
 	}
 }
 

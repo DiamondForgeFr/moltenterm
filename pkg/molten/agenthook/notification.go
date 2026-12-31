@@ -18,7 +18,11 @@ import (
 // (ClaudeNotificationWaits). Claude Code matches it as a list of exact types.
 const ClaudeWaitingNotificationMatcher = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|quota_auto_resume_stale"
 
-const notificationHookEvent = "Notification"
+const (
+	notificationHookEvent = "Notification"
+	// notificationPermission: a permission dialog has been up for a few seconds.
+	notificationPermission = "permission_prompt"
+)
 
 // claudeIdleWords: the idle_prompt text, which an older Claude Code sends without a notification_type, and which its
 // terminal notifications (OSC 9, OSC 777) carry too.
@@ -50,6 +54,10 @@ type HookInput struct {
 	// ToolInput: the tool's whole input, kept up to maxKeptToolInput, for a PreToolUse to hand back changed (pretool.go).
 	// A string, not a json.RawMessage, so that a HookInput stays comparable.
 	ToolInput string `json:"-"`
+	// toolInputDigest tells the tool's input from another, whatever its size (toolcall.go, #3203).
+	toolInputDigest string
+	// Interrupted (is_interrupt): a tool that failed was aborted (PostToolUseFailure).
+	Interrupted bool `json:"-"`
 	// Provider is not in the input: runHook sets the provider host the hook's env names (provider.go).
 	Provider string `json:"-"`
 }

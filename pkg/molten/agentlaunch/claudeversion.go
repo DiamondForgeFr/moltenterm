@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/versions"
@@ -70,11 +71,43 @@ func drawsDialogBesideHook(realPath string) bool {
 	return err == nil && versions.Compare(v, tried) >= 0
 }
 
+// Options of a run that answers and quits, or that another program drives through its input and output. Claude Code draws no
+// dialog in such a run and waits for its hook before it goes on (measured on 2.1.358 with -p): a request held for hours
+// would hang the script. --output-format and the like only work in one.
+var claudeUnattendedFlags = map[string]bool{
+	"--print": true, "--output-format": true, "--input-format": true, "--sdk-url": true, "--permission-prompt-tool": true,
+	"--init-only": true, "--maintenance": true,
+}
+
+// claudeAsksNobody tells whether the arguments start such a run. A value that looks like one of these options counts as
+// the option: the run then keeps the short budget every run had.
+func claudeAsksNobody(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		name, _, _ := strings.Cut(arg, "=")
+		if claudeUnattendedFlags[name] || hasShortPrint(arg) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasShortPrint: -p, alone or after -c, the one other short option that takes no value (`-cp`).
+func hasShortPrint(arg string) bool {
+	if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
+		return false
+	}
+	return strings.HasPrefix(strings.TrimLeft(arg[1:], "c"), "p")
+}
+
 // heldHookBudget gives the run's own PermissionRequest hook the long budget, and says so in the plan, when the dialog
 // stays in the terminal while the hook waits: the developer always has a prompt, so the request can wait for them with no
-// window showing the terminal (#3203). Brokk's own session keeps the budget of its layer.
+// window showing the terminal (#3203). Brokk's own session keeps the budget of its layer, and a run that asks nobody the
+// one it always had.
 func heldHookBudget(ctx LaunchContext, hooks []plannedHook, plan *LaunchPlan) {
-	if !plan.HoldsApprovals || isOwnSession(ctx) || !drawsDialogBesideHook(ctx.RealPath) {
+	if !plan.HoldsApprovals || isOwnSession(ctx) || !ctx.Interactive || claudeAsksNobody(ctx.Args) || !drawsDialogBesideHook(ctx.RealPath) {
 		return
 	}
 	for i := range hooks {

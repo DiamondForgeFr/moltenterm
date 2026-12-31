@@ -112,7 +112,8 @@ the event (`hook_event_name`) and reports what it means, printing nothing except
 | --- | --- |
 | `SessionStart` | the session link (`transcript_path`, else `session_id`), and the pane's states are precise from now on: idle, unless the agent is working or waiting (after a compaction, the link only). It prints one short text, `hookSpecificOutput.additionalContext`, which the agent adds to the model's context: who the agent is in MoltenTerm (it has a first name, which `molten agent whoami` prints, and it signs its commits and pull requests, see pr-signature.md) at every start (`source` `startup`, `resume`, `clear` or `compact`), and after a compaction or a resume (`compact` or `resume`) also a reminder to set the plan again (see agent-plan.md). This is how an agent that never opens a page learns who it is, with no MCP server and no skill to load. Kimi Code fires `SessionStart` on startup and resume only, so it gets the reminder on a resume, not after a compaction |
 | `UserPromptSubmit`, `PostToolUse` | working |
-| `PostToolUseFailure`, `PermissionResult` (Kimi Code) | working |
+| `PostToolUseFailure` | working; for Claude Code, where the launcher adds it, nothing when the call was aborted |
+| `PermissionResult` (Kimi Code) | working |
 | `PermissionRequest` (Kimi Code) | waiting; the event is observation-only, so MoltenTerm never answers the permission |
 | `Notification` (Claude Code) | waiting, for the notifications that wait for you (see below) |
 | `Stop`, `Interrupt` (Kimi Code) | done |
@@ -226,7 +227,7 @@ launcher started, 2.1.358 or newer, draws its own prompt while this hook waits, 
 from the companion and the conversation (Allow, Deny), whether or not a window shows the terminal, for up to 12 hours. The first
 answer wins, there or in the terminal; past 12 hours only the terminal can answer. An older Claude Code, or one whose version
 the launcher cannot read, keeps its request for the companion only while a window shows its terminal, and for 2 minutes at
-most. In Brokk's own session MoltenTerm's launcher gives
+most. So does a run that shows no prompt (`claude -p` and the other options for scripts, or with no terminal). In Brokk's own session MoltenTerm's launcher gives
 the hook a longer timeout, and it waits for your answer in his talk window instead, so you never have to open his terminal. Every decision taken while a coffee is on is
 kept in the status bar's sleep list and in `molten/coffee-approvals.jsonl` in MoltenTerm's data folder.
 

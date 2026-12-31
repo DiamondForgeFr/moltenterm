@@ -59,6 +59,10 @@ type AgentStateRequest struct {
 	Opened bool `json:"opened,omitempty"`
 	// SignedOut: the error report says the agent refused its sign-in (signedout.go, FR-BOSS-018).
 	SignedOut bool `json:"signedout,omitempty"`
+	// ToolCall: the tool call this report is the end of (toolcall.go, #3203). Reminder: the wait comes from the notification
+	// Claude Code sends once a permission dialog has been up for a few seconds.
+	ToolCall string `json:"toolcall,omitempty"`
+	Reminder bool   `json:"reminder,omitempty"`
 }
 
 // ValidAgentState and ValidAgentId accept what molten.ValidAgentState and molten.ValidAgentId accept, without a

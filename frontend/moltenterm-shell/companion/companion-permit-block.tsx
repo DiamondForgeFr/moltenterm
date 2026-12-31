@@ -11,6 +11,7 @@ import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { goToAgent } from "../agent-info/agent-info-hooks";
 import type { AgentStateInfo } from "../agent-state-model";
+import { useFresh } from "../conversation/composer/composer-fresh";
 import { useT } from "../i18n/i18n";
 import { CompanionBlock } from "./companion-block";
 import { ArrangeGhost } from "./companion-ghost";
@@ -46,16 +47,22 @@ export function PermissionBlock({
     const held = requestOfBlock(state, target);
     const question = heldQuestionOfBlock(state, target);
     const transcript = permissionRequest(view.pending, agentState?.state);
+    const shown = question ?? held;
+    // A request takes the place of another in this same card: a click aimed at the first must not answer the second.
+    const { handlers, take } = useFresh(shown == null ? "" : `${shown.id}:${shown.state}`);
     const now = useTick(held?.state === "held");
     if (held == null && question == null && transcript == null) {
         return <ArrangeGhost key="permission" id="permission" kind="when" />;
     }
     const showTerminal = () => fireAndForget(() => goToAgent(permissionTerminalOf(target, agentState)));
     const answer = async (decision: PermitDecision) => {
+        if (take() == null) {
+            return;
+        }
         setBusy(true);
         setError("");
         try {
-            const result = await model.answer(question ?? held, decision);
+            const result = await model.answer(shown, decision);
             if (result.status === "gone") {
                 setError(t("companion.permit.gone"));
             } else if (result.status !== "answered") {
@@ -80,19 +87,30 @@ export function PermissionBlock({
             label={t(question != null ? "companion.questionRequest" : "companion.permissionRequest")}
             icon={SectionTiles.permission}
         >
-            {question != null ? (
-                <QuestionHeldCard request={question} t={t} agent={lead} busy={busy} error={error} onAnswer={answer} />
-            ) : held != null ? (
-                <PermitRequestCard
-                    request={held}
-                    t={t}
-                    agent={lead}
-                    now={now}
-                    busy={busy}
-                    error={error}
-                    onAnswer={answer}
-                    onShowTerminal={showTerminal}
-                />
+            {shown != null ? (
+                <div data-testid="companion-permit-fresh" {...handlers}>
+                    {question != null ? (
+                        <QuestionHeldCard
+                            request={question}
+                            t={t}
+                            agent={lead}
+                            busy={busy}
+                            error={error}
+                            onAnswer={answer}
+                        />
+                    ) : (
+                        <PermitRequestCard
+                            request={held}
+                            t={t}
+                            agent={lead}
+                            now={now}
+                            busy={busy}
+                            error={error}
+                            onAnswer={answer}
+                            onShowTerminal={showTerminal}
+                        />
+                    )}
+                </div>
             ) : (
                 <PermissionRequestCard
                     request={transcript}

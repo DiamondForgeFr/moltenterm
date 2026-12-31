@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/keepawake"
 )
 
 // The real trial of #3102's sixth round (findings-3097-7): a permission allowed in the view, then a message while the same
@@ -24,7 +25,7 @@ func (c *chained) callsTool(id string) {
 // holds: the permission hook's first call notes the request, a window holds it, so the agent's hook says it works, and the
 // agent draws its dialog. It gives the request's number.
 func (c *chained) holds(footer string) int64 {
-	seq := c.g.BeginRequest("b1")
+	seq := c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1"})
 	c.hook(molten.AgentStateWorking)
 	c.out(footer)
 	return seq
@@ -33,7 +34,7 @@ func (c *chained) holds(footer string) int64 {
 // allowed: the developer allows the request in the view: the allow goes back to the hook, the agent runs the call, its
 // PostToolUse hook reports, and it writes the call's result.
 func (c *chained) allowed(seq int64, id string) {
-	c.g.DecideRequest("b1", seq)
+	c.g.DecideRequest("b1", seq, keepawake.PermissionAllow)
 	c.hook(molten.AgentStateWorking)
 	c.runsOn(id)
 }
@@ -103,7 +104,7 @@ func TestChainedADialogWithNoHookAroundAnAllow(t *testing.T) {
 				c.out(jDialogWhole)
 			}
 			c.r.Advance(time.Second)
-			c.g.DecideRequest("b1", seq)
+			c.g.DecideRequest("b1", seq, keepawake.PermissionAllow)
 			c.hook(molten.AgentStateWorking)
 			if when == "after its decision" || when == "with a later automatic allow" {
 				c.out(jDialogWhole)
@@ -111,7 +112,7 @@ func TestChainedADialogWithNoHookAroundAnAllow(t *testing.T) {
 			c.runsOn("toolu_1")
 			if when == "with a later automatic allow" {
 				c.callsTool("toolu_2")
-				c.g.DecideRequest("b1", c.g.BeginRequest("b1"))
+				c.g.DecideRequest("b1", c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1"}), keepawake.PermissionAllow)
 				c.hook(molten.AgentStateWorking)
 				c.runsOn("toolu_2")
 			}
@@ -144,7 +145,7 @@ func TestChainedAnAllowWithASubagentsDialogOpen(t *testing.T) {
 	c.started()
 	c.callsTool("toolu_1")
 	seq := c.holds(jPermWhole)
-	c.g.BeginRequest("b1")
+	c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1"})
 	c.report(molten.AgentStateRequest{State: molten.AgentStateWaiting, WaitFor: "sub-7", Message: "Claude needs your permission to use Read"})
 	c.r.Advance(1500 * time.Millisecond)
 	c.allowed(seq, "toolu_1")
@@ -204,7 +205,7 @@ func TestChainedARequestBetweenTheInterruptionAndItsRead(t *testing.T) {
 		`"type":"user","uuid":"i-toolu_1","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}`,
 	)
 	c.r.Advance(200 * time.Millisecond)
-	c.g.BeginRequest("b1")
+	c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1"})
 	c.r.Advance(time.Second)
 	run := c.run()
 	if run.State != molten.AgentStateIdle || run.EndedAt == 0 || run.EndedAt >= c.r.Now().UnixMilli()-time.Second.Milliseconds() {

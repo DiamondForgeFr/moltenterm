@@ -131,6 +131,9 @@ func TestPlanMoltenAgentLaunchBrowser(t *testing.T) {
 // #3203: the report says how long the run's own settings let the permission hook wait, from the program really started.
 func TestPlanMoltenAgentLaunchReportsTheApprovalBudget(t *testing.T) {
 	env, _ := launchEnv(t)
+	interactive := moltenLaunchInteractive
+	t.Cleanup(func() { moltenLaunchInteractive = interactive })
+	moltenLaunchInteractive = func() bool { return true }
 	getenv := func(name string) string { return env[name] }
 	real := filepath.Join(t.TempDir(), "versions", molten.ClaudeDialogBesideHookVersion)
 	if err := os.MkdirAll(filepath.Dir(real), 0755); err != nil {
@@ -154,6 +157,10 @@ func TestPlanMoltenAgentLaunchReportsTheApprovalBudget(t *testing.T) {
 	older, _, _ := planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), "/real/claude", []string{"hi"}, getenv, time.Now())
 	if older.ApprovalBudget != 0 || !older.CanHoldApprovals() || older.ApprovalHoldWithoutWindow() != 0 {
 		t.Fatalf("an unknown version %+v", older)
+	}
+	moltenLaunchInteractive = func() bool { return false }
+	if piped, _, _ := planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), real, []string{"hi"}, getenv, time.Now()); piped.ApprovalBudget != 0 {
+		t.Fatalf("a run without a terminal %+v", piped)
 	}
 }
 

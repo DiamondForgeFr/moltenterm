@@ -74,6 +74,8 @@ type service struct {
 	hooks hookRuns
 	// gate holds the requests for the companion and keeps the sessions set to approve their own (gate.go, #2474).
 	gate *Gate
+	// gateWait: how long the hook's second call may last at most (maxGateWait); a test gives a short one.
+	gateWait time.Duration
 	// What the agent states know of a terminal's run: the launcher's report and the run itself; tests give fakes.
 	integration func(blockId string) (molten.AgentIntegrationReport, bool)
 	// reportLost: the run has no report because MoltenTerm restarted since it started (#2663); nil: never.
@@ -324,6 +326,7 @@ func makeService(hooks Hooks) *service {
 		workspaces: makeTtlCache[workspaceEntry](),
 		poke:       make(chan struct{}, 1),
 		tabs:       makeTtlCache[string](),
+		gateWait:   maxGateWait,
 
 		integration: attention.AgentIntegration,
 		reportLost:  attention.AgentReportLost,
@@ -337,6 +340,7 @@ func makeService(hooks Hooks) *service {
 		gateEnv.LoadAlways, gateEnv.SaveAlways = always.load, always.save
 	}
 	s.gate = MakeGate(gateEnv)
+	s.followAnswers()
 	sources := WorkSources{
 		Agents:            attention.AgentRuns,
 		Commands:          s.commands.snapshot,
@@ -489,7 +493,7 @@ func (l *routeLink) handle(ctx context.Context, command string, caller localrout
 		if l.s.gate == nil {
 			return PermissionAnswer{}, nil
 		}
-		ctx, cancel := context.WithTimeout(ctx, maxGateWait)
+		ctx, cancel := context.WithTimeout(ctx, l.s.gateWait)
 		defer cancel()
 		return l.s.gate.Wait(ctx, wait.Id, wait.BlockId), nil
 	}
@@ -539,6 +543,12 @@ func permissionTimeout(req PermissionRequest) time.Duration {
 		return storeTimeout
 	}
 	return min(hold, MaxPermissionHold)
+}
+
+// followAnswers has the gate look at a terminal's requests as soon as something that may end one is noted (#3203): a tool
+// that ends in a turn that works on changes no state, so no event says it.
+func (s *service) followAnswers() {
+	attention.SetAnswerListener(s.gate.SettleBlock)
 }
 
 var startOnce sync.Once

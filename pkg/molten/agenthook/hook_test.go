@@ -56,7 +56,7 @@ func TestRunHookEvent(t *testing.T) {
 		{"stop with its session", `{"session_id":"019a","hook_event_name":"Stop"}`,
 			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"done","agent":"codex","sessionid":"019a"}`}}},
 		{"permission notification", `{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission"}`,
-			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission"}`}}},
+			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission","reminder":true}`}}},
 		{"idle reminder", `{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"Claude is waiting for your input"}`, nil},
 		{"sub-agent start", `{"session_id":"019a","hook_event_name":"SubagentStart","agent_id":"a-1","agent_type":"explorer","turn_id":"t"}`,
 			[]hookCall{
@@ -76,9 +76,9 @@ func TestRunHookEvent(t *testing.T) {
 		{"sub-agent stop as Stop", `{"hook_event_name":"Stop","agent_id":"a-1"}`,
 			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"done","agent":"codex","subagent":"a-1"}`}}},
 		{"sub-agent question: the pane waits", `{"hook_event_name":"Notification","agent_id":"a-1","notification_type":"permission_prompt","message":"Claude needs your permission","transcript_path":"/tmp/s.jsonl"}`,
-			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission","waitfor":"a-1"}`}}},
+			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission","waitfor":"a-1","reminder":true}`}}},
 		{"main session's question names its transcript", `{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission","transcript_path":"/tmp/s.jsonl"}`,
-			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission","transcript":"/tmp/s.jsonl"}`}}},
+			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission","transcript":"/tmp/s.jsonl","reminder":true}`}}},
 		{"another event", `{"hook_event_name":"PreCompact","trigger":"auto"}`, nil},
 		{"no input", ``, nil},
 	}

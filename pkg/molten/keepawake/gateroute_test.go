@@ -94,6 +94,7 @@ func makeGateService(t *testing.T) *gateService {
 		namesOf:     func(context.Context, string) (string, string, string) { return "ws-a", "Alpha", "Tab 1" },
 		now:         g.gateFixture.env().Now,
 		procs:       gateProcs,
+		gateWait:    maxGateWait,
 	}
 	g.s.gate.env.Moved = g.s.agentMoved
 	g.s.gate.env.RunOf = g.s.runOf

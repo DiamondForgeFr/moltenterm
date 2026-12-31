@@ -206,6 +206,10 @@ func TestClaudePlanEmptySettings(t *testing.T) {
 	if want := []string{"SessionStart", "UserPromptSubmit", "PostToolUse", "Notification", "Stop", "SubagentStart", "SubagentStop"}; !slices.Equal(events, want) {
 		t.Fatalf("state hooks: %v", events)
 	}
+	// The launcher's own: the end of a call that failed, for the request it was asked with (#3203).
+	if got := hookCommands(gen, "PostToolUseFailure"); !slices.Equal(got, []string{molten.ClaudeStateHookCommand}) {
+		t.Errorf("PostToolUseFailure: %q", got)
+	}
 	if quoted := jsonString(molten.ClaudeStateHookCommand); !strings.Contains(string(doc), string(quoted)) {
 		t.Errorf("the command is not agent-states.md's: %s", quoted)
 	}

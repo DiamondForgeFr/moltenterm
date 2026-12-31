@@ -21,6 +21,7 @@ import (
 // wavesrv uses it.
 type StatesReplay struct {
 	clock   atomic.Int64
+	notices atomic.Int64
 	states  *agentStates
 	watcher *attentionWatcher
 }
@@ -33,7 +34,7 @@ func MakeStatesReplay(start time.Time) *StatesReplay {
 	r.states.locate = func(blockId string) (string, string, error) { return "tab-" + blockId, "ws-" + blockId, nil }
 	r.states.ownBlock = func(string) bool { return false }
 	r.states.publish = func(molten.AgentStateInfo) {}
-	r.states.notify = func(string, AttentionSignal, string) {}
+	r.states.notify = func(string, AttentionSignal, string) { r.notices.Add(1) }
 	r.watcher = makeAttentionWatcher(func(string, AttentionSignal) {})
 	r.watcher.now = r.Now
 	r.watcher.agents = r.states
@@ -59,13 +60,28 @@ func (r *StatesReplay) Output(blockId string, data []byte) {
 
 // Input is what was sent to the terminal: a person's keys, MoltenTerm's own, or the terminal's answers.
 func (r *StatesReplay) Input(blockId string, data []byte) {
-	r.states.input(blockId, data)
+	r.states.inputTold(blockId, data)
 }
 
 // Report is a hook's report (`molten agent state`).
 func (r *StatesReplay) Report(req molten.AgentStateRequest) error {
-	_, err := r.states.receive(req)
+	_, err := r.states.receiveTold(req)
 	return err
+}
+
+// AnsweredInWindow is what the function of that name does.
+func (r *StatesReplay) AnsweredInWindow(blockId string) {
+	r.states.answeredInWindow(blockId)
+}
+
+// Notices is how many times the developer was told something.
+func (r *StatesReplay) Notices() int {
+	return int(r.notices.Load())
+}
+
+// Session is the main session the agent's hooks name (noteSession).
+func (r *StatesReplay) Session(blockId string, sessionId string) {
+	r.states.setSessionId(blockId, "", sessionId)
 }
 
 // Rollout is the session file the run's process was found to hold open (SetAgentRollout).

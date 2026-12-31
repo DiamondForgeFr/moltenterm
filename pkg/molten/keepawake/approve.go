@@ -50,6 +50,10 @@ type PermissionRequest struct {
 	// Suggestions: the rules the agent offers for "always allow" (Claude Code's permission_suggestions), none when it
 	// offers none (#2257).
 	Suggestions []any `json:"suggestions,omitempty"`
+	// AgentId: the sub-agent that asks, "" for the main session. ToolCall: the call it asks for, as agenthook.ToolCallKey
+	// tells it from another (#3203).
+	AgentId  string `json:"agentid,omitempty"`
+	ToolCall string `json:"toolcall,omitempty"`
 	// HoldMs: how long the hook may wait for an answer, its own budget less a margin; 0 for an answer at once.
 	HoldMs int64 `json:"holdms,omitempty"`
 	// Pid: the hook's own process, from which wavesrv finds the agent run the request comes from (#2474).

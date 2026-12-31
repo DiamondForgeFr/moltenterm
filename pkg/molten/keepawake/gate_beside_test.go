@@ -245,28 +245,16 @@ func TestBesideRequestSurvivesAParallelToolsReport(t *testing.T) {
 	}
 }
 
-// One request at a time: a second one takes the first's place, a click on the first reaches neither, and the key that answers
-// the first in the terminal does not end the second, whose dialog comes after.
+// One request shown at a time: a second one takes the first's place, and a click on the first reaches neither while it is
+// behind. The agent still waits on the first's dialog once the second is answered from a window: its card is back.
 func TestBesideSecondRequestTakesTheFirstsPlace(t *testing.T) {
 	t.Parallel()
 	g := makeBesideService(t)
 	firstOut, first := g.heldUnseen(context.Background(), besideRequest("go test ./a"))
 	g.advance(time.Second)
 	secondOut, second := g.heldUnseen(context.Background(), besideRequest("go test ./b"))
-	if a := recvAnswer(t, firstOut); a.Decision != "" {
-		t.Fatalf("the first got %+v", a)
-	}
 	if got := g.click(first.Id, GateAllow); got != GateGone {
 		t.Fatalf("a click on the first: %s", got)
-	}
-	g.advance(time.Second)
-	g.typed()
-	g.s.gate.Settle()
-	g.advance(time.Second)
-	g.answered()
-	g.s.gate.Settle()
-	if left := g.only(); left.Id != second.Id {
-		t.Fatalf("the first's answer ended the second: %+v", left)
 	}
 	if got := g.click(second.Id, GateAllow); got != GateAnswered {
 		t.Fatalf("a click on the second: %s", got)
@@ -274,18 +262,17 @@ func TestBesideSecondRequestTakesTheFirstsPlace(t *testing.T) {
 	if a := recvAnswer(t, secondOut); a.Decision != PermissionAllow {
 		t.Fatalf("the second got %+v", a)
 	}
-}
-
-// The agent still waits on the first request's dialog when the second is answered from a window.
-func TestBesideAnswerLeavesTheAgentWaitingOnAnotherDialog(t *testing.T) {
-	t.Parallel()
-	g := makeBesideService(t)
-	g.heldUnseen(context.Background(), besideRequest("go test ./a"))
-	out, second := g.heldUnseen(context.Background(), besideRequest("go test ./b"))
-	g.click(second.Id, GateAllow)
-	recvAnswer(t, out)
-	if len(g.resumed) != 0 || !g.inFlight() {
-		t.Fatalf("resumed %v, in flight %v", g.resumed, g.inFlight())
+	if left := g.only(); left.Id != first.Id || len(g.resumed) != 0 || !g.inFlight() {
+		t.Fatalf("shown %+v, resumed %v, in flight %v", left, g.resumed, g.inFlight())
+	}
+	if got := g.click(first.Id, GateDeny); got != GateAnswered {
+		t.Fatalf("a click on the first, back: %s", got)
+	}
+	if a := recvAnswer(t, firstOut); a.Decision != PermissionDeny {
+		t.Fatalf("the first got %+v", a)
+	}
+	if len(g.resumed) != 1 {
+		t.Fatalf("resumed %v", g.resumed)
 	}
 }
 

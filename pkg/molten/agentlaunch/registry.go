@@ -41,6 +41,8 @@ type LaunchContext struct {
 	BlockId string
 	// RealPath: the agent's own program, which the launcher runs; its place tells its version (claudeversion.go).
 	RealPath string
+	// Interactive: the run reads and writes a terminal, so it can ask the developer something there.
+	Interactive bool
 	// ManagedSettings: Claude Code's managed settings file, "" for the system's (tests set their own).
 	ManagedSettings string
 	// CodexSystemConfig: Codex's system config.toml, "" for /etc/codex's (tests set their own).

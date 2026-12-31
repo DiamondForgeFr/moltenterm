@@ -169,11 +169,12 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 	// A hook fired inside a sub-agent carries its agent_id (#1092): its work is the sub-agent's, the main session's
 	// prompt may be idle. An input without agent_id is the main session's, whatever the agent.
 	subagent := func(s string) error {
-		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Subagent: input.AgentId})
+		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Subagent: input.AgentId, ToolCall: input.toolCall(agent)})
 	}
 	waiting := func() error {
 		req := AgentStateRequest{BlockId: blockId, State: AgentStateWaiting, Agent: agent, Message: input.Message, TurnId: input.TurnId,
-			Opened: input.HookEventName == HookEventPermissionRequest}
+			Opened:   input.HookEventName == HookEventPermissionRequest,
+			Reminder: input.HookEventName == HookEventNotification && input.NotificationType == notificationPermission}
 		WaitOf(&req, input.AgentId, input.TranscriptPath)
 		return call(AgentStateSetCommand, AgentStatesRoute, req)
 	}
@@ -181,6 +182,10 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 	case HookEventSessionStart:
 		return sessionStart(input, agent, blockId, call)
 	case HookEventUserPromptSubmit, HookEventPostToolUse, HookEventPostToolUseFailed, HookEventPermissionResult:
+		if agent == claudeAgentId && input.HookEventName == HookEventPostToolUseFailed && input.Interrupted {
+			// An abort may have ended the turn, which no Stop hook then says: working would stay.
+			return nil
+		}
 		if input.AgentId != "" {
 			return subagent(AgentStateWorking)
 		}
@@ -188,12 +193,12 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 			return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{
 				BlockId: blockId, State: AgentStateWorking, Agent: agent, BackgroundTask: input.BackgroundTaskId,
 				BackgroundDescription: input.ToolDescription, BackgroundService: jobline.IsService(input.ToolCommand),
-				Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId,
+				Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId, ToolCall: input.toolCall(agent),
 			})
 		}
 		// The transcript rides with the state (#2142): a wavesrv restarted since SessionStart links the pane again
 		// from it, without a request of its own.
-		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateWorking, Agent: agent, Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId})
+		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateWorking, Agent: agent, Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId, ToolCall: input.toolCall(agent)})
 	case HookEventNotification:
 		// A sub-agent's question too: it shows in the main session's terminal, which waits for the developer.
 		if !ClaudeNotificationWaits(input) {

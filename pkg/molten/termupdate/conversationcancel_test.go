@@ -86,7 +86,7 @@ func (c *chained) askPermission(id string) {
 
 // opens: the permission hook notes the request in the gate, no window holds it, and the hook reports the wait it opens.
 func (c *chained) opens() {
-	c.g.BeginRequest("b1")
+	c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1"})
 	c.report(molten.AgentStateRequest{State: molten.AgentStateWaiting, Transcript: c.path, Opened: true})
 	c.out(jPermWhole)
 }

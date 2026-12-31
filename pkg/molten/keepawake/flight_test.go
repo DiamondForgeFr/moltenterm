@@ -399,24 +399,24 @@ func TestRequestInFlightEndsWithTheTerminal(t *testing.T) {
 // Two requests are two dialogs: deciding one, by its number, leaves the other, whichever came first.
 func TestOneDecidedRequestLeavesTheOtherInFlight(t *testing.T) {
 	g := makeGateService(t)
-	first := g.s.gate.BeginRequest("block-1")
-	second := g.s.gate.BeginRequest("block-1")
+	first := g.s.gate.BeginRequest(PermissionRequest{BlockId: "block-1"})
+	second := g.s.gate.BeginRequest(PermissionRequest{BlockId: "block-1"})
 	if first == 0 || second == 0 || first == second {
 		t.Fatalf("requests numbered %d and %d", first, second)
 	}
-	g.s.gate.DecideRequest("block-1", second)
+	g.s.gate.DecideRequest("block-1", second, PermissionAllow)
 	if !g.inFlight() {
 		t.Fatal("deciding the second request ended the first")
 	}
-	g.s.gate.DecideRequest("block-1", second)
+	g.s.gate.DecideRequest("block-1", second, PermissionAllow)
 	if !g.inFlight() {
 		t.Fatal("a decision repeated for the same request ended the other")
 	}
-	g.s.gate.DecideRequest("block-1", 0)
+	g.s.gate.DecideRequest("block-1", 0, PermissionAllow)
 	if !g.inFlight() {
 		t.Fatal("a decision with no number ended a request")
 	}
-	g.s.gate.DecideRequest("block-1", first)
+	g.s.gate.DecideRequest("block-1", first, PermissionAllow)
 	if g.inFlight() {
 		t.Fatal("both are decided and a request is in flight")
 	}
@@ -457,7 +457,7 @@ func TestRequestInFlightOfThePackageReadsTheStartedGate(t *testing.T) {
 func TestRequestsInFlightAreBounded(t *testing.T) {
 	g := makeGateService(t)
 	for i := 0; i < flightMax+10; i++ {
-		g.s.gate.BeginRequest("block-1")
+		g.s.gate.BeginRequest(PermissionRequest{BlockId: "block-1"})
 	}
 	g.s.gate.lock.Lock()
 	open, saturated := len(g.s.gate.flights["block-1"].entries), g.s.gate.flights["block-1"].saturated
