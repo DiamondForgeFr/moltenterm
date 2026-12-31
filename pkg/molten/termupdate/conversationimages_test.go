@@ -29,8 +29,10 @@ type imageFixture struct {
 	f     *inputTerm
 	watch *inputWatch
 	paths map[string]string
-	// highest: what the session's transcript says the highest placeholder number is.
-	highest int
+	// highest, named, counters: what the session's transcript says of the agent's process (companion.ImageNumbers).
+	highest  int
+	named    map[int]struct{}
+	counters []int
 }
 
 func makeImageFixture() *imageFixture {
@@ -55,11 +57,20 @@ func (fx *imageFixture) updater(tweak ...func(env *Env)) *Updater {
 			path, ok := fx.paths[id]
 			return path, ok
 		}
-		env.ImageMax = func(context.Context, string) (int, error) { return fx.highest, nil }
-		env.Placeholders = Placeholders{Floor: fx.watch.placeholderFloor, Watch: fx.watch.watchPlaceholders, Unknown: fx.watch.promptUnknown,
+		env.ImageNumbers = func(context.Context, string, int64) (companion.ImageNumbers, error) {
+			return companion.ImageNumbers{Highest: fx.highest, Named: fx.named, Counters: fx.counters}, nil
+		}
+		env.Placeholders = Placeholders{Base: fx.watch.placeholderBase, Watch: fx.watch.watchPlaceholders, Unknown: fx.watch.promptUnknown,
 			Held: fx.watch.placeholdersHeld, Drawn: fx.watch.drawnPlaceholders}
 	}
 	return convUpdater(fx.f, append([]func(env *Env){base}, tweak...)...)
+}
+
+// noNumbers is a transcript whose numbers cannot be told.
+func noNumbers(err error) func(context.Context, string, int64) (companion.ImageNumbers, error) {
+	return func(context.Context, string, int64) (companion.ImageNumbers, error) {
+		return companion.ImageNumbers{}, err
+	}
 }
 
 // prime tells the watch the prompt was seen emptied, as it is once a message was sent or the developer pressed Enter.
@@ -544,7 +555,7 @@ func TestWhatIsRefusedWithoutImagesIsRefusedWithThem(t *testing.T) {
 func TestWithoutAKnownBaseNoPlaceholderCanBeToldFromAnOlderOne(t *testing.T) {
 	fx := makeImageFixture()
 	out := imageSend(fx.updater(fx.agentDraws(firstNew), func(env *Env) {
-		env.ImageMax = func(context.Context, string) (int, error) { return 0, errors.New("not readable") }
+		env.ImageNumbers = noNumbers(errors.New("not readable"))
 	}), "Look", "img1")
 	// The fixture's run record does not say its start is known: the watch did not hear the run from its start.
 	if out.Reason != InputReasonImageBase || typedKeys(fx.f) != "" {
@@ -568,7 +579,7 @@ func TestOnlyATranscriptStillBeingReadAsksToSendAgain(t *testing.T) {
 			fx.f.setRun(func(run *molten.AgentRunInfo) { run.StartKnown = true; run.Started = fx.watch.since + 1000 })
 		}
 		out := imageSend(fx.updater(fx.agentDraws(firstNew), func(env *Env) {
-			env.ImageMax = func(context.Context, string) (int, error) { return 0, c.err }
+			env.ImageNumbers = noNumbers(c.err)
 		}), "Look", "img1")
 		if out.Result != InputRefused || out.Reason != c.reason || out.MessageText == nil || out.MessageText.Code != c.code || typedKeys(fx.f) != "" {
 			t.Fatalf("%v: got %+v, typed %q", c.err, out, typedKeys(fx.f))
@@ -588,9 +599,9 @@ func TestTheReadOfTheTranscriptLeavesTimeForTheImage(t *testing.T) {
 	var end time.Time
 	var bounded bool
 	u := fx.updater(fx.agentDraws(firstNew), func(env *Env) {
-		env.ImageMax = func(ctx context.Context, _ string) (int, error) {
+		env.ImageNumbers = func(ctx context.Context, _ string, _ int64) (companion.ImageNumbers, error) {
 			end, bounded = ctx.Deadline()
-			return fx.highest, nil
+			return companion.ImageNumbers{Highest: fx.highest}, nil
 		}
 	})
 	out := u.typeConversation(routeCtx, ConversationRequest{BlockId: "b1", Agent: "claude", Text: "Look", Images: []string{"img1"}})
@@ -608,7 +619,7 @@ func TestTheWatchAloneIsABaseWhenItHeardTheRunFromItsStart(t *testing.T) {
 	fx.f.setRun(func(run *molten.AgentRunInfo) { run.StartKnown = true; run.Started = fx.watch.since + 1000 })
 	fx.watch.output("b1", []byte("[Image #1] [Image #2]"))
 	out := imageSend(fx.updater(fx.agentDraws(3), func(env *Env) {
-		env.ImageMax = func(context.Context, string) (int, error) { return 0, errors.New("not readable") }
+		env.ImageNumbers = noNumbers(errors.New("not readable"))
 	}), "Look", "img1")
 	if out.Result != InputSent {
 		t.Fatalf("got %+v", out)

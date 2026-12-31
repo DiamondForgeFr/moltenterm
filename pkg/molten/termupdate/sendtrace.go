@@ -55,6 +55,7 @@ type sendTrace struct {
 	base              string
 	transcript, floor int
 	floored           bool
+	from              []int
 	watch             func() PasteLook
 	images, text      int
 	clear             bool
@@ -101,6 +102,9 @@ func (u *Updater) refusedLine(blockId string, t *sendTrace, res ConversationResu
 		fmt.Fprintf(&b, " base=%s transcript=%d", t.base, t.transcript)
 		if t.floored {
 			fmt.Fprintf(&b, " floor=%d", t.floor)
+			for _, n := range t.from {
+				fmt.Fprintf(&b, " from=%d", n)
+			}
 		}
 		if u.env.ImageProgress != nil {
 			read, total := u.env.ImageProgress(blockId)

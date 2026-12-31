@@ -4,7 +4,6 @@
 package termupdate
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -50,14 +49,14 @@ func TestEveryRefusedMessageLeavesALineWithItsReasonAndItsStep(t *testing.T) {
 		"a transcript that cannot be read": {images: []string{"img1"},
 			tweak: func(fx *imageFixture) func(env *Env) {
 				return func(env *Env) {
-					env.ImageMax = func(context.Context, string) (int, error) { return 0, errors.New("/Users/zaphod/session.jsonl") }
+					env.ImageNumbers = noNumbers(errors.New("/Users/zaphod/session.jsonl"))
 				}
 			},
 			want: []string{"reason=imagebase step=base", "base=unknown transcript=0"}},
 		"a transcript still being read": {images: []string{"img1"},
 			tweak: func(fx *imageFixture) func(env *Env) {
 				return func(env *Env) {
-					env.ImageMax = func(context.Context, string) (int, error) { return 0, companion.ErrImagesReading }
+					env.ImageNumbers = noNumbers(companion.ErrImagesReading)
 				}
 			},
 			want: []string{"reason=imagereading step=base", "base=reading", "read=700/1000"}},

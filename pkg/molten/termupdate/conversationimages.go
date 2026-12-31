@@ -121,40 +121,40 @@ func (u *Updater) imageRefusal(blockId string, ids []string) ([]string, *AgentIn
 	return typed, nil
 }
 
-// placeholderBase is the number every placeholder of a new image must be above: the session's own highest. When its transcript
-// can be read, that is the highest number it holds plus the numbers counted for MoltenTerm's own pastes (the transcript may
-// not hold the message just sent yet); a number the agent only printed does not raise it. Only when the transcript cannot be
-// read, the highest number the watch saw drawn stands in, if it heard the run from its start (a number it did not hear may be
-// higher): then no placeholder can be told from an older one (errNoImageBase). A transcript the time ran out on is neither:
-// companion.ErrImagesReading, and the next send goes on with it.
-func (u *Updater) placeholderBase(ctx context.Context, blockId string, trace *sendTrace) (int, error) {
-	if u.env.Placeholders.Watch == nil || u.env.Placeholders.Floor == nil {
-		return 0, errNoImageBase
+// placeholderBase is what the placeholder of a new image is told from (PlaceholderBase): the numbers the agent's process knows
+// by its transcript, and those the watch saw (the transcript may not hold the message just sent yet). Only when the transcript
+// cannot be read, the highest number the watch saw drawn stands in, if it heard the run from its start (a number it did not
+// hear may be higher): then no placeholder can be told from an older one (errNoImageBase). A transcript the time ran out on is
+// neither: companion.ErrImagesReading, and the next send goes on with it.
+func (u *Updater) placeholderBase(ctx context.Context, blockId string, trace *sendTrace) (PlaceholderBase, error) {
+	if u.env.Placeholders.Watch == nil || u.env.Placeholders.Base == nil {
+		return PlaceholderBase{}, errNoImageBase
 	}
-	transcript, err := u.transcriptImages(ctx, blockId, trace)
+	numbers, err := u.transcriptImages(ctx, blockId, trace)
 	if errors.Is(err, companion.ErrImagesReading) {
-		return 0, err
+		return PlaceholderBase{}, err
 	}
-	floor, known := u.env.Placeholders.Floor(blockId, transcript, err == nil)
-	trace.floor, trace.floored = floor, true
+	base, known := u.env.Placeholders.Base(blockId, numbers, err == nil)
+	trace.floor, trace.floored, trace.from = base.Above, true, base.From
 	if !known {
-		return 0, errNoImageBase
+		return PlaceholderBase{}, errNoImageBase
 	}
-	return floor, nil
+	return base, nil
 }
 
-// transcriptImages is the highest image number the session's transcript holds, which the watch is told of: a number drawn at or
-// below it from now on is an older message's.
-func (u *Updater) transcriptImages(ctx context.Context, blockId string, trace *sendTrace) (int, error) {
-	if u.env.ImageMax == nil {
-		return 0, errNoImageBase
+// transcriptImages is what the session's transcript tells of the numbers of the agent's process. The watch is told of the
+// highest: a number drawn at or below it from now on is an older message's, since the process counts up from there.
+func (u *Updater) transcriptImages(ctx context.Context, blockId string, trace *sendTrace) (companion.ImageNumbers, error) {
+	if u.env.ImageNumbers == nil {
+		return companion.ImageNumbers{}, errNoImageBase
 	}
-	highest, err := u.env.ImageMax(ctx, blockId)
-	trace.baseRead(highest, err)
+	run, _ := u.agentRun(blockId)
+	numbers, err := u.env.ImageNumbers(ctx, blockId, run.PidStartMs)
+	trace.baseRead(numbers.Highest, err)
 	if err == nil && u.env.Placeholders.Held != nil {
-		u.env.Placeholders.Held(blockId, highest)
+		u.env.Placeholders.Held(blockId, numbers.Highest)
 	}
-	return highest, err
+	return numbers, err
 }
 
 // settleImages asks the transcript about the image numbers the agent drew with no paste waiting for them (#3194): a resumed,
@@ -245,13 +245,13 @@ type imageTyping struct {
 func (u *Updater) typeImages(t imageTyping) (numbers []int, rtn *ConversationResult) {
 	t.trace.step = stepBase
 	baseCtx, cancel := baseContext(t.ctx)
-	floor, err := u.placeholderBase(baseCtx, t.blockId, t.trace)
+	base, err := u.placeholderBase(baseCtx, t.blockId, t.trace)
 	cancel()
 	if err != nil {
 		res := convRefusal(t.wrap(baseRefusal(t.name, err)), false)
 		return nil, &res
 	}
-	watch := u.env.Placeholders.Watch(t.blockId, floor)
+	watch := u.env.Placeholders.Watch(t.blockId, base)
 	defer watch.Release()
 	t.trace.watch = watch.Look
 	pasted := false

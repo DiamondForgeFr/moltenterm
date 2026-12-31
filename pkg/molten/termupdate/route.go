@@ -200,9 +200,9 @@ func makeService() *service {
 		ConversationRest:  companion.ConversationRest,
 		TranscriptLook:    companion.ConversationLook,
 		ImagePath:         s.images.PathOf,
-		ImageMax:          companion.ConversationImageMax,
+		ImageNumbers:      companion.ConversationImageNumbers,
 		ImageProgress:     companion.ConversationImageProgress,
-		Placeholders: Placeholders{Floor: s.inputs.placeholderFloor, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown,
+		Placeholders: Placeholders{Base: s.inputs.placeholderBase, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown,
 			Held: s.inputs.placeholdersHeld, Drawn: s.inputs.drawnPlaceholders},
 		SessionCommands: sessionCommands,
 		EffortLevels: func(agent string, model string) []string {

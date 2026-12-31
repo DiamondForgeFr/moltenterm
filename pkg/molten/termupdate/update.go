@@ -142,13 +142,13 @@ type Env struct {
 	// (companion.ConversationLook); nil: no record ever ends one.
 	TranscriptLook func(blockId string) companion.TranscriptLook
 	// ImagePath is the path of the private copy of an image of a message (convimage.Store.PathOf), and whether it is
-	// there; ImageMax the highest "[Image #N]" number the session's transcript holds (companion.ConversationImageMax), or
-	// why it cannot be told; Placeholders what the input watch saw of them. nil ImagePath: a message with images types
-	// nothing.
+	// there; ImageNumbers the "[Image #N]" numbers the agent's process that started at since knows, by its transcript
+	// (companion.ConversationImageNumbers), or why it cannot be told; Placeholders what the input watch saw of them. nil
+	// ImagePath: a message with images types nothing.
 	ImagePath    func(blockId string, id string) (string, bool)
-	ImageMax     func(ctx context.Context, blockId string) (int, error)
+	ImageNumbers func(ctx context.Context, blockId string, since int64) (companion.ImageNumbers, error)
 	Placeholders Placeholders
-	// ImageProgress: the bytes of the transcript ImageMax read, and its size then; nil: not known. Logf writes the line of a
+	// ImageProgress: the bytes of the transcript ImageNumbers read, and its size then; nil: not known. Logf writes the line of a
 	// refused message (sendtrace.go); nil: the log.
 	ImageProgress func(blockId string) (read int64, total int64)
 	Logf          func(format string, args ...any)

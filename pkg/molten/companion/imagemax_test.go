@@ -53,6 +53,48 @@ func smallPasteNumbers() *pasteNumbers {
 	return c
 }
 
+// highest is the highest number of an image in the whole transcript.
+func (c *pasteNumbers) highest(ctx context.Context, path string) (int, error) {
+	got, err := c.numbers(ctx, path, 0)
+	return got.Highest, err
+}
+
+// #3194: a process knows the numbers after the last compaction before it started, and those it recorded since, whatever
+// compactions came after. The texts it loaded, the summary first, name others.
+func TestImageNumbersAreThoseOfTheProcess(t *testing.T) {
+	compact := func(minute int) string {
+		return fmt.Sprintf(`{"type":"system","subtype":"compact_boundary","timestamp":"2026-12-01T10:%02d:00.000Z"}`, minute)
+	}
+	path := pasteTranscript(t, strings.Join([]string{
+		pasteRecord(1), pasteRecord(325),
+		compact(10),
+		pasteRecord(300),
+		compact(20),
+		`{"type":"user","isCompactSummary":true,"message":{"content":"It showed [Image #402], then [Pasted text #405 +8 lines]."}}`,
+		`{"type":"user","isSidechain":true,"message":{"content":"[Image #900]"}}`,
+		pasteRecord(2),
+		compact(40),
+		pasteRecord(9),
+	}, "\n")+"\n")
+	at := func(minute int) int64 { return time.Date(2026, 12, 1, 10, minute, 0, 0, time.UTC).UnixMilli() }
+	for name, tc := range map[string]struct {
+		since    int64
+		highest  int
+		named    string
+		counters string
+	}{
+		"started after the second compaction": {at(30), 9, "map[402:{}]", "[405 325]"},
+		"started after the third":             {at(50), 9, "map[]", "[0 325]"},
+		"started before any":                  {at(5), 325, "map[402:{}]", "[405 325]"},
+		"a start that is not known":           {0, 325, "map[402:{}]", "[405 325]"},
+	} {
+		got, err := makePasteNumbers().numbers(context.Background(), path, tc.since)
+		if err != nil || got.Highest != tc.highest || fmt.Sprint(got.Named) != tc.named || fmt.Sprint(got.Counters) != tc.counters {
+			t.Errorf("%s: got %+v, %v", name, got, err)
+		}
+	}
+}
+
 func wantHighest(t *testing.T, c *pasteNumbers, path string, want int) {
 	t.Helper()
 	if got, err := c.highest(context.Background(), path); err != nil || got != want {

@@ -114,6 +114,9 @@ type ConversationResult struct {
 	SentAt int64  `json:"sentat,omitempty"`
 	Typed  bool   `json:"typed,omitempty"`
 	Pasted bool   `json:"pasted,omitempty"`
+	// ImageNumbers: the "[Image #N]" numbers counted for the images of a message that was sent, in their order. The window
+	// checks them against the session's record of the message (#3194).
+	ImageNumbers []int `json:"imagenumbers,omitempty"`
 }
 
 // The commands of Claude Code that the view knows, which come from the agent's documentation and were never run against a
@@ -603,7 +606,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	}
 	rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
 	rtn.Submitted = true
-	return ConversationResult{AgentInputResult: base(rtn), Kind: kind, SentAt: enterAt}
+	return ConversationResult{AgentInputResult: base(rtn), Kind: kind, SentAt: enterAt, ImageNumbers: numbers}
 }
 
 // hooksTellTheState tells whether the agent's own hooks tell its state in this run: the pane's hooks report, this run's own

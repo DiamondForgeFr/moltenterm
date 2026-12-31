@@ -4,7 +4,6 @@
 package termupdate
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -277,20 +276,22 @@ func TestAnotherSessionOfTheSameProcessStartsWithNoNumberHeld(t *testing.T) {
 func TestANumberTheTranscriptDoesNotHoldKeepsThePromptNotKnown(t *testing.T) {
 	for name, tc := range map[string]struct {
 		drawn   int
-		max     func(fx *imageFixture) (int, error)
+		err     error
 		reason  string
 		message string
 	}{
-		"the next number":          {longSessionImages + 1, func(fx *imageFixture) (int, error) { return fx.highest, nil }, InputReasonUnknownPrompt, "Look"},
-		"a number far above":       {900, func(fx *imageFixture) (int, error) { return fx.highest, nil }, InputReasonUnknownPrompt, "Look"},
-		"an unreadable transcript": {12, func(*imageFixture) (int, error) { return 0, errors.New("not readable") }, InputReasonUnknownPrompt, "Look"},
-		"one still being read":     {12, func(*imageFixture) (int, error) { return 0, companion.ErrImagesReading }, InputReasonImageReading, "Look"},
+		"the next number":          {longSessionImages + 1, nil, InputReasonUnknownPrompt, "Look"},
+		"a number far above":       {900, nil, InputReasonUnknownPrompt, "Look"},
+		"an unreadable transcript": {12, errors.New("not readable"), InputReasonUnknownPrompt, "Look"},
+		"one still being read":     {12, companion.ErrImagesReading, InputReasonImageReading, "Look"},
 	} {
 		fx := longSession()
 		fx.redraws(tc.drawn, tc.drawn)
 		fx.redraws(7, 7)
 		out := imageSend(fx.updater(fx.live(), fx.agentDraws(longSessionImages+1), func(env *Env) {
-			env.ImageMax = func(context.Context, string) (int, error) { return tc.max(fx) }
+			if tc.err != nil {
+				env.ImageNumbers = noNumbers(tc.err)
+			}
 		}), tc.message, "img1")
 		if out.Result != InputRefused || out.Reason != tc.reason || typedKeys(fx.f) != "" {
 			t.Errorf("%s: got %+v, typed %q", name, out, typedKeys(fx.f))

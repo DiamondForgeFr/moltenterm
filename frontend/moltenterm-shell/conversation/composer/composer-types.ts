@@ -55,6 +55,8 @@ export type ConversationSendResult = {
     sentat?: number;
     typed?: boolean;
     pasted?: boolean;
+    // The "[Image #N]" numbers the agent gave the images of a message that was sent: its record in the session holds them.
+    imagenumbers?: number[];
 };
 
 // What the interrupt answers: the command panel's result, of which the window reads the refusal.

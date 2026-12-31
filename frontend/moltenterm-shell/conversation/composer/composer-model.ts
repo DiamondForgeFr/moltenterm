@@ -34,7 +34,7 @@ import type { ConversationState } from "../conversation-model";
 import type { Mention, MentionFate } from "./composer-agents";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
-import { echoText, findEchoes } from "./composer-echo";
+import { echoText, findEchoes, holdsImages } from "./composer-echo";
 import { endsOnAgent, imageMarksOf, textToSend, wordsSent } from "./composer-marks";
 import {
     ConversationKind,
@@ -152,6 +152,8 @@ export type PendingMessage = {
     // The images the message holds: shown with it while it is on its way, given back if it is refused, and their copies taken
     // away once the session shows the message.
     images?: DraftImage[];
+    // The numbers the agent gave them, once it was sent.
+    numbers?: number[];
     // The agents it names, as they were when it left: under the names the message calls them by.
     mentions?: Mention[];
 };
@@ -619,7 +621,12 @@ export class ComposerModel {
             return;
         }
         const sentAt = result?.sentat > 0 ? result.sentat : this.deps.now();
-        this.updatePending(id, { phase: "waiting", sentAt, kind: result?.kind ?? "" });
+        this.updatePending(id, {
+            phase: "waiting",
+            sentAt,
+            kind: result?.kind ?? "",
+            numbers: result?.imagenumbers,
+        });
         this.timers.set(
             id,
             this.deps.after(UnseenAfterMs, () => this.expire(id))
@@ -681,6 +688,19 @@ export class ComposerModel {
             this.misses.delete(p.run);
             if (this.read(this.offAtom) === p.run) {
                 this.write(this.offAtom, "");
+            }
+            // The last net (#3194): Enter was pressed once the agent drew a number for each image, and its record tells whether
+            // those numbers were the images'.
+            if (!holdsImages(state.turns, found.get(p.id), p.numbers)) {
+                this.say({
+                    reason: "imageunsure",
+                    message: "An image of this message may be missing.",
+                    localKey: "conversation.composer.imageUnsure",
+                    offer: "goto",
+                    typed: false,
+                    pasted: false,
+                    run: p.run,
+                });
             }
         }
         this.dropPending([...found.keys()]);

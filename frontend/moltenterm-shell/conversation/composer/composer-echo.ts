@@ -82,6 +82,17 @@ function sameWords(candidate: Candidate, wanted: EchoWanted): boolean {
     return candidate.cut ? norm.startsWith(candidate.norm) : candidate.norm === norm;
 }
 
+// Whether the record of a message holds the images it left with, by the numbers the agent gave them (#3194). A record that says
+// nothing of them does not. Without numbers (a message with no image) there is nothing to miss.
+export function holdsImages(turns: ConvTurn[], key: string, numbers: number[]): boolean {
+    if ((numbers?.length ?? 0) === 0) {
+        return true;
+    }
+    const item = (turns ?? []).flatMap((turn) => turn.items ?? []).find((one) => one.key === key);
+    const held = new Set((item?.images ?? []).map((image) => image.n));
+    return held.size === numbers.length && numbers.every((n) => held.has(n));
+}
+
 // The item that shows each message, by the message's id: a message of the developer or a queued one, with the same words,
 // dated after the key. The messages are taken in the order they were sent, each given the earliest item that shows it. An
 // item already given to a message (claimed) shows no other, and a message with no such item is not in the answer.

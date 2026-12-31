@@ -4,9 +4,18 @@
 package termupdate
 
 import (
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 )
+
+// placeholderFloor is the highest number a new image may follow, for a session whose images go up to transcript.
+func (w *inputWatch) placeholderFloor(blockId string, transcript int, readable bool) (int, bool) {
+	base, known := w.placeholderBase(blockId, companion.ImageNumbers{Highest: transcript}, readable)
+	return slices.Max(base.From), known
+}
 
 // FR-CONV-003 (#3070), AC-7: the floor of the next image is the session's own number. A number that the agent only printed,
 // far above, does not raise it when the transcript can be read; the numbers of MoltenTerm's own pastes do, and so do the
@@ -20,7 +29,7 @@ func TestTheFloorIsTheSessionsOwnNumberAndNotWhatTheAgentPrinted(t *testing.T) {
 	if floor, known := w.placeholderFloor("b1", 0, false); floor != 400 || !known {
 		t.Fatalf("an unreadable transcript falls back on the highest drawn: floor %d, known %v", floor, known)
 	}
-	pw := w.watchPlaceholders("b1", 4)
+	pw := w.watchPlaceholders("b1", above(4))
 	pw.Expect("a1")
 	w.output("b1", []byte("[Image #5]"))
 	pw.Release()

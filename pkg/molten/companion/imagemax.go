@@ -13,13 +13,17 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 )
 
-// The highest "[Image #N]" a session has had (FR-CONV-003, #3070, AC-7). The conversation view pastes an image's path and
-// waits for the agent to draw a placeholder; one is new only when its number is above every number the session already used,
-// and the transcript is where those are written (the imagePasteIds of each message of the developer).
+// The "[Image #N]" numbers an agent may have on its screen (FR-CONV-003, #3070, AC-7). The conversation view pastes an image's
+// path and waits for the agent to draw a placeholder; the transcript is where the numbers of the images before it are written
+// (the imagePasteIds of each message of the developer), and those that are only named (a compaction's summary, an answer).
+//
+// They are those of the agent's process, not of the file (#3194): a process that starts loads what follows the session's last
+// compaction, and may number its images from 1 again. So the file is read whole, and each compaction is remembered.
 //
 // A transcript has no size limit here (#3157): it is read once, a line at a time, and then only what was appended to it. An
 // answer is given only for a transcript read to its end, so a part that was not read is never taken for "no image there".
@@ -53,17 +57,37 @@ var imagePasteIdsMarker = []byte(`"imagePasteIds"`)
 var imagePasteIdsRaw = regexp.MustCompile(`"imagePasteIds"\s*:\s*\[([0-9,\s]*)`)
 var digitsRegex = regexp.MustCompile(`[0-9]+`)
 
+// A number named in a text. A long paste takes one of the same numbers: "[Pasted text #414 +8 lines]".
+var imageNamed, textNamed = []byte("[Image #"), []byte("[Pasted text #")
+var imageNamedRegex = regexp.MustCompile(`\[Image #([0-9]{1,7})\]`)
+var textNamedRegex = regexp.MustCompile(`\[Pasted text #([0-9]{1,7})[ \]]`)
+
+var compactMarker = []byte(`"compact_boundary"`)
+
 var sessionPasteNumbers = makePasteNumbers()
 
-// ConversationImageMax is the highest placeholder number the transcript of the agent running in a block holds. It fails when
-// that cannot be told: ErrImagesReading when ctx ended before the whole transcript was read, another error for a transcript
-// that is not Claude Code's, not known for certain or unreadable. A transcript the agent has not written yet holds none.
-func ConversationImageMax(ctx context.Context, blockId string) (int, error) {
+// ImageNumbers is what a transcript tells of the numbers one process of the agent knows: those of the records after the last
+// compaction before it started, what it recorded itself included.
+type ImageNumbers struct {
+	// Highest is the highest number of an image there, 0 for none: the process never gives one at or below it again.
+	Highest int
+	// Named holds the numbers of images that a text there names: the process may draw any of them again.
+	Named map[int]struct{}
+	// Counters are other numbers the process may count on from, which a new one is then just above: the highest one named, of an
+	// image or of a long paste, and the highest of the whole file.
+	Counters []int
+}
+
+// ConversationImageNumbers reads the transcript of the agent running in a block for its process that started at since (Unix
+// milliseconds; 0: not known, so every record counts). It fails when the numbers cannot be told: ErrImagesReading when ctx
+// ended before the whole transcript was read, another error for a transcript that is not Claude Code's, not known for certain
+// or unreadable. A transcript the agent has not written yet holds none.
+func ConversationImageNumbers(ctx context.Context, blockId string, since int64) (ImageNumbers, error) {
 	path, err := imageTranscript(blockId)
 	if err != nil || path == "" {
-		return 0, err
+		return ImageNumbers{}, err
 	}
-	return sessionPasteNumbers.highest(ctx, path)
+	return sessionPasteNumbers.numbers(ctx, path, since)
 }
 
 // ConversationImageProgress is how much of that transcript was read, and its size then, in bytes: what the log of a refused
@@ -93,7 +117,44 @@ func imageTranscript(blockId string) (string, error) {
 	return resolved, nil
 }
 
-// pasteNumbers remembers, for each transcript, the highest number read and how far it was read.
+// numberNote is what one record tells of the numbers: the highest of its own images, the images and the highest long paste its
+// texts name, and whether it is a compaction, and when.
+type numberNote struct {
+	highest int
+	named   []int
+	pasted  int
+	compact bool
+	at      int64
+}
+
+func (n numberNote) empty() bool {
+	return n.highest == 0 && len(n.named) == 0 && n.pasted == 0 && !n.compact
+}
+
+// numbersSince is ImageNumbers of the process that started at since. A compaction whose time is not known cuts nothing.
+func numbersSince(notes []numberNote, since int64) ImageNumbers {
+	from, whole := 0, 0
+	for i, note := range notes {
+		whole = max(whole, note.highest)
+		if note.compact && note.at > 0 && note.at < since {
+			from = i
+		}
+	}
+	rtn := ImageNumbers{Named: map[int]struct{}{}}
+	named := 0
+	for _, note := range notes[from:] {
+		rtn.Highest = max(rtn.Highest, note.highest)
+		named = max(named, note.pasted)
+		for _, n := range note.named {
+			rtn.Named[n] = struct{}{}
+			named = max(named, n)
+		}
+	}
+	rtn.Counters = []int{named, whole}
+	return rtn
+}
+
+// pasteNumbers remembers, for each transcript, the numbers read and how far it was read.
 type pasteNumbers struct {
 	lineMax  int
 	bufSize  int
@@ -108,12 +169,12 @@ type pasteNumbers struct {
 // imageNumberFile is what is known of one transcript up to offset, which is always the start of a line. Its turn is held
 // by the one call that reads it.
 type imageNumberFile struct {
-	turn    chan struct{}
-	used    int64
-	info    os.FileInfo
-	offset  int64
-	highest int
-	mark    []byte
+	turn   chan struct{}
+	used   int64
+	info   os.FileInfo
+	offset int64
+	notes  []numberNote
+	mark   []byte
 }
 
 func makePasteNumbers() *pasteNumbers {
@@ -173,32 +234,32 @@ func (c *pasteNumbers) progress(path string) (read int64, total int64) {
 	return f.offset, f.info.Size()
 }
 
-func (c *pasteNumbers) highest(ctx context.Context, path string) (int, error) {
+func (c *pasteNumbers) numbers(ctx context.Context, path string, since int64) (ImageNumbers, error) {
 	f := c.file(path)
 	select {
 	case f.turn <- struct{}{}:
 	case <-ctx.Done():
-		return 0, ErrImagesReading
+		return ImageNumbers{}, ErrImagesReading
 	}
 	defer func() { <-f.turn }()
 	end := int64(-1)
-	var since time.Time
+	var still time.Time
 	for {
 		tail, err := c.advance(ctx, path, f)
 		if err != nil {
-			return 0, err
+			return ImageNumbers{}, err
 		}
 		now := f.offset + tail.size
-		if tail.complete || (now == end && time.Since(since) >= c.settle) {
-			return max(f.highest, tail.highest), nil
+		if tail.complete || (now == end && time.Since(still) >= c.settle) {
+			return numbersSince(append(slices.Clip(f.notes), tail.note), since), nil
 		}
 		if now != end {
-			end, since = now, time.Now()
+			end, still = now, time.Now()
 		}
 		select {
 		case <-time.After(imageTailPoll):
 		case <-ctx.Done():
-			return 0, ErrImagesReading
+			return ImageNumbers{}, ErrImagesReading
 		}
 	}
 }
@@ -220,7 +281,7 @@ func (c *pasteNumbers) advance(ctx context.Context, path string, f *imageNumberF
 		return numberLine{}, err
 	}
 	if !f.continues(file, info) {
-		f.offset, f.highest, f.mark = 0, 0, nil
+		f.offset, f.notes, f.mark = 0, nil, nil
 	}
 	f.info = info
 	if _, err := file.Seek(f.offset, io.SeekStart); err != nil {
@@ -236,7 +297,9 @@ func (c *pasteNumbers) advance(ctx context.Context, path string, f *imageNumberF
 			return line, nil
 		}
 		f.offset += line.size
-		f.highest = max(f.highest, line.highest)
+		if !line.note.empty() {
+			f.notes = append(f.notes, line.note)
+		}
 		f.mark = line.mark
 	}
 }
@@ -253,11 +316,11 @@ func (f *imageNumberFile) continues(file *os.File, info os.FileInfo) bool {
 	return bytes.Equal(now, f.mark)
 }
 
-// numberLine is a line of a transcript: its size, the highest number it holds, whether its line feed was read, and whether
-// it is a whole record (or nothing) without it. mark is the end of the transcript up to it.
+// numberLine is a line of a transcript: its size, the numbers it holds, whether its line feed was read, and whether it is a
+// whole record (or nothing) without it. mark is the end of the transcript up to it.
 type numberLine struct {
 	size     int64
-	highest  int
+	note     numberNote
 	ended    bool
 	complete bool
 	mark     []byte
@@ -286,7 +349,8 @@ func (c *pasteNumbers) readLine(ctx context.Context, reader *bufio.Reader, mark 
 		}
 		if long || len(held) > c.lineMax {
 			long = true
-			line.highest = max(line.highest, rawPasteId(held))
+			line.note.highest = max(line.note.highest, rawPasteId(held))
+			line.note.addNamed(held)
 			held = lastBytes(nil, held, imageNumberCarry)
 		}
 		if more {
@@ -297,7 +361,7 @@ func (c *pasteNumbers) readLine(ctx context.Context, reader *bufio.Reader, mark 
 			return line, nil
 		}
 		text := bytes.TrimSpace(held)
-		line.highest = linePasteId(text)
+		line.note = lineNote(text)
 		line.complete = len(text) == 0 || (!line.ended && json.Valid(text))
 		return line, nil
 	}
@@ -312,38 +376,66 @@ func lastBytes(a []byte, b []byte, n int) []byte {
 	return append(append(make([]byte, 0, len(a)+len(b)), a...), b...)
 }
 
-// linePasteId is the highest number of a line of the main conversation. A message sent while the agent works is not a user
-// record: its numbers are in the attachment of a queued_command, and often nowhere else. So any other record counts for every
-// number it holds, at any depth, of a type not known here too, and so does a line that is not a record (one cut by a stop,
-// with the next glued to it): a number too high only refuses an image, one too low could send the message without it.
-func linePasteId(text []byte) int {
-	if !bytes.Contains(text, imagePasteIdsMarker) {
-		return 0
+// lineNote is what a line of the main conversation tells. A message sent while the agent works is not a user record: its
+// numbers are in the attachment of a queued_command, and often nowhere else. So any other record counts for every number it
+// holds, at any depth, of a type not known here too, and so does a line that is not a record (one cut by a stop, with the next
+// glued to it): a number too high only refuses an image, one too low could send the message without it.
+func lineNote(text []byte) numberNote {
+	if !bytes.Contains(text, imagePasteIdsMarker) && !bytes.Contains(text, imageNamed) && !bytes.Contains(text, textNamed) &&
+		!bytes.Contains(text, compactMarker) {
+		return numberNote{}
 	}
 	var rec struct {
 		Type          string    `json:"type"`
+		Subtype       string    `json:"subtype"`
+		Timestamp     string    `json:"timestamp"`
 		IsSidechain   bool      `json:"isSidechain"`
 		ImagePasteIds []float64 `json:"imagePasteIds"`
 	}
+	var note numberNote
 	if json.Unmarshal(text, &rec) != nil {
-		return rawPasteId(text)
+		note.highest = rawPasteId(text)
+		note.addNamed(text)
+		return note
 	}
 	if rec.IsSidechain {
-		return 0
+		return numberNote{}
 	}
+	note.addNamed(text)
+	note.compact, note.at = rec.Type == "system" && rec.Subtype == "compact_boundary", parseTime(rec.Timestamp)
 	if rec.Type != "user" {
-		return rawPasteId(text)
+		note.highest = rawPasteId(text)
+		return note
 	}
-	highest := 0
 	for _, n := range rec.ImagePasteIds {
 		if n >= 1 && n <= imageMaxN {
-			highest = max(highest, int(n))
+			note.highest = max(note.highest, int(n))
 		}
 	}
-	return highest
+	return note
+}
+
+func (n *numberNote) addNamed(text []byte) {
+	if bytes.Contains(text, imageNamed) {
+		for _, m := range imageNamedRegex.FindAllSubmatch(text, -1) {
+			if v := atoiSafe(string(m[1])); v >= 1 && v <= imageMaxN && !slices.Contains(n.named, v) {
+				n.named = append(n.named, v)
+			}
+		}
+	}
+	if bytes.Contains(text, textNamed) {
+		for _, m := range textNamedRegex.FindAllSubmatch(text, -1) {
+			if v := atoiSafe(string(m[1])); v <= imageMaxN {
+				n.pasted = max(n.pasted, v)
+			}
+		}
+	}
 }
 
 func rawPasteId(text []byte) int {
+	if !bytes.Contains(text, imagePasteIdsMarker) {
+		return 0
+	}
 	highest := 0
 	for _, m := range imagePasteIdsRaw.FindAllSubmatch(text, -1) {
 		for _, digits := range digitsRegex.FindAll(m[1], -1) {
