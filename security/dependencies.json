@@ -1946,6 +1946,27 @@
             "owner": "AGachet",
             "action": "Move to domutils >=4.1.0 when html-webpack-plugin or pretty-error drops renderkid 3; reassess if any package or script starts calling getFeed or parseFeed.",
             "reviewBy": "2027-02-03"
+        },
+        {
+            "ecosystem": "npm",
+            "id": "GHSA-w4g8-mp59-hhc3",
+            "package": "glob",
+            "version": "15.0.5",
+            "occurrence": "node_modules/glob",
+            "affectedRange": ">=9.2.0 <15.0.14",
+            "surface": "docs-only",
+            "reachability": "locked",
+            "severity": "low",
+            "advisoryFingerprint": "2e2383fe852cb3a8b783d710232437686feed4fc6113b59411b7b2995c349dab",
+            "targets": ["npm"],
+            "applicability": "not-applicable",
+            "impact": "low",
+            "input": "glob's ignore option given as a custom object with a childrenIgnored() method, with a pattern that starts with a literal folder. Three packages load this copy, all under the docs' eslint-plugin-mdx and remark-cli. unified-engine 11.2.2 calls glob(file, { cwd }) (lib/finder.js); @npmcli/package-json 5.2.1 calls glob with cwd, and with nocase and mark for the readme (lib/normalize.js); @npmcli/map-workspaces 3.0.6 always sets ignore to an array of patterns, over whatever its caller passes (lib/index.js), and its one caller, @npmcli/config 8.3.4, gives it { cwd, pkg }.",
+            "reason": "Only a custom ignore object can have its exclusion bypassed: glob wraps a string or an array in its own Ignore class, which still filters every match. No consumer passes an object, and in the installed tree the name childrenIgnored appears in the copies of glob alone; no repository file uses it or imports glob. With an array of patterns, the one remaining effect is that glob lists an ignored folder before it drops its entries. The fix is 15.0.14; on 2026-12-31 it and the later releases are less than a week old, and 15.0.6 and later change matching rules.",
+            "evidence": ["security/TRIAGE.md", "https://github.com/advisories/GHSA-w4g8-mp59-hhc3", "https://github.com/DiamondForgeFr/moltenterm/issues/3181"],
+            "owner": "AGachet",
+            "action": "Move the override to a fixed 15.x release once it has aged and is qualified with the three consumers; reassess if any package or script starts passing a custom ignore object to glob.",
+            "reviewBy": "2027-02-03"
         }
     ],
     "exceptions": []
