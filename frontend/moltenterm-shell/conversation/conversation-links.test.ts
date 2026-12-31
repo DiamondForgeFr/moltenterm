@@ -159,6 +159,8 @@ describe("a text that names another place than the one that opens", () => {
                 `github.c${unseen}om`,
                 `github${unseen}.com`,
                 `${unseen}/github.com`,
+                `local${unseen}host:5173`,
+                `127.0.0${unseen}.1`,
             ]) {
                 expect(decide(label, href).form, `${name} in ${label}`).toBe("warning");
             }
