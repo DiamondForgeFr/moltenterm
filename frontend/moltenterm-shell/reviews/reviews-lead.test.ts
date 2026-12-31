@@ -111,6 +111,8 @@ describe("Resume with a lead agent (#1779)", () => {
                 agentname: "Claude Code",
                 leadfolder: "/p",
                 leadguessed: true,
+                leadlosses: "raw",
+                leadlossestext: { code: "termupdate.resume.optionsunread", vars: { agent: "Claude Code" } },
             })
             .mockResolvedValueOnce({ status: "started", lead: true, firstname: "Arthur", blockid: "new-block" });
         const outcome = model().askFinish("/p", pr(), "acme/app", true, Arthur);
@@ -121,6 +123,7 @@ describe("Resume with a lead agent (#1779)", () => {
             agent: "Claude Code",
             folder: "/p",
             guessed: true,
+            losses: expect.stringContaining("could not read which options Claude Code was started with"),
         });
         expect(requests()).toHaveLength(1);
         expect(showPanel).not.toHaveBeenCalled();

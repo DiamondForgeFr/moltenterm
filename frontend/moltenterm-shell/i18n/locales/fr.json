@@ -10156,7 +10156,13 @@
         "panelFallback": "Panneau",
         "freshShell": "Un nouveau shell a démarré : celui qui a été fermé ne peut pas revenir.",
         "freshShellIn": "Un nouveau shell a démarré dans {path} : celui qui a été fermé ne peut pas revenir.",
-        "failed": "Le dernier panneau fermé n'a pas pu être rouvert"
+        "failed": "Le dernier panneau fermé n'a pas pu être rouvert",
+        "resume": {
+            "title": "Reprendre {agent} ?",
+            "body": "Il tournait dans ce terminal quand vous l'avez fermé. MoltenTerm reprend sa conversation avec cette commande :",
+            "note": "Pour garder ses options, annulez, puis tapez cette commande avec elles dans le terminal.",
+            "start": "Reprendre {agent}"
+        }
     },
     "equalize": {
         "command": "Égaliser les panneaux",
@@ -14161,6 +14167,16 @@
                 "donefresh": "Redémarré. {agent} n'avait encore rien à reprendre ({command}).",
                 "done": "Redémarré. {agent} reprend sa session ({command}).",
                 "doneguessed": "Redémarré. MoltenTerm n'a pas pu savoir quelle session de {agent} tournait ici, donc {agent} rouvre sa plus récente dans ce dossier ({command})."
+            },
+            "resume": {
+                "options": "La commande de reprise ne répète pas les options avec lesquelles {agent} a été lancé : {options}.",
+                "optionsmore": "La commande de reprise ne répète pas les options avec lesquelles {agent} a été lancé : {options}, et d'autres que MoltenTerm ne connaît pas ({count}), qui peuvent limiter ce que {agent} a le droit de faire.",
+                "optionsunknown": "La commande de reprise ne répète pas les options avec lesquelles {agent} a été lancé. MoltenTerm ne les connaît pas ({count}) : elles peuvent limiter ce que {agent} a le droit de faire.",
+                "optionsunread": "MoltenTerm n'a pas pu lire avec quelles options {agent} a été lancé. La commande de reprise ne les répète pas : {agent} pourra alors peut-être faire plus qu'avant.",
+                "limits": "Ce que {agent} a le droit de faire peut dépendre de {options} : une fois repris, il pourra peut-être faire plus qu'avant.",
+                "onlylimit": "La commande de reprise ne répète pas {option} : {agent} pourra peut-être faire plus qu'avant.",
+                "onlylimits": "La commande de reprise ne répète pas {options} ni {last} : {agent} pourra peut-être faire plus qu'avant.",
+                "onlylimitsmore": "La commande de reprise ne répète pas {options}, ni d'autres options que MoltenTerm ne connaît pas ({count}) : {agent} pourra peut-être faire plus qu'avant."
             }
         },
         "filegive": {

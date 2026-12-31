@@ -14,6 +14,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // leadFixture fakes the lead agents of wavesrv: which agents run, what MoltenTerm sent them, how a gone lead resumes.
@@ -303,8 +304,13 @@ func TestResumeOffersToResumeAGoneLead(t *testing.T) {
 	f := makeLeadFixture(t)
 	res := f.askFinish(f.leadRequest())
 	if res.Status != RestartLeadGone || !res.Lead || res.FirstName != "Arthur" || res.AgentName != "Claude Code" || res.LeadFolder != "/p" ||
-		!res.LeadGuessed {
+		!res.LeadGuessed || res.LeadLosses != "" || res.LeadLossesText != nil {
 		t.Fatalf("result: %+v", res)
+	}
+	// What its resume loses of its start options is told with the offer (#3177).
+	f.session.Losses, f.session.LossesText = "It loses --tools.", uimsg.Make("termupdate.resume.onlylimit", "agent", "Claude Code", "option", "--tools")
+	if res := f.askFinish(f.leadRequest()); res.LeadLosses != f.session.Losses || res.LeadLossesText != f.session.LossesText {
+		t.Fatalf("losses: %+v", res)
 	}
 	if len(f.opened) != 0 || len(f.tabs) != 0 || len(f.sentRequests()) != 0 {
 		t.Fatalf("nothing starts before the developer answers: opened %v tabs %v", f.opened, f.tabs)

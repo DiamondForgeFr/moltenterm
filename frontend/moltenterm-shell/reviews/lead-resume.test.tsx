@@ -65,6 +65,17 @@ describe("Resume with a lead that no longer runs (#1779, FR-REV-022 AC19)", () =
         expect(html.indexOf("lead-resume-new")).toBeLessThan(html.indexOf("lead-resume-start"));
     });
 
+    it("says what resuming loses of its options, and Enter then cancels (#3177)", () => {
+        const plain = renderToStaticMarkup(<LeadResumeDialog pending={pending()} />);
+        expect(plain).not.toContain("lead-resume-losses");
+        expect(buttonTag(plain, "lead-resume-cancel")).not.toContain("autofocus");
+        const losses = "The resume command does not repeat --tools: Claude Code may then do more than before.";
+        const html = renderToStaticMarkup(<LeadResumeDialog pending={pending({ losses })} />);
+        expect(html).toContain("lead-resume-losses");
+        expect(html.replace(/<[^>]*>/g, "")).toContain(losses);
+        expect(buttonTag(html, "lead-resume-cancel")).toContain("autofocus");
+    });
+
     it("is worded in French", () => {
         expect(translate("fr", "reviews.lead.dialog.title", { name: "Arthur" })).toBe("Arthur ne tourne plus");
         expect(translate("fr", "reviews.lead.dialog.resume", { name: "Arthur" })).toBe("Reprendre Arthur");

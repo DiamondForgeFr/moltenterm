@@ -398,6 +398,9 @@ export type RebaseResult = {
     lead?: boolean;
     leadfolder?: string;
     leadguessed?: boolean;
+    // What resuming its session loses of the options it was started with (#3177).
+    leadlosses?: string;
+    leadlossestext?: ServerText;
     // #1955: the result is about a sub-agent of the agent firstname and blockid name: it works on the PR (reason
     // subagentbusy), or its lead was asked to continue it (lead is then set too).
     subagent?: boolean;

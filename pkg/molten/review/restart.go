@@ -133,6 +133,9 @@ type RestartResult struct {
 	Lead        bool   `json:"lead,omitempty"`
 	LeadFolder  string `json:"leadfolder,omitempty"`
 	LeadGuessed bool   `json:"leadguessed,omitempty"`
+	// LeadLosses: with RestartLeadGone, what resuming its session loses of the options it was started with (#3177).
+	LeadLosses     string      `json:"leadlosses,omitempty"`
+	LeadLossesText *uimsg.Text `json:"leadlossestext,omitempty"`
 	// Subagent (#1955): the result is about a sub-agent of the agent FirstName and BlockId name: it works on the PR
 	// (RestartReasonSubagentBusy), or its lead was asked to continue it (Lead is then set too).
 	Subagent bool `json:"subagent,omitempty"`

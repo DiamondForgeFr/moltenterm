@@ -88,12 +88,12 @@ func captureReopen(ctx context.Context, req reopen.RecordRequest) (reopen.Entry,
 }
 
 // withResumeAgent notes the agent a closing terminal runs, so the terminal reopened from the library starts it again
-// on its session (FR-SHELL-088).
+// on its session (FR-SHELL-088). Without one, a command still in the meta was never typed: its question waits for the
+// developer (#3177), and is asked again when the terminal comes back.
 func withResumeAgent(blockId string, meta waveobj.MetaMapType) waveobj.MetaMapType {
 	if meta.GetString(waveobj.MetaKey_View, "") != "term" {
 		return meta
 	}
-	delete(meta, reopen.ResumeAgentMetaKey)
 	if agent, ok := reopen.AgentOf(blockId); ok {
 		meta[reopen.ResumeAgentMetaKey] = reopen.ResumeAgentMeta(agent)
 	}

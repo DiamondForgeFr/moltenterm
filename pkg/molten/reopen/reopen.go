@@ -13,6 +13,8 @@ import (
 	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
+	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
@@ -94,6 +96,10 @@ type ResumeAgent struct {
 	Command string `json:"command"`
 	// Guessed: the session was not known for sure; the command resumes the agent's last session in the folder.
 	Guessed bool `json:"guessed,omitempty"`
+	// Losses: what Command does not repeat of the options the agent was started with, by name and never by value, "" when
+	// nothing is lost (#3177). The window asks with it before it types Command.
+	Losses     string      `json:"losses,omitempty"`
+	LossesText *uimsg.Text `json:"lossestext,omitempty"`
 }
 
 // PutAway is one closed view as the library lists it. Panels: the meta its panels' names and icons are read from.
@@ -143,6 +149,12 @@ func ReadResumeAgent(meta waveobj.MetaMapType) (ResumeAgent, bool) {
 	a.Name, _ = m["name"].(string)
 	a.Command, _ = m["command"].(string)
 	a.Guessed, _ = m["guessed"].(bool)
+	a.Losses, _ = m["losses"].(string)
+	if text := m["lossestext"]; text != nil {
+		if err := utilfn.ReUnmarshal(&a.LossesText, text); err != nil {
+			a.LossesText = nil
+		}
+	}
 	return a, a.Command != ""
 }
 
@@ -154,6 +166,12 @@ func ResumeAgentMeta(a ResumeAgent) map[string]any {
 	}
 	if a.Guessed {
 		rtn["guessed"] = true
+	}
+	if a.Losses != "" {
+		rtn["losses"] = a.Losses
+	}
+	if a.LossesText != nil {
+		rtn["lossestext"] = a.LossesText
 	}
 	return rtn
 }

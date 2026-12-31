@@ -10156,7 +10156,13 @@
         "panelFallback": "Panel",
         "freshShell": "A new shell started: the closed one cannot be brought back.",
         "freshShellIn": "A new shell started in {path}: the closed one cannot be brought back.",
-        "failed": "The last closed panel could not be reopened"
+        "failed": "The last closed panel could not be reopened",
+        "resume": {
+            "title": "Resume {agent}?",
+            "body": "It ran in this terminal when you closed it. MoltenTerm resumes its conversation with this command:",
+            "note": "To keep its options, cancel, then type this command with them in the terminal.",
+            "start": "Resume {agent}"
+        }
     },
     "equalize": {
         "command": "Equalize panels",
@@ -14161,6 +14167,16 @@
                 "donefresh": "Restarted. {agent} had nothing to resume yet ({command}).",
                 "done": "Restarted. {agent} resumes its session ({command}).",
                 "doneguessed": "Restarted. MoltenTerm could not tell which {agent} session ran here, so {agent} reopens its most recent one in this folder ({command})."
+            },
+            "resume": {
+                "options": "The resume command does not repeat the options {agent} was started with: {options}.",
+                "optionsmore": "The resume command does not repeat the options {agent} was started with: {options}, and others that MoltenTerm does not know ({count}), which may limit what {agent} may do.",
+                "optionsunknown": "The resume command does not repeat the options {agent} was started with. MoltenTerm does not know them ({count}): they may limit what {agent} may do.",
+                "optionsunread": "MoltenTerm could not read which options {agent} was started with. The resume command does not repeat them: {agent} may then do more than before.",
+                "limits": "{options} can limit what {agent} may do: once resumed, it may do more than before.",
+                "onlylimit": "The resume command does not repeat {option}: {agent} may then do more than before.",
+                "onlylimits": "The resume command does not repeat {options} or {last}: {agent} may then do more than before.",
+                "onlylimitsmore": "The resume command does not repeat {options}, nor other options that MoltenTerm does not know ({count}): {agent} may then do more than before."
             }
         },
         "filegive": {

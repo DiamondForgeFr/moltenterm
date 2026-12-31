@@ -39,22 +39,55 @@ type restartLoss struct {
 	english string
 }
 
+// lossWords words the options lost for what starts the agent again: the restart of a running agent, or the command that
+// resumes one whose terminal closed or that no longer runs (resumeoptions.go).
+type lossWords struct {
+	resume bool
+	// it does not repeat the options; than: what the agent did until then.
+	it   string
+	than string
+	once string
+	read string
+}
+
+var restartWords = lossWords{it: "The restart", than: "now", once: "restarted", read: "cannot read"}
+var resumeWords = lossWords{resume: true, it: "The resume command", than: "before", once: "resumed", read: "could not read"}
+
+func (w lossWords) pick(restart *uimsg.Text, resume *uimsg.Text) *uimsg.Text {
+	if w.resume {
+		return resume
+	}
+	return restart
+}
+
+// startFlags reads the options the agent of process pid was started with.
+func startFlags(blockId string, agent string, pid int32, readArgs func(pid int32) (string, []string), integration func(blockId string) (molten.AgentIntegrationReport, bool)) agentlaunch.StartFlags {
+	if pid <= 0 {
+		return agentlaunch.StartFlags{Unread: true}
+	}
+	exe, args := readArgs(pid)
+	launched := false
+	if integration != nil {
+		report, ok := integration(blockId)
+		launched = ok && report.Agent == agent && report.Integrated()
+	}
+	return agentlaunch.ReadStartFlags(agent, exe, args, launched)
+}
+
 // optionLosses is what the restart of st's agent loses of the options it was started with. repeated: the arguments that the
 // new command line carries itself.
 func (u *Updater) optionLosses(blockId string, st shellState, repeated []string) []restartLoss {
-	exe, args := u.env.ReadArgs(st.agent.Pid)
-	launched := false
-	if u.env.Integration != nil {
-		report, ok := u.env.Integration(blockId)
-		launched = ok && report.Agent == st.agent.Agent && report.Integrated()
-	}
-	flags := agentlaunch.ReadStartFlags(st.agent.Agent, exe, args, launched).Without(repeated)
-	name := st.adapter.Name()
+	flags := startFlags(blockId, st.agent.Agent, st.agent.Pid, u.env.ReadArgs, u.env.Integration)
+	return flagLosses(st.adapter.Name(), flags.Without(repeated), restartWords)
+}
+
+func flagLosses(name string, flags agentlaunch.StartFlags, w lossWords) []restartLoss {
 	if flags.Unread {
 		return []restartLoss{{
-			keys:    []string{lossUnreadKey},
-			text:    uimsg.Make("termupdate.restart.optionsunread", "agent", name),
-			english: fmt.Sprintf("MoltenTerm cannot read which options %s was started with. The restart does not repeat them: %s may then do more than now.", name, name),
+			keys: []string{lossUnreadKey},
+			text: w.pick(uimsg.Make("termupdate.restart.optionsunread", "agent", name), uimsg.Make("termupdate.resume.optionsunread", "agent", name)),
+			english: fmt.Sprintf("MoltenTerm %s which options %s was started with. %s does not repeat them: %s may then do more than %s.",
+				w.read, name, w.it, name, w.than),
 		}}
 	}
 	if !flags.Lost() {
@@ -73,31 +106,38 @@ func (u *Updater) optionLosses(blockId string, st shellState, repeated []string)
 	last := len(flags.Names) - 1
 	switch {
 	case allLimit && flags.Others > 0:
-		loss.text = uimsg.Make("termupdate.restart.onlylimitsmore", "agent", name, "options", list, "count", more)
-		loss.english = fmt.Sprintf("The restart does not repeat %s, nor other options that MoltenTerm does not know (%s): %s may then do more than now.", list, more, name)
+		loss.text = w.pick(uimsg.Make("termupdate.restart.onlylimitsmore", "agent", name, "options", list, "count", more),
+			uimsg.Make("termupdate.resume.onlylimitsmore", "agent", name, "options", list, "count", more))
+		loss.english = fmt.Sprintf("%s does not repeat %s, nor other options that MoltenTerm does not know (%s): %s may then do more than %s.", w.it, list, more, name, w.than)
 	case allLimit && last > 0:
 		first := strings.Join(flags.Names[:last], ", ")
-		loss.text = uimsg.Make("termupdate.restart.onlylimits", "agent", name, "options", first, "last", flags.Names[last])
-		loss.english = fmt.Sprintf("The restart does not repeat %s or %s: %s may then do more than now.", first, flags.Names[last], name)
+		loss.text = w.pick(uimsg.Make("termupdate.restart.onlylimits", "agent", name, "options", first, "last", flags.Names[last]),
+			uimsg.Make("termupdate.resume.onlylimits", "agent", name, "options", first, "last", flags.Names[last]))
+		loss.english = fmt.Sprintf("%s does not repeat %s or %s: %s may then do more than %s.", w.it, first, flags.Names[last], name, w.than)
 	case allLimit:
-		loss.text = uimsg.Make("termupdate.restart.onlylimit", "agent", name, "option", list)
-		loss.english = fmt.Sprintf("The restart does not repeat %s: %s may then do more than now.", list, name)
+		loss.text = w.pick(uimsg.Make("termupdate.restart.onlylimit", "agent", name, "option", list),
+			uimsg.Make("termupdate.resume.onlylimit", "agent", name, "option", list))
+		loss.english = fmt.Sprintf("%s does not repeat %s: %s may then do more than %s.", w.it, list, name, w.than)
 	case flags.Others == 0:
-		loss.text = uimsg.Make("termupdate.restart.options", "agent", name, "options", list)
-		loss.english = fmt.Sprintf("The restart does not repeat the options %s was started with: %s.", name, list)
+		loss.text = w.pick(uimsg.Make("termupdate.restart.options", "agent", name, "options", list),
+			uimsg.Make("termupdate.resume.options", "agent", name, "options", list))
+		loss.english = fmt.Sprintf("%s does not repeat the options %s was started with: %s.", w.it, name, list)
 	case len(flags.Names) == 0:
-		loss.text = uimsg.Make("termupdate.restart.optionsunknown", "agent", name, "count", more)
-		loss.english = fmt.Sprintf("The restart does not repeat the options %s was started with. MoltenTerm does not know them (%s): they may limit what %s may do.", name, more, name)
+		loss.text = w.pick(uimsg.Make("termupdate.restart.optionsunknown", "agent", name, "count", more),
+			uimsg.Make("termupdate.resume.optionsunknown", "agent", name, "count", more))
+		loss.english = fmt.Sprintf("%s does not repeat the options %s was started with. MoltenTerm does not know them (%s): they may limit what %s may do.", w.it, name, more, name)
 	default:
-		loss.text = uimsg.Make("termupdate.restart.optionsmore", "agent", name, "options", list, "count", more)
-		loss.english = fmt.Sprintf("The restart does not repeat the options %s was started with: %s, and others that MoltenTerm does not know (%s), which may limit what %s may do.", name, list, more, name)
+		loss.text = w.pick(uimsg.Make("termupdate.restart.optionsmore", "agent", name, "options", list, "count", more),
+			uimsg.Make("termupdate.resume.optionsmore", "agent", name, "options", list, "count", more))
+		loss.english = fmt.Sprintf("%s does not repeat the options %s was started with: %s, and others that MoltenTerm does not know (%s), which may limit what %s may do.", w.it, name, list, more, name)
 	}
 	rtn := []restartLoss{loss}
 	if len(flags.Limits) > 0 && !allLimit {
 		limits := strings.Join(flags.Limits, ", ")
 		rtn = append(rtn, restartLoss{
-			text:    uimsg.Make("termupdate.restart.limits", "agent", name, "options", limits),
-			english: fmt.Sprintf("%s can limit what %s may do: once restarted, it may do more than now.", limits, name),
+			text: w.pick(uimsg.Make("termupdate.restart.limits", "agent", name, "options", limits),
+				uimsg.Make("termupdate.resume.limits", "agent", name, "options", limits)),
+			english: fmt.Sprintf("%s can limit what %s may do: once %s, it may do more than %s.", limits, name, w.once, w.than),
 		})
 	}
 	// The question never reads as the whole of what the restart changes: a variable set before the command, or a program

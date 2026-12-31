@@ -62,6 +62,8 @@ const (
 	// When the pane's agent last took that name (unix ms): of two terminals that remember the same name, the one that
 	// held it last keeps it after a restart (#2626).
 	AgentFirstNameAtMetaKey = "molten:agentfirstnameat"
+	// The names of the options the pane's agent was started with, never their values (#3177): termupdate.AgentOptions.
+	AgentOptionsMetaKey = "molten:agentoptions"
 
 	// The developer's short notes on the agents of a workspace (FR-SHELL-084, #2008), in the workspace's meta by
 	// agent terminal ("<block id>", "<block id>/<sub-agent id>"). On the workspace rather than the block because a
