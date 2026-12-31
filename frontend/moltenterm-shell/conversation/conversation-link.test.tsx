@@ -50,6 +50,19 @@ afterEach(async () => {
     await I18nModel.getInstance().whenReady();
 });
 
+describe("a hostile text around a link", () => {
+    it("shows a character nobody sees beside a local page as its mark", () => {
+        expect(md("[my\u200b cart](http://localhost:5173/cart)")).toContain("my&lt;U+200B&gt; cart ");
+    });
+
+    it("keeps the start of a very long address in the tip, and the whole of it in the link", () => {
+        const href = `https://docs.example.org/${"a".repeat(3000)}`;
+        const html = md(`[the guide](${href})`);
+        expect(html).toContain(`data-tip="${href.slice(0, 400)}…"`);
+        expect(html).toContain(`href="${href}"`);
+    });
+});
+
 describe("a pull request and a ticket in the agent's text", () => {
     it("show the same mark from a link and from the bare number", () => {
         const link = md(`[PR #412](${Shop}/pull/412)`);
