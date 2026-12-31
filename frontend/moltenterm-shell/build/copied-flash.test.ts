@@ -28,6 +28,7 @@ const FlashSites: Record<string, string> = {
     "frontend/moltenterm-shell/browser/browser-link-copy.ts": "new CopiedFlash(",
     "frontend/moltenterm-shell/companion/companion-block.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/companion/companion-gauges.tsx": "useCopiedFlash(",
+    "frontend/moltenterm-shell/companion/companion-place-tip.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/downloads/downloads-view.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/file-select/file-remove-views.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/mission/mission-frame.tsx": "useCopiedFlash(",

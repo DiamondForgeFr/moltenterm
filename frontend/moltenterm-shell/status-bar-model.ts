@@ -153,6 +153,12 @@ export type PaneView = {
     // The commit the tree is at, which the local CI verdict is about.
     sha: string;
     ahead: number;
+    // The commits of its upstream the branch does not have, and that upstream, "" when it follows none.
+    behind: number;
+    upstream: string;
+    // HEAD is on a commit, not on a branch; the branch it stands for (#961), "" when none.
+    detached: boolean;
+    detachedBranch: string;
     dirty: boolean;
     ci: CiVerdictView;
     pr: PaneState["pr"];
@@ -232,6 +238,10 @@ export function makePaneView(folder: string, state: PaneState, ws: Workspace): P
         branchTitle: branchLines.join("\n"),
         sha: state?.sha ?? "",
         ahead: branch !== "" ? (state.ahead ?? 0) : 0,
+        behind: branch !== "" ? (state.behind ?? 0) : 0,
+        upstream: branch !== "" ? (state.upstream ?? "") : "",
+        detached: branch !== "" && !!state.detached,
+        detachedBranch: state?.detachedbranch ?? "",
         dirty: branch !== "" && !!state.dirty,
         ci,
         pr: state?.pr ?? null,

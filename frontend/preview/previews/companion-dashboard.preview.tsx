@@ -17,7 +17,8 @@
 // ?files=29 the session's changed files, ?answer=long a long latest answer and ?unfold=files the blocks the layout starts
 // with unfolded (#2477), ?resources=busy|loaded|calm|unknown the reading the Resources block draws (#2769; ?hide=resources
 // leaves the block out), ?account=ok|mismatch the agent's account tag, and the warning when it is not the workspace's
-// (#2906), ?place=1|failed where the agent works, a row each, with checks that run or that failed (#3159),
+// (#2906), ?place=<state> where the agent works, on one line (#3159, #3199): 1, failed, passed, clean, simple, behind, forked, many,
+// untracked, detached, nobranch, missing or long (PlaceStates),
 // ?status=searching|unsupportedagent|unsupportedformat|error the panel of an agent without a session (#3159).
 // ?context=<state> the Context block (#3041): full, unasked, waiting, stopped, codex, kimi, silent, untold, long, kept, plugin,
 // outside, unsure, danger, loading, error, restarting, compact, ask, clearing, question, lost, lostmore, restarted, compacted,
@@ -25,6 +26,7 @@
 // asked for by the message field's figure.
 
 import { ClientModel } from "@/app/store/client-model";
+import { getApi } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { mockObjectForPreview } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
@@ -82,6 +84,7 @@ import { EmptyKeepAwakeState } from "../../moltenterm-shell/keepawake-model";
 import { KeepAwakeModel } from "../../moltenterm-shell/keepawake-store";
 import { MissionPaneCommand } from "../../moltenterm-shell/pane-status";
 import type { PaneState } from "../../moltenterm-shell/status-bar-model";
+import { WorktreeMetaKey } from "../../moltenterm-shell/worktree-model";
 import { installAgentAccountsMock } from "../mock/agent-accounts-mock";
 import { contextPreviewModel } from "../mock/companion-context-mock";
 import { installPreviewRpc } from "../mock/preview-rpc";
@@ -690,20 +693,45 @@ if (AccountFixture) {
 }
 
 // ?place=1 (#3159): the terminal's folder answers its probe, a linked worktree with its branch, checks and pull request, so the
-// card lists where the agent works; ?place=failed for checks that failed.
+// card says where the agent works; the other states are what differs from that answer.
 const PlaceFixture = query.get("place") ?? "";
+const Clean: Partial<PaneState> = { ahead: 0, dirty: false };
+const PlaceStates: Record<string, Partial<PaneState>> = {
+    failed: { ci: "failure" },
+    passed: { ci: "success", pr: { number: 816, title: "Settings: search the options", url: "" }, ...Clean },
+    clean: { ci: "", pr: null, ...Clean },
+    simple: { ci: "", pr: null, worktree: false, branch: "develop", ...Clean },
+    behind: { ...Clean, behind: 3 },
+    forked: { behind: 1 },
+    many: { ahead: 128, behind: 47 },
+    untracked: { upstream: "", ahead: 1, dirty: false },
+    detached: { branch: "", detached: true, detachedbranch: "develop", upstream: "", ahead: 0, dirty: false },
+    nobranch: { branch: "", detached: true, upstream: "", ahead: 2 },
+    missing: { worktree: false, linked: { path: "", missing: true } },
+    long: {
+        name: "lantern-settings-and-preferences-for-every-workspace-of-the-team",
+        branch: "feature/812-settings-search-with-a-name-that-says-everything-it-changes-in-the-settings-page",
+        pr: null,
+    },
+};
 
 // ?status=searching|unsupportedagent|unsupportedformat|error (#3159): the real panel over that answer of wavesrv, an agent that
 // runs and has no session to show, under its card and where it works.
 const StatusFixture = query.get("status") ?? "";
 
 function seedPlace() {
-    const cwd = "/work/lantern-worktrees/settings-search";
+    const home = "/home/demo";
+    const cwd = `${home}/Projects/lantern/.worktrees/settings-search`;
+    (getApi() as { getHomeDir: () => string }).getHomeDir = () => home;
     mockObjectForPreview<Block>("block:preview-terminal", {
         otype: "block",
         oid: "preview-terminal",
         version: 1,
-        meta: { view: "term", "cmd:cwd": cwd } as MetaType,
+        meta: {
+            view: "term",
+            "cmd:cwd": cwd,
+            ...(PlaceFixture === "missing" ? { [WorktreeMetaKey]: cwd } : {}),
+        } as MetaType,
     } as Block);
     installPreviewRpc("preview-companion-tab");
     const pane: PaneState = {
@@ -713,12 +741,14 @@ function seedPlace() {
         name: "lantern",
         branch: "feature/812-settings-search",
         sha: "4be1c0de9a51",
+        upstream: "origin/feature/812-settings-search",
         ahead: 2,
         dirty: true,
         worktree: true,
-        ci: PlaceFixture === "failed" ? "failure" : "running",
+        ci: "running",
         pr: { number: 816, title: "Settings: search the options", url: "https://example.test/pull/816", draft: true },
         prknown: true,
+        ...PlaceStates[PlaceFixture],
     };
     TabRpcClient.wshRpcCall = async (command: string) => {
         switch (command) {

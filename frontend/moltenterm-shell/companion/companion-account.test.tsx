@@ -114,14 +114,13 @@ beforeEach(() => {
 });
 
 describe("the account the main agent runs on (AC-8)", () => {
-    it("is its tag and its name, in a row of its card that opens the account's menu (#3159)", () => {
+    it("is its tag and its name, at the end of the line of its place, and opens the account's menu (#3159, #3199)", () => {
         pane("work", "work");
         const html = hero();
         const start = html.indexOf('data-testid="companion-place-account"');
         expect(start).toBeGreaterThan(html.indexOf('data-testid="companion-agent-main"'));
         const row = html.slice(html.lastIndexOf("<", start), html.indexOf("</button>", start));
-        expect(row).toMatch(/^<button[^>]*class="mt-cdash-place-row"/);
-        expect(row).toContain(">Account</span>");
+        expect(row).toMatch(/^<button[^>]*class="mt-cdash-place-fact is-account"[^>]*aria-label="Account: Work"/);
         expect(row).toMatch(
             /<span[^>]*class="df-acct-named"[^>]*><span aria-label="Account: Work" class="df-acct-tag"[^>]*data-acct="2"[^>]*>W<\/span><span class="df-acct-name">Work<\/span><\/span>/
         );
@@ -170,8 +169,8 @@ describe("an agent on another account than its workspace (AC-8)", () => {
 });
 
 describe("the hero's stylesheet for the account", () => {
-    it("draws it as every other row of the place, with no recipe of its own", () => {
-        expect(Css).toContain("\n.mt-cdash-place-row {");
+    it("draws it as every other fact of the place, with no recipe of its own", () => {
+        expect(Css).toContain("\n.mt-cdash-place-fact {");
         expect(Css).not.toContain("\n.mt-cdash-account {");
     });
 });

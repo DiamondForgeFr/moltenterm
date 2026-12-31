@@ -2599,13 +2599,40 @@
             "ci": "Checks",
             "pr": "Pull request",
             "account": "Account",
-            "isWorktree": "worktree",
             "draft": "draft",
             "checks": {
                 "success": "passed",
                 "failure": "failed",
                 "running": "running"
-            }
+            },
+            "sent": "sent",
+            "toPush": {
+                "one": "{count} commit to push",
+                "other": "{count} commits to push"
+            },
+            "behind": {
+                "one": "behind: {count} commit to pull",
+                "other": "behind: {count} commits to pull"
+            },
+            "uncommitted": "not committed",
+            "detached": "On commit {sha}, not on a branch",
+            "folder": "Working folder",
+            "folderMissing": "Missing working folder",
+            "folderGone": "It was removed outside MoltenTerm.",
+            "copyPath": "Copy the path",
+            "copyBranch": "Copy the branch name",
+            "copyCommit": "Copy the commit",
+            "checksTitle": {
+                "success": "Checks passed",
+                "failure": "Checks failed",
+                "running": "Checks running"
+            },
+            "onCommit": "On commit {sha}",
+            "openChecks": "Click to see the checks",
+            "openFailed": "Click to see what failed",
+            "prNumber": "Pull request #{number}",
+            "prDraft": "Pull request #{number}, draft",
+            "openPr": "Click to open it"
         },
         "history": {
             "current": "Shown now",

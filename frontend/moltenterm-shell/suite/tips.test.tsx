@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { StateMark } from "../state-mark";
 import { SegmentedControl } from "./controls";
 import { ToggleGroup } from "./suite";
-import { InteractiveTip, TipHost, TipText } from "./tips";
+import { InteractiveTip, TipHost, TipText, useInteractiveTip } from "./tips";
 
 const Source = (file: string) => readFileSync(join(__dirname, file), "utf8");
 
@@ -36,6 +36,21 @@ describe("the suite's tips (#2642)", () => {
             getFloatingProps: () => ({}),
         } as unknown as Parameters<typeof InteractiveTip>[0]["tip"];
         expect(renderToStaticMarkup(<InteractiveTip tip={closed}>Report a problem</InteractiveTip>)).toBe("");
+    });
+
+    it("leaves an element that has nothing more to say alone: no focus opens its interactive tip (#3199)", () => {
+        const heard = (enabled: boolean) => {
+            let props: Record<string, unknown> = null;
+            const Probe = () => {
+                props = useInteractiveTip({ enabled }).getReferenceProps();
+                return null;
+            };
+            renderToStaticMarkup(<Probe />);
+            return Object.keys(props);
+        };
+        expect(heard(true)).toContain("onFocus");
+        expect(heard(false)).not.toContain("onFocus");
+        expect(heard(false)).not.toContain("aria-describedby");
     });
 
     it("stands a tip about an element with no box on the boxes it holds, and about any other on itself", () => {

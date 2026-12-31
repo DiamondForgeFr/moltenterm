@@ -221,8 +221,14 @@ export type HeaderContextPart = {
     // The branch's commits not pushed and whether the tree has uncommitted changes.
     ahead?: number;
     dirty?: boolean;
+    // What the companion alone says of the branch (#3199): the commits to pull, the upstream they come from, and a detached
+    // HEAD with the branch it stands for.
+    behind?: number;
+    upstream?: string;
+    detached?: boolean;
+    detachedBranch?: string;
     ci?: CiVerdictView;
-    // The commit the CI verdict is about: the run the click brings into view.
+    // The commit the CI verdict is about, the run the click brings into view; on a branch, the commit it is at.
     sha?: string;
     pr?: { number: number; url: string; title: string; draft?: boolean };
 };
@@ -257,6 +263,10 @@ export function termContextParts(input: {
     sha?: string;
     ahead?: number;
     dirty?: boolean;
+    behind?: number;
+    upstream?: string;
+    detached?: boolean;
+    detachedBranch?: string;
     ci?: CiVerdictView;
     pr?: PaneState["pr"];
 }): HeaderContextPart[] {
@@ -278,6 +288,11 @@ export function termContextParts(input: {
             click: "overview",
             ahead: input.ahead ?? 0,
             dirty: !!input.dirty,
+            behind: input.behind ?? 0,
+            upstream: input.upstream ?? "",
+            detached: !!input.detached,
+            detachedBranch: input.detachedBranch ?? "",
+            sha: input.sha || undefined,
         });
     }
     if (input.ci) {

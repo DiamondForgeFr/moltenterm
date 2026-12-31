@@ -2599,13 +2599,40 @@
             "ci": "Vérifications",
             "pr": "Pull request",
             "account": "Compte",
-            "isWorktree": "de travail",
             "draft": "brouillon",
             "checks": {
                 "success": "réussies",
                 "failure": "en échec",
                 "running": "en cours"
-            }
+            },
+            "sent": "envoyé",
+            "toPush": {
+                "one": "{count} commit à pousser",
+                "other": "{count} commits à pousser"
+            },
+            "behind": {
+                "one": "en retard : {count} commit à récupérer",
+                "other": "en retard : {count} commits à récupérer"
+            },
+            "uncommitted": "non enregistré",
+            "detached": "Sur le commit {sha}, pas sur une branche",
+            "folder": "Dossier de travail",
+            "folderMissing": "Dossier de travail introuvable",
+            "folderGone": "Il a été supprimé en dehors de MoltenTerm.",
+            "copyPath": "Copier le chemin",
+            "copyBranch": "Copier le nom de la branche",
+            "copyCommit": "Copier le commit",
+            "checksTitle": {
+                "success": "Vérifications réussies",
+                "failure": "Vérifications en échec",
+                "running": "Vérifications en cours"
+            },
+            "onCommit": "Sur le commit {sha}",
+            "openChecks": "Cliquer pour voir les vérifications",
+            "openFailed": "Cliquer pour voir ce qui a échoué",
+            "prNumber": "Pull request #{number}",
+            "prDraft": "Pull request #{number}, en brouillon",
+            "openPr": "Cliquer pour l'ouvrir"
         },
         "history": {
             "current": "Affichée",
