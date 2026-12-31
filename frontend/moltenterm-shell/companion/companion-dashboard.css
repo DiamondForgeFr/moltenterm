@@ -440,7 +440,7 @@ button.mt-cdash-place-fact:focus-visible {
 }
 
 .mt-cplace-pad {
-    padding: 10px 12px;
+    padding: 10px var(--mt-companion-inset);
 }
 
 .mt-cplace-top {
@@ -452,7 +452,6 @@ button.mt-cdash-place-fact:focus-visible {
 
 .mt-cplace-top > .mt-cb-tool {
     flex: none;
-    width: 26px;
     margin: -4px -6px -4px 0;
     color: var(--mt-text-3);
 }
@@ -479,7 +478,7 @@ button.mt-cdash-place-fact:focus-visible {
 }
 
 .mt-cplace-opens {
-    padding: 7px 12px;
+    padding: 7px var(--mt-companion-inset);
     border-top: 1px solid var(--mt-line-1);
     color: var(--mt-text-3);
 }
