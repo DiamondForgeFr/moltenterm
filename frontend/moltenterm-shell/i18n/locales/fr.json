@@ -13866,7 +13866,8 @@
             "backgroundCommand": "1 commande en arrière-plan en cours",
             "backgroundCommandNamed": "En arrière-plan : {description}",
             "backgroundCommands": "{count} commandes en arrière-plan en cours",
-            "backgroundTasks": "{count} tâches en arrière-plan en cours"
+            "backgroundTasks": "{count} tâches en arrière-plan en cours",
+            "requestInTerminal": "Une demande d'autorisation attend votre réponse dans le terminal"
         },
         "review": {
             "batchempty": "Sélectionnez d'abord les pull requests à fusionner.",

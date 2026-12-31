@@ -15,6 +15,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
+	"github.com/wavetermdev/waveterm/pkg/molten/subagentwork"
 )
 
 // #3203: the gate with the real agent states behind it. The run the gate reads is never written by hand here: the hooks'
@@ -35,6 +36,8 @@ func makeStatesGate(t *testing.T) *statesGate {
 	g.s.agentRun = g.r.Run
 	g.s.gate.env.AgentRun = g.r.Run
 	g.s.gate.env.Resumed = g.r.AnsweredInWindow
+	g.s.gate.env.Open = g.r.SetOpenRequests
+	g.s.gate.env.SubagentOver = g.r.SubagentOverAt
 	g.r.Output("block-1", claudeStartMark())
 	g.r.Process("block-1", molten.AgentProcess{Agent: molten.AgentIdClaude, Pid: gateAgentPid, StartMs: gateAgentStart})
 	g.report(molten.AgentStateRequest{State: molten.AgentStateWorking})
@@ -102,6 +105,183 @@ func (g *statesGate) mustShow(id string, when string) {
 	g.t.Helper()
 	if left := g.only(); left.Id != id || left.State != RequestHeld {
 		g.t.Fatalf("%s: shown %+v", when, left)
+	}
+}
+
+const answerInTerminal = "agentState.requestInTerminal"
+
+// mustSay checks the state MoltenTerm reads and shows of the agent, and the words beside it ("" for none of the request's).
+func (g *statesGate) mustSay(state string, key string, when string) {
+	g.t.Helper()
+	run, _ := g.r.Run("block-1")
+	shown := g.r.Shown("block-1")
+	said := ""
+	if shown.MessageText != nil {
+		said = shown.MessageText.Code
+	}
+	if run.State != state || shown.State != state || said != key {
+		g.t.Fatalf("%s: the run says %s, the windows show %s %q, want %s %q", when, run.State, shown.State, said, state, key)
+	}
+}
+
+func (g *statesGate) mustShowNone(when string) {
+	g.t.Helper()
+	if left := requestsOf(g.s.gate, "block-1"); len(left) != 0 {
+		g.t.Fatalf("%s: shown %+v", when, left)
+	}
+}
+
+// over says what the companion read of a sub-agent that ended with no stop.
+func (g *statesGate) over(ids ...string) {
+	at := map[string]int64{}
+	for _, id := range ids {
+		at[id] = g.clock().UnixMilli()
+	}
+	g.r.SubagentsOver("block-1", at)
+	g.s.gate.Settle()
+}
+
+func (g *statesGate) mainTurns(n int) {
+	g.t.Helper()
+	for range n {
+		g.pass(5 * time.Second)
+		g.report(molten.AgentStateRequest{State: molten.AgentStateWorking})
+		g.pass(5 * time.Second)
+		g.report(molten.AgentStateRequest{State: molten.AgentStateDone})
+	}
+}
+
+// Point A of the second review: a sub-agent its lead killed reports no stop.
+func TestStatesAKilledSubagentsRequestIsOver(t *testing.T) {
+	t.Parallel()
+	g := makeStatesGate(t)
+	out, shown := g.asks("a-1", "go test ./a")
+	g.mainTurns(3)
+	g.mustShow(shown.Id, "nothing says the sub-agent ended")
+	g.mustBeInFlight(true, "nothing says the sub-agent ended")
+	g.over("a-1")
+	g.mustBeOver(out, shown.Id)
+	g.mustBeInFlight(false, "the sub-agent was killed")
+	g.mustSay(molten.AgentStateDone, "", "the sub-agent was killed")
+
+	// Its lead resumed it: what it asks now is after that end.
+	_, again := g.asks("a-1", "go test ./b")
+	g.s.gate.Settle()
+	g.mustShow(again.Id, "resumed since")
+	g.mustBeInFlight(true, "resumed since")
+}
+
+// Point A: one Escape interrupts the main turn and the two sub-agents it waited for. No hook says so.
+func TestStatesAnEscapeThatEndsTwoSubagents(t *testing.T) {
+	t.Parallel()
+	g := makeStatesGate(t)
+	outA, a := g.asks("a-1", "go test ./a")
+	outB, b := g.asks("a-2", "go test ./b")
+	g.key("\x1b")
+	g.mustBeOver(outA, a.Id)
+	g.mustBeOver(outB, b.Id)
+	g.mustBeInFlight(true, "nothing says that both ended")
+	g.mustSay(molten.AgentStateWaiting, answerInTerminal, "nothing says that both ended")
+	g.over("a-1", "a-2")
+	g.mustBeInFlight(false, "both ended")
+	g.mustSay(molten.AgentStateIdle, "", "both ended")
+}
+
+// Point A: when no file says anything, what a person sends in the terminal ends the dead requests, one by one.
+func TestStatesTheTerminalAlwaysEndsADeadRequest(t *testing.T) {
+	t.Parallel()
+	g := makeStatesGate(t)
+	g.asks("a-1", "go test ./a")
+	g.asks("a-2", "go test ./b")
+	g.report(molten.AgentStateRequest{State: molten.AgentStateDone})
+	for range 2 {
+		g.mustBeInFlight(true, "a dead request is left")
+		g.key("\r")
+		g.report(molten.AgentStateRequest{State: molten.AgentStateWorking})
+		g.report(molten.AgentStateRequest{State: molten.AgentStateDone})
+	}
+	g.mustBeInFlight(false, "the terminal took two messages")
+}
+
+// Point B: the key that answers a dialog takes the card of the next one with it. The agent keeps waiting, and says where.
+func TestStatesTheAgentWaitsForTheRequestAKeyHid(t *testing.T) {
+	t.Parallel()
+	g := makeStatesGate(t)
+	outA, a := g.asks("", "go test ./a")
+	outB, b := g.asks("a-1", "rm -r build")
+	g.key("1")
+	g.mustBeOver(outA, a.Id)
+	g.mustBeOver(outB, b.Id)
+	g.mustSay(molten.AgentStateWaiting, answerInTerminal, "the first was allowed")
+	g.ran("", "go test ./a")
+	g.mustSay(molten.AgentStateWaiting, answerInTerminal, "the first ran")
+	told := g.r.Notices()
+	g.pass(5 * time.Second)
+	g.report(molten.AgentStateRequest{State: molten.AgentStateDone})
+	g.mustSay(molten.AgentStateWaiting, answerInTerminal, "the main turn is over")
+	if g.r.Notices() != told {
+		t.Fatal("the developer was told that the agent is done")
+	}
+	g.pass(8 * time.Hour)
+	g.s.gate.Settle()
+	g.mustSay(molten.AgentStateWaiting, answerInTerminal, "eight hours later")
+	g.mustBeInFlight(true, "eight hours later")
+	g.key("1")
+	g.mustSay(molten.AgentStateDone, "", "its own key")
+	g.ran("a-1", "rm -r build")
+	g.mustBeInFlight(false, "it ran")
+}
+
+// Point B: with one request, the key typed for it is its answer, and a tool that ran beside its dialog is not.
+func TestStatesOneRequestWaitsUntilItsKey(t *testing.T) {
+	t.Parallel()
+	g := makeStatesGate(t)
+	_, shown := g.asks("", "go test ./a")
+	g.ran("", "ls")
+	g.mustShow(shown.Id, "a tool ran beside it")
+	g.mustSay(molten.AgentStateWaiting, "", "a tool ran beside it")
+	g.key("1")
+	g.mustShowNone("answered")
+	g.mustSay(molten.AgentStateWorking, "", "answered")
+	g.mustBeInFlight(true, "until the call ends")
+
+	g = makeStatesGate(t)
+	_, shown = g.asks("", "go test ./a")
+	g.click(shown.Id, GateTerminal)
+	g.mustSay(molten.AgentStateWaiting, answerInTerminal, "left to the terminal")
+}
+
+// Point C: a request refused with the mouse, then a newer one of the same session answered from a window.
+func TestStatesAnOlderRequestInDoubtStaysOut(t *testing.T) {
+	t.Parallel()
+	for _, doubtFirst := range []bool{true, false} {
+		g := makeStatesGate(t)
+		outA, a := g.asks("", "rm -r build")
+		working := molten.AgentStateRequest{State: molten.AgentStateWorking}
+		if doubtFirst {
+			g.report(working)
+			g.mustSay(molten.AgentStateWorking, "", "the agent works on")
+		}
+		outB, b := g.asks("", "ls")
+		if !doubtFirst {
+			g.report(working)
+		}
+		g.mustShow(b.Id, "the newer asks")
+		if got := recvAnswer(t, outA); got.Decision != "" {
+			t.Fatalf("the older's hook got %+v", got)
+		}
+		g.click(b.Id, GateAllow)
+		if got := recvAnswer(t, outB); got.Decision != PermissionAllow {
+			t.Fatalf("the newer's hook got %+v", got)
+		}
+		g.mustShowNone("the newer was answered")
+		g.mustSay(molten.AgentStateWorking, "", "the newer runs")
+		g.mustBeInFlight(true, "the older may still be open")
+		g.ran("", "ls")
+		g.mustShowNone("the newer ran")
+		if got := g.click(a.Id, GateAllow); got != GateGone {
+			t.Fatalf("the older was answered: %s", got)
+		}
 	}
 }
 
@@ -199,8 +379,11 @@ func TestStatesTheMainTurnsEndLeavesASubagentsDialog(t *testing.T) {
 	g := makeStatesGate(t)
 	outMain, main := g.asks("", "go vet ./...")
 	outSub, sub := g.asks("a-1", "go test ./...")
+	// Past gateMovedSlackMs: the main session's rest counts from there.
+	g.pass(5 * time.Second)
 	g.report(molten.AgentStateRequest{State: molten.AgentStateDone})
 	g.mustShow(sub.Id, "the main session's turn ended")
+	g.mustSay(molten.AgentStateWaiting, "", "the main session's turn ended")
 	if a := recvAnswer(t, outMain); a.Decision != "" {
 		t.Fatalf("the main session's hook got %+v", a)
 	}
@@ -359,6 +542,7 @@ func TestTheServiceFollowsTheTerminalsAnswers(t *testing.T) {
 	t.Cleanup(func() {
 		attention.SetAnswerListener(nil)
 		s.gate.ForgetBlock(block)
+		subagentwork.Default.Discard(block)
 	})
 	if s.gateWait != maxGateWait || maxGateWait < besideBudget {
 		t.Fatalf("a hook may wait %v", s.gateWait)
@@ -375,6 +559,13 @@ func TestTheServiceFollowsTheTerminalsAnswers(t *testing.T) {
 	req.Flight = s.gate.BeginRequest(req)
 	if id := s.gate.Open(HoldRequest{Req: req, Hold: time.Hour, Beside: true}); id == "" || len(requestsOf(s.gate, block)) != 1 {
 		t.Fatalf("not held: %q", id)
+	}
+	if run, _ := attention.AgentRun(block); run.State != molten.AgentStateWaiting {
+		t.Fatalf("the open request does not reach the agent states: %+v", run)
+	}
+	subagentwork.Default.SetOver(block, map[string]int64{"a-1": 7})
+	if at := s.gate.env.SubagentOver(block, "a-1"); at != 7 {
+		t.Fatalf("a sub-agent's end does not reach the gate: %d", at)
 	}
 	attention.TerminalInput(block, []byte("\x1b"))
 	if left := requestsOf(s.gate, block); len(left) != 0 {

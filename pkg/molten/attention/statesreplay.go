@@ -74,6 +74,31 @@ func (r *StatesReplay) AnsweredInWindow(blockId string) {
 	r.states.answeredInWindow(blockId)
 }
 
+// SetOpenRequests is what the function of that name does.
+func (r *StatesReplay) SetOpenRequests(blockId string, requests OpenRequests) {
+	r.states.setOpenRequests(blockId, requests)
+}
+
+// SubagentsOver is what the companion read of the sub-agents that surely ended: when each did, in Unix milliseconds.
+func (r *StatesReplay) SubagentsOver(blockId string, at map[string]int64) {
+	r.states.work.SetOver(blockId, at)
+}
+
+// SubagentOverAt is what the gate reads of it.
+func (r *StatesReplay) SubagentOverAt(blockId string, id string) int64 {
+	return r.states.work.OverAt(blockId, id)
+}
+
+// Shown is what the windows show of the terminal's agent.
+func (r *StatesReplay) Shown(blockId string) molten.AgentStateInfo {
+	for _, info := range r.states.snapshot() {
+		if info.BlockId == blockId {
+			return info
+		}
+	}
+	return molten.AgentStateInfo{}
+}
+
 // Notices is how many times the developer was told something.
 func (r *StatesReplay) Notices() int {
 	return int(r.notices.Load())

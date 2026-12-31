@@ -263,6 +263,20 @@ func TestSweepEndsWhenNoSubagentWorks(t *testing.T) {
 	}
 }
 
+// #3203: a sub-agent whose request may be open reads as quiet, and its end is only in the files.
+func TestSweepGoesOnWhileASubagentMayAsk(t *testing.T) {
+	t.Parallel()
+	m, reg := leadManager(t)
+	reg.SetAsking("lead-ask-3203", true)
+	if !m.SweepLeadNow("lead-ask-3203") {
+		t.Error("the files are not read again while a request may be open")
+	}
+	reg.SetAsking("lead-ask-3203", false)
+	if m.SweepLeadNow("lead-ask-3203") {
+		t.Error("they are read for ever")
+	}
+}
+
 func TestLeadStateChanged(t *testing.T) {
 	t.Parallel()
 	m, reg := leadManager(t)

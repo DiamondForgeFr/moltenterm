@@ -100,6 +100,37 @@ func TestDiscardIsSilent(t *testing.T) {
 	}
 }
 
+// #3203: the end of a sub-agent is told, and is not the "not at work" of one that only went quiet.
+func TestSetOverIsToldAndGoesWithTheTerminal(t *testing.T) {
+	t.Parallel()
+	r := MakeRegistry()
+	told := 0
+	r.OnChange(func(string) { told++ })
+	r.SetEnded("b1", []string{"a"})
+	if r.OverAt("b1", "a") != 0 {
+		t.Fatal("a quiet sub-agent is taken for over")
+	}
+	told = 0
+	at := map[string]int64{"a": 7}
+	r.SetOver("b1", at)
+	r.SetOver("b1", map[string]int64{"a": 7})
+	at["a"] = 9
+	if r.OverAt("b1", "a") != 7 || r.OverAt("b1", "b") != 0 || told != 1 {
+		t.Fatalf("over at %d, told %d times", r.OverAt("b1", "a"), told)
+	}
+	r.SetAsking("b1", true)
+	r.Forget("b1")
+	if r.OverAt("b1", "a") != 0 || r.Asking("b1") {
+		t.Fatal("a terminal that is gone keeps something")
+	}
+	r.SetOver("b1", at)
+	r.SetAsking("b1", true)
+	r.Discard("b1")
+	if r.OverAt("b1", "a") != 0 || r.Asking("b1") {
+		t.Fatal("a discarded terminal keeps something")
+	}
+}
+
 func TestRevisionMovesWithEveryChange(t *testing.T) {
 	t.Parallel()
 	r := MakeRegistry()

@@ -196,6 +196,9 @@ question, or a session waits for you to continue; `Stop` when it ends its turn; 
 prompt; `PostToolUse` after each tool it runs, so the dot is working again once you approved a permission;
 `SessionStart` when a session starts, also after `/clear`, a resume and a compaction.
 
+A permission request that MoltenTerm holds while its dialog is open in the terminal keeps the pane waiting, whatever the
+other hooks report meanwhile (a sub-agent's dialog outlives its lead's turn), until it is answered or over (#3203).
+
 Claude Code also notifies about a minute after a turn ended ("Claude is waiting for your input", type `idle_prompt`),
 after a login, or when a usage limit lets it go on. Those ask nothing: `molten agent hook` (and
 `molten agent state waiting --stdin`) reads the `notification_type` of the hook's input and leaves the state as it is

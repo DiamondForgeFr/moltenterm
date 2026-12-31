@@ -14,6 +14,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
+	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -288,6 +289,12 @@ type GateEnv struct {
 	// Resumed is told that the last request on a terminal's screen was answered from MoltenTerm (#3203): the agent, which
 	// said it waited, goes on. It is called outside the gate's lock.
 	Resumed func(blockId string)
+	// Open is told which requests of a terminal may still be open there, each time that may have changed (flight.go); it is
+	// called outside the gate's lock.
+	Open func(blockId string, open attention.OpenRequests)
+	// SubagentOver is when a sub-agent surely ended, by its own files or its lead's (Unix milliseconds), 0 when nothing
+	// says so.
+	SubagentOver func(blockId string, id string) int64
 }
 
 type gateDecision struct {
@@ -362,6 +369,9 @@ type Gate struct {
 	flights    map[string]*flight
 	flightSeq  int64
 	entryOrder int64
+
+	// openLock orders what Open is told; it is taken before lock.
+	openLock sync.Mutex
 
 	saveLock sync.Mutex
 	saveSeq  int64
@@ -471,7 +481,7 @@ func pastItsTime(e *gateEntry, now time.Time) bool {
 }
 
 // shownLocked: a terminal shows one request at a time, the latest of those it has, and only that one is answered from a
-// window. An older one held beside its dialog comes back once the newer is over (addLocked).
+// window. An older one held beside its dialog comes back once the newer is over (addLocked), unless it may be over (wentOn).
 func (g *Gate) shownLocked(e *gateEntry) bool {
 	now := g.env.Now()
 	for _, other := range g.pending {
@@ -661,6 +671,10 @@ func (g *Gate) Open(h HoldRequest) string {
 	if h.Beside && len(h.Questions) == 0 {
 		e.beside, e.awaited = true, make(chan struct{})
 		g.add(e)
+		g.editEntry(h.Req.BlockId, e.flight, func(f *flightEntry) { f.beside = true })
+		// An older one in doubt is behind this one now: it goes.
+		g.settleEntries(g.entriesOf(h.Req.BlockId))
+		g.tellOpen(h.Req.BlockId)
 		go g.keepBeside(e, timer)
 		g.changed()
 		return e.view.Id
@@ -720,6 +734,7 @@ func (g *Gate) keepBeside(e *gateEntry, deadline <-chan time.Time) {
 			stopLate()
 		case <-late:
 			if g.dropUnawaited(e) {
+				g.tellOpen(e.view.BlockId)
 				g.changed()
 				return
 			}
@@ -789,6 +804,7 @@ func (g *Gate) Wait(ctx context.Context, id string, blockId string) PermissionAn
 	if g.decideBeside(blockId, flight, answer.Decision) && g.env.Resumed != nil {
 		g.env.Resumed(blockId)
 	}
+	g.tellOpen(blockId)
 	return answer
 }
 
@@ -809,6 +825,7 @@ func (g *Gate) wait(ctx context.Context, id string, blockId string) (PermissionA
 		if e.beside && g.env.Now().UnixMilli() >= e.view.Deadline {
 			g.expireHeld(e)
 		} else if g.dropIfPending(e) {
+			g.tellOpen(blockId)
 			g.changed()
 			return PermissionAnswer{}, e.flight, e.beside
 		}
@@ -983,6 +1000,7 @@ func (g *Gate) Answer(a GateAnswer) GateResult {
 		return GateResult{Status: GateInvalid}
 	}
 	if g.dropIfWentOn(a.Id) {
+		g.tellOpen(a.BlockId)
 		g.changed()
 		return GateResult{Status: GateGone}
 	}
@@ -993,6 +1011,9 @@ func (g *Gate) Answer(a GateAnswer) GateResult {
 	}
 	result := g.answer(a, current, running)
 	if result.Status == GateAnswered {
+		if a.Decision == GateTerminal {
+			g.tellOpen(a.BlockId)
+		}
 		g.changed()
 	}
 	return result
@@ -1108,7 +1129,8 @@ func (g *Gate) settleEntries(entries []*gateEntry) {
 // wentOn tells whether the agent went on after a request. For one held beside its dialog the agent's state alone does not
 // say: a tool of the same turn that ends reports working while the dialog is still open, and hours may pass. That one is
 // over when nothing of it is in flight any more (flight.go), when a key that may answer a dialog was typed in the terminal
-// since it came, or when the main session that asked it is at rest.
+// since it came, or when the main session that asked it is at rest. One that is behind a newer request goes as soon as its
+// asker is seen at work: it would come back later as a card nobody expects, of a request that may have been refused.
 //
 // The key ends every request the terminal had, not only the oldest: nothing says for sure which dialog was on the screen (one
 // answered with the mouse, or from another device, is known to be over only later), and a card of a request that was refused
@@ -1129,8 +1151,19 @@ func (g *Gate) wentOn(e *gateEntry) bool {
 	if !ok || !run.Running || run.AnswerKeyAt >= asked.at {
 		return true
 	}
-	atRest := run.State != molten.AgentStateWaiting && run.State != molten.AgentStateWorking
-	return asked.owner == "" && atRest && run.StateSince > asked.at+gateMovedSlackMs
+	if asked.doubt && g.behind(e) {
+		g.leaveOut(e.view.BlockId, e.flight)
+		return true
+	}
+	state, since := run.OwnState()
+	atRest := state != molten.AgentStateWaiting && state != molten.AgentStateWorking
+	return asked.owner == "" && atRest && since > asked.at+gateMovedSlackMs
+}
+
+func (g *Gate) behind(e *gateEntry) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return !g.shownLocked(e)
 }
 
 // settleModes ends a terminal's modes when its agent's run ended (it was seen alive, and is gone), and those set in
@@ -1208,6 +1241,7 @@ func (g *Gate) ForgetBlock(blockId string) {
 		}
 	}
 	g.lock.Unlock()
+	g.tellOpen(blockId)
 	if persist {
 		g.persist()
 	}
@@ -1282,8 +1316,8 @@ func (g *Gate) autonomyOf(key string) *Autonomy {
 	return &view
 }
 
-// setMode keeps the mode and allows the requests the session holds that can be read in full: the developer turned it on
-// while looking at one. They count as approved; the caller logs them.
+// setMode keeps the mode and allows every request the session holds that can be read in full, the older ones that a newer one
+// hides included: the mode allows whatever the session asks. They count as approved; the caller logs them.
 func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 	g.lock.Lock()
 	defer g.lock.Unlock()

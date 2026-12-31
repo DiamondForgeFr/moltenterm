@@ -250,6 +250,8 @@ type agentRecord struct {
 	signs            []molten.AgentHookSign
 	waiters          map[string]bool
 	windowAnsweredAt int64
+	// requests: the permission requests of the run that may still be open in its terminal, as the gate says (openrequests.go).
+	requests OpenRequests
 }
 
 type noticeMark struct {
@@ -590,7 +592,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	a.typedLocked(blockId, now)
 	a.armCancelReadLocked(blockId, now, data)
 	a.noteAnswerKeyLocked(blockId, now, data)
-	if rec := a.records[blockId]; rec != nil && rec.running && rec.state == molten.AgentStateWaiting {
+	if rec := a.records[blockId]; rec != nil && rec.running && (rec.state == molten.AgentStateWaiting || rec.requests.InFlight) {
 		typedInWaitLocked(rec, data)
 	}
 	if rec := a.records[blockId]; rec != nil && rec.running && rec.agent == molten.AgentIdCodex {
@@ -760,6 +762,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.byHook, rec.answered, rec.answerPending = false, false, false
 		rec.answerChar, rec.waitText = false, false
 		rec.signs, rec.waiters, rec.windowAnsweredAt = nil, nil, 0
+		rec.requests = OpenRequests{}
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
@@ -882,7 +885,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
 	}
-	if req.State == molten.AgentStateDone && (a.heldLocked(req.BlockId) || boundedCommands(rec) > 0) {
+	if req.State == molten.AgentStateDone && (a.heldLocked(req.BlockId) || boundedCommands(rec) > 0 || rec.waitsOpen()) {
 		return nil, "", nil
 	}
 	if !a.allowNoticeLocked(req.BlockId, noticeFromHook) {
@@ -914,7 +917,7 @@ func (a *agentStates) noteHookLocked(rec *agentRecord, req molten.AgentStateRequ
 		rec.endedAt = now
 		rec.waitText = false
 	}
-	sign := molten.AgentHookSign{ToolCall: req.ToolCall}
+	sign := molten.AgentHookSign{ToolCall: req.ToolCall, Worked: req.State == molten.AgentStateWorking}
 	if rec.answerPending && req.State != molten.AgentStateWaiting {
 		rec.answerPending, rec.answerChar = false, false
 		rec.answerCount++
@@ -1026,6 +1029,7 @@ func (a *agentStates) infoLocked(blockId string, rec *agentRecord) molten.AgentS
 	}
 	a.heldInfoLocked(blockId, rec, &info)
 	a.subagentsInfo(blockId, rec, &info)
+	openRequestInfo(rec, &info)
 	return info
 }
 
@@ -1349,7 +1353,7 @@ func (a *agentStates) runOf(blockId string) (molten.AgentRunInfo, bool) {
 
 func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunInfo {
 	subagents, _ := a.subagentWorkOf(blockId, rec)
-	return molten.AgentRunInfo{
+	info := molten.AgentRunInfo{
 		BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since,
 		Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId,
 		SignedOut: rec.signedOut,
@@ -1357,6 +1361,11 @@ func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunI
 		StartKnown: rec.source != sourceHook, Answered: rec.answerCount, EndedAt: rec.endedAt,
 		NotifiedAt: rec.notifiedAt, AnswerKeyAt: rec.answerKeyAt, HookSigns: rec.signs,
 	}
+	if rec.waitsOpen() {
+		info.HeldState, info.HeldSince = info.State, info.StateSince
+		info.State, info.StateSince = molten.AgentStateWaiting, rec.requests.Since
+	}
+	return info
 }
 
 // workChanged republishes a terminal's agent when what its sub-agents work on changed (#2502): the registry tells it

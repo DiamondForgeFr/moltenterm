@@ -203,7 +203,8 @@ func (s *service) agentMoved(blockId string, at int64) bool {
 	if !ok || !run.Running {
 		return true
 	}
-	return run.State != molten.AgentStateWaiting && run.StateSince > at+gateMovedSlackMs
+	state, since := run.OwnState()
+	return state != molten.AgentStateWaiting && since > at+gateMovedSlackMs
 }
 
 // logHeldApproval logs a held request a session's new mode allowed.

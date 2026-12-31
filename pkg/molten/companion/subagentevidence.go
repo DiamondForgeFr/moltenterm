@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -533,6 +534,8 @@ type leadStopsEntry struct {
 	// read: the bytes of the transcript already read, up to the end of its last whole line.
 	read  int64
 	stops map[string]leadEnd
+	// failed: when each of the lead's calls that failed did, by call id (failedCallsOf).
+	failed map[string]int64
 }
 
 // leadEnd is the latest end the lead saw of a sub-agent, in Unix milliseconds. stopped: it was stopped (the lead's
@@ -555,15 +558,19 @@ const (
 // (#3169): a busy lead writes megabytes in an hour, so after a restart of MoltenTerm the stop of an agent lay before any
 // last part read, and the agent read as quiet for good.
 func claudeLeadStops(sessionPath string) map[string]leadEnd {
+	return readLeadEnds(sessionPath).stops
+}
+
+func readLeadEnds(sessionPath string) leadStopsEntry {
 	info, err := os.Stat(sessionPath)
 	if err != nil || !info.Mode().IsRegular() {
-		return nil
+		return leadStopsEntry{}
 	}
 	leadStops.lock.Lock()
 	entry, ok := leadStops.entries[sessionPath]
 	leadStops.lock.Unlock()
 	if ok && entry.size == info.Size() && entry.mod == info.ModTime().UnixNano() {
-		return entry.stops
+		return entry
 	}
 	grew := ok && info.Size() >= entry.size
 	from := int64(0)
@@ -572,19 +579,63 @@ func claudeLeadStops(sessionPath string) map[string]leadEnd {
 	}
 	records, read, err := leadEndRecords(sessionPath, from)
 	if err != nil {
-		return nil
+		return leadStopsEntry{}
 	}
 	ends, reopened := leadStopsOf(records)
+	failed := failedCallsOf(records)
 	if grew {
 		ends = mergeLeadEnds(entry.stops, ends, reopened)
+		failed = mergeFailedCalls(entry.failed, failed)
 	}
+	trimOldest(failed, maxLeadEnds, func(at int64) int64 { return at })
 	leadStops.lock.Lock()
 	defer leadStops.lock.Unlock()
 	if len(leadStops.entries) >= maxLeadStopsCache {
 		leadStops.entries = map[string]leadStopsEntry{}
 	}
-	leadStops.entries[sessionPath] = leadStopsEntry{size: info.Size(), mod: info.ModTime().UnixNano(), read: read, stops: ends}
-	return ends
+	entry = leadStopsEntry{size: info.Size(), mod: info.ModTime().UnixNano(), read: read, stops: ends, failed: failed}
+	leadStops.entries[sessionPath] = entry
+	return entry
+}
+
+// failedCallsOf reads when the lead's calls that failed did. The call that started a foreground sub-agent is answered with
+// an error when the turn is interrupted (Escape, #3203): that sub-agent is over, although nothing else says it. The call of
+// one in the background was answered as it was launched, without an error, and an interruption leaves it running.
+func failedCallsOf(records []byte) map[string]int64 {
+	failed := map[string]int64{}
+	for _, line := range splitLines(records) {
+		var rec turnRecord
+		var blocks []struct {
+			Type      string `json:"type"`
+			ToolUseId string `json:"tool_use_id"`
+			IsError   bool   `json:"is_error"`
+		}
+		if !bytes.Contains(line, failedMarker) || json.Unmarshal(line, &rec) != nil || rec.Type != "user" || json.Unmarshal(rec.Message.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			if b.Type == "tool_result" && b.IsError && b.ToolUseId != "" {
+				failed[b.ToolUseId] = recordStampMs(line)
+			}
+		}
+	}
+	return failed
+}
+
+func mergeFailedCalls(old map[string]int64, failed map[string]int64) map[string]int64 {
+	rtn := make(map[string]int64, len(old)+len(failed))
+	maps.Copy(rtn, old)
+	maps.Copy(rtn, failed)
+	return rtn
+}
+
+// noteFailedCalls marks the sub-agents whose call failed during or after their current turn.
+func noteFailedCalls(ids []SubagentIdentity, failed map[string]int64) {
+	for i := range ids {
+		if at := failed[ids[i].CallId]; at > 0 && at >= ids[i].TurnStart {
+			ids[i].CallFailed = at
+		}
+	}
 }
 
 // leadEndRecords reads the lead's transcript from an offset and keeps the records that may tell an end. next is where the
@@ -607,7 +658,7 @@ func leadEndRecords(path string, from int64) (records []byte, next int64, err er
 	next = from
 	for {
 		line, err := reader.ReadBytes('\n')
-		if bytes.Contains(line, stopMarker) || bytes.Contains(line, notificationMarker) {
+		if bytes.Contains(line, stopMarker) || bytes.Contains(line, notificationMarker) || bytes.Contains(line, failedMarker) {
 			records = append(records, line...)
 		}
 		if err == io.EOF {
@@ -697,14 +748,19 @@ func mergeLeadEnds(old map[string]leadEnd, ends map[string]leadEnd, reopened map
 
 // trimLeadEnds drops the oldest ends past maxLeadEnds.
 func trimLeadEnds(ends map[string]leadEnd) {
-	for len(ends) > maxLeadEnds {
+	trimOldest(ends, maxLeadEnds, func(end leadEnd) int64 { return end.at })
+}
+
+// trimOldest drops the oldest entries past limit, by the time at gives.
+func trimOldest[T any](entries map[string]T, limit int, at func(T) int64) {
+	for len(entries) > limit {
 		oldest, first := "", true
-		for id, end := range ends {
-			if first || end.at < ends[oldest].at || (end.at == ends[oldest].at && id < oldest) {
+		for id, e := range entries {
+			if first || at(e) < at(entries[oldest]) || (at(e) == at(entries[oldest]) && id < oldest) {
 				oldest, first = id, false
 			}
 		}
-		delete(ends, oldest)
+		delete(entries, oldest)
 	}
 }
 

@@ -11,6 +11,7 @@
 package subagentwork
 
 import (
+	"maps"
 	"reflect"
 	"sort"
 	"sync"
@@ -31,6 +32,11 @@ type Registry struct {
 	// ended: per terminal, the sub-agents its files last read as not at work (#2783), so that a hook's start that never
 	// saw its stop (an agent TaskStop ended, one that ended on background work) does not count it at work.
 	ended map[string]map[string]bool
+	// over: per terminal, when each sub-agent that surely ended did (#3203), in Unix milliseconds. Stronger than ended: a
+	// sub-agent whose permission dialog is open does nothing, and reads as not at work after a while.
+	over map[string]map[string]int64
+	// asking: the terminals where a sub-agent's permission request may be open (#3203): its end is read for as long.
+	asking map[string]bool
 	// revs: the revision each terminal's work was last changed at, from one counter, so a window's view tells a change
 	// from none by comparing numbers.
 	revs     map[string]int64
@@ -39,7 +45,61 @@ type Registry struct {
 }
 
 func MakeRegistry() *Registry {
-	return &Registry{byBlock: map[string][]molten.SubagentWork{}, revs: map[string]int64{}, ended: map[string]map[string]bool{}}
+	return &Registry{
+		byBlock: map[string][]molten.SubagentWork{}, revs: map[string]int64{}, ended: map[string]map[string]bool{},
+		over: map[string]map[string]int64{}, asking: map[string]bool{},
+	}
+}
+
+// SetOver keeps when the sub-agents of a terminal that surely ended did; it replaces what was kept, and tells OnChange when
+// that changed.
+func (r *Registry) SetOver(blockId string, at map[string]int64) {
+	if blockId == "" {
+		return
+	}
+	if notify := r.storeOver(blockId, at); notify != nil {
+		notify(blockId)
+	}
+}
+
+func (r *Registry) storeOver(blockId string, at map[string]int64) func(string) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	current, held := r.over[blockId]
+	if maps.Equal(current, at) || (!held && len(r.over) >= maxBlocks) {
+		return nil
+	}
+	if len(at) == 0 {
+		delete(r.over, blockId)
+	} else {
+		r.over[blockId] = maps.Clone(at)
+	}
+	r.touchLocked(blockId)
+	return r.onChange
+}
+
+// OverAt is when a sub-agent surely ended, 0 when nothing says so.
+func (r *Registry) OverAt(blockId string, id string) int64 {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	return r.over[blockId][id]
+}
+
+// SetAsking notes whether a sub-agent of the terminal may have a permission request open.
+func (r *Registry) SetAsking(blockId string, asking bool) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if !asking {
+		delete(r.asking, blockId)
+		return
+	}
+	r.asking[blockId] = true
+}
+
+func (r *Registry) Asking(blockId string) bool {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	return r.asking[blockId]
 }
 
 // SetEnded keeps the sub-agents of a terminal that its files read as not at work; it replaces what was kept, and tells
@@ -143,7 +203,9 @@ func (r *Registry) touchLocked(blockId string) {
 
 // Forget drops a terminal's work (its agent run ended, its terminal closed) and tells OnChange.
 func (r *Registry) Forget(blockId string) {
+	r.SetAsking(blockId, false)
 	r.SetEnded(blockId, nil)
+	r.SetOver(blockId, nil)
 	r.Set(blockId, nil)
 }
 
@@ -154,6 +216,8 @@ func (r *Registry) Discard(blockId string) {
 	delete(r.byBlock, blockId)
 	delete(r.revs, blockId)
 	delete(r.ended, blockId)
+	delete(r.over, blockId)
+	delete(r.asking, blockId)
 }
 
 // Revision numbers the last change of a terminal's work, 0 for a terminal that never had any.

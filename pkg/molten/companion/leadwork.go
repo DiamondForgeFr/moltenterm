@@ -166,7 +166,7 @@ func (m *Manager) takeSweep(blockId string, entry *leadTimer) bool {
 }
 
 // SweepLeadNow reads a lead's sub-agents now and records them, and settles the commands it left running (#2902); it
-// tells whether one of them works or one of those commands is left, which is when the next read is due. A block whose agent is not running any more has none. Only Claude Code's are read here: another
+// tells whether one of them works or may ask for permission, or one of those commands is left, which is when the next read is due. A block whose agent is not running any more has none. Only Claude Code's are read here: another
 // agent's are recorded when PaneSubagents is asked for them.
 func (m *Manager) SweepLeadNow(blockId string) bool {
 	run, ok := m.runOf(blockId)
@@ -179,19 +179,38 @@ func (m *Manager) SweepLeadNow(blockId string) bool {
 	}
 	m.PaneSubagents(blockId, HookSubagents(blockId))
 	commands := m.settleLeadCommands(blockId)
-	return m.registry().Count(blockId) > 0 || commands
+	// A sub-agent stopped while its permission request was open tells it nowhere else (#3203).
+	return m.registry().Count(blockId) > 0 || commands || m.registry().Asking(blockId)
+}
+
+// overAt is when a sub-agent surely ended, 0 when nothing written says so: its own files or its lead's transcript say it
+// finished or was stopped, or the call that started it failed (#3203). Quiet is no such word: a sub-agent that waits for
+// the developer's answer is quiet too.
+func overAt(id SubagentIdentity) int64 {
+	if id.Finished {
+		return max(id.Ended, id.CallFailed)
+	}
+	return id.CallFailed
 }
 
 // recordLeadWork keeps a listing of a block's sub-agents where the agent states read it: those at work, and those its
 // files read as not at work, which a hook's start without its stop no longer counts (#2783).
 func (m *Manager) recordLeadWork(blockId string, ids []SubagentIdentity) {
 	var ended []string
+	over := map[string]int64{}
 	for _, id := range ids {
-		if id.State != SubagentRunning && id.AgentId != "" {
+		if id.AgentId == "" {
+			continue
+		}
+		if id.State != SubagentRunning {
 			ended = append(ended, id.AgentId)
+		}
+		if at := overAt(id); at > 0 {
+			over[id.AgentId] = at
 		}
 	}
 	m.registry().SetEnded(blockId, ended)
+	m.registry().SetOver(blockId, over)
 	m.registry().Set(blockId, leadWorkOf(ids))
 }
 
