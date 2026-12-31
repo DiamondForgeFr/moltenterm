@@ -177,9 +177,10 @@ path-scurry 4, which only it uses and which needs no lru-cache: the lock moves p
 was built with, and loses the nested lru-cache 11.5.3. 14.0.9 and 15.0.5 gave the same workspaces (four workspace
 lists), the same package normalisation (`directories.bin`, `directories.man`, readme, `gypfile`), the same matches of 14
 patterns with and without `mark`, `nocase` and `ignore`, and the same unified-engine file search; only the order of the
-entries that `directories.bin` expands to changed. 15.0.6 and later change matching rules. Two more low advisories, not
-reported by npm on 2026-12-31, cover 15.0.5: GHSA-w4g8-mp59-hhc3 (a custom `ignore` object, fixed in 15.0.14) and
-GHSA-c239-qjhw-c3qg (`includeChildMatches: false`, fixed in 15.0.20); no consumer passes either option.
+entries that `directories.bin` expands to changed. 15.0.6 and later change matching rules. Two more low advisories cover
+15.0.5: GHSA-w4g8-mp59-hhc3 (a custom `ignore` object, fixed in 15.0.14), which `TRIAGE.md` reviews, and
+GHSA-c239-qjhw-c3qg (`includeChildMatches: false`, fixed in 15.0.20), which npm did not report on 2026-12-31; no consumer
+passes either option. Qualify 15.0.20 or later with the same comparison once it has aged.
 
 js-yaml moved to 4.3.3 and ws to 8.23.2 and 7.5.15 in the lockfile alone (#3180), the first fixed release of each line.
 js-yaml 4.3.2 and 4.3.3 gave the same `loadAll` and `dump` results on the repository's 119 YAML documents and front
