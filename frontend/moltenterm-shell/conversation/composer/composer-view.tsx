@@ -925,7 +925,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                                     onClick={onStopClick}
                                     data-testid="composer-stop"
                                 >
-                                    <Square size={12} strokeWidth={4} fill="currentColor" aria-hidden />
+                                    <Square size={10} strokeWidth={4} fill="currentColor" aria-hidden />
                                 </MoltenButton>
                             ) : null}
                             {control.send != null ? (
@@ -947,7 +947,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                                     onClick={onSendClick}
                                     data-testid="composer-send"
                                 >
-                                    <ArrowUp size={18} aria-hidden />
+                                    <ArrowUp size={16} aria-hidden />
                                 </MoltenButton>
                             ) : null}
                         </div>

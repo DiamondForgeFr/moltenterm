@@ -6,7 +6,7 @@
    one's edges are the same at every width, so a message on its way sits where the recorded one will), a box whose border
    lightens while it has the keyboard, the text at 15 px with the marks of its images, and a row under it: the context at the
    left, what sends and what stops at the right. The radii follow one another: the box has the panels' (6 px), the square
-   controls sit 2 px inside its edge with the controls' (4 px). Colour is the theme's. */
+   controls stand 8 px inside its edge, and as far from one another, with the same radius (#3193). Colour is the theme's. */
 
 /* The blank a mark is in the text (composer-marks.ts), an image's or an agent's: its width is known before any picture is, and
    the same in the field and in what lies over it. Drawn by scripts/moltenterm-mark-font.mjs. */
@@ -232,9 +232,9 @@
 .mt-composer-tools {
     display: flex;
     align-items: center;
-    gap: 2px;
-    min-height: 34px;
-    padding: 1px;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 8px 8px;
 }
 
 .mt-composer-spacer {
@@ -245,13 +245,13 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     padding: 0;
-    border-radius: var(--mt-radius-control);
+    border-radius: var(--mt-radius-panel);
 }
 
-/* The control fills its corner of the box: a ring outside it would leave the box, so it is drawn inside, in the colour of its
+/* The ring is drawn inside the control, so that the rings of two neighbours never touch, in the colour of its
    own glyph. */
 .mt-composer-square:focus-visible {
     outline: 2px solid var(--molten-fg);
@@ -294,7 +294,7 @@
     left: 0;
     display: grid;
     place-items: center;
-    height: 34px;
+    height: 40px;
     color: var(--mt-text-2);
     font-size: var(--mt-text-12);
     pointer-events: none;
@@ -309,8 +309,8 @@
     flex: none;
     align-items: center;
     gap: 7px;
-    height: 32px;
-    padding: 0 12px 0 14px;
+    height: 28px;
+    padding: 0 8px;
     border-radius: var(--mt-radius-control);
     color: var(--mt-text-3);
     font-size: var(--mt-text-12);
