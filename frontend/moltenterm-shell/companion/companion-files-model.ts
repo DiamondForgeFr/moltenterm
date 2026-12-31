@@ -100,7 +100,7 @@ export function fuzzyScore(path: string, query: string): number {
 // file outside the project shows from ~ when it is under the home folder, else in full.
 export type ShownFile = { file: CompanionFile; dir: string; name: string; outside: boolean };
 
-function homePath(path: string, home: string): string {
+export function homePath(path: string, home: string): string {
     const h = (home ?? "").replace(/\/+$/, "");
     if (!h) {
         return path;

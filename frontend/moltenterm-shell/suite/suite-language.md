@@ -478,7 +478,8 @@ which `tokens.css` maps. `build/molten-button-guard.test.ts` guards it.
 - A component that takes a title or a tip for its control passes it as `data-tip`; no `popovers ? data-tip : title`
   switch.
 - A tip that holds a link or a button is `useInteractiveTip` and `InteractiveTip`. Never draw a tooltip of your own
-  (`role="tooltip"`, a floating-ui hover).
+  (`role="tooltip"`, a floating-ui hover). `enabled: false` keeps it shut while the element says everything already
+  (#3199, the facts of `companion/companion-place.tsx`).
 - `build/tooltips.test.ts` guards it.
 
 ## Molten motion

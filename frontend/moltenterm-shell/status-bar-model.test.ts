@@ -179,6 +179,23 @@ describe("makePaneView", () => {
         );
     });
 
+    it("carries the upstream, the commits to pull and a detached HEAD, which the companion says (#3199)", () => {
+        expect(makePaneView(devState.dir, { ...devState, behind: 3 }, linkedWs)).toMatchObject({
+            upstream: "origin/feature/108-status",
+            behind: 3,
+            detached: false,
+            detachedBranch: "",
+        });
+        const detached = { dir: "/r", detached: true, sha: "abcdef1234", detachedbranch: "develop" };
+        expect(makePaneView("/r", detached, workspace({}))).toMatchObject({
+            upstream: "",
+            behind: 0,
+            detached: true,
+            detachedBranch: "develop",
+        });
+        expect(makePaneView("/r", null, workspace({}))).toMatchObject({ upstream: "", behind: 0, detached: false });
+    });
+
     it("names another repository after itself, not after the workspace", () => {
         const other: PaneState = {
             dir: "/code/other",

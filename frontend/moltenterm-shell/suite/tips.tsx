@@ -212,6 +212,8 @@ export type InteractiveTipOptions = {
     placement?: Placement;
     openDelayMs?: number;
     closeDelayMs?: number;
+    // Off while the element has nothing more to say: neither the pointer nor the focus opens the tip (#3199).
+    enabled?: boolean;
 };
 
 // A tip that holds a link or a button: it opens as a text tip does (a pause of the pointer, the keyboard's focus), stays
@@ -221,6 +223,7 @@ export function useInteractiveTip({
     placement = "bottom-start",
     openDelayMs = 150,
     closeDelayMs = 80,
+    enabled = true,
 }: InteractiveTipOptions = {}) {
     const [open, setOpen] = useState(false);
     const floating = useFloatingInPlace({
@@ -231,14 +234,21 @@ export function useInteractiveTip({
         whileElementsMounted: autoUpdate,
     });
     const { context } = floating;
+    // An open tip that loses its reason closes for good: it does not come back by itself once there is one again.
+    useEffect(() => {
+        if (!enabled) {
+            setOpen(false);
+        }
+    }, [enabled]);
     const hover = useHover(context, {
+        enabled,
         move: false,
         delay: { open: openDelayMs, close: closeDelayMs },
         handleClose: safePolygon(),
     });
-    const focus = useFocus(context);
+    const focus = useFocus(context, { enabled });
     const dismiss = useDismiss(context);
-    const role = useRole(context, { role: "tooltip" });
+    const role = useRole(context, { enabled, role: "tooltip" });
     const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss, role]);
     return { open, setReference: floating.refs.setReference, floating, getReferenceProps, getFloatingProps };
 }
