@@ -4,11 +4,13 @@
 package termupdate
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 )
 
 // #3194: the numbers of the images are those of the agent's process, not of the session's file. A process that starts after a
@@ -88,9 +90,9 @@ func TestAPrintedLongPasteDoesNotHideWhereTheCounterIs(t *testing.T) {
 	}
 }
 
-// The loaded texts name 1 to 12, and the process starts again from 1: the first number is refused, and the ones that follow it
-// paste after paste are taken, two in one message too.
-func TestNumbersTheTextsNameAreRefusedOnce(t *testing.T) {
+// The loaded texts name 1 to 12, and the process starts again from 1. The image's own #1 is refused; while the next paste waits,
+// an old text that names #2 is drawn again before the image's own number: it follows the one refused, and is still no answer.
+func TestANamedNumberThatFollowsTheOneRefusedIsNoAnswer(t *testing.T) {
 	fx := resumedAfterCompaction()
 	fx.named = map[int]struct{}{}
 	for n := 1; n <= 12; n++ {
@@ -99,35 +101,42 @@ func TestNumbersTheTextsNameAreRefusedOnce(t *testing.T) {
 	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(1)), "Look", "img1"); out.Reason != InputReasonImageMissing {
 		t.Fatalf("got %+v", out)
 	}
-	if out := clearAndSend(fx.updater(fx.live(), fx.agentDraws(2)), "Look \uFFFC and \uFFFC", "img1", "img2"); out.Result != InputSent {
-		t.Fatalf("sent again: %+v", out)
-	}
-	for n := 4; n <= 14; n++ {
-		if out := imageSend(fx.updater(fx.live(), fx.agentDraws(n)), "Look", "img1"); out.Result != InputSent {
-			t.Fatalf("%d: %+v", n, out)
-		}
+	out := clearAndSend(fx.updater(fx.live(), afterKey(pasteStart+"/", func() {
+		fx.watch.output("b1", []byte("[Image #2] an old message"))
+	})), "Look", "img1")
+	if out.Reason != InputReasonImageMissing || strings.Contains(typedKeys(fx.f), "\r") {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
 	}
 }
 
-// Only the number right after the only one the paste before drew is taken: a text drawn again shows several, or another one, and
-// an image that was simply answered says nothing of a named number.
-func TestANamedNumberOutOfStepIsRefused(t *testing.T) {
-	named := map[int]struct{}{2: {}, 3: {}, 4: {}, 5: {}}
-	for name, tc := range map[string]struct{ first, second string }{
-		"a number was skipped":        {"[Image #2]", "[Image #4]"},
-		"several drawn at first":      {"[Image #2] [Image #3]", "[Image #4]"},
-		"another one drawn before it": {"[Image #2]", "[Image #5] [Image #3]"},
-		"an image answered before":    {"[Image #1]", "[Image #2]"},
-	} {
-		fx := resumedAfterCompaction()
-		fx.named = named
-		draws := tc.first
-		tweak := afterKey(pasteStart+"/", func() { fx.watch.output("b1", []byte(draws)) })
-		imageSend(fx.updater(fx.live(), tweak), "Look", "img1")
-		draws = tc.second
-		if out := clearAndSend(fx.updater(fx.live(), tweak), "Look", "img1"); out.Result == InputSent {
-			t.Errorf("%s: %+v", name, out)
+// /resume in a running agent, to a session compacted since that agent started: the process loaded what follows the compaction,
+// and a restart of wavesrv changes nothing to it, since the agent's hook tells the start of the session.
+func TestASessionResumedInARunningAgentCountsFromItsOwnStart(t *testing.T) {
+	compactedAt := int64(0)
+	resumed := func() (*imageFixture, func(env *Env)) {
+		fx := makeImageFixture()
+		start := fx.f.run.PidStartMs
+		compactedAt = start + 60_000
+		fx.f.setRun(func(run *molten.AgentRunInfo) { run.SessionStartAt = start + 120_000 })
+		fx.prime()
+		return fx, func(env *Env) {
+			env.ImageNumbers = func(_ context.Context, _ string, since int64) (companion.ImageNumbers, error) {
+				if since > compactedAt {
+					return companion.ImageNumbers{Counters: []int{0, 325}}, nil
+				}
+				return companion.ImageNumbers{Highest: 325, Counters: []int{0, 325}}, nil
+			}
 		}
+	}
+	fx, transcript := resumed()
+	if out := imageSend(fx.updater(fx.live(), fx.agentDraws(1), transcript), "Look", "img1"); out.Result != InputSent {
+		t.Fatalf("an image: %+v", out)
+	}
+	fx, transcript = resumed()
+	fx.watch.output("b1", []byte("> [Image #1]"))
+	out := imageSend(fx.updater(fx.live(), fx.agentDraws(2), transcript), "Look", "img1")
+	if out.Reason != InputReasonUnknownPrompt || typedKeys(fx.f) != "" {
+		t.Fatalf("a person's own picture: %+v, typed %q", out, typedKeys(fx.f))
 	}
 }
 

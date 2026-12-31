@@ -113,24 +113,17 @@ type Placeholders struct {
 // PlaceholderBase tells the number of a new image from the others: it is above Above, not in Named, and at most placeholderReach
 // above one of From.
 //
-// Step is the way out of a session whose texts name the very numbers its process is about to give (#3194), which would refuse
-// each of them in turn: the only new number drawn while the last paste waited, 0 for none. The first named number is refused.
-// The one right after it, drawn for the first time while the next paste waits, is taken: the agent counted both pastes, where
-// an old text drawn again would have to come twice, one number at a time, each within the wait of a paste.
+// Texts that name the very numbers the process is about to give refuse each of them in turn. That a number comes right after
+// the one just refused proves nothing: an old text drawn again while the paste waits may show it first (#3194).
 type PlaceholderBase struct {
 	Above int
 	Named map[int]struct{}
 	From  []int
-	Step  int
-}
-
-func (b PlaceholderBase) named(n int) bool {
-	_, named := b.Named[n]
-	return named
 }
 
 func (b PlaceholderBase) old(n int) bool {
-	return n <= b.Above || b.named(n)
+	_, named := b.Named[n]
+	return n <= b.Above || named
 }
 
 func (b PlaceholderBase) reaches(n int) bool {
@@ -169,33 +162,11 @@ type placeholderHolder struct {
 	name              []byte
 	compact           []byte
 	echoed, stray     bool
-	// step: PlaceholderBase.Step, then the last number taken because it came next; refused: the new numbers drawn while a paste
-	// waited that did not answer it; pane: the run they were drawn in.
-	step    int
-	refused []int
-	pane    *paneInput
-}
-
-// nextStep is PlaceholderBase.Step for the message after this one.
-func (h *placeholderHolder) nextStep() int {
-	switch {
-	case len(h.refused) == 1 && h.count == 0:
-		return h.refused[0]
-	case len(h.refused) == 0 && h.count > 0 && h.step == h.last:
-		return h.step
-	}
-	return 0
 }
 
 // answers tells whether a number the process had not drawn yet is the placeholder of the paste that waits.
 func (h *placeholderHolder) answers(n int) bool {
-	if h.count >= h.want || n <= h.base.Above {
-		return false
-	}
-	if h.step > 0 && n == h.step+1 && len(h.refused) == 0 && (h.count == 0 || h.step == h.last) {
-		return true
-	}
-	if h.base.named(n) {
+	if h.count >= h.want || h.base.old(n) {
 		return false
 	}
 	if h.count == 0 {
@@ -360,23 +331,13 @@ func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 	for _, n := range placeholderNumbers(placeholderPattern, text) {
 		drawn := p != nil && !p.noteDrawn(n)
 		counted := h != nil && !drawn && h.answers(n)
-		waited := h != nil && !drawn && h.count < h.want
-		if waited {
-			h.pane = p
-		}
 		if counted {
-			if h.step > 0 && n == h.step+1 {
-				h.step = n
-			}
 			h.last, h.count, h.numbers = n, h.count+1, append(h.numbers, n)
 		} else if h != nil && !drawn && !h.base.old(n) {
 			h.stray = true
-			if p != nil && waited {
+			if p != nil && h.count < h.want {
 				p.stray = n
 			}
-		}
-		if waited && !counted {
-			h.refused = append(h.refused, n)
 		}
 		if p == nil {
 			continue
@@ -454,7 +415,6 @@ func (w *inputWatch) placeholderBase(blockId string, numbers companion.ImageNumb
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
-	base.Step = p.step
 	for _, n := range append(from, p.counter, p.stray, p.carried) {
 		if n = p.chainFrom(n); !slices.Contains(base.From, n) && (n >= base.Above) {
 			base.From = append(base.From, n)
@@ -494,7 +454,7 @@ func (w *inputWatch) promptUnknown(blockId string) {
 
 // watchPlaceholders arms the count right before MoltenTerm pastes the first image's path.
 func (w *inputWatch) watchPlaceholders(blockId string, base PlaceholderBase) PasteWatch {
-	h := &placeholderHolder{base: base, last: base.Above, step: base.Step}
+	h := &placeholderHolder{base: base, last: base.Above}
 	w.lock.Lock()
 	w.holders[blockId] = h
 	w.lock.Unlock()
@@ -532,18 +492,9 @@ func (w *inputWatch) watchPlaceholders(blockId string, base PlaceholderBase) Pas
 		},
 		Release: func() {
 			once.Do(func() {
-				run, ok := w.runOf(blockId)
 				locked(func() {
-					if w.holders[blockId] != h {
-						return
-					}
-					delete(w.holders, blockId)
-					if !ok || !run.Running || h.want == 0 {
-						return
-					}
-					// Another run of the agent meanwhile counts its own way.
-					if p := w.paneLocked(blockId, run); h.pane == nil || h.pane == p {
-						p.step = h.nextStep()
+					if w.holders[blockId] == h {
+						delete(w.holders, blockId)
 					}
 				})
 			})

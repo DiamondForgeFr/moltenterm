@@ -598,9 +598,6 @@ type paneInput struct {
 	counter int
 	stray   int
 	carried int
-	// step: the only new number drawn while the last paste of MoltenTerm's waited, when it was refused, or taken only because it
-	// came next after such a one; 0 for none (PlaceholderBase.Step).
-	step int
 	// strOpen: the last chunk started a string of the terminal's and did not end it (stringTail); str its content so far, and
 	// strEsc: that chunk ended on the ESC of its ST. Until it ends, the prompt is not known.
 	strOpen bool
@@ -943,11 +940,11 @@ func writesText(data []byte) bool {
 }
 
 // anotherSession forgets which numbers were an older message's: they were another transcript's, and the process may count from 1
-// again, or go on. A compaction reports a start too, and changes nothing for long: its old numbers drawn again are a doubt that
-// its transcript settles, as after a resume. A doubt already there stays, since the prompt does.
+// again, or go on. A compaction reports no start (agenthook.sessionStart): the numbers known before it stay. Old numbers that a
+// resumed session draws again are a doubt that its transcript settles. A doubt already there stays, since the prompt does.
 func (p *paneInput) anotherSession(run molten.AgentRunInfo) {
 	p.carried = max(p.carried, p.imageMax, p.imagesHeld, p.counter)
-	p.sessionAt, p.imagesHeld, p.drawn, p.own, p.counter, p.stray, p.step = run.SessionStartAt, 0, nil, 0, 0, 0, 0
+	p.sessionAt, p.imagesHeld, p.drawn, p.own, p.counter, p.stray = run.SessionStartAt, 0, nil, 0, 0, 0
 }
 
 func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneInput {
