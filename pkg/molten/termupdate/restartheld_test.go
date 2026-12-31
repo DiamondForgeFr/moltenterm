@@ -40,11 +40,11 @@ func TestACarefulRestartReadsWhatCodexIsDoing(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		setup func(h *heldTerm)
-		// rest: what the transcript says alone.
+		// rest: what the transcript says alone; a turn that has just begun is unanswered.
 		rest string
 		code string
 	}{
-		{"its turn is open while the pane shows rest", func(h *heldTerm) { h.wronglyAtRest() }, companion.RestTurn, working},
+		{"its turn is open while the pane shows rest", func(h *heldTerm) { h.wronglyAtRest() }, companion.RestUnanswered, working},
 		{"its plan waits for an answer, its turn over", func(h *heldTerm) {
 			h.write("task_started", "turn-1")
 			h.write("item_completed", "turn-1")
@@ -58,12 +58,13 @@ func TestACarefulRestartReadsWhatCodexIsDoing(t *testing.T) {
 		{"it asks for a permission", func(h *heldTerm) {
 			h.write("task_started", "turn-1")
 			h.report(molten.AgentStateRequest{State: molten.AgentStateWaiting, TurnId: "turn-1"})
-		}, companion.RestTurn, waiting},
+		}, companion.RestUnanswered, waiting},
 		// Its hooks reported and told nothing of the turn; without the proof that the file is its own, the states know no more.
 		{"only its transcript shows the turn open", func(h *heldTerm) {
 			h.write("task_started", "turn-1")
+			h.f.run.HookedAt = h.run.HookedAt
 			h.u.env.InputHeld = func(string) string { return "" }
-		}, companion.RestTurn, unsettled},
+		}, companion.RestUnanswered, unsettled},
 	} {
 		h := makeHeldTerm(t)
 		tc.setup(h)
