@@ -116,6 +116,7 @@ type WshRouter struct {
 	backlogRoundLock     sync.Mutex                        // MOLTENTERM-PATCH (#2334): a round sends outside lock, rounds never overlap
 	backlogLogAt         map[backlogLogKey]backlogLogEntry // MOLTENTERM-PATCH (#2334, #2340): rate limit of the backlog's log lines
 	unregisteringLinks   map[baseds.LinkId]bool            // MOLTENTERM-PATCH (#2340): gone links whose unregister has started
+	linkEndFns           []func(baseds.LinkId)             // MOLTENTERM-PATCH (#3203): told of each unregistered link
 
 	controlRpc *WshRpc
 }
@@ -737,6 +738,7 @@ func (router *WshRouter) getRoutesForLink(linkId baseds.LinkId) []string {
 }
 
 func (router *WshRouter) UnregisterLink(linkId baseds.LinkId) {
+	defer router.linkEnded(linkId) // MOLTENTERM-PATCH (#3203): once the lock is released
 	routes := router.getRoutesForLink(linkId)
 	for _, routeId := range routes {
 		router.unbindRoute(linkId, routeId)

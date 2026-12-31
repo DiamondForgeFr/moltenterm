@@ -79,6 +79,9 @@ type PermissionAnswer struct {
 	// (#2474).
 	Wait   string `json:"wait,omitempty"`
 	WaitMs int64  `json:"waitms,omitempty"`
+	// Waiting: the agent's dialog is in the terminal while the request is held, so the hook tells the pane its agent waits
+	// before it awaits the answer (#3203).
+	Waiting bool `json:"waiting,omitempty"`
 }
 
 // PermissionWait is the hook's second call: it awaits the request opened under Id in its terminal.

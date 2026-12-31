@@ -5,20 +5,24 @@ package keepawake
 
 import (
 	"sync/atomic"
+	"time"
 )
 
-// A permission request in flight (FR-CONV-003, #3070): the agent runs its PermissionRequest hook before it draws its
-// dialog, so a request that reached wavesrv and was not decided there may be on the agent's screen, whatever the gate did
+// A permission request in flight (FR-CONV-003, #3070): one whose dialog may be on the agent's screen, whatever the gate did
 // with it. The conversation view types a message into the agent's terminal and presses Enter only while none is in flight,
-// so an Enter can never land on a "Yes" that appeared between the paste and the key.
+// so an Enter can never land on a "Yes" that appeared between the paste and the key. The dialog may be drawn once the
+// PermissionRequest hook gave no decision, or already while the hook waits, which Claude Code 2.1.358 does in every
+// permission mode (#3203): so a request counts from the hook's first call, and a held one is as much on the screen as one
+// that was handed back.
 //
 //   - A request is in flight from the hook's first call (permission, before any other check), not from the moment the gate
 //     holds it: a request the gate never held (no window, no budget, the deny list) is on the agent's screen all the same.
 //   - Each request is its own entry. Only a decision that went back to the hook (an allow or a deny: the agent draws no
-//     dialog for it) ends that very request, by the number it was given at the hook's first call. Every other way out hands
-//     the request to the agent's own prompt, and leaves the gate exactly when its dialog appears (the deadline passed,
-//     "Answer in the terminal", a newer request, the deny list, no budget), so the request stays in flight after it left
-//     the gate.
+//     dialog for it, or closes the one it drew) ends that very request, by the number it was given at the hook's first call.
+//     Every other way out leaves the request to the agent's own prompt (the deadline passed, "Answer in the terminal", a
+//     newer request, the deny list, no budget), so the request stays in flight after it left the gate.
+//   - A decision on a request held beside its dialog closes that dialog only once the agent read what the hook printed: the
+//     terminal counts as having one for dialogCloses more.
 //   - The hook gives no id of the tool call, so a request in flight cannot be matched with the call that ends it. Two
 //     requests are therefore two dialogs, ended one at a time and the oldest first:
 //     1. a person's answer typed in the terminal while the agent waited, confirmed by the main session's own hook
@@ -35,10 +39,16 @@ import (
 // flightMax bounds the requests followed for one terminal; more than that are followed as one that ends with the turn.
 const flightMax = 64
 
-// flightEntry is one request that may be on the agent's screen: its number, and when it came (Unix milliseconds).
+// dialogCloses is the time given to the agent to read the hook's answer and close the dialog it drew meanwhile.
+const dialogCloses = 3 * time.Second
+
+// flightEntry is one request that may be on the agent's screen: its number, and when it came (Unix milliseconds). frontAt:
+// since when it is the oldest, and so the dialog on the screen, when others came before it; what was typed earlier answered
+// those.
 type flightEntry struct {
-	seq int64
-	at  int64
+	seq     int64
+	at      int64
+	frontAt int64
 }
 
 // flight is what one terminal's requests that went to the agent's own prompt, or wait for the developer, leave behind.
@@ -53,6 +63,16 @@ type flight struct {
 	run RunRef
 	// answered: the run's count of confirmed answers (AgentRunInfo.Answered) that the requests already used.
 	answered int
+	// closingUntil: until when the dialog of a request decided beside it may still be on the screen (Unix milliseconds).
+	closingUntil int64
+}
+
+// keep sets the entries left, and notes when another one came to the front.
+func (f *flight) keep(entries []flightEntry, now int64) {
+	if len(entries) > 0 && len(f.entries) > 0 && entries[0].seq != f.entries[0].seq {
+		entries[0].frontAt = now
+	}
+	f.entries = entries
 }
 
 var activeGate atomic.Pointer[Gate]
@@ -142,24 +162,61 @@ func (g *Gate) DecideRequest(blockId string, seq int64) {
 	}
 	g.lock.Lock()
 	defer g.lock.Unlock()
-	f := g.flights[blockId]
-	if f == nil {
-		return
+	if f := g.flights[blockId]; f != nil {
+		g.decideLocked(f, seq)
+		g.dropEmptyFlightLocked(blockId, f)
 	}
+}
+
+func (g *Gate) decideLocked(f *flight, seq int64) bool {
 	for i, e := range f.entries {
-		if e.seq != seq {
-			continue
+		if e.seq == seq {
+			f.keep(append(f.entries[:i:i], f.entries[i+1:]...), g.env.Now().UnixMilli())
+			return true
 		}
-		f.entries = append(f.entries[:i:i], f.entries[i+1:]...)
-		break
 	}
-	g.dropEmptyFlightLocked(blockId, f)
+	return false
+}
+
+// decideBeside is DecideRequest for a request whose dialog is on the screen, which closes a moment later. It tells whether
+// the terminal has no other request left: the agent goes on.
+func (g *Gate) decideBeside(blockId string, seq int64) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	f := g.flights[blockId]
+	if f == nil || !g.decideLocked(f, seq) {
+		return false
+	}
+	f.closingUntil = g.env.Now().Add(dialogCloses).UnixMilli()
+	return len(f.entries) == 0 && !f.saturated
 }
 
 func (g *Gate) dropEmptyFlightLocked(blockId string, f *flight) {
-	if len(f.entries) == 0 && !f.saturated {
+	if !g.mayShowLocked(f) {
 		delete(g.flights, blockId)
 	}
+}
+
+// mayShowLocked tells whether a dialog of the flight may be on the agent's screen.
+func (g *Gate) mayShowLocked(f *flight) bool {
+	return len(f.entries) > 0 || f.saturated || g.env.Now().UnixMilli() < f.closingUntil
+}
+
+// frontOf tells of a request in flight whether it is the oldest, so the dialog on the screen, and since when; since is 0
+// when nothing of it is in flight any more. known is false when the terminal had more requests than are told apart.
+func (g *Gate) frontOf(blockId string, seq int64) (since int64, front bool, known bool) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	f := g.flights[blockId]
+	if f == nil {
+		return 0, false, true
+	}
+	for i, e := range f.entries {
+		if e.seq == seq {
+			return max(e.at, e.frontAt), i == 0, true
+		}
+	}
+	return 0, false, !f.saturated
 }
 
 // RequestInFlight tells whether a request of the terminal's agent may be on its screen: one began and was not decided, and
@@ -169,7 +226,7 @@ func (g *Gate) RequestInFlight(blockId string) bool {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	f := g.flights[blockId]
-	return f != nil && (len(f.entries) > 0 || f.saturated)
+	return f != nil && g.mayShowLocked(f)
 }
 
 // settleFlight ends the terminal's requests that what the agent did since ends (see the top of this file).
@@ -181,6 +238,7 @@ func (g *Gate) settleFlight(blockId string) {
 		return
 	}
 	signs := g.signsOf(blockId)
+	now := g.env.Now().UnixMilli()
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	f := g.flights[blockId]
@@ -202,7 +260,7 @@ func (g *Gate) settleFlight(blockId string) {
 				kept = append(kept, e)
 			}
 		}
-		f.entries = kept
+		f.keep(kept, now)
 		if signs.endedAt > f.lastAt {
 			f.saturated = false
 		}
@@ -213,7 +271,7 @@ func (g *Gate) settleFlight(blockId string) {
 	}
 	if pairs := signs.answered - f.answered; pairs > 0 {
 		f.answered = signs.answered
-		f.entries = f.entries[min(pairs, len(f.entries)):]
+		f.keep(f.entries[min(pairs, len(f.entries)):], now)
 	}
 	g.dropEmptyFlightLocked(blockId, f)
 }

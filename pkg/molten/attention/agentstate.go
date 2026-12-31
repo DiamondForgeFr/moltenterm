@@ -243,6 +243,8 @@ type agentRecord struct {
 	byHook, answered, answerPending   bool
 	answerChar, waitText              bool
 	answerCount                       int
+	// answerKeyAt: when a key that may answer a dialog was last typed (agentanswer.go, #3203).
+	answerKeyAt int64
 }
 
 type noticeMark struct {
@@ -577,6 +579,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	defer a.lock.Unlock()
 	a.typedLocked(blockId, now)
 	a.armCancelReadLocked(blockId, now, data)
+	a.noteAnswerKeyLocked(blockId, now, data)
 	if rec := a.records[blockId]; rec != nil && rec.running && rec.state == molten.AgentStateWaiting {
 		typedInWaitLocked(rec, data)
 	}
@@ -1332,7 +1335,7 @@ func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunI
 		SignedOut: rec.signedOut,
 		HookedAt:  rec.hookedAt, SessionStartAt: rec.sessionStartAt, StateByHook: rec.byHook, StateAnswered: rec.answered,
 		StartKnown: rec.source != sourceHook, Answered: rec.answerCount, EndedAt: rec.endedAt,
-		NotifiedAt: rec.notifiedAt,
+		NotifiedAt: rec.notifiedAt, AnswerKeyAt: rec.answerKeyAt,
 	}
 }
 

@@ -264,12 +264,13 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 		report.Pid = os.Getpid()
 	}
 	env := moltenLaunchIdentityEnv(append(os.Environ(), agentlaunch.LaunchedVarName+"="+adapter.Id()), adapter.Id(), getenv)
-	plan, dataDir, err := moltenLaunchPlanWithin(adapter, args, getenv, moltenAgentLaunchPlanTimeout, project)
+	plan, dataDir, err := moltenLaunchPlanWithin(adapter, real, args, getenv, moltenAgentLaunchPlanTimeout, project)
 	if err != nil {
 		report.StepAside, report.StepAsideText = err.Error(), uimsg.TextOf(err)
 		return report, args, env, ""
 	}
 	report.Added, report.Skipped, report.HoldsApprovals = plan.Added, plan.Skipped, plan.HoldsApprovals
+	report.ApprovalBudget = plan.ApprovalBudget
 	if plan.StepAside != "" {
 		report.StepAside, report.StepAsideText, report.Added = plan.StepAside, plan.StepAsideText, nil
 		return report, args, env, ""
@@ -329,7 +330,7 @@ type moltenPlanResult struct {
 
 // moltenLaunchPlanWithin plans within a time cap: settings on a stalled network folder must not hold the agent's
 // start, which then runs with nothing added.
-func moltenLaunchPlanWithin(adapter agentlaunch.LaunchAdapter, args []string, getenv func(string) string, timeout time.Duration, project agentlaunch.ProjectPlaces) (agentlaunch.LaunchPlan, string, error) {
+func moltenLaunchPlanWithin(adapter agentlaunch.LaunchAdapter, real string, args []string, getenv func(string) string, timeout time.Duration, project agentlaunch.ProjectPlaces) (agentlaunch.LaunchPlan, string, error) {
 	done := make(chan moltenPlanResult, 1)
 	go func() {
 		defer func() {
@@ -337,7 +338,7 @@ func moltenLaunchPlanWithin(adapter agentlaunch.LaunchAdapter, args []string, ge
 				done <- moltenPlanResult{err: fmt.Errorf("the integration could not be prepared: %v", r)}
 			}
 		}()
-		plan, dataDir, err := moltenLaunchPlan(adapter, args, getenv, project)
+		plan, dataDir, err := moltenLaunchPlan(adapter, real, args, getenv, project)
 		done <- moltenPlanResult{plan: plan, dataDir: dataDir, err: err}
 	}()
 	select {
@@ -350,7 +351,7 @@ func moltenLaunchPlanWithin(adapter agentlaunch.LaunchAdapter, args []string, ge
 
 // moltenLaunchPlan asks the adapter what to add to a run started now with these arguments in this folder. A project
 // that starts the run in its repository has the plan read the settings of that folder, where the agent will run.
-func moltenLaunchPlan(adapter agentlaunch.LaunchAdapter, args []string, getenv func(string) string, project agentlaunch.ProjectPlaces) (agentlaunch.LaunchPlan, string, error) {
+func moltenLaunchPlan(adapter agentlaunch.LaunchAdapter, real string, args []string, getenv func(string) string, project agentlaunch.ProjectPlaces) (agentlaunch.LaunchPlan, string, error) {
 	dataDir, err := moltenLaunchDataDir(getenv)
 	if err != nil {
 		return agentlaunch.LaunchPlan{}, "", fmt.Errorf("MoltenTerm's data folder was not found: %w", err)
@@ -362,6 +363,7 @@ func moltenLaunchPlan(adapter agentlaunch.LaunchAdapter, args []string, getenv f
 		Env:        molten.AgentEnv{Home: home, DataDir: dataDir, Getenv: getenv},
 		Cwd:        cwd,
 		BlockId:    getenv("WAVETERM_BLOCKID"),
+		RealPath:   real,
 		MoltenPath: agentlaunch.MoltenPath(dataDir),
 		Project:    project,
 	}

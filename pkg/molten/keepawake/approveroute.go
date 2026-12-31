@@ -53,8 +53,8 @@ func gitBranch(dir string) string {
 // request for the developer (gate.go); naming the tab and writing the log follow off that path. In this order: Brokk's
 // own session asks in his layer; a request the deny list keeps for the developer goes to the terminal, whatever
 // approves around it, and the companion shows why; a coffee, then a session the developer set to approve its own
-// requests, approve the rest; what is left is held for the companion when a window shows it (the answer then says so,
-// and the hook awaits it: Gate.Open, Gate.Wait), and otherwise asked in the agent's own prompt. Everything but Brokk's
+// requests, approve the rest; what is left is held for the developer, when a window shows the terminal or when the agent's
+// dialog stays there while its hook waits (the answer then says so, and the hook awaits it: Gate.Open, Gate.Wait), and otherwise asked in the agent's own prompt. Everything but Brokk's
 // own session's wait is done within the store's time, however long the hook may be willing to wait.
 func (s *service) permission(ctx context.Context, req PermissionRequest) PermissionAnswer {
 	if req.BlockId == "" || req.ToolName == "" || s.gate == nil {

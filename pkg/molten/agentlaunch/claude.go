@@ -480,6 +480,7 @@ func (claudeAdapter) Plan(ctx LaunchContext) (LaunchPlan, error) {
 	}
 	hooks := planClaudeHooks(managed, sources, isReviewSession(ctx), &plan)
 	ownSessionHookBudget(ctx, hooks)
+	heldHookBudget(ctx, hooks, &plan)
 	statusLine := planClaudeStatusLine(managed, sources, &plan)
 	readRule := planClaudePictures(ctx, managed, &plan)
 	hasSkill := func(name string) bool { return agenttoolkit.HasClaudeSkill(ctx.Env, ctx.Cwd, name) }
