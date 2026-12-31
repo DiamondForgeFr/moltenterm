@@ -475,6 +475,11 @@ button.mt-cdash-place-fact:focus-visible {
 .mt-cplace-sub {
     margin-top: 2px;
     color: var(--mt-text-2);
+    overflow-wrap: anywhere;
+}
+
+.mt-cplace-sub[data-warning] {
+    color: var(--mt-state-warning);
 }
 
 .mt-cplace-opens {

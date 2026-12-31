@@ -110,6 +110,11 @@ function DetailBody({ detail }: { detail: PlaceDetail }) {
                         </div>
                         <div className="mt-cplace-sub">{homePath(detail.path, getHomeDir())}</div>
                         {detail.missing ? <div className="mt-cplace-sub">{t("companion.place.folderGone")}</div> : null}
+                        {detail.outsideDir ? (
+                            <div className="mt-cplace-sub" data-warning="">
+                                {t("worktree.outside", { dir: homePath(detail.outsideDir, getHomeDir()) })}
+                            </div>
+                        ) : null}
                     </div>
                     <CopyPlace text={detail.path} label={t("companion.place.copyPath")} />
                 </div>
@@ -152,10 +157,12 @@ function DetailBody({ detail }: { detail: PlaceDetail }) {
 }
 
 // onEscape: the popover closes while the focus is on its button, which goes with it: the fact takes the focus back.
+// A click stays here: React bubbles it through the portal to the dashboard and the block, which it did not land on.
 export function PlaceTipBody({ detail, onEscape }: { detail: PlaceDetail; onEscape?: () => void }) {
     return (
         <div
             className="mt-cplace-tip"
+            onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
                 if (e.key === "Escape") {
                     onEscape?.();

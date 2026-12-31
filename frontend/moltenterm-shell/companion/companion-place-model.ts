@@ -15,7 +15,8 @@ export type PlaceKey = "project" | "worktree" | "branch" | "ci" | "pr";
 const PlaceKeys: string[] = ["project", "worktree", "branch", "ci", "pr"] satisfies PlaceKey[];
 
 export type PlaceDetail =
-    | { kind: "worktree"; path: string; missing: boolean }
+    // outsideDir: the folder the terminal went to, out of the worktree it is linked to; "" while it is in it.
+    | { kind: "worktree"; path: string; missing: boolean; outsideDir: string }
     | BranchDetail
     | { kind: "ci"; status: string; sha: string }
     | { kind: "pr"; number: number; title: string; draft: boolean };
@@ -85,12 +86,17 @@ export function placeFacts(parts: HeaderContextPart[], t: TFunction, tc: CountFn
             };
             const words: string[] = [];
             switch (fact.key) {
-                case "worktree":
+                case "worktree": {
+                    const outsideDir = part.marker?.outsideDir ?? "";
                     fact.wrong = part.marker?.kind === "missing";
                     fact.detail = part.marker?.path
-                        ? { kind: "worktree", path: part.marker.path, missing: fact.wrong }
+                        ? { kind: "worktree", path: part.marker.path, missing: fact.wrong, outsideDir }
                         : undefined;
+                    if (outsideDir) {
+                        words.push(t("worktree.outside", { dir: outsideDir }));
+                    }
                     break;
+                }
                 case "branch":
                     fact.ahead = part.ahead ?? 0;
                     fact.dirty = !!part.dirty;

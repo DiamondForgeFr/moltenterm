@@ -89,6 +89,9 @@ describe("treeMarker", () => {
         expect(m.outside).toBe(true);
         expect(m.branch).toBe("feature/42-x");
         expect(m.title).toContain("outside its worktree");
+        expect(m.outsideDir).toBe(mainState.dir);
+        const inside = { ...wtState, linked: { path: "/w/feat-42", inside: true } };
+        expect(treeMarker(inside, "/w/feat-42").outsideDir).toBe("");
     });
 
     it("falls back to missing worktree when it was removed outside", () => {
