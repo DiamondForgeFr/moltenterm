@@ -98,7 +98,9 @@ func TestTheGateLearnsThatASubagentIsOver(t *testing.T) {
 		{"another agent stopped", []string{leadTaskStop("a3169000000000s2", stopAt)}, 0},
 		{"TaskStop", []string{leadTaskStop(stoppedAgent, stopAt)}, stopMs},
 		{"killed", []string{leadNotice(stoppedAgent, "killed", "Agent was stopped", stopAt)}, stopMs},
-		{"interrupted with its lead's turn", []string{leadCallResult(stoppedAgent, true, stopAt)}, stopMs},
+		// Told to a busy lead long after that turn ended: the agent may have been given a new one and be asking since.
+		{"completed, told late", []string{leadNotice(stoppedAgent, "completed", "Agent completed", stopAt)}, 0},
+		{"interrupted with its lead's turn",[]string{leadCallResult(stoppedAgent, true, stopAt)}, stopMs},
 		{"interrupted before its current turn", []string{leadCallResult(stoppedAgent, true, now.Add(-4*time.Hour))}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
