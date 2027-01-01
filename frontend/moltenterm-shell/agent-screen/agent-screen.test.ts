@@ -42,6 +42,7 @@ describe("the agent's prompt", () => {
         const quoted = [Rule, "❯ ", Rule, "  a footer", ""];
         expect(read([...quoted, "  Settings", "❯ 1. Theme", "  2. Model"]).atPrompt).toBe(false);
         expect(read([...quoted, Rule, "  Settings", "  Theme"]).atPrompt).toBe(false);
+        expect(read([Rule, "❯ ", Rule, "  a footer", Rule, "  Settings"]).atPrompt).toBe(false);
         expect(read([...Past, Rule, ...Menu]).atPrompt).toBe(false);
         expect(read(["  Something else"]).atPrompt).toBe(false);
     });

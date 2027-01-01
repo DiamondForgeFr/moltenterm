@@ -191,8 +191,13 @@ func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 		if tc.between != nil {
 			between = func() { tc.between(f, w) }
 		}
-		if answer := seenPrompt(w, between); !answer.Open || !menuOf(w) {
-			t.Errorf("%s: the menu was ended (%+v)", name, answer)
+		// Whatever the prompt is said to hold: an empty one has a condition of its own, which would hide the others.
+		mark := w.promptSeen(PromptSeen{BlockId: "b1"}).Mark
+		between()
+		for _, empty := range []bool{false, true} {
+			if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: mark, Empty: empty}); !answer.Open || !menuOf(w) {
+				t.Errorf("%s: the menu was ended (%+v)", name, answer)
+			}
 		}
 	}
 }
