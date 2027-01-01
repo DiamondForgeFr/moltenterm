@@ -16,8 +16,8 @@ import {
     setUsageAttached,
     setUsageMinimal,
 } from "./companion-arrange-model";
-import { SettingsBody } from "./companion-block-settings";
 import { forgetBlockRequest, requestBlock } from "./companion-block-request";
+import { SettingsBody } from "./companion-block-settings";
 import { CompanionDashboard, CompanionDashboardProps } from "./companion-dashboard";
 import type { CompanionPrefs } from "./companion-files-model";
 import { CompanionUsageInfo, gaugesView } from "./companion-gauges-model";

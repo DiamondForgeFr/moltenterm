@@ -817,12 +817,7 @@ describe("the state of the agent (AC-3, AC-10)", () => {
     const agent = (extra: Partial<AgentStateInfo>): AgentStateInfo => ({ blockid: "b1", version: 1, ...extra });
     const strip = (info: AgentStateInfo, extra: { up?: boolean; step?: string } = {}) =>
         renderToStaticMarkup(
-            <LiveStrip
-                agent={info}
-                step={extra.step}
-                scrolledUp={extra.up === true}
-                onEnd={() => {}}
-            />
+            <LiveStrip agent={info} step={extra.step} scrolledUp={extra.up === true} onEnd={() => {}} />
         );
 
     it("says it works and for how long, waits for the developer, is idle, or is stopped", () => {

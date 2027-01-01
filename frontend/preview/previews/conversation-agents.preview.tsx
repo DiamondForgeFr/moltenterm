@@ -71,7 +71,10 @@ function conversation(subagents: CompanionSubagent[], atWork: boolean): Conversa
         }),
         item("text", {
             at: sec(2),
-            text: say("I'll start with how the total is computed.", "Je commence par voir comment le total est calculé."),
+            text: say(
+                "I'll start with how the total is computed.",
+                "Je commence par voir comment le total est calculé."
+            ),
         }),
         item("tool", {
             at: sec(4),
@@ -80,7 +83,10 @@ function conversation(subagents: CompanionSubagent[], atWork: boolean): Conversa
     ];
     if (atWork) {
         items.push(
-            item("tool", { at: sec(9), tool: { done: false, name: "Bash", family: "command", target: "npm test -- cart" } })
+            item("tool", {
+                at: sec(9),
+                tool: { done: false, name: "Bash", family: "command", target: "npm test -- cart" },
+            })
         );
     } else {
         items.push(

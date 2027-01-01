@@ -99,12 +99,9 @@ function SubAgent({
             </li>
         );
     }
-    const meta = [
-        sub?.kind,
-        row.config,
-        sub?.background ? t("companion.agents.background") : "",
-        age,
-    ].filter((s) => !!s);
+    const meta = [sub?.kind, row.config, sub?.background ? t("companion.agents.background") : "", age].filter(
+        (s) => !!s
+    );
     return (
         <li className="mt-cwork-end mt-cwork-sub-row" data-testid="companion-subagent" {...endAttrsOf(row, marks)}>
             <span className="mt-cwork-mark">

@@ -73,9 +73,8 @@ function field(shown: Shown, facts: Partial<ComposerFacts> = {}): string {
 
 // The element alone: its tag, and the words it shows.
 function element(html: string): { tag: string; words: string; marks: string[] } {
-    const [, before, after] = /(<button(?:(?!<button)[^>])*data-testid="composer-agents"[^>]*>)([\s\S]*?)<\/button>/.exec(
-        html
-    );
+    const [, before, after] =
+        /(<button(?:(?!<button)[^>])*data-testid="composer-agents"[^>]*>)([\s\S]*?)<\/button>/.exec(html);
     return {
         tag: before,
         words: after.replace(/<[^>]*>/g, "|").replace(/\|+/g, "|"),
@@ -188,6 +187,8 @@ describe("a narrow field (#3211)", () => {
     it("holds the words apart from the figure and the marks, so that they can go alone", () => {
         const html = field({ subs: [...agents(5), broken], asking: ["a0"] });
         expect(html).toContain('<span class="mt-composer-agents-word">Agents </span>5</span>');
-        expect(html).toMatch(/data-state="waiting"><[^>]*>(<[^>]*>)*<span class="mt-composer-agents-say">1 waits for you</);
+        expect(html).toMatch(
+            /data-state="waiting"><[^>]*>(<[^>]*>)*<span class="mt-composer-agents-say">1 waits for you</
+        );
     });
 });

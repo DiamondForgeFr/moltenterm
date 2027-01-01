@@ -486,4 +486,3 @@ describe("the names shared with wavesrv", () => {
         }
     });
 });
-

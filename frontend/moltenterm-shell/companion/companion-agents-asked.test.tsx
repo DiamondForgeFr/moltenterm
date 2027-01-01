@@ -71,7 +71,10 @@ const sub = (ticket: number, title: string, minutes: number, extra: Partial<Comp
     }) as CompanionSubagent;
 
 const Payment = sub(214, "Payment by card", 18);
-const Invoice = sub(209, "Tests of the invoice", 26, { waiting: true, jobs: [{ kind: "vitest", since: now - 4 * Min }] });
+const Invoice = sub(209, "Tests of the invoice", 26, {
+    waiting: true,
+    jobs: [{ kind: "vitest", since: now - 4 * Min }],
+});
 const Pickup = sub(217, "Delivery to a pick-up point", 12);
 const Rounding = sub(203, "Rounding of the prices", 30, { state: "failed", ended: now - 2 * Min });
 const Export = sub(198, "Export of the orders", 50, { state: "done", ended: now - 9 * Min });
@@ -210,7 +213,12 @@ describe("the block the message field asks for (#3211)", () => {
     const drawn = () => {
         const { props } = block.one("companion-agents");
         const inner = block.one((element) => element.type === AgentsBlockBody).props;
-        return { lit: props["data-lit"] != null, whole: props.uncapped, open: inner.seeFinished, see: inner.onSeeFinished };
+        return {
+            lit: props["data-lit"] != null,
+            whole: props.uncapped,
+            open: inner.seeFinished,
+            see: inner.onSeeFinished,
+        };
     };
 
     beforeEach(() => {
