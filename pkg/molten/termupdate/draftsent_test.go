@@ -182,6 +182,7 @@ func TestDraftSentDiffers(t *testing.T) {
 		{name: "other blanks", message: "secret\n\n  text", records: func(string) string { return " secret text\t" }},
 		{name: "letters encoded otherwise", message: "caf\u00e9 secret", records: func(string) string { return "cafe\u0301 sec\u200bret" }},
 		{name: "a long text shown by a mark", message: "secret text", records: func(string) string { return "[Pasted text #1 +40 lines]" }},
+		{name: "a long text cut by a mark", message: "secret text", records: func(string) string { return "sec[...Truncated text #1 +40 lines...]ext" }},
 		{name: "the agent worked", message: "secret text", records: less, before: (*draftTerm).works},
 		{name: "somebody typed there since", message: "secret text", records: less, since: func(f *draftTerm, _ *draftWindow) { f.types("a") }},
 		{name: "another message since", message: "secret text", records: less, since: func(f *draftTerm, w *draftWindow) { w.writes("more").sends() }},

@@ -306,11 +306,13 @@ func (u *Updater) isRecordOf(blockId string, sent sentMessage, recorded []compan
 	if run, ok := u.agentRun(blockId); !ok || run.Started != sent.started || u.promptKeys(blockId).Typed > sent.at {
 		return false
 	}
-	return !strings.Contains(recorded[0].Text, pastedTextMark) && !slices.Equal(wordsToProve(sent.written), wordsToProve(recorded[0].Text))
+	return !hidesText(recorded[0].Text) && !slices.Equal(wordsToProve(sent.written), wordsToProve(recorded[0].Text))
 }
 
-// pastedTextMark: what Claude Code shows for a long text, whose words are elsewhere.
-const pastedTextMark = "[Pasted text #"
+// hidesText: a mark stands in a record for words that are elsewhere, as Claude Code does with a long text.
+func hidesText(record string) bool {
+	return slices.ContainsFunc(promptMark.FindAllStringSubmatch(record, -1), func(m []string) bool { return m[1] != "Image" })
+}
 
 // wordsToProve are the words of a message but for what a reader cannot see: how its letters are encoded, the characters without a
 // shape, the blanks and the marks of its images.
