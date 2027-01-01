@@ -79,7 +79,8 @@ export const SharedGround = [
 export const GoReaders = {
     "cmd/wsh/cmd": ["UPSTREAM.md"],
     // ValidatePipeline("../..") reads the pipeline and the scripts, icon and files it names; agents_test the built-in mod.
-    "pkg/molten": [".molten/", "scripts/", "build/", "frontend/molten/builtin/"],
+    // TestEveryMoltenGoroutineRecovers reads the code of every package under it (#3235).
+    "pkg/molten": [".molten/", "scripts/", "build/", "frontend/molten/builtin/", "pkg/molten/"],
     // The compatibility matrix names tests and adapter code anywhere in the code (TestConformanceCoherence).
     "pkg/molten/agentcontinuity": ["cmd/", "pkg/", "frontend/", "emain/"],
     "pkg/molten/agenthook": ["cmd/molten/"],

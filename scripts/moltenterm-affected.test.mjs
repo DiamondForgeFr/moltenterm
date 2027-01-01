@@ -135,6 +135,11 @@ describe("Go selection", () => {
         ]);
     });
 
+    it("runs the guard of the goroutines when a package under pkg/molten changes (#3235)", () => {
+        const picked = selectGoReaders(["pkg/molten/termupdate/draftsent.go"], GoReaders).map((r) => r.dir);
+        expect(picked).toContain("pkg/molten");
+    });
+
     it("lists only folders that exist in GoReaders", () => {
         for (const dir of Object.keys(GoReaders)) {
             expect(fs.existsSync(path.join(RepoRoot, dir)), dir).toBe(true);
