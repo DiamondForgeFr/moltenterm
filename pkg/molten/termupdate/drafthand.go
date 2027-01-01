@@ -221,6 +221,11 @@ func (u *Updater) hand(ctx context.Context, blockId string, dir string, late boo
 	}
 	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgentOf(st.agent)) })
 	if u.promptHelper(blockId, st) != "" {
+		if run, ok := u.agentRun(blockId); !ok || !run.Running {
+			// Right after MoltenTerm's own start, the process is there before its run is known, and the run says whether it has the
+			// helper.
+			return handLater(InputReasonUnsettled)
+		}
 		return handed{arrived: true, behind: u.behindUnread(blockId, dir)}
 	}
 	if dir == DraftToField {
@@ -229,7 +234,7 @@ func (u *Updater) hand(ctx context.Context, blockId string, dir string, late boo
 		}
 		return handed{arrived: true}
 	}
-	answer, left := u.lay(ctx, blockId, st, func(s draftState) draftText { return s.Draft }, 0)
+	answer, left := u.lay(ctx, blockId, st, func(s draftState) draftText { return s.Draft }, true, 0)
 	switch {
 	case answer.Result != PromptWritten:
 		return handOf(answer, DraftBehindUnsent)
@@ -330,6 +335,7 @@ func (u *Updater) promptSeen(blockId string, answer PromptAnswer, promptFirst bo
 		ours := quiet && s.LookedAt >= u.drafts.since
 		s.promptIs(s.read(answer.Text, answer.Shell, ours, paths), answer.Text, !quiet, promptFirst, at)
 		s.Litter = litter
+		s.numbered(s.Prompt.Images)
 		if p.behind != DraftBehindUnsent {
 			p.behind = ""
 		}
@@ -405,8 +411,9 @@ func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellSta
 }
 
 // lay brings the prompt to hold target, which is told from the draft as it is at each round: what the prompt holds and nobody
-// knew of joins the draft first. PromptWritten: it does, but for the images of left.
-func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target func(s draftState) draftText, wait time.Duration) (answer PromptAnswer, left []DraftImage) {
+// knew of joins the draft first. PromptWritten: it does, but for the images of left. textFirst: somebody looks at the prompt, and
+// its images may take long (the session to read, a number that is not the expected one), so the text does not wait for them.
+func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target func(s draftState) draftText, textFirst bool, wait time.Duration) (answer PromptAnswer, left []DraftImage) {
 	// pasted: the images that were missing when MoltenTerm last pasted some. It goes on as long as the agent takes them, and
 	// tries once more when it takes none: a number too high to be told from an old one is known the next time (stray).
 	looked, pasted, stuck := false, 0, 0
@@ -432,7 +439,7 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 		switch {
 		case in.Shell && !strings.HasPrefix(want.Text, shellPrefix) && !(want.empty() && len(missing) == 0):
 			answer = u.leaveShell(ctx, blockId, st, s, wait)
-		case pastes:
+		case pastes && !(textFirst && pasted == 0 && stuck == 0 && !want.same(s.Prompt)):
 			pasted = len(missing)
 			u.pasteForDraft(ctx, blockId, st, missing)
 			continue
@@ -522,6 +529,7 @@ func (u *Updater) sawPasted(blockId string, numbers []int) {
 		for i := range min(len(s.Pasted), len(numbers)) {
 			s.Pasted[i].N = numbers[i]
 		}
+		s.numbered(s.Pasted)
 	})
 }
 

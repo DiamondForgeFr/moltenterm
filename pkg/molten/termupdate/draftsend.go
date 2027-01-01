@@ -137,7 +137,7 @@ func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState,
 	}
 	u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leaving(message) })
 	target := makeDraftText(m.text, message.Images)
-	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, typingWait)
+	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, false, typingWait)
 	if answer.Result != PromptWritten {
 		return nil, promptRefusal(st.adapter.Name(), answer)
 	}

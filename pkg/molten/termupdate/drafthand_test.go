@@ -309,6 +309,101 @@ func TestDraftAndARestartOfTheApp(t *testing.T) {
 	expectDraft(t, f, "restarted behind a question", "keep {a} that and this", "keep {a} that and this")
 }
 
+// restartAtRest is a restart while the agent rests and tells nothing any more: its process alone says that it runs, and only some
+// time after the start (known).
+func (f *draftTerm) restartAtRest() (known func()) {
+	rested, integration := f.run, f.u.env.Integration
+	f.run = molten.AgentRunInfo{}
+	f.u.env.Integration = func(blockId string) (molten.AgentIntegrationReport, bool) {
+		report, ok := integration(blockId)
+		return report, ok && f.run.Running
+	}
+	f.restartApp()
+	return func() {
+		f.run = molten.AgentRunInfo{Agent: rested.Agent, Running: true, State: molten.AgentStateIdle,
+			Started: rested.PidStartMs, StartKnown: true, Pid: rested.Pid, PidStartMs: rested.PidStartMs}
+	}
+}
+
+// arrival lets the worker go on as it does in the app, and tells how long after the switch the prompt showed the text, and the
+// worker was done, on the terminal's own clock.
+func (f *draftTerm) arrival(text string) (textAt time.Duration, doneAt time.Duration) {
+	start := f.fakeTerm.now
+	textAt = time.Hour
+	f.ticks = func() {
+		if strings.HasPrefix(f.holds(), text) {
+			textAt = min(textAt, f.fakeTerm.now.Sub(start))
+		}
+	}
+	defer func() { f.ticks = nil }()
+	for try := range 12 {
+		done, _, wait := f.u.handStep("b1", try)
+		if done {
+			return textAt, f.fakeTerm.now.Sub(start)
+		}
+		f.u.env.Sleep(wait)
+	}
+	return textAt, time.Hour
+}
+
+// The app restarts while the agent rests, and no event of the agent comes: the switch brings the text and its image as it does
+// before a restart. Images that were in the prompt and never sent took numbers that no message tells of.
+func TestDraftAfterARestartWithAnAgentAtRest(t *testing.T) {
+	f := makeDraftTerm(t, t.TempDir())
+	w := f.window("w1")
+	to := func(dir string) {
+		t.Helper()
+		w.syncs(dir)
+		if !f.settles() {
+			t.Fatalf("the draft did not go to the %s", dir)
+		}
+		w.syncs("")
+	}
+	old := strings.Repeat("an older line\n", 40) + "word"
+	for _, image := range []string{" {a}", " {b}", " {c}", " {d}", " {e}", ""} {
+		w.writes(old + image)
+		to(DraftToPrompt)
+		to(DraftToField)
+	}
+	w.writes("the new text {f}").syncs("")
+
+	known := f.restartAtRest()
+	w = f.window("w2")
+	w.syncs(DraftToField)
+	if f.step(0) {
+		t.Errorf("the hand-over ended before the agent's run was known")
+	}
+	if view := w.syncs(""); view.Behind == DraftBehindUnread {
+		t.Errorf("the window says that the prompt cannot be read in this session")
+	}
+	known()
+	if !f.settles() {
+		t.Fatalf("the prompt was not read after the restart")
+	}
+	w.syncs(DraftToPrompt)
+	if textAt, doneAt := f.arrival("the new text"); textAt > 2*time.Second || doneAt > 3*time.Second {
+		t.Errorf("the text came after %v and the draft after %v; the prompt holds %q", textAt, doneAt, f.holds())
+	}
+	expectDraft(t, f, "after the restart", "the new text {f}", "the new text {f}")
+	if view := w.syncs(DraftToField); view.Behind != "" || w.shows() != "the new text {f}" {
+		t.Errorf("the field shows %q, behind %q", w.shows(), view.Behind)
+	}
+}
+
+// The number of an image cannot be told from an older one for a while: the text does not wait for it.
+func TestDraftTextDoesNotWaitForItsImage(t *testing.T) {
+	f := makeDraftTerm(t, t.TempDir())
+	w := f.window("w1")
+	w.writes("an older text").syncs(DraftToPrompt)
+	f.settles()
+	w.writes("the new text {a}").syncs(DraftToPrompt)
+	f.highest += 20
+	if textAt, doneAt := f.arrival("the new text"); textAt > 2*time.Second || doneAt < placeholderWait {
+		t.Errorf("the text came after %v and the draft after %v", textAt, doneAt)
+	}
+	expectDraft(t, f, "with a number that is not the next one", "the new text {a}", "the new text {a}")
+}
+
 // The images the prompt held before a restart have numbers that no message and no output tells of: the next ones follow them.
 func TestDraftWithImagesFromBeforeARestart(t *testing.T) {
 	f := makeDraftTerm(t, t.TempDir())

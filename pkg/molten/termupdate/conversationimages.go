@@ -136,6 +136,11 @@ func (u *Updater) placeholderBase(ctx context.Context, blockId string, trace *se
 		return PlaceholderBase{}, err
 	}
 	base, known := u.env.Placeholders.Base(blockId, numbers, err == nil)
+	if run, _ := u.agentRun(blockId); known {
+		if s := u.drafts.state(blockId); s.Numbered >= base.Above && s.Agent == (draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}) && !slices.Contains(base.From, s.Numbered) {
+			base.From = append(base.From, s.Numbered)
+		}
+	}
 	trace.floor, trace.floored, trace.from = base.Above, true, base.From
 	if !known {
 		return PlaceholderBase{}, errNoImageBase

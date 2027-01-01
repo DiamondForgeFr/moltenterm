@@ -43,9 +43,11 @@ type draftState struct {
 	Pasted []DraftImage `json:"pasted,omitempty"`
 	// Out: the message that is leaving. It is in Draft no more, and comes back unless it is known to have left.
 	Out *draftText `json:"out,omitempty"`
-	// Agent: the process whose prompt Prompt, Next and Pasted are about.
-	Agent draftAgent `json:"agent"`
-	Dir   string     `json:"dir,omitempty"`
+	// Agent: the process whose prompt Prompt, Next and Pasted are about. Numbered: the highest number it is known to have given to
+	// an image. An image that was in the prompt and never sent is in no message, so after a restart nothing else tells of it.
+	Agent    draftAgent `json:"agent"`
+	Numbered int        `json:"numbered,omitempty"`
+	Dir      string     `json:"dir,omitempty"`
 }
 
 type draftAgent struct {
@@ -67,9 +69,15 @@ func (s *draftState) agentIs(agent draftAgent) {
 	if s.Agent == agent {
 		return
 	}
-	s.Agent = agent
+	s.Agent, s.Numbered = agent, 0
 	s.promptHolds(draftText{}, "", 0)
 	s.promptImagesAre(nil)
+}
+
+func (s *draftState) numbered(images []DraftImage) {
+	for _, image := range images {
+		s.Numbered = max(s.Numbered, image.N)
+	}
 }
 
 // promptImagesAre marks the images that only the prompt held, and holds no more.
