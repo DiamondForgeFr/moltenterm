@@ -79,6 +79,8 @@ const RuleChars = "─━▔▁";
 const CornerChars = "╭╮╰╯┌┐└┘";
 // The words of a footer are in the last lines of a screen.
 const FooterRows = 6;
+// A line that names the subject of a screen is cut in at most this many rows.
+const SubjectRows = 4;
 // The tallest prompt that is looked for: above it, a rule is something else's.
 const MaxPromptRows = 200;
 
@@ -90,6 +92,18 @@ function countOf(row: string, chars: string): number {
         }
     }
     return n;
+}
+
+function wordsOf(row: string): string {
+    return row
+        .replace(/^[\s│┃]+|[\s│┃]+$/g, "")
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+}
+
+// A narrow terminal cuts a sentence at any word: the rows of one are read together, and an empty row parts two.
+function joined(words: string[]): string {
+    return words.map((row) => (row === "" ? "\n" : `${row} `)).join("");
 }
 
 // A line across the terminal. A name may stand in it ("──── session ──"), which the agent writes in its prompt's.
@@ -181,12 +195,16 @@ export function readAgentScreen(
     }
     const prompt = promptEnd(rows, bottom, cols, profile.promptMarks);
     const footer: string[] = [];
-    for (let y = bottom - 1; y >= Math.max(first, prompt) && footer.length < FooterRows; y--) {
-        if (rows[y].trim() !== "") {
-            footer.push(rows[y].toLowerCase());
+    let said = 0;
+    for (let y = bottom - 1; y >= Math.max(first, prompt) && said < FooterRows; y--) {
+        const words = wordsOf(rows[y]);
+        footer.unshift(words);
+        if (words !== "") {
+            said++;
         }
     }
-    const says = (marks: string[]) => footer.some((line) => marks.some((mark) => line.includes(mark)));
+    const ending = joined(footer);
+    const says = (marks: string[]) => marks.some((mark) => ending.includes(mark));
     const asks = says(profile.askMarks);
     const found = screenTop(rows, first, bottom, cols);
     const top = found >= 0 ? found : first;
@@ -201,7 +219,7 @@ export function readAgentScreen(
         if (!isRule(rows[y], cols, true)) {
             columns = Math.max(columns, rows[y].trimEnd().length);
         }
-        const words = line.toLowerCase();
+        const words = joined(rows.slice(y, Math.min(bottom, y + SubjectRows)).map(wordsOf));
         subject ||= profile.subjects.find((s) => s.lines.some((start) => words.startsWith(start)))?.subject ?? "";
     }
     const kind = asks ? "asks" : prompt >= 0 ? "prompt" : "other";

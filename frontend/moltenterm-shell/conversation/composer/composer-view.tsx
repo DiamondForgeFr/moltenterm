@@ -583,6 +583,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             if (holder === document.activeElement) {
                 field.current?.focus();
             }
+            return true;
         });
     }, [cardShown, slot]);
     useEffect(() => {
@@ -811,6 +812,13 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             void model.attach.capturePageFromGesture();
         }
         if (chosen !== "none") {
+            return;
+        }
+        // The agent's menu is there and its screen not yet in the field's place: the developer's Escape is for it.
+        const escapes = e.key === "Escape" && !e.repeat && !e.nativeEvent.isComposing;
+        if (escapes && model.live.closeFromScreen()) {
+            e.preventDefault();
+            e.stopPropagation();
             return;
         }
         const el = e.currentTarget;

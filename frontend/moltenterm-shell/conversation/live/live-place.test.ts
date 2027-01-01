@@ -85,16 +85,28 @@ describe("the keyboard", () => {
         const keyboard = new KeyClock();
         keyboard.keyDown(900, "a");
         let given = 0;
-        whenRested(() => given++, clock, keyboard);
+        let ready = false;
+        const give = () => {
+            given += Number(ready);
+            return ready;
+        };
+        whenRested(give, clock, keyboard);
+        expect(given).toBe(0);
+        pass();
         expect(given).toBe(0);
         keyboard.keyDown(1200, "b");
         pass();
         expect(given).toBe(0);
+        // Rested, but what takes it is still covered: it is tried again.
+        pass();
+        expect(now).toBe(1200 + SettleMs);
+        expect(given).toBe(0);
+        ready = true;
         pass();
         expect(given).toBe(1);
-        expect(now).toBe(1200 + SettleMs);
+        expect(timer).toBeNull();
         keyboard.keyDown(now - 1, "c");
-        whenRested(() => given++, clock, keyboard)();
+        whenRested(give, clock, keyboard)();
         expect(timer).toBeNull();
         expect(given).toBe(1);
     });

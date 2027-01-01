@@ -4,7 +4,7 @@
 // What a terminal's rows say of its agent (FR-CONV-011, #3221), on invented screens drawn as the agent draws its own.
 
 import { describe, expect, it } from "vitest";
-import { agentScreenProfile, readAgentScreen } from "./agent-screen";
+import { agentScreenProfile, AgentScreenProfiles, readAgentScreen } from "./agent-screen";
 
 const Cols = 60;
 const Rows = 24;
@@ -63,6 +63,99 @@ describe("a screen that asks", () => {
         expect(read([Rule, "  Help", "  Esc to close"]).closes).toBe("close");
         expect(read([Rule, "  Help", "  Enter to confirm · Esc to exit"]).closes).toBe("exit");
         expect(read([Rule, "  Help", "  Enter to confirm"]).closes).toBe("");
+    });
+});
+
+// The rows Claude Code 2.1.358 drew for /model in a terminal of 61 columns, and the same screen narrower and wider.
+const RealModel: Record<number, string[]> = {
+    40: [
+        "  Select model",
+        "  Your pick is the default for new",
+        "  sessions. For other models, use",
+        "  --model.",
+        "",
+        "    1.  Default        Opus 5.6 · For",
+        "        (recommended)  complex work",
+        "  ❯ 5.  Haiku 5.5 ✔    Fastest for",
+        "                       quick answers",
+        "    ▸   More models",
+        "",
+        "  ◉ xHigh effort ←/→ to adjust",
+        "",
+        "  s to use this session only · enter",
+        "  to save · esc",
+        "  to cancel",
+    ],
+    61: [
+        "  Select model",
+        "  Your pick is the default for new sessions. For other",
+        "  models, use --model.",
+        "",
+        "    1.  Default (recommended)  Opus 5.6 · For complex work",
+        "                               and everyday tasks",
+        "    2.  Opus 5.6               For complex work and",
+        "                               everyday tasks",
+        "    3.  Fable 5.2              For your toughest challenges",
+        "    4.  Sonnet 5.6             Most efficient for simpler",
+        "                               tasks",
+        "  ❯ 5.  Haiku 5.5 ✔            Fastest for quick answers",
+        "    ▸   More models",
+        "",
+        "  ◉ xHigh effort ←/→ to adjust",
+        "",
+        "  s to use this session only · enter to save · esc to",
+        "  cancel",
+    ],
+    120: [
+        "  Select model",
+        "  Your pick is the default for new sessions. For other models, use --model.",
+        "",
+        "    1.  Default (recommended)  Opus 5.6 · For complex work and everyday tasks",
+        "  ❯ 5.  Haiku 5.5 ✔            Fastest for quick answers",
+        "    ▸   More models",
+        "",
+        "  ◉ xHigh effort ←/→ to adjust",
+        "",
+        "  s to use this session only · enter to save · esc to cancel",
+    ],
+};
+
+describe("a sentence cut by a narrow terminal", () => {
+    it.each(Object.keys(RealModel).map(Number))("is read whole in the model menu at %i columns", (cols) => {
+        const rows = [...Past, "─".repeat(cols), ...RealModel[cols]];
+        const screen = readAgentScreen([...rows, "", ""], cols, false, claude);
+        expect(screen).toMatchObject({ kind: "asks", top: 5, bottom: rows.length, topKnown: true, closes: "close" });
+        expect(rows[screen.choice]).toContain("❯ 5.");
+    });
+
+    // Every mark of every agent, cut between any two of its words.
+    const cuts = AgentScreenProfiles.flatMap((profile) =>
+        [...profile.askMarks, ...profile.closeMarks, ...profile.exitMarks].flatMap((mark) => {
+            const words = mark.split(" ");
+            return words.slice(1).map((_, i) => ({
+                profile,
+                mark,
+                rows: [`  x · ${words.slice(0, i + 1).join(" ")}`, `  ${words.slice(i + 1).join(" ")}`],
+            }));
+        })
+    );
+    it("is read whole wherever it is cut, for every mark", () => {
+        expect(cuts.length).toBeGreaterThan(10);
+        for (const { profile, mark, rows } of cuts) {
+            const screen = readAgentScreen([Rule, "  Help", "", ...rows], Cols, false, profile);
+            expect(screen.kind, mark).toBe("asks");
+            expect(screen.closes !== "", mark).toBe([...profile.closeMarks, ...profile.exitMarks].includes(mark));
+        }
+    });
+
+    it("is read whole for the subject of a screen, and in a box", () => {
+        expect(read([Rule, "  Select login", "  method:", "", "  Esc to cancel"]).subject).toBe("signin");
+        expect(read([Rule, "  Quick", "  safety", "  check", "", "  Enter to confirm"]).subject).toBe("trust");
+        expect(read(["│ Enter to │", "│ confirm  │"]).kind).toBe("asks");
+    });
+
+    it("is not made of two sentences that an empty row parts", () => {
+        expect(read([Rule, "  Press esc to", "", "  cancel"]).kind).toBe("other");
     });
 });
 

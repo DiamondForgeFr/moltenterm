@@ -562,6 +562,44 @@ describe("slash commands and menus", () => {
         expect(f.draft()).toBe("later");
     });
 
+    // The agent draws the menu before wavesrv answers (#3221).
+    it("tells the live screen of a command as soon as it leaves, until it is refused or its prompt is back", async () => {
+        const f = makeFixture();
+        const expected = () => globalStore.get(f.model.live.host.menu);
+        f.model.edit("a message");
+        f.model.sendFromField();
+        expect(expected()).toBe(false);
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.edit("/some-command");
+        f.model.sendFromField();
+        expect(expected()).toBe(true);
+        f.model.live.host.forgetMenu();
+        expect(expected()).toBe(true);
+        f.calls[1].answer({ ...sentAt(100500), kind: "slash" });
+        await flush();
+        expect(expected()).toBe(true);
+        f.model.live.host.forgetMenu();
+        expect(expected()).toBe(false);
+        f.model.edit("/model");
+        f.model.sendFromField();
+        f.calls[2].answer(refusal("menu"));
+        await flush();
+        expect(expected()).toBe(false);
+    });
+
+    it("sends nothing, and keeps the text, while the agent's screen is about to take the field's place", () => {
+        const f = makeFixture();
+        const holds = vi.spyOn(f.model.live, "holdsField").mockReturnValue(true);
+        f.model.edit("hello");
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(0);
+        expect(f.draft()).toBe("hello");
+        holds.mockReturnValue(false);
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+    });
+
     it("forgets a menu with the run that opened it", async () => {
         const f = makeFixture();
         f.model.edit("/model");

@@ -223,6 +223,62 @@ describe("the live screen leaves", () => {
     });
 });
 
+describe("a command sent from the field", () => {
+    it("opens what takes the prompt's place fast, even when it is known after the screen was drawn", () => {
+        for (const late of [false, true]) {
+            const t = make(Prompt);
+            t.model.start();
+            globalStore.set(t.menu, !late);
+            t.term.draw(Other);
+            t.clock.pass(1000 * Number(late));
+            globalStore.set(t.menu, true);
+            t.clock.pass(OpenAfterMs + 150);
+            expect(t.state()).toBe("open");
+        }
+    });
+});
+
+describe("the field, while the agent's screen is there and not yet in its place", () => {
+    it("is held for a screen that asks, or that a command opened, and for no other", () => {
+        const t = make(Prompt);
+        t.model.start();
+        expect(t.model.holdsField()).toBe(false);
+        t.term.set(Menu);
+        expect(t.model.holdsField()).toBe(true);
+        t.term.set(Other);
+        expect(t.model.holdsField()).toBe(false);
+        globalStore.set(t.menu, true);
+        expect(t.model.holdsField()).toBe(true);
+        t.term.set(Prompt);
+        expect(t.model.holdsField()).toBe(false);
+        t.term.set(Menu);
+        globalStore.set(t.asked, true);
+        expect(t.model.holdsField()).toBe(false);
+    });
+
+    it("gives the developer's Escape to the menu, once, where the close control would", () => {
+        const t = make(Prompt);
+        t.model.start();
+        expect(t.model.closeFromScreen()).toBe(false);
+        t.term.set(Menu);
+        expect(t.model.closeFromScreen()).toBe(true);
+        expect(t.model.closeFromScreen()).toBe(false);
+        expect(t.term.typed).toEqual(["\x1b"]);
+        for (const [rows, facts] of [
+            [Trust, {}],
+            [Menu, { working: true }],
+            [Menu, { waiting: true }],
+            [Other, {}],
+        ] as [string[], Partial<LiveFacts>][]) {
+            const other = make(Prompt, facts);
+            other.model.start();
+            other.term.set(rows);
+            expect(other.model.closeFromScreen()).toBe(false);
+            expect(other.term.typed).toEqual([]);
+        }
+    });
+});
+
 it("forgets a menu that never showed", () => {
     const t = make(Prompt);
     t.model.start();
