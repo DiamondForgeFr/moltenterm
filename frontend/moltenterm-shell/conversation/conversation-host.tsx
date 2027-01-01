@@ -10,6 +10,7 @@
 import { openLink } from "@/app/store/global";
 import { useCallback, useEffect, useMemo } from "react";
 import { useSharedAgent } from "../agent-state-reads";
+import { useBossVoice } from "../boss/boss-shown";
 import type { ImageLoader } from "../companion/companion-tips";
 import { ConversationComposer, useCardInSlot } from "./composer/composer";
 import { fillDraft, useDraftField, useSentCount } from "./conversation-draft";
@@ -48,6 +49,7 @@ export function ConversationHostView({
     const hasField = useDraftField(blockId);
     const sent = useSentCount(blockId);
     const asking = useCardInSlot(blockId);
+    const brokk = useBossVoice();
     const memory = useMemo(() => {
         const kept = keptOf(blockId);
         return kept == null ? undefined : { anchor: kept.anchor, sizes: kept.sizes, folds: kept.folds };
@@ -65,6 +67,7 @@ export function ConversationHostView({
                 onShowTerminal={onShowTerminal}
                 onLoadEarlier={onLoadEarlier}
                 requestReader={requestReader}
+                brokk={brokk}
                 loadImage={loadImage}
                 onStart={hasField ? onStart : undefined}
                 toEndSignal={sent}

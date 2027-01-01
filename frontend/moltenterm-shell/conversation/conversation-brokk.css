@@ -1,0 +1,46 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* A request told by Brokk (#2149), after its validated mockup: the entry of a request (conversation-request.css) with his
+   face in a column of its own, and a last line that holds where the request stands and what unfolds the rest. */
+
+.mt-conv-brokk {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 10px;
+}
+
+.mt-conv-req.mt-conv-brokk > * {
+    margin-left: 0;
+}
+
+.mt-conv-brokk-face {
+    margin-top: 1px;
+}
+
+.mt-conv-brokk-body {
+    min-width: 0;
+}
+
+/* The fold goes under the line, on the right, when the two no longer hold side by side. */
+.mt-conv-brokk-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0 12px;
+    margin-top: 4px;
+}
+
+.mt-conv-brokk-end .mt-conv-req-stand {
+    flex: 1 1 200px;
+    min-width: 0;
+    margin-top: 2px;
+}
+
+.mt-conv-brokk-end .mt-conv-req-stand > :first-child {
+    flex: none;
+}
+
+.mt-conv-brokk .mt-conv-req-detail {
+    margin-top: 10px;
+}

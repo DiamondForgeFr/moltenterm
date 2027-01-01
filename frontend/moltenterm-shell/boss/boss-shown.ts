@@ -7,7 +7,7 @@
 import { getSettingsKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
-import { bossSettingOn, BossShowSettingKey } from "./boss-name";
+import { bossName, BossNameSettingKey, bossSettingOn, BossShowSettingKey } from "./boss-name";
 
 function shownAtom() {
     return getSettingsKeyAtom(BossShowSettingKey as keyof SettingsType);
@@ -19,4 +19,10 @@ export function bossShown(): boolean {
 
 export function useBossShown(): boolean {
     return bossSettingOn(useAtomValue(shownAtom(), { store: globalStore }));
+}
+
+// The name MoltenTerm speaks under, as the developer gave it; "" while he is hidden.
+export function useBossVoice(): string {
+    const name = useAtomValue(getSettingsKeyAtom(BossNameSettingKey as keyof SettingsType), { store: globalStore });
+    return useBossShown() ? bossName(name) : "";
 }

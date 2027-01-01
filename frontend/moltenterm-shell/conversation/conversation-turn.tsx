@@ -11,6 +11,7 @@ import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
+import { BrokkMessage } from "./conversation-brokk";
 import { answerText } from "./conversation-copy";
 import { useConversationEnv } from "./conversation-env";
 import { MessageText } from "./conversation-images";
@@ -19,7 +20,7 @@ import { AgentText, CopyButton, CutNote } from "./conversation-parts";
 import { RequestEntry } from "./conversation-request";
 import { LiveTime, WorkView } from "./conversation-step";
 import { Block, hasChanges, plannedTurn, reusePlan, turnLines, TurnPlan } from "./conversation-steps";
-import { useRequestSaysWorking, useRequestsOf } from "./request-context";
+import { isBrokks, useRequestSaysWorking, useRequestsEnv, useRequestsOf } from "./request-context";
 
 function UserMessage({ item }: { item: ConvItem }) {
     const t = useT();
@@ -66,19 +67,40 @@ function ownWords(item: ConvItem, rest: string): ConvItem {
     };
 }
 
-// A message wavesrv says is a request is drawn as one (#3166); what the developer wrote after it, and any other message, is
-// their bubble.
-function MessageView({ item, open }: { item: ConvItem; open: boolean }) {
+// The turn holds something of the agent's after this message.
+function answeredAfter(turn: ConvTurn, item: ConvItem): boolean {
+    const place = turn.items.findIndex((one) => one.key === item.key);
+    return turn.items.slice(place + 1).some((one) => one.kind !== "user" && one.kind !== "queued");
+}
+
+// A message wavesrv says is a request is drawn as one (#3166), told by Brokk when MoltenTerm sent it (#2149); what the
+// developer wrote after it, and any other message, is their bubble.
+function MessageView({ item, turn, open }: { item: ConvItem; turn: ConvTurn; open: boolean }) {
     const found = useRequestsOf(item.key);
+    const { brokk, cutTurn } = useRequestsEnv();
     if (found == null || item.kind !== "user") {
         return <UserMessage item={item} />;
     }
     const rest = found.rest ?? "";
     return (
         <>
-            {found.requests.map((request) => (
-                <RequestEntry key={request.id} request={request} message={item.text} open={open} since={item.at} />
-            ))}
+            {found.requests.map((request) =>
+                isBrokks(request, brokk) ? (
+                    <BrokkMessage
+                        key={request.id}
+                        request={request}
+                        message={item.text}
+                        name={brokk}
+                        since={item.at}
+                        open={open}
+                        answered={answeredAfter(turn, item)}
+                        ended={turn.ended === true}
+                        cut={turn.interrupted === true || cutTurn === turn.key}
+                    />
+                ) : (
+                    <RequestEntry key={request.id} request={request} message={item.text} open={open} since={item.at} />
+                )
+            )}
             {rest !== "" || (item.images?.length ?? 0) > 0 ? <UserMessage item={ownWords(item, rest)} /> : null}
         </>
     );
@@ -117,10 +139,10 @@ function Note({ item }: { item: ConvItem }) {
     );
 }
 
-function BlockView({ block, open }: { block: Block; open: boolean }) {
+function BlockView({ block, turn, open }: { block: Block; turn: ConvTurn; open: boolean }) {
     switch (block.kind) {
         case "message":
-            return <MessageView item={block.item} open={open} />;
+            return <MessageView item={block.item} turn={turn} open={open} />;
         case "note":
             return <Note item={block.item} />;
         case "work":
@@ -222,7 +244,7 @@ export const TurnView = memo(function TurnView({
                     className="mt-conv-block"
                     data-kind={block.kind}
                 >
-                    <BlockView block={block} open={open} />
+                    <BlockView block={block} turn={turn} open={open} />
                 </div>
             ))}
             {plan.idle && !waits && !said ? (

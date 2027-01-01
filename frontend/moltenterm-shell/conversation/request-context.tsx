@@ -11,7 +11,8 @@ import { CompanionImage, ImageCache } from "../companion/companion-tips-model";
 import { serverText } from "../i18n/server-text";
 import { turnWaits } from "./conversation-live";
 import { ConversationState, ConvTurn, EarlierHeld, waitingQuestions } from "./conversation-model";
-import { ConvRequests, lastOwnWords, RequestReader, requestsByKey, RequestStand } from "./request-model";
+import { tellsItself } from "./request-brokk";
+import { ConvRequest, ConvRequests, lastOwnWords, RequestReader, requestsByKey, RequestStand } from "./request-model";
 
 const PictureDialog = lazy(() => import("./request-picture-dialog").then((m) => ({ default: m.PictureDialog })));
 
@@ -23,6 +24,11 @@ export type RequestsEnv = {
     stand: RequestStand;
     // When the developer last wrote to the agent themselves.
     ownWords: number;
+    // The name of the foreman who speaks for MoltenTerm (FR-BOSS-005, #2149). Without one, the developer hid him: its requests
+    // come from MoltenTerm.
+    brokk?: string;
+    // The turn the end of the session cut, by its key.
+    cutTurn?: string;
     // The whole request: null once it is no longer kept. Without it nothing can be unfolded but the raw text.
     whole?: RequestReader["whole"];
     // A picture of a request's comment, read once and kept for a while: null when it cannot be read.
@@ -45,13 +51,19 @@ export function useRequestsOf(key: string): ConvRequests {
 
 // The entry of a request of this turn already says the agent is on it, and since when: the turn does not say it again.
 export function useRequestSaysWorking(turn: ConvTurn): boolean {
-    const { byKey, stand } = useRequestsEnv();
+    const { byKey, stand, brokk } = useRequestsEnv();
     if (stand?.state !== "running") {
         return false;
     }
+    const silent = (request: ConvRequest) => isBrokks(request, brokk) && tellsItself(request);
     return (turn.items ?? []).some((item) =>
-        (byKey.get(item.key)?.requests ?? []).some((request) => request.outcome == null)
+        (byKey.get(item.key)?.requests ?? []).some((request) => request.outcome == null && !silent(request))
     );
+}
+
+// A request of MoltenTerm's own, which Brokk tells while he is shown.
+export function isBrokks(request: ConvRequest, brokk: string): boolean {
+    return request.from == null && !!brokk;
 }
 
 // What the agent's state says for the request it works on. The reason is a question it asked, else the words of its own
@@ -61,7 +73,9 @@ export function requestStand(state: ConversationState, agent: AgentStateInfo, as
     if (turnWaits(agent, asking)) {
         const question = waitingQuestions(state)[0];
         const notice = agent?.state === "waiting" && !asking ? serverText(agent.messagetext, agent.message) : "";
-        return { state: "waiting", reason: question ?? notice ?? "" };
+        const reason = question ?? notice ?? "";
+        const worded = question == null && agent?.messagetext?.code != null;
+        return worded ? { state: "waiting", reason, worded } : { state: "waiting", reason };
     }
     return agent?.state === "working" && !agent.background ? { state: "running" } : null;
 }
@@ -71,6 +85,7 @@ export function RequestsProvider({
     earlier,
     agent,
     asking,
+    brokk,
     reader,
     children,
 }: {
@@ -78,6 +93,7 @@ export function RequestsProvider({
     earlier: EarlierHeld;
     agent: AgentStateInfo;
     asking: boolean;
+    brokk?: string;
     reader?: RequestReader;
     children: React.ReactNode;
 }) {
@@ -87,18 +103,23 @@ export function RequestsProvider({
     const byKey = useMemo(() => requestsByKey(earlier.requests, state.requests), [earlier.requests, state.requests]);
     const now = requestStand(state, agent, asking);
     const reason = now?.state === "waiting" ? now.reason : "";
-    const stand = useMemo(() => now, [now?.state, reason]);
+    const worded = now?.state === "waiting" && now.worded === true;
+    const stand = useMemo(() => now, [now?.state, reason, worded]);
     const ownWords = useMemo(() => (byKey.size === 0 ? 0 : lastOwnWords(state.turns, byKey)), [state.turns, byKey]);
+    const last = state.turns[state.turns.length - 1];
+    const cutTurn = state.ended && last != null && !last.ended ? last.key : undefined;
     const env = useMemo<RequestsEnv>(
         () => ({
             byKey,
             stand,
             ownWords,
+            brokk,
+            cutTurn,
             whole: reader?.whole,
             picture: reader == null ? undefined : (id, n) => cache.load(`${id}|${n}`, () => reader.picture(id, n)),
             enlarge: setFull,
         }),
-        [byKey, stand, ownWords, reader, cache]
+        [byKey, stand, ownWords, brokk, cutTurn, reader, cache]
     );
     return (
         <RequestsContext.Provider value={env}>
