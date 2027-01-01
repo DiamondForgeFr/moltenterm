@@ -4,11 +4,17 @@
 package termupdate
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
+	"github.com/wavetermdev/waveterm/pkg/molten/convimage"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute/routetest"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
@@ -25,7 +31,8 @@ func TestRouteAnswersWindowsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := map[string]any{"blockid": "block-other", "action": "mode", "confirmed": true}
-	attachCommands := []string{ConversationImageStageCommand, ConversationImageDropCommand, ConversationFilesCommand, ConversationSlashCommand}
+	attachCommands := []string{ConversationImageStageCommand, ConversationImageDropCommand, ConversationFilesCommand, ConversationSlashCommand,
+		ConversationImageReadCommand, ConversationDraftCommand}
 	for _, command := range append([]string{ListCommand, CheckCommand, RunCommand, AgentInputInfoCommand, AgentInputCommand, AgentRestartCommand, ConversationSendCommand}, attachCommands...) {
 		routetest.MustRefuse(t, link, e.NonWindows(), command, req)
 	}
@@ -42,6 +49,51 @@ func TestRouteAnswersWindowsOnly(t *testing.T) {
 	if _, errStr := routetest.Ask(t, link, e.Window(), ListCommand, nil); errStr != "" {
 		t.Fatalf("the window's list: %s", errStr)
 	}
+}
+
+// #3197: a window reads and changes the draft of a terminal, and reads an image of it back.
+func TestRouteOfADraft(t *testing.T) {
+	e := routetest.Make(t)
+	s := &service{updater: MakeUpdater(Env{Now: time.Now}), images: convimage.MakeStore(t.TempDir())}
+	link, err := localroute.MakeLink(e.Router, s.route())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var png bytes.Buffer
+	if err := pngEncode(&png); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(command string, req any) map[string]any {
+		t.Helper()
+		answer, errStr := routetest.Ask(t, link, e.Window(), command, req)
+		if errStr != "" {
+			t.Fatalf("%s: %s", command, errStr)
+		}
+		data, _ := answer.(map[string]any)
+		return data
+	}
+	kept := s.images.Stage(routetest.TerminalBlock, png.Bytes())
+	image := ask(ConversationImageReadCommand, map[string]any{"blockid": routetest.TerminalBlock, "id": kept.Id})
+	if image["mime"] != "image/png" || image["data"] != base64.StdEncoding.EncodeToString(png.Bytes()) {
+		t.Errorf("the image came back as %v", image["mime"])
+	}
+	if gone := ask(ConversationImageReadCommand, map[string]any{"blockid": routetest.TerminalBlock, "id": "x"}); gone["data"] != nil {
+		t.Errorf("an image that is not there: %v", gone)
+	}
+	edit := map[string]any{"client": "w1", "seq": 1, "was": map[string]any{"text": ""},
+		"now": map[string]any{"text": "look " + imageMark, "images": []any{map[string]any{"id": kept.Id}}}}
+	view := ask(ConversationDraftCommand, map[string]any{"blockid": routetest.TerminalBlock, "edit": edit})
+	if images, _ := view["images"].([]any); view["text"] != "look "+imageMark || len(images) != 1 {
+		t.Errorf("the draft is %v", view)
+	}
+	_, errStr := routetest.Ask(t, link, e.Window(), ConversationDraftCommand, map[string]any{"blockid": routetest.TerminalBlock, "edit": "my secret words"})
+	if errStr == "" || strings.Contains(errStr, "secret") {
+		t.Errorf("a request that cannot be read: %q", errStr)
+	}
+}
+
+func pngEncode(b *bytes.Buffer) error {
+	return png.Encode(b, image.NewRGBA(image.Rect(0, 0, 3, 2)))
 }
 
 // #3197: only a local terminal's own programs answer a key pressed in it, and for that terminal alone, whichever they name.

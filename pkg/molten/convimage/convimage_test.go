@@ -417,6 +417,58 @@ func TestACopyIsDeletedWhenItIsDroppedAndAfterItTheTerminalCloses(t *testing.T) 
 	}
 }
 
+// #3197: an image that a terminal's draft names is there as long as the draft is, whoever drops it and however old it is.
+func TestACopyOfADraftIsKeptAsLongAsTheDraftNamesIt(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	named, other := s.Stage(testBlock, pngBytes(t)), s.Stage(testBlock, jpegBytes(t))
+	inDraft := true
+	s.KeepDrafts(func(blockId string, id string) bool { return inDraft && blockId == testBlock && id == named.Id })
+	s.Drop(testBlock, named.Id)
+	s.MarkSent(testBlock, []string{named.Id, other.Id})
+	staged := s.now()
+	s.now = func() time.Time { return staged.Add(SweepAge + time.Hour) }
+	if removed := s.Sweep(); removed != 1 {
+		t.Errorf("removed %d", removed)
+	}
+	if _, ok := s.PathOf(testBlock, named.Id); !ok {
+		t.Fatal("the image of the draft is gone")
+	}
+	inDraft = false
+	if s.Drop(testBlock, named.Id); s.Sweep() != 0 {
+		t.Error("the sweep found it after it was dropped")
+	}
+	if _, ok := s.PathOf(testBlock, named.Id); ok {
+		t.Error("the image outlived the draft")
+	}
+}
+
+func TestACopyIsReadBackForItsTerminalOnly(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	kept := s.Stage(testBlock, pngBytes(t))
+	if data, mime := s.Read(testBlock, kept.Id); !bytes.Equal(data, pngBytes(t)) || mime != "image/png" {
+		t.Errorf("read %d bytes of %q", len(data), mime)
+	}
+	for _, c := range []struct{ name, block, id string }{
+		{"another terminal", "11111111-2222-4333-8444-555555555555", kept.Id},
+		{"another image", testBlock, strings.Repeat("0", len(kept.Id))},
+		{"a path", testBlock, "../" + testBlock + "/" + kept.Id},
+		{"a folder", "..", kept.Id},
+	} {
+		if data, mime := s.Read(c.block, c.id); data != nil || mime != "" {
+			t.Errorf("%s: read %d bytes of %q", c.name, len(data), mime)
+		}
+	}
+	path, _ := s.PathOf(testBlock, kept.Id)
+	if err := os.WriteFile(path, []byte("no image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := s.Read(testBlock, kept.Id); data != nil {
+		t.Errorf("a file that is no image was read: %d bytes", len(data))
+	}
+}
+
 func TestTheSweepDeletesOnlyWhatIsOld(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
