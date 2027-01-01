@@ -51,25 +51,110 @@ func TestLeavesSandboxReadsTheOptionAsAnAgentCould(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &input); err != nil {
 			t.Fatal(err)
 		}
-		if got := LeavesSandbox(input); got != want {
-			t.Errorf("%s: %v", raw, got)
+		for _, provider := range []string{molten.AgentIdClaude, molten.AgentIdCodex} {
+			if provider == molten.AgentIdCodex && input["description"] != nil {
+				continue
+			}
+			if got := LeavesSandbox(provider, "Bash", input); got != want {
+				t.Errorf("%s: %s: %v", provider, raw, got)
+			}
 		}
 	}
-	if LeavesSandbox(nil) {
+	if LeavesSandbox(molten.AgentIdClaude, "Bash", nil) {
 		t.Error("no input leaves the sandbox")
+	}
+}
+
+// What Codex sends (codex-rs/core/src/tools/approvals.rs, 0.151.0 to 0.180.0), and what it could send.
+func TestSandboxOfReadsCodexsOwnWords(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ tool, raw, want string }{
+		{"Bash", `{"command":"go test ./..."}`, ""},
+		{"Bash", `{"command":"ls","description":null,"sandbox_permissions":null}`, ""},
+		{"Bash", `{"command":"ls","description":" "}`, ""},
+		{"Bash", `{"command":"ls","sandbox_permissions":"use_default"}`, ""},
+		{"Bash", `{"command":"ls","sandbox_permissions":"require_escalated"}`, SandboxOutside},
+		{"Bash", `{"command":"ls","description":"May I?","sandbox_permissions":"require_escalated"}`, SandboxOutside},
+		{"Bash", `{"command":"ls","sandboxPermissions":"require_escalated"}`, SandboxOutside},
+		{"Bash", `{"command":"ls","sandbox_permissions":"use_default","sandbox-permissions":"require_escalated"}`, SandboxOutside},
+		{"Bash", `{"command":"ls","sandbox_permissions":"with_additional_permissions"}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","sandbox_permissions":"USE_DEFAULT"}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","sandbox_permissions":""}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","sandbox_permissions":false}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","sandbox_permissions":["use_default"]}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","sandbox_permissions":{}}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","additional_permissions":{"network":{"enabled":true}}}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","additional_permissions":{}}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","description":"Do you want to allow it?"}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","description":"network-access https://example.test:443"}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","description":1}`, SandboxMaybe},
+		{"Bash", `{"command":"ls","description":"","Description":"Do you want to allow it?"}`, SandboxMaybe},
+		{"write_stdin", `{"session_id":1,"chars":"y\n","sandbox_permissions":"use_default","additional_permissions":null}`, ""},
+		{"write_stdin", `{"session_id":1,"chars":"y\n","sandbox_permissions":"require_escalated","additional_permissions":null}`, SandboxOutside},
+		{"write_stdin", `{"session_id":1,"chars":"y\n"}`, SandboxMaybe},
+		{"request_permissions", `{"reason":"to build","permissions":{}}`, SandboxMaybe},
+		{"apply_patch", `{"command":"*** Begin Patch"}`, ""},
+		{"mcp__shop__add", `{"description":"A cup"}`, ""},
+	} {
+		var input map[string]any
+		if err := json.Unmarshal([]byte(tc.raw), &input); err != nil {
+			t.Fatal(err)
+		}
+		if got := SandboxOf(molten.AgentIdCodex, tc.tool, input); got != tc.want {
+			t.Errorf("Codex, %s %s: %q, want %q", tc.tool, tc.raw, got, tc.want)
+		}
+		if got := SandboxOf(molten.AgentIdClaude, tc.tool, input); got != "" {
+			t.Errorf("Claude Code, %s %s: %q: the rule is Codex's alone", tc.tool, tc.raw, got)
+		}
+		for _, unknown := range []string{"", "gemini"} {
+			if SandboxOf(unknown, tc.tool, input) == "" {
+				t.Errorf("%q, %s %s: an agent MoltenTerm does not know asks", unknown, tc.tool, tc.raw)
+			}
+		}
+	}
+}
+
+// The agent is the one MoltenTerm recorded for the terminal. A request that names another one is nobody's.
+func TestProviderIsTheRecordedAgent(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		run, report, request, want string
+	}{
+		"the run's":                     {"codex", "claude", "codex", "codex"},
+		"the launcher's, with no run":   {"", "claude", "claude", "claude"},
+		"nothing recorded":              {"", "", "claude", ""},
+		"Codex started by Claude Code":  {"claude", "claude", "codex", ""},
+		"Claude Code started by Codex":  {"codex", "codex", "claude", ""},
+		"an agent whose hook is not it": {"gemini", "", "gemini", ""},
+		"a request that names no agent": {"claude", "claude", "", ""},
+	} {
+		g := makeGateService(t)
+		g.runs["block-1"] = molten.AgentRunInfo{BlockId: "block-1", Agent: tc.run, Running: true}
+		g.reports["block-1"] = molten.AgentIntegrationReport{BlockId: "block-1", Agent: tc.report}
+		if tc.run == "" {
+			delete(g.runs, "block-1")
+		}
+		if tc.report == "" {
+			delete(g.reports, "block-1")
+		}
+		req := hookRequest("ls")
+		req.Agent = tc.request
+		if got := g.s.providerOf(req); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
 	}
 }
 
 func TestDecidePermissionAsksForWhatLeavesTheSandbox(t *testing.T) {
 	t.Parallel()
 	for _, tool := range []string{"Bash", "PowerShell", "mcp__shop__run"} {
-		check := PermissionCheck{Tool: tool, Input: map[string]any{"command": "go test ./...", testSandboxOption: true}}
+		check := PermissionCheck{Provider: molten.AgentIdClaude, Tool: tool, Input: map[string]any{"command": "go test ./...", testSandboxOption: true}}
 		if answer, outcome, logged := DecidePermission(true, check); answer.Decision != "" || answer.Reason != reasonSandbox || outcome != ApprovalAsked || !logged {
 			t.Errorf("%s: %+v %s %v", tool, answer, outcome, logged)
 		}
 	}
 	// The deny list's own reason comes first: it keeps the request in the terminal.
-	check := PermissionCheck{Tool: "Bash", Input: map[string]any{"command": "git push --force origin main", testSandboxOption: true}}
+	check := PermissionCheck{Provider: molten.AgentIdClaude, Tool: "Bash", Input: map[string]any{"command": "git push --force origin main", testSandboxOption: true}}
 	if got := AskReason(check); got == reasonSandbox || got == "" {
 		t.Errorf("reason %q", got)
 	}
@@ -212,20 +297,63 @@ func TestAnOrdinaryRequestIsNeverMarkedAutomatic(t *testing.T) {
 	}
 }
 
-// Codex's hook has no option that says a command leaves its sandbox. Should a request of Codex carry Claude Code's, it asks too.
-func TestTheSandboxOptionAsksWhateverTheAgent(t *testing.T) {
+// Codex's modes approve what stays inside its sandbox and nothing else, and the window is told how much is known.
+func TestCodexsModesLeaveWhatLeavesItsSandbox(t *testing.T) {
 	t.Parallel()
-	g := makeCodexGateService(t)
-	g.hookRanInTheRun("block-1")
-	g.autonomous(gateSession, ModeAlways, "")
-	req := codexRequest("Bash", map[string]any{"command": "go test ./...", testSandboxOption: true})
-	if a := g.answerNow(req); a.Decision != "" {
-		t.Fatalf("answered %+v", a)
+	asks := map[string]struct {
+		tool    string
+		input   map[string]any
+		sandbox string
+	}{
+		"escalated":      {"Bash", map[string]any{"command": "go test ./...", "sandbox_permissions": "require_escalated"}, SandboxOutside},
+		"its reason":     {"Bash", map[string]any{"command": "go test ./...", "description": "May I run the tests?"}, SandboxMaybe},
+		"network access": {"Bash", map[string]any{"command": "curl example.test", "description": "network-access https://example.test:443"}, SandboxMaybe},
+		"input":          {"write_stdin", map[string]any{"session_id": 1.0, "chars": "y", "sandbox_permissions": "require_escalated"}, SandboxOutside},
+		"permissions":    {"request_permissions", map[string]any{"reason": "to build", "permissions": map[string]any{}}, SandboxMaybe},
+		"Claude's own":   {"Bash", map[string]any{"command": "go test ./...", testSandboxOption: true}, SandboxOutside},
 	}
-	if req.Agent != molten.AgentIdCodex {
-		t.Fatal("not a request of Codex")
+	for _, mode := range []string{"autonomous", "coffee"} {
+		for name, tc := range asks {
+			g := makeCodexGateService(t)
+			g.hookRanInTheRun("block-1")
+			if mode == "coffee" {
+				g.env.work.Workspaces["ws-a"] = true
+				if _, err := g.keeper.SetCoffee(context.Background(), "ws-a", true); err != nil {
+					t.Fatal(err)
+				}
+			} else if got := g.autonomous(gateSession, ModeAlways, ""); got.Status != ModeSet {
+				t.Fatalf("mode %+v", got)
+			}
+			if a := g.answerNow(codexRequest("Bash", map[string]any{"command": "go test ./..."})); a.Decision != PermissionAllow {
+				t.Fatalf("%s: an ordinary command: %+v", mode, a)
+			}
+			out, shown := g.held(codexRequest(tc.tool, tc.input))
+			if shown.Sandbox != tc.sandbox || !shown.Automatic {
+				t.Errorf("%s, %s: shown %+v", mode, name, shown)
+			}
+			g.click(shown.Id, GateDeny)
+			if a := recvAnswer(t, out); a.Decision != PermissionDeny {
+				t.Errorf("%s, %s: %+v", mode, name, a)
+			}
+		}
 	}
-	if a := g.answerNow(codexRequest("Bash", map[string]any{"command": "go test ./..."})); a.Decision != PermissionAllow {
-		t.Fatalf("the mode no longer approves Codex: %+v", a)
+}
+
+// A coffee approves nothing in a terminal whose agent MoltenTerm does not know, and says no more than it knows.
+func TestACoffeeAsksWhereTheAgentIsUnknown(t *testing.T) {
+	t.Parallel()
+	g := makeBesideService(t)
+	g.env.work.Workspaces["ws-a"] = true
+	if _, err := g.keeper.SetCoffee(context.Background(), "ws-a", true); err != nil {
+		t.Fatal(err)
+	}
+	nested := codexRequest("Bash", map[string]any{"command": "go test ./...", "sandbox_permissions": "require_escalated"})
+	if a := g.answerNow(nested); a.Decision != "" || a.Reason != reasonSandboxMaybe {
+		t.Errorf("Codex in Claude Code's terminal: %+v", a)
+	}
+	delete(g.runs, "block-1")
+	delete(g.reports, "block-1")
+	if a := g.answerNow(besideRequest("go test ./...")); a.Decision != "" || a.Reason != reasonSandboxMaybe {
+		t.Errorf("no agent recorded: %+v", a)
 	}
 }

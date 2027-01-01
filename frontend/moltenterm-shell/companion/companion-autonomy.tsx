@@ -42,6 +42,8 @@ const AnsweredAgents = new Set(["claude", "codex"]);
 export type HeroPermit = {
     // The agent's first name.
     name: string;
+    // The agent itself ("claude", "codex").
+    agent: string;
     // The session can be set to approve automatically; reason says why not, worded.
     available: boolean;
     reason: string;
@@ -85,7 +87,16 @@ export function usePermitControl(target: string, view: CompanionView, name: stri
     if (!known) {
         return null;
     }
-    return { name: name || t("companion.permit.agentPlain"), available, reason: reasonText, autonomy, now, onChoose };
+    const agent = view.agent;
+    return {
+        name: name || t("companion.permit.agentPlain"),
+        agent,
+        available,
+        reason: reasonText,
+        autonomy,
+        now,
+        onChoose,
+    };
 }
 
 // What went wrong with a choice, worded; "" when it went through.
@@ -314,7 +325,10 @@ export function PermissionsMenu({
                     <span className="mt-perm-sub">{t("companion.permit.menu.alwaysSub", { name: permit.name })}</span>
                 </span>
             </button>
-            <p className="mt-perm-foot">{t("companion.permit.menu.foot")}</p>
+            {/* Codex does not say of every command that it leaves its sandbox (pkg/molten/keepawake/sandbox.go). */}
+            <p className="mt-perm-foot" data-testid="companion-permit-foot">
+                {t(permit.agent === "claude" ? "companion.permit.menu.foot" : "companion.permit.menu.footCodex")}
+            </p>
             {off && permit.reason ? (
                 <p className="mt-perm-foot" data-testid="companion-permit-unavailable">
                     {permit.reason}

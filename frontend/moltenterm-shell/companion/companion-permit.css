@@ -105,10 +105,11 @@
     min-width: 0;
 }
 
-/* An unknown option, whole: ten lines of 16 px, then it scrolls, as the command does. */
+/* An unknown option or the agent's words, whole: ten lines of 16 px and half of the next, which says there is more, then it
+   scrolls, as the command does. */
 .mt-perm-fact code {
     display: block;
-    max-height: 160px;
+    max-height: 168px;
     margin-top: 2px;
     overflow: auto;
     color: var(--mt-text-1);

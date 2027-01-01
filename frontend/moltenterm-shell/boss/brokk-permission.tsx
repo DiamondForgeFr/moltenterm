@@ -10,9 +10,11 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { copyText } from "../conversation/conversation-copy";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { BrokkSession } from "./brokk-session";
 import {
     AgentQuestion,
@@ -57,6 +59,12 @@ export function BrokkPermissionCard({
 }) {
     const t = useT();
     const [sending, setSending] = useState(false);
+    const noteId = useId();
+    const outside = ask.sandbox === "outside";
+    const title =
+        outside && ask.kind === "command"
+            ? t("companion.permit.line.commandOutside", { name })
+            : t(`boss.panel.talk.permission.kind.${ask.kind}`, { name });
     const answer = async (decision: PermitDecision) => {
         if (sending) {
             return;
@@ -71,18 +79,44 @@ export function BrokkPermissionCard({
     return (
         <div
             role="group"
-            aria-label={t(`boss.panel.talk.permission.kind.${ask.kind}`, { name })}
+            aria-label={title}
             data-testid="brokk-permission"
             data-kind={ask.kind}
             className="flex flex-col gap-1.5 border-l-[3px] border-[color-mix(in_srgb,var(--mt-action)_55%,transparent)] py-1 pl-3 text-12"
         >
-            <span className="text-secondary">{t(`boss.panel.talk.permission.kind.${ask.kind}`, { name })}</span>
+            <span className="text-secondary">{title}</span>
             <code
                 data-testid="brokk-permission-subject"
                 className="block max-h-24 overflow-auto rounded-4 bg-sink/20 px-1.5 py-1 font-mono text-11 break-all whitespace-pre-wrap text-primary"
             >
-                {ask.subject}
+                {copyText(ask.subject).text}
             </code>
+            {outside || ask.words ? (
+                <div id={noteId} className="flex flex-col gap-1.5">
+                    {outside ? (
+                        <Callout
+                            tone="warning"
+                            plain
+                            flat
+                            className="py-0.5 pl-3 text-12 text-primary"
+                            data-testid="brokk-permission-outside"
+                        >
+                            {t("companion.permit.outside")}
+                        </Callout>
+                    ) : null}
+                    {ask.words ? (
+                        <div className="text-secondary" data-testid="brokk-permission-words">
+                            {t("companion.permit.words")}
+                            <code
+                                tabIndex={0}
+                                className="block max-h-26 overflow-auto font-mono text-11 break-all whitespace-pre-wrap text-primary"
+                            >
+                                {copyText(ask.words).text}
+                            </code>
+                        </div>
+                    ) : null}
+                </div>
+            ) : null}
             <span className="inline-flex flex-wrap justify-end gap-1.5">
                 {permitChoices(ask).map((decision) => (
                     <MoltenButton
@@ -91,6 +125,7 @@ export function BrokkPermissionCard({
                         variant={decision === "allow" ? "primary" : "secondary"}
                         size="sm"
                         disabled={sending}
+                        aria-describedby={decision === "allow" && (outside || ask.words) ? noteId : undefined}
                         data-testid={`brokk-permission-${decision}`}
                         onClick={() => void answer(decision)}
                     >

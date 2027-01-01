@@ -102,6 +102,8 @@ var gitValueOptions = map[string]bool{"-C": true, "-c": true, "--git-dir": true,
 type PermissionCheck struct {
 	Tool  string
 	Input map[string]any
+	// Provider: the agent MoltenTerm recorded for the terminal (PermissionRequest.Provider).
+	Provider string
 	// Cwd: the session's folder; Home: the user's; TempDirs: folders whose content is scratch.
 	Cwd      string
 	Home     string
@@ -216,6 +218,8 @@ func DenyReasonText(reason string) *uimsg.Text {
 		return uimsg.Make("keepawake.deny.keychain")
 	case reason == reasonSandbox:
 		return uimsg.Make("keepawake.deny.sandbox")
+	case reason == reasonSandboxMaybe:
+		return uimsg.Make("keepawake.deny.sandboxmaybe")
 	case strings.HasPrefix(reason, reasonRemove):
 		return uimsg.Make("keepawake.deny.remove", "detail", strings.TrimPrefix(reason, reasonRemove))
 	case strings.HasPrefix(reason, reasonForcePush):

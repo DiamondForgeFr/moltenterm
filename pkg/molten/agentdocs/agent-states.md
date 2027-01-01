@@ -307,8 +307,13 @@ The launcher also gives Codex the coffee approvals' `PermissionRequest` hook, fo
 trusted in `/hooks` the same way as the state hooks. Until then the coffee bud lists the session as still asking.
 Once trusted, while the workspace's coffee is on, Codex's approval requests (shell commands, `apply_patch`, MCP
 tools) get the same answer as Claude Code's, the deny list included (for `apply_patch`, the files it deletes or
-touches); with the coffee off, Codex asks you as usual. Codex's hook does not tell MoltenTerm that a command asks to
-leave Codex's sandbox, so such a command gets the same answer as any other. MoltenTerm writes nothing in `~/.codex` and
+touches); with the coffee off, Codex asks you as usual. A request that leaves Codex's sandbox is never approved for you,
+by a coffee or by the autonomous mode, as far as Codex says so: a command it runs outside its sandbox
+(`sandbox_permissions`, from Codex 0.179.0), a command it gives a reason for (its model is asked for one only then, in
+every version), a network access, input for a terminal that runs outside the sandbox, and a request for more permissions.
+Codex does not say it of everything: a command without a reason that leaves the sandbox before 0.179.0, or that asks for
+additional permissions, a program a running command starts, and a patch retried outside the sandbox get the same answer
+as any other. MoltenTerm writes nothing in `~/.codex` and
 never passes `--dangerously-bypass-hook-trust`. Your own `-c hooks...`, your own
  `PermissionRequest` hooks in a `config.toml`,
 hooks turned off (`[features] hooks = false`) or managed hooks only leave it out. Codex's own app-level approvals

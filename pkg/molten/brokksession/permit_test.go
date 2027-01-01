@@ -54,7 +54,7 @@ func (f *fakePermits) broker() *PermitBroker {
 
 func bashRequest(command string) keepawake.PermissionRequest {
 	return keepawake.PermissionRequest{
-		BlockId: "brokk-1", FromBlock: true, Agent: "claude", ToolName: "Bash", Cwd: testOwnFolder,
+		BlockId: "brokk-1", FromBlock: true, Agent: "claude", Provider: "claude", ToolName: "Bash", Cwd: testOwnFolder,
 		ToolInput: map[string]any{"command": command, "description": "synthetic"},
 	}
 }
@@ -308,6 +308,87 @@ func TestAutoApproveNeverLeavesTheSandbox(t *testing.T) {
 	}
 	if got := b.AutoApproved(0); len(got) != 1 {
 		t.Fatalf("approved without asking: %+v", got)
+	}
+}
+
+func codexBash(input map[string]any) keepawake.PermissionRequest {
+	req := bashRequest("npm test")
+	req.Agent, req.Provider, req.ToolInput = "codex", "codex", input
+	return req
+}
+
+// #3205: what Codex says of its own sandbox, and a terminal whose agent MoltenTerm does not know, in his session too.
+func TestAutoApproveReadsTheSandboxOfTheRecordedAgent(t *testing.T) {
+	t.Parallel()
+	b := (&fakePermits{auto: true}).broker()
+	if answer, _ := b.Ask(context.Background(), codexBash(map[string]any{"command": "npm test"})); answer.Decision != keepawake.PermissionAllow {
+		t.Fatalf("an ordinary command of Codex: %+v", answer)
+	}
+	unknown := bashRequest("npm test")
+	unknown.Provider = ""
+	for name, tc := range map[string]struct {
+		req     keepawake.PermissionRequest
+		sandbox string
+		words   string
+	}{
+		"escalated":      {codexBash(map[string]any{"command": "npm test", "sandbox_permissions": "require_escalated", "description": "Needs Docker"}), keepawake.SandboxOutside, "Needs Docker"},
+		"its reason":     {codexBash(map[string]any{"command": "npm test", "description": "Needs Docker"}), keepawake.SandboxMaybe, "Needs Docker"},
+		"network access": {codexBash(map[string]any{"command": "npm test", "description": "network-access https://example.test:443"}), keepawake.SandboxMaybe, "network-access https://example.test:443"},
+		"unknown agent":  {unknown, keepawake.SandboxMaybe, ""},
+	} {
+		tc.req.Suggestions = []any{map[string]any{"type": "addRules"}}
+		done, p := ask(t, b, context.Background(), tc.req)
+		if p == nil {
+			t.Fatalf("%s: approved without asking", name)
+		}
+		if p.Sandbox != tc.sandbox || p.Words != tc.words || p.Always {
+			t.Errorf("%s: shown %+v", name, p)
+		}
+		b.Answer(PermitRequest{Id: p.Id, BlockId: "brokk-1", Decision: PermitDeny})
+		waitAsked(t, done)
+	}
+	// What the card could not say is left to his terminal's own prompt.
+	for name, input := range map[string]map[string]any{
+		"more permissions": {"command": "npm test", "sandbox_permissions": "with_additional_permissions", "additional_permissions": map[string]any{"network": true}},
+		"a strange value":  {"command": "npm test", "sandbox_permissions": 1.0, "description": "Needs Docker"},
+		"a strange reason": {"command": "npm test", "description": []any{"Needs Docker"}},
+	} {
+		if answer, handled := b.Ask(context.Background(), codexBash(input)); !handled || answer.Decision != "" {
+			t.Errorf("%s: %+v %v", name, answer, handled)
+		}
+	}
+}
+
+// #3205: no "always" for what leaves the sandbox: it is not offered, it is refused, and no rule of the agent's goes back.
+func TestNothingThatLeavesTheSandboxIsAllowedForAlways(t *testing.T) {
+	t.Parallel()
+	rule := map[string]any{"type": "addRules", "behavior": "allow"}
+	b := (&fakePermits{}).broker()
+	outside := bashRequest("npm test")
+	outside.ToolInput["dangerouslyDisableSandbox"] = true
+	for name, req := range map[string]keepawake.PermissionRequest{
+		"Claude Code": outside,
+		"Codex":       codexBash(map[string]any{"command": "npm test", "sandbox_permissions": "require_escalated"}),
+	} {
+		req.Suggestions = []any{rule}
+		done, p := ask(t, b, context.Background(), req)
+		if p == nil || p.Always {
+			t.Fatalf("%s: kept %+v", name, p)
+		}
+		b.lock.Lock()
+		kept := b.pending[p.Id].suggestions
+		b.pending[p.Id].ask.Always = true
+		b.lock.Unlock()
+		if kept != nil {
+			t.Errorf("%s: the agent's rule is kept: %+v", name, kept)
+		}
+		if got := b.Answer(PermitRequest{Id: p.Id, BlockId: "brokk-1", Decision: PermitAlways}); got.Status != PermitInvalid {
+			t.Fatalf("%s: always: %+v", name, got)
+		}
+		b.Answer(PermitRequest{Id: p.Id, BlockId: "brokk-1", Decision: PermitAllow})
+		if got := waitAsked(t, done); got.answer.Decision != keepawake.PermissionAllow || got.answer.Updated != nil {
+			t.Fatalf("%s: the hook got %+v", name, got)
+		}
 	}
 }
 

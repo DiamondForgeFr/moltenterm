@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/keepawake"
 )
@@ -111,6 +112,11 @@ type PermissionAsk struct {
 	Subject string `json:"subject"`
 	Always  bool   `json:"always,omitempty"`
 	At      int64  `json:"at"`
+	// Sandbox: what the request says of his agent's sandbox (keepawake.SandboxOf), "" when it stays inside. Otherwise it is
+	// the developer's to allow each time: never by itself, never for always (#3205).
+	Sandbox string `json:"sandbox,omitempty"`
+	// Words: the reason his agent gives for a command (Codex's justification), as it wrote it.
+	Words string `json:"words,omitempty"`
 	// Questions: what a question asks (PermitKindQuestion), each with its choices.
 	Questions []AgentQuestion `json:"questions,omitempty"`
 	// Cwd: where his agent runs it, for the guard (permitguard.go); not shown.
@@ -250,16 +256,20 @@ func (b *PermitBroker) Ask(ctx context.Context, req keepawake.PermissionRequest)
 		return keepawake.PermissionAnswer{}, true
 	}
 	ask.Id, ask.BlockId, ask.At = b.env.NewId(), req.BlockId, b.env.Now().UnixMilli()
-	// A question is the developer's to answer, and so is a command that leaves the agent's sandbox (#3205): boss:autoapprove
-	// never answers them.
-	autoApprovable := ask.Kind != PermitKindQuestion && !keepawake.LeavesSandbox(req.ToolInput)
+	// A question is the developer's to answer, and so is what leaves the agent's sandbox (#3205): boss:autoapprove never
+	// answers them, and no rule of the agent's own is kept to answer the next one.
+	autoApprovable := ask.Kind != PermitKindQuestion && ask.Sandbox == ""
+	suggestions := req.Suggestions
+	if ask.Sandbox != "" {
+		suggestions = nil
+	}
 	if autoApprovable && b.env.AutoApprove != nil && b.env.AutoApprove() && (b.env.Guard == nil || b.env.Guard(ask) == "") {
 		// Nothing runs unseen: an approval that could not be written down asks instead.
 		if b.noteAuto(ask) {
 			return keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow}, true
 		}
 	}
-	p := b.add(ask, req.Suggestions, req.ToolInput)
+	p := b.add(ask, suggestions, req.ToolInput)
 	b.notify()
 	defer b.notify()
 	defer b.remove(p)
@@ -354,7 +364,7 @@ func (b *PermitBroker) answer(req PermitRequest) PermitResult {
 		return PermitResult{Status: PermitGone}
 	}
 	question := p.ask.Kind == PermitKindQuestion
-	if req.Decision == PermitAlways && (!p.ask.Always || question) {
+	if req.Decision == PermitAlways && (!p.ask.Always || question || p.ask.Sandbox != "") {
 		return PermitResult{Status: PermitInvalid}
 	}
 	if question && req.Decision == PermitAllow {
@@ -427,7 +437,10 @@ func (b *PermitBroker) AutoApproved(after int64) []AutoApproval {
 // MapPermission reads a request in plain terms: false when MoltenTerm cannot be sure what it asks. Claude Code's tools
 // by their names and fields; Codex sends the same input for its shell tool.
 func MapPermission(req keepawake.PermissionRequest) (PermissionAsk, bool) {
-	ask := PermissionAsk{Agent: req.Agent, Tool: req.ToolName, Always: len(req.Suggestions) > 0, Cwd: req.Cwd}
+	sandbox := keepawake.SandboxOf(req.Provider, req.ToolName, req.ToolInput)
+	ask := PermissionAsk{
+		Agent: req.Agent, Tool: req.ToolName, Always: len(req.Suggestions) > 0 && sandbox == "", Cwd: req.Cwd, Sandbox: sandbox,
+	}
 	field := func(name string) (string, bool) {
 		v, ok := req.ToolInput[name].(string)
 		v = strings.TrimSpace(v)
@@ -457,6 +470,11 @@ func MapPermission(req keepawake.PermissionRequest) (PermissionAsk, bool) {
 	}
 	switch req.ToolName {
 	case "Bash", "shell", "local_shell", "exec_command":
+		words, whole := codexWords(req, sandbox)
+		if !whole {
+			return PermissionAsk{}, false
+		}
+		ask.Words = words
 		if command, ok := field("command"); ok {
 			return set(PermitKindCommand, command)
 		}
@@ -552,6 +570,28 @@ func MapPermission(req keepawake.PermissionRequest) (PermissionAsk, bool) {
 		}
 	}
 	return PermissionAsk{}, false
+}
+
+// codexWords is the reason Codex gives for a command, "" when it gives none and for any other agent: Claude Code's description
+// comes with every command and is not one. whole is false when the card, which has the command and the reason alone, would
+// leave out something the request asks of the sandbox: his terminal's own prompt then asks.
+func codexWords(req keepawake.PermissionRequest, sandbox string) (words string, whole bool) {
+	if req.Agent != molten.AgentIdCodex || sandbox == "" {
+		return "", true
+	}
+	for name, value := range req.ToolInput {
+		if name == "command" || value == nil {
+			continue
+		}
+		if text, isText := value.(string); name == "description" && isText && len(text) <= maxPermitSubject {
+			words = strings.TrimSpace(text)
+			continue
+		}
+		if sandbox != keepawake.SandboxOutside || name == "description" {
+			return "", false
+		}
+	}
+	return words, true
 }
 
 var patchFileLine = regexp.MustCompile(`(?m)^\*\*\* (Add|Update|Delete) File: (.+)$`)

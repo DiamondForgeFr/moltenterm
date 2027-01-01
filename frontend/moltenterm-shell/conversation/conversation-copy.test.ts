@@ -28,6 +28,10 @@ describe("copying text", () => {
         expect(copyText("report\u202Efdp.exe")).toEqual({ text: "report<U+202E>fdp.exe", hidden: 1 });
         expect(copyText("a\u200Bb\u200Dc\u00ADd\uFEFF").text).toBe("a<U+200B>b<U+200D>c<U+00AD>d<U+FEFF>");
         expect(copyText("a\u2066b\u2069").hidden).toBe(2);
+        expect(copyText("a\u3164b\u115F\u{E0041}\r\u001B\u0085c").text).toBe(
+            "a<U+3164>b<U+115F><U+E0041><U+000D><U+001B><U+0085>c"
+        );
+        expect(copyText("a\tb\nc")).toEqual({ text: "a\tb\nc", hidden: 0 });
     });
 
     it("keeps the joiner of an emoji sequence, which is part of the emoji", () => {

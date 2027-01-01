@@ -172,7 +172,7 @@ func (f *gateFixture) setMoved(blockId string, moved bool) {
 
 func holdRequest(blockId string, command string) PermissionRequest {
 	return PermissionRequest{
-		BlockId: blockId, Agent: "claude", SessionId: "11111111-2222-3333-4444-555555555555", Cwd: "/work/app",
+		BlockId: blockId, Agent: "claude", Provider: "claude", SessionId: "11111111-2222-3333-4444-555555555555", Cwd: "/work/app",
 		ToolName: "Bash", ToolInput: map[string]any{"command": command}, FromBlock: true,
 	}
 }

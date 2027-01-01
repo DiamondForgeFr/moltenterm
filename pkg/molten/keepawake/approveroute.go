@@ -89,6 +89,7 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	// The hook ran, so the agent runs it: Codex only does once the developer trusted it. Only for the run that is in the
 	// terminal and only for its own hook: the hook of another run, or of one it started, tells nothing of this one.
 	s.noteHookRun(req)
+	req.Provider = s.providerOf(req)
 	// Brokk's own session asks the developer in his layer, and is never approved by a coffee (#2257).
 	if asker := getOwnSessionAsker(); asker != nil {
 		ownCtx, cancelOwn := context.WithTimeout(ctx, permissionTimeout(req))
@@ -106,10 +107,10 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	}
 	home, _ := os.UserHomeDir()
 	check := PermissionCheck{
-		Tool: req.ToolName, Input: req.ToolInput, Cwd: req.Cwd, Home: home, TempDirs: tempDirs(), Branch: gitBranch,
+		Tool: req.ToolName, Input: req.ToolInput, Provider: req.Provider, Cwd: req.Cwd, Home: home, TempDirs: tempDirs(), Branch: gitBranch,
 	}
 	ask := AskReason(check)
-	outside := ask == reasonSandbox
+	outside := ask == reasonSandbox || ask == reasonSandboxMaybe
 	deny := ask
 	if outside {
 		deny = ""

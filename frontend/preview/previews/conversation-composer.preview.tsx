@@ -832,7 +832,57 @@ const frames: Frame[] = [
                     run_in_background: true,
                     network_scope: "all",
                 },
+                sandbox: "outside",
                 automatic: true,
+            }),
+    },
+    {
+        // #3205: Codex says it itself, or only gives its reason.
+        name: "permission-codex-escalated",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow docker compose up?",
+        request: (b) =>
+            permissionOf(b, {
+                agent: "codex",
+                toolinput: {
+                    command: "docker compose up --build demo-shop",
+                    sandbox_permissions: "require_escalated",
+                    description: "Do you want to let me start the shop's containers?",
+                },
+                sandbox: "outside",
+            }),
+    },
+    {
+        name: "permission-codex-network",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow npm install?",
+        request: (b) =>
+            permissionOf(b, {
+                agent: "codex",
+                toolinput: { command: "npm install", description: "network-access https://registry.example.test:443" },
+                sandbox: "maybe",
+                automatic: true,
+            }),
+    },
+    {
+        name: "permission-option-long",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow npm test?",
+        request: (b) =>
+            permissionOf(b, {
+                agent: "codex",
+                toolinput: {
+                    command: "npm test -- cart",
+                    description: Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the reason`).join("\n"),
+                    network_scope: Array.from(
+                        { length: 30 },
+                        (_, i) => `host-${i + 1}.example.test, an allowed address`
+                    ),
+                },
+                sandbox: "maybe",
             }),
     },
     {

@@ -55,6 +55,27 @@ func gateAgent(agent string) bool {
 	return agent == molten.AgentIdClaude || agent == molten.AgentIdCodex
 }
 
+// providerOf is the agent MoltenTerm recorded for a request's terminal: the run it follows, else the launcher's report. "" when
+// it recorded none whose hook it answers, or when the request says it comes from another one (an agent the terminal's own
+// started, or a run that replaced it a moment ago): which agent asks is then not known, and nothing is taken for granted.
+func (s *service) providerOf(req PermissionRequest) string {
+	recorded := ""
+	if s.agentRun != nil {
+		if run, ok := s.agentRun(req.BlockId); ok {
+			recorded = run.Agent
+		}
+	}
+	if recorded == "" && s.integration != nil {
+		if report, ok := s.integration(req.BlockId); ok {
+			recorded = report.Agent
+		}
+	}
+	if !gateAgent(recorded) || recorded != req.Agent {
+		return ""
+	}
+	return recorded
+}
+
 // hold keeps a request for the companion when a window shows its terminal's companion and the run's hook has the budget
 // to wait; otherwise the agent's own prompt answers at once, as it always did. The answer only says the request is held,
 // for how long: the hook awaits it with a second call (PermissionWaitCommand), so that a request that is not held never

@@ -1,6 +1,7 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { KeepAwakeApproval, KeepAwakeState } from "../keepawake-model";
 import type { CompanionView } from "./companion-model";
@@ -25,6 +26,7 @@ import {
     permitFacts,
     permitKind,
     PermitRequest,
+    PermitSandbox,
     PermitState,
     requestOfBlock,
     requestText,
@@ -281,39 +283,70 @@ describe("the session's autonomous mode", () => {
 });
 
 describe("what a command's options change (#3205)", () => {
-    const facts = (toolinput: Record<string, unknown>, tool = "Bash") =>
-        permitFacts({ id: "r", blockid: "b", tool, toolinput, at: 1, state: "held" } as PermitRequest);
+    const facts = (toolinput: Record<string, unknown>, tool = "Bash", over: Partial<PermitRequest> = {}) =>
+        permitFacts({ id: "r", blockid: "b", agent: "claude", tool, toolinput, at: 1, state: "held", ...over });
+    const nothing = { outside: false, maybe: false, words: "", background: false, unknown: [] };
 
-    it("reads the sandbox option as wavesrv does: anything but false asks (must match sandbox_test.go)", () => {
-        for (const value of [true, "true", "false", "", 1, 0, [], {}]) {
-            expect(facts({ command: "ls", dangerouslyDisableSandbox: value }).outside, JSON.stringify(value)).toBe(
-                true
-            );
+    it("says of the sandbox what wavesrv read, never what the window makes of the input", () => {
+        const input = { command: "ls", dangerouslyDisableSandbox: true };
+        expect(facts(input, "Bash", { sandbox: "outside" })).toEqual({ ...nothing, outside: true });
+        expect(facts(input, "Bash", { sandbox: "maybe" })).toEqual({ ...nothing, maybe: true });
+        expect(facts(input)).toEqual(nothing);
+        expect(facts({ query: "x" }, "mcp__shop__run", { sandbox: "outside" }).outside).toBe(true);
+        const go = readFileSync(new URL("../../../pkg/molten/keepawake/sandbox.go", import.meta.url), "utf8");
+        const verdicts: Record<PermitSandbox, string> = { outside: "SandboxOutside", maybe: "SandboxMaybe" };
+        for (const [value, name] of Object.entries(verdicts)) {
+            expect(go).toContain(`${name} = "${value}"`);
         }
-        for (const value of [false, null, undefined]) {
-            expect(facts({ command: "ls", dangerouslyDisableSandbox: value })).toEqual({
-                outside: false,
-                background: false,
-                unknown: [],
-            });
-        }
-        for (const name of [
-            "DangerouslyDisableSandbox",
-            "dangerously_disable_sandbox",
-            "dangerouslyDisable<U+200B>Sandbox",
-        ]) {
-            expect(facts({ command: "ls", [name]: true }).outside, name).toBe(true);
-        }
-        expect(facts({ command: "echo dangerouslyDisableSandbox" }).outside).toBe(false);
-        expect(facts({ query: "x", dangerouslyDisableSandbox: true }, "mcp__shop__run").outside).toBe(true);
     });
 
     it("keeps a known option's strange value as it is", () => {
-        expect(facts({ command: "ls", dangerouslyDisableSandbox: "no", run_in_background: 1 })).toEqual({
+        expect(
+            facts({
+                command: "ls",
+                dangerouslyDisableSandbox: "no",
+                run_in_background: 1,
+                timeout: "120000",
+                description: ["run", "it"],
+            }).unknown
+        ).toEqual([
+            'dangerouslyDisableSandbox: "no"',
+            "run_in_background: 1",
+            'timeout: "120000"',
+            'description: ["run","it"]',
+        ]);
+        expect(facts({ command: "ls", timeout: 1000, description: "List" })).toEqual(nothing);
+        expect(facts({ command: "ls", timeout: null, description: null })).toEqual(nothing);
+    });
+
+    it("says the reason Codex gives in its own words, and lists what its card has no words for", () => {
+        const codex = (input: Record<string, unknown>, sandbox?: PermitSandbox, tool = "Bash") =>
+            facts({ command: "ls", ...input }, tool, { agent: "codex", sandbox });
+        expect(codex({ description: " May I? ", sandbox_permissions: "require_escalated" }, "outside")).toEqual({
+            ...nothing,
             outside: true,
-            background: false,
-            unknown: ['dangerouslyDisableSandbox: "no"', "run_in_background: 1"],
+            words: "May I?",
         });
+        expect(codex({ description: "network-access https://example.test:443" }, "maybe")).toEqual({
+            ...nothing,
+            maybe: true,
+            words: "network-access https://example.test:443",
+        });
+        expect(codex({ sandbox_permissions: "use_default" })).toEqual(nothing);
+        expect(
+            codex(
+                { sandbox_permissions: "with_additional_permissions", additional_permissions: { network: true } },
+                "maybe"
+            )
+        ).toEqual({
+            ...nothing,
+            maybe: true,
+            unknown: ['sandbox_permissions: "with_additional_permissions"', 'additional_permissions: {"network":true}'],
+        });
+        expect(codex({ description: ["x"] }, "maybe").unknown).toEqual(['description: ["x"]']);
+        expect(facts({ command: "ls", sandbox_permissions: "require_escalated" }).unknown).toEqual([
+            'sandbox_permissions: "require_escalated"',
+        ]);
     });
 
     it("never drops an option, and a name cannot read as another one", () => {
