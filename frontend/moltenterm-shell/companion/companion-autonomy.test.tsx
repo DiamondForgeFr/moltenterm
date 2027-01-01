@@ -104,7 +104,7 @@ describe("the Permissions menu (#2474)", () => {
         }
         expect(html).toContain("Always approve automatically");
         expect(html).toContain("For this Flore session");
-        expect(html).toContain("Sensitive commands (force push, deletion…) always ask.");
+        expect(html).toContain("Sensitive commands (force push, deletion, outside the sandbox…) always ask.");
         expect(html).toContain('aria-labelledby="title"');
     });
 
@@ -191,7 +191,9 @@ describe("the Permissions menu (#2474)", () => {
             expect(html).toContain("Jusqu&#x27;à ce soir");
             expect(html).toContain("Toujours valider automatiquement");
             expect(html).toContain("Pour cette session de Flore");
-            expect(html).toContain("Les commandes sensibles (poussée forcée, suppression…) demandent toujours.");
+            expect(html).toContain(
+                "Les commandes sensibles (poussée forcée, suppression, hors du bac à sable…) demandent toujours."
+            );
             expect(html).toContain('data-tip="Jusqu&#x27;à 22:00"');
             const tool = renderToStaticMarkup(<PermissionsTool permit={permit()} />);
             expect(tool).toContain("Autorisations : me demander");
