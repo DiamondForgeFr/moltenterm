@@ -16,7 +16,7 @@
 // their marks in the text, in a message on its way, and once the agent left or shares its name. There is no backend: the agents,
 // the gate's request, the messages on their way and the invented images, files and commands are set by hand, and nothing is
 // typed anywhere.
-// ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
+// ?frame=<name>[,<name>] shows these frames alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
 // narrow one) and ?height=N the height.
 
 import { globalStore } from "@/app/store/jotaiStore";
@@ -30,7 +30,7 @@ import { measureAgentLabel } from "../../moltenterm-shell/conversation/composer/
 import type { MentionAgent, MentionAgents } from "../../moltenterm-shell/conversation/composer/composer-agents";
 import { crew, person } from "../../moltenterm-shell/conversation/composer/composer-agents-fixture";
 import type { AttachDeps, DraftImage, PickerState } from "../../moltenterm-shell/conversation/composer/composer-attach";
-import { markOf } from "../../moltenterm-shell/conversation/composer/composer-marks";
+import { ImageSlot, markOf } from "../../moltenterm-shell/conversation/composer/composer-marks";
 import {
     ComposerDeps,
     ComposerModel,
@@ -38,6 +38,7 @@ import {
     PendingMessage,
 } from "../../moltenterm-shell/conversation/composer/composer-model";
 import { composerOf, factsOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
+import type { SharedView } from "../../moltenterm-shell/conversation/composer/shared-draft";
 import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
 import {
     ConvAsked,
@@ -68,7 +69,7 @@ const same = (text: string) => say(text, text);
 
 const Width = Number(query.get("width")) || 760;
 const Height = Number(query.get("height")) || 560;
-const Only = query.get("frame");
+const Only = query.get("frame")?.split(",");
 
 // The frames start a minute ago, so the clocks of what is still going on read seconds, as they would at work.
 const T0 = Date.now() - 60_000;
@@ -621,6 +622,8 @@ type Frame = {
     pageable?: boolean;
     pool?: ConvTurn[];
     setup?: (model: ComposerModel, run: string) => void;
+    // The draft of the terminal, as wavesrv gives it (#3197).
+    draft?: SharedView;
 };
 
 // Where the developer stands in the questions of the request the frame holds: the step is set as the card would have left it,
@@ -691,6 +694,39 @@ const frames: Frame[] = [
                 typed: false,
                 pasted: false,
             });
+        },
+    },
+    // The one draft of the terminal (#3197): what does not follow, and why; what a message left behind; an image pasted in the
+    // agent's terminal, which has no picture here.
+    { name: "draft-unread", state: atRest, draft: { text: "", rev: 1, behind: "unread" } },
+    { name: "draft-waiting", state: atRest, draft: { text: shortFollowUp, rev: 1, behind: "waiting" } },
+    { name: "draft-unsent", state: atRest, draft: { text: shortFollowUp, rev: 1, behind: "unsent" } },
+    {
+        name: "draft-brought",
+        state: atRest,
+        draft: { text: followUp, rev: 1 },
+        setup: (m) =>
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "brought",
+                message: "",
+                localKey: "conversation.composer.draftBrought",
+                localVars: { name: globalStore.get(m.deps.facts).name },
+                offer: "",
+                typed: false,
+                pasted: false,
+            }),
+    },
+    {
+        name: "draft-terminal-image",
+        state: atRest,
+        draft: {
+            text: say(
+                `The total is wrong ${ImageSlot} on this page.`,
+                `Le total est faux ${ImageSlot} sur cette page.`
+            ),
+            images: [{ n: 1 }],
+            rev: 1,
         },
     },
     {
@@ -1195,7 +1231,7 @@ const frames: Frame[] = [
 const blockOf = (frame: Frame) => `preview-composer-${frame.name}`;
 const infoOf = (frame: Frame) => agentOf(blockOf(frame), frame.agent ?? "idle", frame.ask, frame.model);
 
-const shown = frames.filter((frame) => !Only || Only === frame.name);
+const shown = frames.filter((frame) => !Only || Only.includes(frame.name));
 
 // The agents of the frames, in the map the host reads: set before anything is drawn.
 globalStore.set(AgentStates.getInstance().dataAtom, {
@@ -1218,6 +1254,7 @@ setComposerDeps((blockId): ComposerDeps => {
         answer: () => new Promise(() => {}),
         watch: () => () => {},
         attach: previewAttach(atom(frame.agents ?? crew(...Crew)) as PrimitiveAtom<MentionAgents>),
+        draft: frame.draft == null ? undefined : { ask: async () => frame.draft, follow: () => () => {} },
     };
 });
 
