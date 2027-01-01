@@ -10,7 +10,8 @@
     column-gap: 10px;
 }
 
-.mt-conv-req.mt-conv-brokk > * {
+/* Stronger than the entry's own indent whichever stylesheet loads first. */
+.mt-conv-req.mt-conv-brokk > :not(.mt-conv-req-head) {
     margin-left: 0;
 }
 
@@ -42,5 +43,10 @@
 }
 
 .mt-conv-brokk .mt-conv-req-detail {
+    margin-top: 10px;
+}
+
+/* The comments, and the line that says the rest is gone, have no title of their own: they follow where it comes from. */
+.mt-conv-brokk .mt-conv-req-detail > p + :is(ol, p) {
     margin-top: 10px;
 }

@@ -119,10 +119,10 @@ function draw(options: Options = {}): string {
 const textOf = (html: string) =>
     html
         .replace(/<[^>]+>/g, "")
-        .replaceAll("&#x27;", "'")
-        .replaceAll("\u00a0", " ");
-const sentence = (html: string) => textOf(/data-testid="request-sentence"[^>]*>(.*?)<\/p>/s.exec(html)?.[1] ?? "");
-const standing = (html: string) => textOf(/data-testid="request-standing"[^>]*>(.*?)<\/div>/s.exec(html)?.[1] ?? "");
+        .replace(/&#x27;/g, "'")
+        .replace(/\u00a0/g, " ");
+const sentence = (html: string) => textOf(/data-testid="request-sentence"[^>]*>([^]*?)<\/p>/.exec(html)?.[1] ?? "");
+const standing = (html: string) => textOf(/data-testid="request-standing"[^>]*>([^]*?)<\/div>/.exec(html)?.[1] ?? "");
 
 const Entry = 'data-testid="conversation-request"';
 const Bubble = 'data-testid="conversation-user"';
