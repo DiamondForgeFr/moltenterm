@@ -31,6 +31,7 @@ import type { ServerText } from "../../i18n/server-text";
 import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
+import { holdSentPicture, tellSentPictures } from "../sent-pictures";
 import type { Mention, MentionFate } from "./composer-agents";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
@@ -145,7 +146,8 @@ export type PendingMessage = {
     text: string;
     norm: string;
     phase: PendingPhase;
-    // When wavesrv pressed Enter; 0 while sending.
+    // When it left the field, and when wavesrv pressed Enter (0 while sending).
+    leftAt?: number;
     sentAt: number;
     run: string;
     kind: ConversationKind;
@@ -563,9 +565,10 @@ export class ComposerModel {
         const mentions = this.attach.mentions();
         // From what wavesrv is given, not from the draft: the record holds what was typed, without a slot the writer pasted.
         const norm = echoText(wordsSent(sent));
+        const leftAt = this.deps.now();
         this.write(this.pendingAtom, [
             ...this.pending(),
-            { id, text, norm, phase: "sending", sentAt: 0, run: facts.run, kind: "", images: held, mentions },
+            { id, text, norm, phase: "sending", leftAt, sentAt: 0, run: facts.run, kind: "", images: held, mentions },
         ]);
         this.writeDraft("");
         this.attach.closePicker();
@@ -660,6 +663,43 @@ export class ComposerModel {
         }
     }
 
+    // The record of a message on its way is in the conversation: its pictures are the record's, by the numbers and the time it
+    // gives them, so that the view draws them from the window's memory. It may be there before wavesrv's answer, which says the
+    // numbers: the images of a record are then those of the message, in the same order. Called as the view is drawn: it changes
+    // nothing that is drawn by itself, and tells whether a picture is new.
+    handOver(state: ConversationState): boolean {
+        const held = this.pending().filter((p) => (p.images?.length ?? 0) > 0);
+        if (held.length === 0 || state?.status !== "ready") {
+            return false;
+        }
+        const wanted = held.map((p) => ({
+            id: p.id,
+            norm: p.norm,
+            sentAt: p.sentAt > 0 ? p.sentAt : p.leftAt,
+            images: p.images.length,
+        }));
+        let added = false;
+        for (const [id, key] of findEchoes(wanted, state.turns, this.claimed)) {
+            const { images, numbers, leftAt } = held.find((p) => p.id === id);
+            const item = state.turns.flatMap((turn) => turn.items ?? []).find((one) => one.key === key);
+            const recorded = item?.images ?? [];
+            const known = (numbers?.length ?? 0) > 0;
+            // The same words were maybe typed in the terminal a moment before: without the numbers, only a later record is ours.
+            if (!known && !(item?.at >= leftAt)) {
+                continue;
+            }
+            const named = known ? numbers : recorded.map((image) => image.n);
+            if (named.length !== images.length || !named.every((n) => recorded.some((image) => image.n === n))) {
+                continue;
+            }
+            images.forEach(({ mime, data }, i) => {
+                const at = recorded.find((image) => image.n === named[i]).at ?? item.at;
+                added = holdSentPicture(this.blockId, named[i], at, { mime, data }) || added;
+            });
+        }
+        return added;
+    }
+
     // The conversation changed: a message whose record is in it is sent, whether it was waiting or had been given up on.
     observe(state: ConversationState) {
         this.lastState = state;
@@ -674,6 +714,9 @@ export class ComposerModel {
         );
         if (found.size === 0) {
             return;
+        }
+        if (this.handOver(state)) {
+            tellSentPictures();
         }
         for (const key of found.values()) {
             this.claimed.add(key);

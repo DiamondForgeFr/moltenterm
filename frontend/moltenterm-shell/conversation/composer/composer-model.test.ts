@@ -11,6 +11,7 @@ import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keep, keptOf } from "../conversation-kept";
 import { ConversationState, ConvItem, emptyConversation } from "../conversation-model";
+import { sentPicture, watchSentPictures } from "../sent-pictures";
 import { AttachDeps } from "./composer-attach";
 import { ImageSlot, markOf, marksOf } from "./composer-marks";
 import { ComposerDeps, ComposerFacts, ComposerModel, MissesToTurnOff, NoGate, UnseenAfterMs } from "./composer-model";
@@ -1047,6 +1048,70 @@ describe("a message with images (AC-7, #3159)", () => {
         f.model.observe(conversation(echo("user", "describe [Image #1] and [Image #2], please", 100520)));
         expect(f.pending()).toHaveLength(0);
         expect(f.dropped.sort()).toEqual(["img1", "img2"]);
+    });
+
+    describe("hands its pictures to its record (#3209)", () => {
+        // Two images whose bytes differ, in the order they were pasted.
+        const sendTwo = async (swap = false) => {
+            const f = await withImages(0);
+            f.model.attach.addImagesFromGesture(["one", "two"].map((t) => new Blob([t], { type: "image/png" })));
+            await f.kept(2);
+            const [first, second] = f.marks();
+            f.model.edit(swap ? `see ${second} and ${first}` : `see ${first} and ${second}`);
+            f.model.sendFromField();
+            const shown = (n: number, at: number) => {
+                const data = sentPicture(f.blockId, n, at)?.data;
+                return data ? Buffer.from(data, "base64").toString() : "";
+            };
+            return { ...f, shown };
+        };
+        const record = (at: number, numbers = [1, 2]): ConvItem => ({
+            ...echo("user", `see [Image #${numbers[0]}] and [Image #${numbers[1]}]`, at),
+            images: numbers.map((n) => ({ n })),
+        });
+
+        it("by the numbers wavesrv counted, before the view draws it, and tells who shows one once", async () => {
+            const f = await sendTwo();
+            f.calls[0].answer({ ...sentAt(100500), imagenumbers: [7, 8] });
+            await flush();
+            const told = vi.fn();
+            const stop = watchSentPictures(told);
+            const state = conversation(record(100520, [7, 8]));
+            expect(f.model.handOver(state)).toBe(true);
+            expect(told).not.toHaveBeenCalled();
+            expect(f.pending()).toHaveLength(1);
+            expect([f.shown(7, 100520), f.shown(8, 100520)]).toEqual(["one", "two"]);
+            expect([f.shown(7, 100521), f.shown(1, 100520)]).toEqual(["", ""]);
+            expect(f.model.handOver(state)).toBe(false);
+            f.model.observe(state);
+            expect(f.pending()).toHaveLength(0);
+            expect(f.shown(7, 100520)).toBe("one");
+            f.model.observe(conversation(record(100520, [7, 8]), { ...record(100900), at: 100900 }));
+            stop();
+        });
+
+        it("in the order the images have in the text", async () => {
+            const f = await sendTwo(true);
+            f.calls[0].answer({ ...sentAt(100500), imagenumbers: [7, 8] });
+            await flush();
+            f.model.handOver(conversation(record(100520, [7, 8])));
+            expect([f.shown(7, 100520), f.shown(8, 100520)]).toEqual(["two", "one"]);
+        });
+
+        it("when the record is there before wavesrv's answer, but never to one dated before the message left", async () => {
+            const f = await sendTwo();
+            expect(f.model.handOver(conversation(record(f.now() - 10)))).toBe(false);
+            expect(f.model.handOver(conversation(record(f.now() + 300)))).toBe(true);
+            expect(f.shown(2, f.now() + 300)).toBe("two");
+        });
+
+        it("to none whose images are not those that were counted", async () => {
+            const f = await sendTwo();
+            f.calls[0].answer({ ...sentAt(100500), imagenumbers: [7, 8] });
+            await flush();
+            expect(f.model.handOver(conversation(record(100520, [1, 2])))).toBe(false);
+            expect(f.shown(1, 100520)).toBe("");
+        });
     });
 
     it.each([

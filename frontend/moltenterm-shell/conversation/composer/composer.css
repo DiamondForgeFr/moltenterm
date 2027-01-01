@@ -216,7 +216,7 @@
 
 .mt-composer-slot > .mt-image-mark {
     position: absolute;
-    bottom: -1px;
+    top: calc(50% - 10px);
     left: 1px;
     width: 48px;
     margin: 0;

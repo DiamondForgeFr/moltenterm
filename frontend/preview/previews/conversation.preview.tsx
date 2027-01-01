@@ -482,7 +482,7 @@ const agentOf = (state: AgentStateInfo["state"], extra: Partial<AgentStateInfo> 
 // A small synthetic picture for the images of the frames: nothing of anyone's.
 function syntheticImage(n: number): Promise<CompanionImage> {
     if (n > 5) {
-        return Promise.reject(new Error("no such image"));
+        return Promise.resolve(null);
     }
     const canvas = document.createElement("canvas");
     canvas.width = 640;

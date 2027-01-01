@@ -5,7 +5,7 @@
 // on it or the keyboard's focus shows the picture above it, and a click or Enter shows it full size. The message field, a
 // message on its way and a recorded message draw the same mark. Only presentation: where the picture comes from is the caller's.
 
-import { ImageOff } from "lucide-react";
+import { ImageOff, RotateCw } from "lucide-react";
 import { useId, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { DominoLoader } from "../suite/suite";
@@ -23,25 +23,40 @@ export type ImageMarkProps = {
     name?: string;
     // The picture cannot be read: the mark says so.
     gone?: boolean;
+    // The picture was not read for now: the mark says so, and a click reads it again.
+    unread?: boolean;
     // The mark is the selection of the field it is written in.
     picked?: boolean;
     // The mark is drawn over the text of a field, which keeps the keyboard and says the mark in its own words.
     inField?: boolean;
     onOpen?: () => void;
+    onRetry?: () => void;
 };
 
-export function ImageMark({ n, src, name, gone = false, picked = false, inField = false, onOpen }: ImageMarkProps) {
+export function ImageMark({
+    n,
+    src,
+    name,
+    gone = false,
+    unread = false,
+    picked = false,
+    inField = false,
+    onOpen,
+    onRetry,
+}: ImageMarkProps) {
     const t = useT();
     const previewId = useId();
     const [mark, setMark] = useState<HTMLButtonElement>(null);
     const [over, setOver] = useState(false);
     const [focused, setFocused] = useState(false);
-    const waiting = src === "" && !gone;
+    const waiting = src === "" && !gone && !unread;
     const words = gone
         ? t("conversation.image.gone", { n })
-        : name
-          ? t("conversation.image.markNamed", { n, name })
-          : t("conversation.image.mark", { n });
+        : unread
+          ? t("conversation.image.unread", { n })
+          : name
+            ? t("conversation.image.markNamed", { n, name })
+            : t("conversation.image.mark", { n });
     const shown = src !== "" && mark != null && (over || focused || picked);
     return (
         <>
@@ -55,7 +70,8 @@ export function ImageMark({ n, src, name, gone = false, picked = false, inField 
                 aria-label={words}
                 aria-busy={waiting ? true : undefined}
                 aria-describedby={shown && !inField ? previewId : undefined}
-                data-tip={gone ? words : undefined}
+                data-unread={unread ? "" : undefined}
+                data-tip={gone || unread ? words : undefined}
                 // The field keeps the keyboard, and its caret where it was.
                 onMouseDown={inField ? (e) => e.preventDefault() : undefined}
                 onPointerEnter={() => setOver(true)}
@@ -66,6 +82,8 @@ export function ImageMark({ n, src, name, gone = false, picked = false, inField 
                     setOver(false);
                     if (src !== "") {
                         onOpen?.();
+                    } else if (unread) {
+                        onRetry?.();
                     }
                 }}
                 data-testid="image-mark"
@@ -75,7 +93,13 @@ export function ImageMark({ n, src, name, gone = false, picked = false, inField 
                     <img src={src} alt="" draggable={false} />
                 ) : (
                     <span className="mt-image-mark-blank">
-                        {gone ? <ImageOff size={12} aria-hidden /> : <DominoLoader />}
+                        {gone ? (
+                            <ImageOff size={12} aria-hidden />
+                        ) : unread ? (
+                            <RotateCw size={12} aria-hidden />
+                        ) : (
+                            <DominoLoader />
+                        )}
                     </span>
                 )}
                 <span className="mt-image-mark-n" aria-hidden>

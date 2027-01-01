@@ -99,9 +99,8 @@ func TestOldImageIsReachedByItsTime(t *testing.T) {
 	}
 	x := smallImageIndexes()
 	findTestImage(t, x, MakeClaudeAdapter([]string{dir}), path, 1, 300, pasted)
-	// Each place the time is looked for at costs imageProbeSize at most.
-	if read := x.file(path).read; read > info.Size()*3/4+imageProbeSize*10 || x.file(path).lo == 0 {
-		t.Fatalf("%d bytes read of %d, back to %d", read, info.Size(), x.file(path).lo)
+	if back := info.Size() - x.file(path).lo; back > x.recent+2*x.step {
+		t.Fatalf("read back over %d bytes of %d, past the %d that come before the jump", back, info.Size(), x.recent)
 	}
 }
 
@@ -260,7 +259,7 @@ func TestImagesAskedAtOnceShareTheReading(t *testing.T) {
 		}
 	}
 	// Each step may read again the line it began in the middle of.
-	if read := x.file(path).read; read > info.Size()*3/2+imageProbeSize {
+	if read := x.file(path).read; read < info.Size()/2 || read > info.Size()*3/2+imageProbeSize {
 		t.Fatalf("%d bytes read for %d images of a transcript of %d", read, images, info.Size())
 	}
 }
@@ -292,6 +291,45 @@ func TestAReadingLeavesItsTurnBetweenSteps(t *testing.T) {
 	}
 	if steps < 5 {
 		t.Fatalf("the whole transcript was read in %d steps", steps)
+	}
+}
+
+// heldFinder stops in the middle of its reading until it is let go.
+type heldFinder struct {
+	ImageFinder
+	once    sync.Once
+	reading chan struct{}
+	release chan struct{}
+}
+
+func (h *heldFinder) ImageRecord(line []byte) (imageRecord, bool) {
+	h.once.Do(func() {
+		close(h.reading)
+		<-h.release
+	})
+	return h.ImageFinder.ImageRecord(line)
+}
+
+// The reading of one session keeps nobody waiting for an image of another: were they to share a lock, this test would hang.
+func TestAReadingKeepsNoOtherSessionWaiting(t *testing.T) {
+	dir := t.TempDir()
+	long, short := filepath.Join(dir, "long.jsonl"), filepath.Join(dir, "short.jsonl")
+	first, second := testPNG(t, 2, 2, red), testPNG(t, 3, 2, red)
+	writeImageLines(t, long, claudeImageRecord(t, "u1", imageTestTime(1), []int{1}, "look", imageBlock(first)))
+	writeImageLines(t, short, claudeImageRecord(t, "u2", imageTestTime(2), []int{1}, "look", imageBlock(second)))
+	a := MakeClaudeAdapter([]string{dir})
+	x := smallImageIndexes()
+	held := &heldFinder{ImageFinder: a, reading: make(chan struct{}), release: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() {
+		_, err := x.find(held, long, 1, parseTime(imageTestTime(1)))
+		done <- err
+	}()
+	<-held.reading
+	findTestImage(t, x, a, short, 1, 2, second)
+	close(held.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
 

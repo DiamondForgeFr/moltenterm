@@ -8,6 +8,7 @@
 
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { sentPicture } from "../conversation/sent-pictures";
 import { formatSize } from "../downloads/downloads-format";
 import { useT } from "../i18n/i18n";
 import { DominoLoader } from "../suite/suite";
@@ -86,13 +87,18 @@ function ImagesHost({
     const read = useMemo(() => loadImage ?? readCompanionImage(target), [loadImage, target]);
     useEffect(() => () => cache.clear(), [cache, session, target]);
     const access = useMemo<ImageAccess>(
-        () => ({ load: (n, at) => cache.load(`${target}|${session}|${n}|${at}`, () => read(n, at)) }),
+        () => ({
+            load: (n, at) => cache.load(`${target}|${session}|${n}|${at}`, () => read(n, at)),
+            have: (n, at) => sentPicture(target, n, at),
+        }),
         [cache, read, session, target]
     );
     const { controller, shown, id } = useTipController<ImageTipTarget>({
         resolve: (node) => imageTargetOf(node, rootRef.current?.parentElement),
         onAsk: (next) => {
-            access.load(next.n, next.at).catch(() => {});
+            if (access.have(next.n, next.at) == null) {
+                access.load(next.n, next.at).catch(() => {});
+            }
         },
     });
     // The tips of the panel stay inside it, as the companion's always did: the page's edge is for the rest of the app.
@@ -170,20 +176,22 @@ function ImagesHost({
 
 // The image's own popover: the image fitted in the bounds, its size in pixels and bytes, or why there is none.
 export function ImageTip({ n, at }: { n: number; at: number }) {
-    const image = useChipImage(n, at);
+    const { image, unread } = useChipImage(n, at);
     const [pixels, setPixels] = useImagePixels(image);
-    return <ImageTipView n={n} image={image} pixels={pixels} onPixels={setPixels} />;
+    return <ImageTipView n={n} image={image} unread={unread} pixels={pixels} onPixels={setPixels} />;
 }
 
-// undefined: being read; null: not found.
+// undefined: being read; null: not found, or not read for now (unread).
 export function ImageTipView({
     n,
     image,
+    unread = false,
     pixels,
     onPixels,
 }: {
     n: number;
     image: CompanionImage;
+    unread?: boolean;
     pixels: [number, number];
     onPixels: (pixels: [number, number]) => void;
 }) {
@@ -199,7 +207,7 @@ export function ImageTipView({
     if (image === null) {
         return (
             <span className="mt-tip-note" data-testid="companion-image-unavailable">
-                {t("companion.image.unavailable")}
+                {t(unread ? "companion.image.unread" : "companion.image.unavailable")}
             </span>
         );
     }

@@ -14,8 +14,7 @@ import { imageBytes, imageSource } from "./companion-tips-model";
 
 export function ImageDialog({ n, at, onClose }: { n: number; at: number; onClose: () => void }) {
     const t = useT();
-    // undefined while it is being read, null when it cannot be found.
-    const image = useChipImage(n, at);
+    const { image, unread } = useChipImage(n, at);
     const [pixels, setPixels] = useImagePixels(image);
     const bytes = image == null ? "" : formatSize(imageBytes(image));
     const subtitle =
@@ -45,7 +44,7 @@ export function ImageDialog({ n, at, onClose }: { n: number; at: number; onClose
                 </div>
             ) : image === null ? (
                 <div className="text-muted" data-testid="companion-image-full-unavailable">
-                    {t("companion.image.unavailable")}
+                    {t(unread ? "companion.image.unread" : "companion.image.unavailable")}
                 </div>
             ) : (
                 <img

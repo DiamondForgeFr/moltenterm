@@ -8,12 +8,13 @@
 
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentStateInfo } from "../agent-state-model";
+import type { CompanionImage } from "../companion/companion-tips-model";
 import { I18nModel } from "../i18n/i18n";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { makeFoldStore } from "./conversation-folds";
-import { MessageText, RecordedMark } from "./conversation-images";
+import { ConversationImages, MessageText, RecordedMark } from "./conversation-images";
 import { LiveStrip, questionWaiting } from "./conversation-live";
 import {
     ConversationState,
@@ -28,6 +29,7 @@ import { ToolHeader } from "./conversation-parts";
 import { planTurn, WorkBlock } from "./conversation-steps";
 import { EarlierLine, TurnView } from "./conversation-turn";
 import { ConversationView } from "./conversation-view";
+import { forgetSentPictures, holdSentPicture } from "./sent-pictures";
 
 afterEach(async () => {
     I18nModel.getInstance().setLanguageSetting("en");
@@ -252,6 +254,34 @@ describe("the images of a message (AC-6)", () => {
         expect(gone).toContain('aria-label="Image 1 could not be read"');
         expect(gone).toContain('data-tip="Image 1 could not be read"');
         expect(gone).not.toContain("<img");
+    });
+
+    it("says an image was not read for now apart from one that is gone (#3209)", () => {
+        const unread = renderToStaticMarkup(<RecordedMark n={1} found={null} unread />);
+        expect(unread).toContain('data-tip="Image 1 was not read for now: click to try again"');
+        expect(unread).toContain("lucide-rotate-cw");
+        expect(unread).not.toContain("could not be read");
+        expect(unread).not.toContain("df-domino-loader");
+    });
+
+    it("draws an image this window sent from its first frame, and never for the same number of another message (#3209)", () => {
+        const read = vi.fn(async () => null as CompanionImage);
+        const shows = (blockId: string, at: number) =>
+            renderToStaticMarkup(
+                <ConversationImages blockId={blockId} loadImage={read}>
+                    <MessageText text="see" images={[{ n: 1, at }]} />
+                </ConversationImages>
+            );
+        holdSentPicture("sent-block", 1, 500, { mime: "image/png", data: "AAAA" });
+        expect(shows("sent-block", 500)).toContain('<img src="data:image/png;base64,AAAA"');
+        expect(shows("sent-block", 500)).not.toContain("df-domino-loader");
+        for (const other of [shows("sent-block", 501), shows("other-block", 500)]) {
+            expect(other).not.toContain("<img");
+            expect(other).toContain("df-domino-loader");
+        }
+        expect(read).not.toHaveBeenCalled();
+        forgetSentPictures("sent-block");
+        expect(shows("sent-block", 500)).not.toContain("<img");
     });
 
     it("never asks for an image with no usable number, and says it cannot be read", () => {

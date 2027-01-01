@@ -70,7 +70,7 @@ import {
 } from "./composer-types";
 
 // An image of the draft: the mark that stands for it in the text, wavesrv's id of its copy ("" while the copy is being made),
-// the type it told from the bytes, and the address of the picture made here from them ("" until then).
+// the type it told from the bytes, and the address of the picture made here from them.
 export type DraftImage = {
     mark: string;
     id: string;
@@ -78,7 +78,11 @@ export type DraftImage = {
     bytes: number;
     width?: number;
     height?: number;
+    // Of the file itself as soon as it is added, "" for one whose type says nothing, until wavesrv told it.
     url: string;
+    // The base64 text of the bytes, once wavesrv keeps them: what shows the image when the session's record of its message comes
+    // (sent-pictures.ts).
+    data?: string;
     // The page it is the picture of, for an image the writer captured, and the name of the file they chose or dropped: said in
     // the preview, never sent anywhere.
     page?: string;
@@ -191,6 +195,9 @@ export function entryKey(entry: PickerEntry): string {
     }
     return "add" in entry ? `add:${entry.add}` : `command:${entry.name}`;
 }
+
+// The types whose picture is shown before wavesrv told the type from the bytes: those it takes.
+const ShownAtOnce = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 // The name a browser gives a picture that never was a file: it says nothing to the writer.
 const PastedName = "image.png";
@@ -410,7 +417,7 @@ export class AttachModel {
                 id: "",
                 mime: file.type,
                 bytes: file.size,
-                url: "",
+                url: ShownAtOnce.includes(file.type) ? URL.createObjectURL(file) : "",
                 ...(page ? { page } : {}),
                 ...(name ? { name } : {}),
             };
@@ -443,11 +450,15 @@ export class AttachModel {
                 return;
             }
             this.forget(out.mark);
-            this.release([out]);
+            this.dropCopies([out]);
         }
     }
 
     private forget(mark: string) {
+        const gone = this.read(this.heldAtom).find((image) => image.mark === mark);
+        if (gone != null && gone.url !== "") {
+            URL.revokeObjectURL(gone.url);
+        }
         this.write(
             this.heldAtom,
             this.read(this.heldAtom).filter((image) => image.mark !== mark)
@@ -459,11 +470,13 @@ export class AttachModel {
 
     private async keepImage(mark: string, file: Blob) {
         let bytes: ArrayBuffer = null;
+        let data = "";
         let result: StageResult = null;
         this.makeRoom();
         try {
             bytes = await file.arrayBuffer();
-            result = await this.host.deps.stage(arrayToBase64(new Uint8Array(bytes)));
+            data = arrayToBase64(new Uint8Array(bytes));
+            result = await this.host.deps.stage(data);
         } catch (e) {
             console.error("conversation image", e);
         }
@@ -474,18 +487,19 @@ export class AttachModel {
             }
             return;
         }
-        if (this.disposed || !this.read(this.heldAtom).some((image) => image.mark === mark)) {
+        const waiting = this.read(this.heldAtom).find((image) => image.mark === mark);
+        if (this.disposed || waiting == null) {
             void this.host.deps.drop([result.id]).catch(() => {});
             return;
         }
-        const url = URL.createObjectURL(new Blob([bytes], { type: result.mime }));
         const kept: Partial<DraftImage> = {
             id: result.id,
             mime: result.mime ?? "",
             bytes: result.bytes ?? file.size,
             width: result.width,
             height: result.height,
-            url,
+            url: waiting.url || URL.createObjectURL(new Blob([bytes], { type: result.mime })),
+            data,
         };
         this.write(
             this.heldAtom,
@@ -524,7 +538,7 @@ export class AttachModel {
     }
 
     openViewer(mark: string) {
-        if (this.images().some((image) => image.mark === mark && image.id !== "")) {
+        if (this.images().some((image) => image.mark === mark && image.url !== "")) {
             this.write(this.viewerAtom, mark);
         }
     }
@@ -551,12 +565,18 @@ export class AttachModel {
 
     // The copies of these images are no longer needed: the session shows them, or the message left without them.
     release(images: DraftImage[]) {
+        for (const image of images) {
+            if (image.url !== "") {
+                URL.revokeObjectURL(image.url);
+            }
+        }
+        this.dropCopies(images);
+    }
+
+    private dropCopies(images: DraftImage[]) {
         const kept = images.filter((image) => image.id !== "");
         if (kept.length === 0) {
             return;
-        }
-        for (const image of kept) {
-            URL.revokeObjectURL(image.url);
         }
         void this.host.deps.drop(kept.map((i) => i.id)).catch(() => {});
     }
