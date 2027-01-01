@@ -5,15 +5,7 @@
 
 import type { Terminal } from "@xterm/xterm";
 import { describe, expect, it } from "vitest";
-import {
-    LongRounds,
-    MostAfterMs,
-    NotNowMs,
-    PromptProof,
-    type PromptSeenAnswer,
-    ProofAfterMs,
-    ShortAfterMs,
-} from "./live-proof";
+import { MostAfterMs, NotNowMs, PromptProof, type PromptSeenAnswer, ProofAfterMs } from "./live-proof";
 import { type LiveTerm, onceDrawn } from "./live-term";
 
 function make() {
@@ -168,8 +160,8 @@ describe("the prompt that is back", () => {
                     t.pass();
                 }
             }
-            expect(t.waited.slice(0, LongRounds)).toEqual(Array(LongRounds).fill(ProofAfterMs));
-            const pauses = t.waited.filter((ms) => ms !== ProofAfterMs && ms !== ShortAfterMs);
+            expect(t.waited.slice(0, 10)).toEqual(Array(10).fill(ProofAfterMs));
+            const pauses = t.waited.filter((ms) => ms !== ProofAfterMs);
             expect(pauses.length).toBeGreaterThan(5);
             expect(pauses).toEqual([...pauses].sort((a, b) => a - b));
             expect(pauses.at(-1)).toBe(MostAfterMs);
@@ -187,9 +179,9 @@ describe("the prompt that is back", () => {
         }
     });
 
-    // Even if the mark changed at each count of the background agents, which it does not: one tick for all, or one for each, evenly spread, which leaves the smallest gaps.
-    it.each([1, 3, 7])("is proved within seconds between the ticks of %i clocks of a second", async (clocks) => {
-        for (const offset of [0, 40, 90, 130]) {
+    // The list of background agents is drawn again once a second, whatever their number.
+    it("is proved within two seconds between two redraws of a second", async () => {
+        for (let offset = 0; offset < 1000; offset += 50) {
             let now = 0;
             let moves = 0;
             let timers: { at: number; run: () => void }[] = [];
@@ -211,12 +203,8 @@ describe("the prompt that is back", () => {
                 },
             });
             proof.see("r1");
-            for (; now < 10_000 && proved < 0; now += 5) {
-                if (
-                    Array.from({ length: clocks }, (_, i) => offset + Math.round((i * 200) / clocks) * 5).includes(
-                        now % 1000
-                    )
-                ) {
+            for (; now < 10_000 && proved < 0; now += 10) {
+                if (now % 1000 === offset) {
                     moves++;
                 }
                 const due = timers.filter((t) => t.at <= now);
@@ -225,7 +213,7 @@ describe("the prompt that is back", () => {
                 await new Promise<void>((resolve) => setImmediate(resolve));
             }
             expect(proved).toBeGreaterThan(0);
-            expect(proved).toBeLessThan(5000);
+            expect(proved).toBeLessThan(2000);
         }
     });
 

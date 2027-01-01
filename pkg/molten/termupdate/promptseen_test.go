@@ -174,8 +174,11 @@ func TestAMessageGoesAfterConfigWithAgentsAtWork(t *testing.T) {
 	w.input("b1", []byte("\x1b"))
 	w.output("b1", []byte(cutFooters["default"]))
 	count()
-	if answer := seenPrompt(w, count); answer.Open || menuOf(w) {
-		t.Fatalf("a count drawn while the screen was read keeps the menu open: %+v", answer)
+	if answer := seenPrompt(w, count); !answer.Open || answer.Mark == "" {
+		t.Fatalf("a count drawn while the screen was read: %+v", answer)
+	}
+	if answer := seenPrompt(w, nil); answer.Open || menuOf(w) {
+		t.Fatalf("between two counts: %+v", answer)
 	}
 	count()
 	f.input = nil
@@ -184,77 +187,149 @@ func TestAMessageGoesAfterConfigWithAgentsAtWork(t *testing.T) {
 	}
 }
 
-// The developer opens a menu during a turn, leaves it, and writes a message, which the agent queues. Its line is drawn again and
-// again meanwhile. An Escape may have stopped the turn, whose message then comes back in the prompt: an empty one is believed later.
-func TestAMessageGoesAfterAMenuWhileTheAgentWorks(t *testing.T) {
+// A menu opened and left during a turn: its end is not believed while the turn goes on, and then needs nothing of the developer.
+// The turn that ends with a hook ends the menu by itself; one whose end no hook told is the window's to say.
+func TestAMessageGoesAfterTheTurnAMenuWasLeftIn(t *testing.T) {
+	for _, hooked := range []bool{true, false} {
+		f, w, u := menuTerm(t)
+		f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking })
+		w.input("b1", []byte("/config\r"))
+		w.output("b1", []byte(menuFooter))
+		w.input("b1", []byte("\x1b"))
+		w.output("b1", []byte(cutFooters["default"]))
+		if answer := seenPrompt(w, nil); !answer.Open || answer.Mark != "" || !menuOf(w) {
+			t.Fatalf("believed during the turn: %+v", answer)
+		}
+		if out := convSend(u, "hello"); out.Result == InputSent {
+			t.Fatal("a message during the turn")
+		}
+		w.output("b1", []byte("\x1b[6A\x1b[2C12s\x1b[6B"))
+		f.setRun(func(run *molten.AgentRunInfo) {
+			run.State = molten.AgentStateIdle
+			if hooked {
+				run.State, run.EndedAt = molten.AgentStateDone, run.HookedAt+1
+				run.HookedAt++
+			}
+		})
+		if !hooked && !menuOf(w) {
+			t.Fatal("the menu ended before the window's word, and this test proves nothing")
+		}
+		if answer := seenPrompt(w, nil); answer.Open || menuOf(w) {
+			t.Fatalf("hooked %v: the turn is over and the menu still open: %+v", hooked, answer)
+		}
+		f.input = nil
+		if out := convSend(u, "hello"); out.Result != InputSent {
+			t.Fatalf("hooked %v: the message after the turn: %s/%s", hooked, out.Result, out.Reason)
+		}
+	}
+}
+
+// The prompt's footer came whole and ended the menu: the arrow pressed in it is no draft of a person's once the prompt is read.
+func TestAMessageGoesAfterAnArrowInAMenuItsFooterEnded(t *testing.T) {
 	f, w, u := menuTerm(t)
-	at := time.Now()
-	w.now = func() time.Time { return at }
-	spin := func() { w.output("b1", []byte("\x1b[6A\x1b[2C12s\x1b[6B")) }
-	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking })
-	w.input("b1", []byte("/model\r"))
+	convSend(u, "/model")
 	w.output("b1", []byte(menuFooter))
+	w.input("b1", []byte("\x1b[B"))
 	w.input("b1", []byte("\x1b"))
-	w.output("b1", []byte(cutFooters["default"]))
-	if !menuOf(w) {
-		t.Fatal("no menu is open, and this test proves nothing")
+	w.output("b1", []byte(promptFooter))
+	if menuOf(w) {
+		t.Fatal("the footer ended no menu, and this test proves nothing")
 	}
-	spin()
-	if answer := seenPrompt(w, spin); !answer.Open || answer.Mark == "" {
-		t.Fatalf("an empty prompt believed at once after an Escape that may have stopped the turn: %+v", answer)
-	}
-	at = at.Add(echoWaitMs * time.Millisecond)
-	if answer := seenPrompt(w, spin); answer.Open || menuOf(w) {
-		t.Fatalf("the prompt stands on the screen: %+v", answer)
+	if answer := seenPrompt(w, nil); answer.Open {
+		t.Fatalf("the prompt is empty: %+v", answer)
 	}
 	f.input = nil
 	if out := convSend(u, "hello"); out.Result != InputSent {
-		t.Fatalf("the message to queue: %s/%s", out.Result, out.Reason)
+		t.Fatalf("the message: %s/%s", out.Result, out.Reason)
 	}
 }
 
-// A request of the agent's that came meanwhile still refuses the message, by its own sign.
-func TestTheWindowsWordAnswersNoRequest(t *testing.T) {
+// The keys typed in a menu that the agent's hook ended: a text that stands in the prompt stays a person's.
+func TestTheWindowsWordKeepsATextAfterAMenuAHookEnded(t *testing.T) {
 	f, w, u := menuTerm(t)
-	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking })
 	w.input("b1", []byte("/config\r"))
 	w.input("b1", []byte("\x1b"))
-	mark := w.promptSeen(PromptSeen{BlockId: "b1"}).Mark
-	w.output("b1", []byte(menuFooter))
-	w.output("b1", []byte("\x1b[6A12s\x1b[6B"))
-	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: mark}); mark == "" || !answer.Open || !menuOf(w) {
-		t.Fatalf("a dialog drawn after the mark: %+v", answer)
+	w.input("b1", []byte("half a line"))
+	hookReports(f)
+	if menuOf(w) {
+		t.Fatal("the hook ended no menu, and this test proves nothing")
 	}
-	f, w, u = menuTerm(t)
-	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking })
-	w.input("b1", []byte("/config\r"))
-	w.input("b1", []byte("\x1b"))
-	seenPrompt(w, nil)
-	u.env.RequestInFlight = func(string) bool { return true }
+	if answer := seenPrompt(w, nil); !answer.Open || answer.Mark == "" {
+		t.Fatalf("an empty prompt believed before the text could show: %+v", answer)
+	}
+	mark := w.promptSeen(PromptSeen{BlockId: "b1"}).Mark
+	w.promptSeen(PromptSeen{BlockId: "b1", Mark: mark})
 	f.input = nil
-	if out := convSend(u, "hello"); out.Result == InputSent || typedKeys(f) != "" {
-		t.Fatalf("a message over a request: %+v", out)
+	if out := convSend(u, "hello"); out.Result == InputSent || out.Reason != InputReasonHumanDraft {
+		t.Fatalf("the message over a person's text: %+v", out)
 	}
 }
 
-// A menu draws its footer once more while the Escape that closes it is on its way: no other key comes after it.
-func TestTheWindowsWordEndsAMenuWhoseFooterCameAfterTheKey(t *testing.T) {
-	for name, open := range map[string]func(w *inputWatch){
-		"opened by a command": func(w *inputWatch) { w.input("b1", []byte("/config\r")) },
-		"only seen":           func(w *inputWatch) {},
+// A dialog whose footer was drawn after the last key stands, whatever is printed and however long passes after it. The window
+// may read a screen that does not hold it yet. The next key of the developer lifts it.
+func TestTheWindowsWordEndsNoMenuUnderALaterFooter(t *testing.T) {
+	for name, after := range map[string]func(w *inputWatch, at *time.Time){
+		"an output": func(w *inputWatch, at *time.Time) { w.output("b1", []byte("\x1b[6A12s\x1b[6B")) },
+		"a while":   func(w *inputWatch, at *time.Time) { *at = at.Add(time.Minute) },
 	} {
-		_, w, _ := menuTerm(t)
-		open(w)
+		f, w, u := menuTerm(t)
+		at := time.Now()
+		w.now = func() time.Time { return at }
+		w.input("b1", []byte("/config\r"))
 		w.output("b1", []byte(menuFooter))
 		w.input("b1", []byte("\x1b"))
-		w.output("b1", []byte(menuFooter))
-		if answer := seenPrompt(w, nil); !answer.Open || answer.Mark != "" {
-			t.Fatalf("%s: nothing was drawn after the footer: %+v", name, answer)
-		}
 		w.output("b1", []byte(cutFooters["default"]))
-		if answer := seenPrompt(w, nil); answer.Open || menuOf(w) {
-			t.Fatalf("%s: the menu stays open for good: %+v", name, answer)
+		w.output("b1", []byte("Do you want to proceed? 1. Yes 2. No "+menuFooter))
+		after(w, &at)
+		answer := seenPrompt(w, nil)
+		f.input = nil
+		if out := convSend(u, "hello"); !answer.Open || answer.Mark != "" || out.Result == InputSent || typedKeys(f) != "" {
+			t.Fatalf("%s: %+v, message %s, typed %q", name, answer, out.Result, typedKeys(f))
 		}
+		w.input("b1", []byte("\x1b"))
+		w.output("b1", []byte(cutFooters["default"]))
+		if answer := seenPrompt(w, nil); answer.Open {
+			t.Fatalf("%s: after another key: %+v", name, answer)
+		}
+	}
+}
+
+// A dialog drawn after the mark is not on the screen the window read, whatever its footer says.
+func TestTheWindowsWordEndsNothingOnceADialogCame(t *testing.T) {
+	for _, footer := range []string{menuFooter, "\x1b[2mEsc to skip\x1b[0m", "\x1b[2mEsc to can\x1b[3C", ""} {
+		for _, empty := range []bool{true, false} {
+			f, w, u := menuTerm(t)
+			w.input("b1", []byte("/config\r"))
+			w.output("b1", []byte(menuFooter))
+			w.input("b1", []byte("\x1b"))
+			w.output("b1", []byte(cutFooters["default"]))
+			mark := w.promptSeen(PromptSeen{BlockId: "b1"}).Mark
+			w.output("b1", []byte("Do you want to proceed? 1. Yes 2. No "+footer))
+			answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: mark, Empty: empty})
+			f.input = nil
+			if out := convSend(u, "hello"); mark == "" || !answer.Open || out.Result == InputSent || typedKeys(f) != "" {
+				t.Fatalf("%q, empty %v: %+v, message %s, typed %q", footer, empty, answer, out.Result, typedKeys(f))
+			}
+		}
+	}
+}
+
+// A letter typed at the prompt after the Escape is for the prompt, though the menu's footer was drawn once more in between.
+func TestTheWindowsWordTakesNoLetterForAChoiceAfterALateFooter(t *testing.T) {
+	f, w, u := menuTerm(t)
+	at := time.Now()
+	w.now = func() time.Time { return at }
+	convSend(u, "/config")
+	w.output("b1", []byte(menuFooter))
+	w.input("b1", []byte("\x1b"))
+	w.output("b1", []byte(menuFooter))
+	w.output("b1", []byte(cutFooters["default"]))
+	w.input("b1", []byte("r"))
+	w.output("b1", []byte("\x1b[2A\x1b[40C23s\x1b[2B"))
+	answer := seenPrompt(w, nil)
+	f.input = nil
+	if out := convSend(u, "hello"); !answer.Open || out.Result == InputSent {
+		t.Fatalf("an output was taken for the echo of the letter: %+v, typed %q", answer, typedKeys(f))
 	}
 }
 
@@ -302,6 +377,8 @@ func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 			left(w)
 			w.output("b1", []byte(menuFooter))
 		}},
+		"printed since the screen was read": {before: func(f *inputTerm, w *inputWatch) { left(w) },
+			between: func(f *inputTerm, w *inputWatch) { w.output("b1", []byte("x")) }},
 		"a key since the screen was read": {before: func(f *inputTerm, w *inputWatch) { left(w) },
 			between: func(f *inputTerm, w *inputWatch) { w.input("b1", []byte("\x1b[A")) }},
 		"another run of the same process": {before: func(f *inputTerm, w *inputWatch) { left(w) },
@@ -313,6 +390,10 @@ func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 		"the agent waits": {before: func(f *inputTerm, w *inputWatch) {
 			left(w)
 			f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWaiting })
+		}},
+		"the agent works": {before: func(f *inputTerm, w *inputWatch) {
+			left(w)
+			f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking })
 		}},
 	} {
 		f, w, _ := menuTerm(t)

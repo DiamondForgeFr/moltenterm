@@ -26,13 +26,11 @@ export type ProofHost = {
 // The output that wavesrv counted in its mark comes to the window meanwhile.
 export const ProofAfterMs = 250;
 const UnreachedMs = 3000;
-// While a menu counts as open and the prompt stands, wavesrv is asked again: a turn ends, or a question is answered.
+// While a menu counts as open and the prompt stands, wavesrv is asked again: a turn ends, or another key comes.
 export const NotNowMs = 2000;
-// The mark is another one after a key, or after a menu's words were drawn: the screen is then read again in a shorter time.
-export const ShortAfterMs = 100;
-export const LongRounds = 4;
-// After this many rounds for nothing, each one waits twice as long as the one before, up to a bound the developer does not
-// notice much. A refused message starts afresh (again).
+// An agent at rest may print all the same: the times of its background agents, every second. After this many rounds for nothing,
+// each one waits twice as long as the one before, up to a bound the developer does not notice much. A refused message starts
+// afresh (again).
 export const QuickRounds = 20;
 export const MostAfterMs = 5000;
 
@@ -113,8 +111,7 @@ export class PromptProof {
             this.later(round);
             return;
         }
-        const wait = this.failed < LongRounds ? ProofAfterMs : ShortAfterMs;
-        this.cancel = this.host.after(wait, () =>
+        this.cancel = this.host.after(ProofAfterMs, () =>
             this.host.drawn((whole) => {
                 if (round !== this.round) {
                     return;

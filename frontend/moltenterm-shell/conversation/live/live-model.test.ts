@@ -6,6 +6,7 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, type PrimitiveAtom } from "jotai";
 import { describe, expect, it } from "vitest";
+import AgentListScreens from "../../agent-screen/agent-list-screens.json";
 import { agentScreenProfile, AgentScreenProfiles } from "../../agent-screen/agent-screen";
 import { CloseAfterMs, type LiveFacts, LiveScreenModel, OpenAfterMs, UnknownAfterMs } from "./live-model";
 import type { PromptSeenAnswer } from "./live-proof";
@@ -29,7 +30,7 @@ function makeTerm() {
     const terminal = {
         write: (_: string, run: () => void) => writes.push(run),
         cols: Cols,
-        rows: 12,
+        rows: 20,
         buffer: {
             active: {
                 type: "normal",
@@ -375,6 +376,20 @@ describe("the prompt that wavesrv is told of", () => {
         t.clock.pass(1000);
         t.term.drawn();
         expect(t.told).toEqual(["", "m1 empty"]);
+    });
+
+    it("is the one over the list of background agents, and never while the keyboard is in that list", async () => {
+        for (const [name, rows] of Object.entries(AgentListScreens).filter(([key]) => key !== "about")) {
+            const t = make(rows as string[]);
+            t.answer.next = { open: true, mark: "m1" };
+            t.model.start();
+            await Settled();
+            t.clock.pass(1000);
+            t.term.drawn();
+            const empty = name.startsWith("seven") || name.startsWith("two");
+            const told = empty ? ["", "m1 empty"] : ["", "m1"];
+            expect(t.told, name).toEqual(name.startsWith("keyboard in the list") ? [] : told);
+        }
     });
 
     it("is not one that left since it was first read, whether the terminal said so or not", async () => {
