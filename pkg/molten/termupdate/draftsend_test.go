@@ -424,6 +424,57 @@ func TestDraftSendWithoutAnAnswer(t *testing.T) {
 	}
 }
 
+// The agent reads its keys late, and a person pastes a text meanwhile: the answer of MoltenTerm's earlier key, from before that
+// text, is not believed for the prompt of now. The message does not leave with their words.
+func TestDraftSendWhileAnEarlierKeyWaits(t *testing.T) {
+	f := makeDraftTerm(t, "")
+	w := f.window("w1")
+	f.takes = 5 * time.Second
+	w.writes("do it").syncs(DraftToPrompt)
+	typed := false
+	f.ticks = func() {
+		if !typed {
+			typed = true
+			f.types(pasteStart + "theirs\n" + pasteEnd)
+		}
+	}
+	f.step(0)
+	if res := w.sends(); res.Result == InputSent || w.shows() != "do it" {
+		t.Errorf("%+v, the field shows %q", res, w.shows())
+	}
+	f.readAll()
+	if f.open != 0 {
+		// The late key may have been taken for the developer's own (lateKeys.theirs).
+		f.closeEditor()
+		f.readAll()
+	}
+	expectDraft(t, f, "a late key", "theirs\n", "do it")
+}
+
+// The app stopped right after it pasted an image, and a person's image is in the prompt: theirs is not taken for it, so that
+// taking ours out of the field does not lose theirs.
+func TestDraftWithAPersonsImageBeforeARestart(t *testing.T) {
+	f := makeDraftTerm(t, t.TempDir())
+	w := f.window("w1")
+	w.writes("{a}").syncs("")
+	f.u.drafts.update("b1", func(s *draftState) {
+		s.agentIs(draftAgent{Pid: 200, StartMs: f.run.PidStartMs})
+		s.Next, s.Pasted = &s.Draft, []DraftImage{{Id: wireId("a")}}
+	})
+	f.pastes("theirs")
+	f.quiet()
+	f.restartApp()
+	w = f.window("w2")
+	w.syncs(DraftToField)
+	f.settles()
+	w.syncs("")
+	w.writes(strings.ReplaceAll(w.shows(), "{a}", "")).syncs(DraftToPrompt)
+	f.settles()
+	if got := strings.TrimSpace(f.holds()); got != "{theirs}" {
+		t.Errorf("the prompt holds %q, the field shows %q", got, w.shows())
+	}
+}
+
 // Without the helper, nothing is read: the refusals of before stay, and the message too.
 func TestDraftSendWithoutTheHelper(t *testing.T) {
 	f := makeDraftTerm(t, "")
@@ -453,7 +504,10 @@ type draftRun struct {
 	wrote, out, maybe map[string]bool
 	// twice: an image was named more than once in the prompt, and its place in a message may be any of them.
 	twice bool
-	steps []string
+	// unseen: the app stopped, or the agent read its keys seconds late. The number of an image pasted just then may never be known,
+	// and the image is then shown twice: a known limit, where nothing is lost.
+	unseen bool
+	steps  []string
 	// middles: one wait of MoltenTerm's in that many has something happen in it, 0 for none. inside: it happens now. busy: the
 	// window whose message is on its way.
 	middles int
@@ -522,6 +576,7 @@ func (d *draftRun) mayStop() {
 }
 
 func (d *draftRun) comesBack() {
+	d.unseen = true
 	d.note("    the app stops in the middle: %s", d.look())
 	var err error
 	if d.cut.file == nil {
@@ -539,6 +594,8 @@ func (d *draftRun) comesBack() {
 		}
 	}
 	d.f.meta = d.cut.meta
+	// A start takes longer than the agent needs to read a key: the helper it opens meanwhile finds no MoltenTerm, and changes nothing.
+	d.f.unread = slices.DeleteFunc(d.f.unread, func(c draftChunk) bool { return c.data == keyEditor })
 	d.f.restartApp()
 	d.openWindows()
 	d.note("    and runs again: %s", d.look())
@@ -699,6 +756,7 @@ func (d *draftRun) does() {
 	case 18:
 		f.helperStops = []string{"", "", "moltenpromptcall", "moltenprompttext", "moltenpromptwritten"}[d.r.Intn(5)]
 		f.takes = []time.Duration{40 * time.Millisecond, 40 * time.Millisecond, 400 * time.Millisecond, 5 * time.Second}[d.r.Intn(4)]
+		d.unseen = d.unseen || f.takes > time.Second
 		d.note("the helper stops at %q, a key takes %s", f.helperStops, f.takes)
 	case 19:
 		d.note("the answer to the window is lost")
@@ -707,6 +765,7 @@ func (d *draftRun) does() {
 	case 20:
 		if f.u.env.DraftDir != "" {
 			d.note("the app restarts")
+			d.unseen = true
 			d.syncAll()
 			f.restartApp()
 			d.openWindows()
@@ -860,13 +919,26 @@ func (d *draftRun) sends(w *draftWindow) {
 		d.fails("a message that was sent made %d messages", len(f.sent)-sent)
 	}
 	got := runWord.FindAllString(f.sent[len(f.sent)-1], -1)
-	if d.twice {
+	if d.twice || d.unseen {
 		slices.Sort(got)
 		slices.Sort(meant)
+	}
+	if d.unseen {
+		got, meant = onceEach(got), onceEach(meant)
 	}
 	if !slices.Equal(got, meant) {
 		d.fails("sent %q for %q", got, meant)
 	}
+}
+
+// onceEach keeps the first of each word.
+func onceEach(words []string) (rtn []string) {
+	for _, word := range words {
+		if !slices.Contains(rtn, word) {
+			rtn = append(rtn, word)
+		}
+	}
+	return rtn
 }
 
 func (d *draftRun) fails(format string, args ...any) {
@@ -931,14 +1003,13 @@ func (d *draftRun) ends() {
 	for i := range held {
 		held[i] = d.real(held[i])
 	}
-	var prompt []string
-	for _, word := range runWord.FindAllString(f.holds(), -1) {
-		// The draft has an image once, where its first mark is.
-		if !slices.Contains(prompt, word) {
-			prompt = append(prompt, word)
-		}
+	// The draft has an image once, where its first mark is.
+	prompt := onceEach(runWord.FindAllString(f.holds(), -1))
+	live := slices.DeleteFunc(slices.Clone(held), func(w string) bool { return strings.HasPrefix(w, "{gone#") })
+	if d.unseen {
+		live = onceEach(live)
 	}
-	if live := slices.DeleteFunc(slices.Clone(held), func(w string) bool { return strings.HasPrefix(w, "{gone#") }); !slices.Equal(live, prompt) {
+	if !slices.Equal(live, prompt) {
 		d.fails("the draft has %q and the prompt %q", live, prompt)
 	}
 	for _, w := range d.windows {
@@ -963,6 +1034,9 @@ func (d *draftRun) ends() {
 	}
 	for _, word := range slices.Sorted(maps.Keys(d.wrote)) {
 		sent, kept := count(left, word), count(held, word)
+		if d.unseen && strings.HasPrefix(word, "{c") {
+			kept = min(kept, 1)
+		}
 		switch {
 		case kept > 1 || (sent > 1 && !d.maybe[word]):
 			d.fails("%s was sent %d times and is in the draft %d times", word, sent, kept)

@@ -146,6 +146,8 @@ type draftDesk struct {
 	dir     string
 	now     func() time.Time
 	changed func(DraftChange)
+	// since: when this wavesrv started (Unix milliseconds). It heard no key typed before.
+	since int64
 	// lock guards panes, and nothing of what a pane holds. A terminal that closed keeps its pane (draftPane.closed).
 	lock  sync.Mutex
 	panes map[string]*draftPane
@@ -176,7 +178,7 @@ func (d *draftImages) has(blockId string, id string) bool {
 }
 
 func makeDraftDesk(dir string, now func() time.Time, changed func(DraftChange)) *draftDesk {
-	d := &draftDesk{dir: dir, now: now, changed: changed, panes: map[string]*draftPane{}, images: draftImages{ids: map[string][]string{}}}
+	d := &draftDesk{dir: dir, now: now, changed: changed, since: now().UnixMilli(), panes: map[string]*draftPane{}, images: draftImages{ids: map[string][]string{}}}
 	d.dropCutFiles()
 	return d
 }

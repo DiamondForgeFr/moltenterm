@@ -283,6 +283,16 @@ func (d *promptDesk) keyWaits(blockId string, agent molten.AgentProcess, keys Pr
 	return false
 }
 
+// earlierWaits tells whether a key of MoltenTerm's that nothing answered may still wait, whatever a person typed since. The call
+// it makes would answer the next key, and tell of the prompt without their words.
+func (d *promptDesk) earlierWaits(blockId string, agent molten.AgentProcess, keys PromptKeys, tookAt int64, now int64) bool {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	p := d.paneLocked(blockId)
+	p.forgetLate(agent, now)
+	return p.late.count > 0 && p.late.readAt == 0 && p.unread(p.late.pressedAt, keys, tookAt, now)
+}
+
 // unread tells whether a key pressed at, that no call followed, may still wait; not for longer than keyRetry when nothing shows
 // it. An agent that is stopped, or starved by the computer, prints nothing, answers no key a person types, and takes no line.
 func (p *promptPane) unread(at int64, keys PromptKeys, tookAt int64, now int64) bool {
