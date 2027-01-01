@@ -212,8 +212,10 @@ working, and their `PostToolUse` fired inside a sub-agent counts as that sub-age
 
 While a workspace's coffee is on, MoltenTerm approves the permission requests of the Claude Code sessions in it, except
 what its deny list keeps for you (deletions outside the session's folder, force pushes to main branches, credential
-files) and the questions only you can answer. A request the hook leaves to you turns the pane waiting. `claude` started in a local MoltenTerm terminal gets this through
-MoltenTerm's launcher. For a Claude Code started otherwise in a MoltenTerm terminal, add this hook:
+files), the questions only you can answer, and a command that asks to run outside the agent's sandbox
+(`dangerouslyDisableSandbox`), which the autonomous mode of a session never approves either. A request the hook leaves
+to you turns the pane waiting. `claude` started in a local MoltenTerm terminal gets this through MoltenTerm's
+launcher. For a Claude Code started otherwise in a MoltenTerm terminal, add this hook:
 
 ```json
 {
@@ -305,8 +307,10 @@ The launcher also gives Codex the coffee approvals' `PermissionRequest` hook, fo
 trusted in `/hooks` the same way as the state hooks. Until then the coffee bud lists the session as still asking.
 Once trusted, while the workspace's coffee is on, Codex's approval requests (shell commands, `apply_patch`, MCP
 tools) get the same answer as Claude Code's, the deny list included (for `apply_patch`, the files it deletes or
-touches); with the coffee off, Codex asks you as usual. MoltenTerm writes nothing in `~/.codex` and never passes
-`--dangerously-bypass-hook-trust`. Your own `-c hooks...`, your own `PermissionRequest` hooks in a `config.toml`,
+touches); with the coffee off, Codex asks you as usual. Codex's hook does not tell MoltenTerm that a command asks to
+leave Codex's sandbox, so such a command gets the same answer as any other. MoltenTerm writes nothing in `~/.codex` and
+never passes `--dangerously-bypass-hook-trust`. Your own `-c hooks...`, your own
+ `PermissionRequest` hooks in a `config.toml`,
 hooks turned off (`[features] hooks = false`) or managed hooks only leave it out. Codex's own app-level approvals
 (Computer Use per app, the Full Access selection) are not approval requests: they still wait for you.
 

@@ -250,8 +250,9 @@ func (b *PermitBroker) Ask(ctx context.Context, req keepawake.PermissionRequest)
 		return keepawake.PermissionAnswer{}, true
 	}
 	ask.Id, ask.BlockId, ask.At = b.env.NewId(), req.BlockId, b.env.Now().UnixMilli()
-	// A question is the developer's to answer: boss:autoapprove never answers it.
-	autoApprovable := ask.Kind != PermitKindQuestion
+	// A question is the developer's to answer, and so is a command that leaves the agent's sandbox (#3205): boss:autoapprove
+	// never answers them.
+	autoApprovable := ask.Kind != PermitKindQuestion && !keepawake.LeavesSandbox(req.ToolInput)
 	if autoApprovable && b.env.AutoApprove != nil && b.env.AutoApprove() && (b.env.Guard == nil || b.env.Guard(ask) == "") {
 		// Nothing runs unseen: an approval that could not be written down asks instead.
 		if b.noteAuto(ask) {

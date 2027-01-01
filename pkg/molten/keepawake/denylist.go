@@ -112,7 +112,8 @@ type PermissionCheck struct {
 	linked bool
 }
 
-// DenyReason says why a request stays with the person, "" when it may be approved.
+// DenyReason says why a request stays with the person, in the terminal, "" when nothing here keeps it. AskReason adds what no
+// mode approves though a window may answer it.
 func DenyReason(c PermissionCheck) string {
 	if questionTools[c.Tool] {
 		return reasonQuestion
@@ -213,6 +214,8 @@ func DenyReasonText(reason string) *uimsg.Text {
 		return uimsg.Make("keepawake.deny.questionunread")
 	case reason == reasonKeychain:
 		return uimsg.Make("keepawake.deny.keychain")
+	case reason == reasonSandbox:
+		return uimsg.Make("keepawake.deny.sandbox")
 	case strings.HasPrefix(reason, reasonRemove):
 		return uimsg.Make("keepawake.deny.remove", "detail", strings.TrimPrefix(reason, reasonRemove))
 	case strings.HasPrefix(reason, reasonForcePush):

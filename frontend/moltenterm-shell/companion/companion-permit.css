@@ -62,6 +62,68 @@
     line-height: 17px;
 }
 
+/* #3205: what the command's options change, as flat rows under its text: the sandbox in the warning tone (Callout), the
+   others in the neutral text. Their icons stand on one line. */
+.mt-perm-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mt-perm-facts > .mt-perm-outside {
+    padding: 2px 0 2px 12px;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-12);
+    line-height: 17px;
+}
+
+.mt-perm-always {
+    display: block;
+    margin-top: 2px;
+    color: var(--mt-text-2);
+}
+
+.mt-perm-fact {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding-left: 12px;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-12);
+    line-height: 17px;
+}
+
+.mt-perm-fact > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 1px;
+    color: var(--mt-text-3);
+}
+
+.mt-perm-fact > span {
+    min-width: 0;
+}
+
+/* An unknown option, whole: ten lines of 16 px, then it scrolls, as the command does. */
+.mt-perm-fact code {
+    display: block;
+    max-height: 160px;
+    margin-top: 2px;
+    overflow: auto;
+    color: var(--mt-text-1);
+    font-family: var(--font-mono, monospace);
+    font-size: var(--mt-text-11);
+    line-height: 16px;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.mt-perm-fact code:focus-visible {
+    outline: 2px solid var(--mt-focus);
+    outline-offset: 1px;
+}
+
 .mt-cdash-perm-strip::before {
     content: "";
     position: absolute;

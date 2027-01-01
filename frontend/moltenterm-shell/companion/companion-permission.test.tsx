@@ -4,6 +4,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { I18nModel, t } from "../i18n/i18n";
+import type { CompanionToolCall } from "./companion-model";
 import {
     PermissionRequestCard,
     permissionTerminalOf,
@@ -154,6 +155,65 @@ describe("the permission card of a held request (#2474)", () => {
         const whole = renderToStaticMarkup(<PermitRequestCard {...card()} />);
         expect(whole).not.toContain('data-testid="companion-permit-clipped"');
         expect(whole).toContain('data-testid="companion-permit-allow"');
+    });
+
+    it("says a command would leave the sandbox, in its title and in a warning read with Allow (#3205)", () => {
+        const input = { command: "docker compose build demo-shop", dangerouslyDisableSandbox: true };
+        const html = renderToStaticMarkup(<PermitRequestCard {...card({}, { ...held, toolinput: input })} />);
+        expect(html).toContain("Flore wants to run a command outside the sandbox");
+        expect(html).toContain(t("companion.permit.outside"));
+        expect(html).not.toContain("companion-permit-always");
+        expect(html).not.toContain("companion-permit-unknown");
+        const described = /<button[^>]*data-testid="companion-permit-allow"[^>]*>/.exec(html)[0];
+        const ids = /aria-describedby="([^"]+)"/.exec(described)[1].split(" ");
+        expect(ids).toHaveLength(2);
+        for (const id of ids) {
+            expect(html.indexOf(`id="${id}"`)).toBeGreaterThan(-1);
+            expect(html.indexOf(`id="${id}"`)).toBeLessThan(html.indexOf('data-testid="companion-permit-allow"'));
+        }
+        const other = renderToStaticMarkup(
+            <PermitRequestCard {...card({}, { ...held, toolinput: input })} variant="conversation" />
+        );
+        expect(other).not.toContain(`id="${ids[0]}"`);
+    });
+
+    it("says it is asked even in an automatic mode only when the request says one is on, and it can be answered here", () => {
+        const input = { command: "docker ps", dangerouslyDisableSandbox: true };
+        const draw = (over: Partial<PermitRequest>) =>
+            renderToStaticMarkup(<PermitRequestCard {...card({}, { ...held, toolinput: input, ...over })} />);
+        expect(draw({ automatic: true })).toContain(t("companion.permit.outsideAlways"));
+        expect(draw({})).not.toContain(t("companion.permit.outsideAlways"));
+        expect(draw({ automatic: true, state: "terminal" })).toContain(t("companion.permit.outside"));
+        expect(draw({ automatic: true, state: "terminal" })).not.toContain(t("companion.permit.outsideAlways"));
+        expect(draw({ automatic: true, toolinput: { command: "ls" } })).not.toContain("companion-permit-facts");
+    });
+
+    it("says what goes on in the background, and keeps every option it does not know", () => {
+        const html = renderToStaticMarkup(
+            <PermitRequestCard
+                {...card(
+                    {},
+                    { ...held, toolinput: { command: "npm run dev", run_in_background: true, network_scope: "all" } }
+                )}
+            />
+        );
+        expect(html).toContain("Flore wants to run a command<");
+        expect(html).toContain(t("companion.permit.background").replace("'", "&#x27;"));
+        expect(html).toContain("Option MoltenTerm does not know:");
+        expect(html).toContain('<code tabindex="0">network_scope: &quot;all&quot;</code>');
+        expect(html).not.toContain("companion-permit-outside");
+        expect(html.indexOf("network_scope")).toBeLessThan(html.indexOf("companion-permit-allow"));
+    });
+
+    it("adds nothing to an ordinary command, its description and its timeout included", () => {
+        const input = { command: "go test ./...", description: "Run the tests", timeout: 120000 };
+        const off = { ...input, dangerouslyDisableSandbox: false, run_in_background: false };
+        const plain = renderToStaticMarkup(<PermitRequestCard {...card()} />);
+        expect(plain).not.toContain("companion-permit-facts");
+        expect(plain).not.toContain("aria-describedby");
+        for (const toolinput of [input, off]) {
+            expect(renderToStaticMarkup(<PermitRequestCard {...card({}, { ...held, toolinput })} />)).toBe(plain);
+        }
     });
 
     it("shows nothing without a request", () => {
@@ -353,5 +413,22 @@ describe("the transcript's card of a run that cannot be held (#2474)", () => {
         expect(
             renderToStaticMarkup(<PermissionRequestCard request={request} t={t} onShowTerminal={() => {}} />)
         ).not.toContain("Restart the agent");
+    });
+});
+
+describe("the card read from the transcript (#3205)", () => {
+    it("shows a hidden character of the command as a mark", () => {
+        const html = renderToStaticMarkup(
+            <PermissionRequestCard
+                request={
+                    { tool: "Bash", args: JSON.stringify({ command: "cat notes\u202Etxt.exe" }) } as CompanionToolCall
+                }
+                t={t}
+                agent="Flore"
+                onShowTerminal={() => {}}
+            />
+        );
+        expect(html).not.toContain("\u202E");
+        expect(html).toContain("cat notes&lt;U+202E&gt;txt.exe");
     });
 });

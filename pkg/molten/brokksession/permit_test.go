@@ -287,6 +287,30 @@ func TestAutoApprove(t *testing.T) {
 	waitAsked(t, done)
 }
 
+// #3205: boss:autoapprove never lets a command out of the agent's sandbox, however harmless it reads.
+func TestAutoApproveNeverLeavesTheSandbox(t *testing.T) {
+	t.Parallel()
+	b := (&fakePermits{auto: true}).broker()
+	if answer, _ := b.Ask(context.Background(), bashRequest("npm test")); answer.Decision != keepawake.PermissionAllow {
+		t.Fatalf("with the option on: %+v", answer)
+	}
+	for _, value := range []any{true, "true", 1.0} {
+		req := bashRequest("npm test")
+		req.ToolInput["dangerouslyDisableSandbox"] = value
+		done, p := ask(t, b, context.Background(), req)
+		if p == nil {
+			t.Fatalf("%v: approved without asking", value)
+		}
+		b.Answer(PermitRequest{Id: p.Id, BlockId: "brokk-1", Decision: PermitDeny})
+		if got := waitAsked(t, done); got.answer.Decision != keepawake.PermissionDeny {
+			t.Fatalf("%v: %+v", value, got)
+		}
+	}
+	if got := b.AutoApproved(0); len(got) != 1 {
+		t.Fatalf("approved without asking: %+v", got)
+	}
+}
+
 // #2257, review: boss:autoapprove counts only with the developer's confirmation the window recorded; the setting
 // alone (an agent writing settings.json by hand) is off.
 func TestAutoApproveNeedsTheDevelopersConfirmation(t *testing.T) {

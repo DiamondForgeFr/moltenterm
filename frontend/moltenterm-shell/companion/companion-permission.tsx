@@ -8,16 +8,21 @@
 // and the way to the terminal. Hook-free, so the cards are tested without a window.
 
 import { cn } from "@/util/util";
+import { CirclePlay, CircleQuestionMark } from "lucide-react";
 import type { AgentStateInfo } from "../agent-state-model";
+import { copyText } from "../conversation/conversation-copy";
 import type { TFunction } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
+import { Callout } from "../suite/labels";
 import { CompanionToolCall, formatArgs } from "./companion-model";
 import {
     countdownText,
     countsDown,
     folderName,
     PermitDecision,
+    PermitFacts,
+    permitFacts,
     permitKind,
     PermitRequest,
     requestText,
@@ -76,7 +81,7 @@ export function PermissionRequestCard({
             <div className="mt-cdash-perm-line">
                 {agent ? t("companion.dash.wantsToRun", { name: agent }) : t("companion.dash.wantsToRunPlain")} {tool}
             </div>
-            {request.args ? <pre className="mt-cdash-perm-args">{formatArgs(request.args)}</pre> : null}
+            {request.args ? <pre className="mt-cdash-perm-args">{copyText(formatArgs(request.args)).text}</pre> : null}
             <div className="mt-cdash-act">
                 <span>{t("companion.answerInTerminal")}</span>
                 {goToTerminalButton(t, onShowTerminal)}
@@ -149,6 +154,54 @@ export function QuestionHeldCard({
     );
 }
 
+// What the command's options change, under its text (#3205): flat rows, the sandbox in the warning tone, the others neutral.
+// Called as a function, like the button, so the card stays a tree a test reads.
+function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: string) {
+    if (!facts.outside && !facts.background && facts.unknown.length === 0) {
+        return null;
+    }
+    return (
+        <div className="mt-perm-facts" data-testid="companion-permit-facts">
+            {facts.outside ? (
+                <Callout
+                    id={outsideId}
+                    tone="warning"
+                    plain
+                    flat
+                    className="mt-perm-outside"
+                    data-testid="companion-permit-outside"
+                >
+                    {t("companion.permit.outside")}
+                    {always ? (
+                        <span className="mt-perm-always" data-testid="companion-permit-always">
+                            {t("companion.permit.outsideAlways")}
+                        </span>
+                    ) : null}
+                </Callout>
+            ) : null}
+            {facts.background ? (
+                <div className="mt-perm-fact" data-testid="companion-permit-background">
+                    <CirclePlay aria-hidden />
+                    <span>{t("companion.permit.background")}</span>
+                </div>
+            ) : null}
+            {facts.unknown.length > 0 ? (
+                <div className="mt-perm-fact" data-testid="companion-permit-unknown">
+                    <CircleQuestionMark aria-hidden />
+                    <span>
+                        {t(facts.unknown.length > 1 ? "companion.permit.unknownMany" : "companion.permit.unknownOne")}
+                        {facts.unknown.map((line) => (
+                            <code key={line} tabIndex={0}>
+                                {line}
+                            </code>
+                        ))}
+                    </span>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
 export type PermitRequestCardProps = {
     request: PermitRequest;
     t: TFunction;
@@ -191,6 +244,11 @@ export function PermitRequestCard({
     const text = requestText(request);
     const folder = folderName(request.cwd);
     const held = request.state === "held";
+    const facts = permitFacts(request);
+    const kind = permitKind(request.tool);
+    // The two cards of one request may be on the page at once.
+    const lineId = `mt-permit-${variant}-${request.id}-line`;
+    const outsideId = `mt-permit-${variant}-${request.id}-outside`;
     const copy = variant === "conversation" && !request.clipped && renderCopy != null ? renderCopy(text) : null;
     const code = text ? (
         <pre className="mt-cdash-perm-args mt-cdash-perm-text" tabIndex={0} data-testid="companion-permit-text">
@@ -205,7 +263,9 @@ export function PermitRequestCard({
             data-variant={variant === "conversation" ? variant : undefined}
             aria-busy={busy ? true : undefined}
         >
-            <div className="mt-cdash-perm-line">{t(`companion.permit.line.${permitKind(request.tool)}`, { name })}</div>
+            <div className="mt-cdash-perm-line" id={facts.outside ? lineId : undefined}>
+                {t(`companion.permit.line.${facts.outside && kind === "command" ? "commandOutside" : kind}`, { name })}
+            </div>
             {code != null && copy != null ? (
                 <div className="mt-ask-code" data-testid="composer-permission-code">
                     {code}
@@ -214,6 +274,7 @@ export function PermitRequestCard({
             ) : (
                 code
             )}
+            {factRows(facts, t, held && request.automatic === true, outsideId)}
             <div className="mt-cdash-perm-meta" data-testid="companion-permit-meta">
                 {folder
                     ? t("companion.permit.meta", { tool: request.tool, folder })
@@ -237,6 +298,7 @@ export function PermitRequestCard({
                             variant="primary"
                             className="rounded-4 py-1"
                             data-testid="companion-permit-allow"
+                            aria-describedby={facts.outside ? `${lineId} ${outsideId}` : undefined}
                             disabled={busy}
                             onClick={() => onAnswer("allow")}
                         >

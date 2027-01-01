@@ -71,6 +71,8 @@ export type PermitRequest = {
     deadline?: number;
     // Held as long as the agent's hook lets it: only the terminal answers it now, though it is not on the deny list.
     expired?: boolean;
+    // An automatic mode of its session (a coffee, the autonomous mode) left it to the developer.
+    automatic?: boolean;
     // Why the request stays with the developer (the deny list, its time over), with its code.
     reason?: string;
     reasontext?: ServerText;
@@ -269,19 +271,90 @@ export function permitKind(tool: string): PermitKind {
 // whole input, indented.
 export function requestText(request: PermitRequest): string {
     const input = request?.toolinput ?? {};
-    const command = input.command;
-    if (permitKind(request?.tool) === "command") {
-        if (typeof command === "string" && command !== "") {
-            return command;
-        }
-        if (Array.isArray(command) && command.every((w) => typeof w === "string")) {
-            return command.join(" ");
-        }
+    const command = commandOnly(request);
+    if (command != null) {
+        return command;
     }
     if (Object.keys(input).length === 0) {
         return "";
     }
     return JSON.stringify(input, null, 2);
+}
+
+// The command of a request whose text is its command alone, null when the text is the whole input.
+function commandOnly(request: PermitRequest): string {
+    const command = request?.toolinput?.command;
+    if (permitKind(request?.tool) !== "command") {
+        return null;
+    }
+    if (typeof command === "string" && command !== "") {
+        return command;
+    }
+    if (Array.isArray(command) && command.every((w) => typeof w === "string")) {
+        return command.join(" ");
+    }
+    return null;
+}
+
+const SandboxOption = "dangerouslyDisableSandbox";
+const BackgroundOption = "run_in_background";
+// What the card says in its own way, or what changes nothing of what the command may do.
+const QuietOptions = new Set(["command", "description", "timeout"]);
+
+// What a request's options change, as the card says it under the text (#3205).
+export type PermitFacts = {
+    // It would run outside the agent's sandbox.
+    outside: boolean;
+    // It goes on after the agent's answer.
+    background: boolean;
+    // The options the card has no words for, as the agent wrote them: "name: value". Empty when the text is the whole input.
+    unknown: string[];
+};
+
+// An option's name in small letters, without what is not a letter, the mark of a hidden character included (shownRequest).
+function plainName(name: string): string {
+    return name
+        .replace(/<U\+[0-9A-F]{4,6}>/g, "")
+        .toLowerCase()
+        .replace(/\P{L}/gu, "");
+}
+
+// An option left out, null or false asks nothing; anything else may be read as a yes.
+// must match LeavesSandbox in pkg/molten/keepawake/sandbox.go
+function sandboxAsked(input: Record<string, unknown>): boolean {
+    return Object.entries(input).some(
+        ([name, value]) => plainName(name) === plainName(SandboxOption) && value != null && value !== false
+    );
+}
+
+// Whether the card's own words say all of an option: another value than the ones they are for is shown as it is.
+function optionSaid(name: string, value: unknown): boolean {
+    if (QuietOptions.has(name)) {
+        return true;
+    }
+    if (name === SandboxOption || name === BackgroundOption) {
+        return value == null || typeof value === "boolean";
+    }
+    return false;
+}
+
+// A name that is not plain is quoted, so that a line break or a colon in it cannot read as another option.
+function optionLine(name: string, value: unknown): string {
+    return `${/^[\w.-]+$/.test(name) ? name : JSON.stringify(name)}: ${JSON.stringify(value)}`;
+}
+
+export function permitFacts(request: PermitRequest): PermitFacts {
+    const input = request?.toolinput ?? {};
+    const command = commandOnly(request) != null;
+    return {
+        outside: sandboxAsked(input),
+        background: command && input[BackgroundOption] === true,
+        unknown: command
+            ? Object.entries(input)
+                  .filter(([name, value]) => !optionSaid(name, value))
+                  .map(([name, value]) => optionLine(name, value))
+            : [],
+    };
 }
 
 // The project the agent runs in: the last folder of its working directory.

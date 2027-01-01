@@ -819,6 +819,23 @@ const frames: Frame[] = [
         setup: (m) => m.edit(shortFollowUp),
     },
     {
+        // #3205: all that a command's options change, and one MoltenTerm does not know.
+        name: "permission-options",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow docker compose up?",
+        request: (b) =>
+            permissionOf(b, {
+                toolinput: {
+                    command: "docker compose up --build demo-shop",
+                    dangerouslyDisableSandbox: true,
+                    run_in_background: true,
+                    network_scope: "all",
+                },
+                automatic: true,
+            }),
+    },
+    {
         name: "permission-cut",
         state: askedPermission,
         agent: "waiting",
