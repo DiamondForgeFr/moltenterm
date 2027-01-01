@@ -268,12 +268,13 @@ func (d *draftDesk) edit(blockId string, e DraftEdit) (DraftView, bool) {
 	}), true
 }
 
-// emptied: see draftState.promptEmptied. It runs on the terminal's input path: with nothing known of the prompt, it does nothing.
-func (d *draftDesk) emptied(blockId string) {
+// emptied settles the draft after a key that empties the prompt. It runs on the terminal's input path: with nothing known of the
+// prompt, it does nothing.
+func (d *draftDesk) emptied(blockId string, settle func(s *draftState)) {
 	if s := d.state(blockId); s.Prompt.empty() && s.Next == nil {
 		return
 	}
-	d.update(blockId, (*draftState).promptEmptied)
+	d.update(blockId, settle)
 }
 
 // forget: the terminal closed.

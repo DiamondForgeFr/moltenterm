@@ -94,7 +94,8 @@ func (s *draftState) read(raw string, shell bool, quiet bool, paths []string) dr
 	if quiet && len(unseen) > 0 {
 		var numbers []int
 		for _, image := range fromPrompt(raw, shell, known, paths).Images {
-			if image.inPromptOnly() {
+			// An image of the prompt's own that was there before is none of those pasted.
+			if image.inPromptOnly() && !s.Prompt.holds(image) {
 				numbers = append(numbers, image.N)
 			}
 		}
@@ -194,6 +195,16 @@ func (s *draftState) promptEmptied() {
 	}
 	s.Draft = lessDraft(s.Draft, s.Prompt)
 	s.Prompt = draftText{}
+}
+
+// promptCleared: MoltenTerm emptied the prompt, for something else than the draft. Nobody took its words out: they stay in Draft,
+// and the next key of a person takes none of them along. The prompt holds them still if the key did something else.
+func (s *draftState) promptCleared() {
+	if s.Next == nil {
+		was := s.Prompt
+		s.Next = &was
+	}
+	s.Prompt, s.Pasted = draftText{}, nil
 }
 
 // edited: a window changed was, the text it showed, into text.

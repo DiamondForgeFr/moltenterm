@@ -450,9 +450,13 @@ func (u *Updater) sawPasted(blockId string, numbers []int) {
 	})
 }
 
-// draftEmptied: the watch saw a person empty the prompt (Enter, Ctrl+C). In an editor of theirs, these keys are no such thing.
-func (u *Updater) draftEmptied(blockId string) {
-	if u.prompts.editor(blockId).process.pid == 0 {
-		u.drafts.emptied(blockId)
+// draftEmptied: the watch saw a key that empties the prompt (Enter, Ctrl+C). byHand: a person's. In an editor of theirs, it is no
+// such key. MoltenTerm's own empties it for a command of its panel, or sends a message.
+func (u *Updater) draftEmptied(blockId string, byHand bool) {
+	switch {
+	case !byHand:
+		u.drafts.emptied(blockId, (*draftState).promptCleared)
+	case u.prompts.editor(blockId).process.pid == 0:
+		u.drafts.emptied(blockId, (*draftState).promptEmptied)
 	}
 }

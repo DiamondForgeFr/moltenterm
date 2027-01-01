@@ -354,6 +354,29 @@ func TestDraftWithAnImageWhoseNumberWasNotSeen(t *testing.T) {
 	}
 }
 
+// The same, where the prompt holds an image of its own: the new number is not the one of that image, and nothing is pasted twice.
+func TestDraftWithAnUnseenNumberBesideAnImageOfThePrompt(t *testing.T) {
+	f := makeDraftTerm(t, "")
+	w := f.window("w1")
+	f.pastes("shot")
+	f.types("look at ")
+	f.quiet()
+	w.syncs(DraftToField)
+	f.settles()
+	w.syncs("")
+	f.highest += 20
+	w.writes(w.shows() + "{a}").syncs(DraftToPrompt)
+	f.settles()
+	if got, want := f.holds(), "{shot}look at {a}"; got != want {
+		t.Errorf("the prompt holds %q, want %q", got, want)
+	}
+	w.syncs(DraftToField)
+	f.settles()
+	if got, want := f.draft(), "{#5}look at {a}"; got != want {
+		t.Errorf("the draft is %q, want %q", got, want)
+	}
+}
+
 // /clear and Enter in the terminal: what left the prompt leaves the draft at once, and nothing else does.
 func TestDraftLosesWhatTheTerminalSent(t *testing.T) {
 	f := makeDraftTerm(t, "")
@@ -378,6 +401,32 @@ func TestDraftLosesWhatTheTerminalSent(t *testing.T) {
 	w.syncs(DraftToField)
 	f.step(0)
 	expectDraft(t, f, "emptied, and a command", "", "", "/clear")
+}
+
+// MoltenTerm emptied the prompt for a command of its panel: nobody took the draft's words out, and the prompt gets them back.
+func TestDraftAfterMoltenTermClearedThePrompt(t *testing.T) {
+	f := makeDraftTerm(t, "")
+	w := f.window("w1")
+	w.writes("not sent yet").syncs(DraftToPrompt)
+	f.step(0)
+	f.clears()
+	f.quiet()
+	expectDraft(t, f, "cleared", "", "not sent yet")
+	w.syncs(DraftToField)
+	f.step(0)
+	expectDraft(t, f, "then read", "", "not sent yet")
+	w.syncs(DraftToPrompt)
+	f.step(0)
+	expectDraft(t, f, "then shown in the terminal", "not sent yet", "not sent yet")
+
+	// What is sent in the terminal after that is another text.
+	f.clears()
+	f.types("go", "\r")
+	f.quiet()
+	f.rests()
+	w.syncs(DraftToField)
+	f.step(0)
+	expectDraft(t, f, "then something else was sent there", "", "not sent yet", "go")
 }
 
 // An Enter that chose a file of a list took nothing out of the prompt: the next look finds the text again.

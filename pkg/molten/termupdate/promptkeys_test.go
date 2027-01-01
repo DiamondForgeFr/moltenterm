@@ -49,15 +49,15 @@ func TestTheEditorKeyIsKnown(t *testing.T) {
 	}
 }
 
-// The draft is told when a person emptied the prompt, and then only: MoltenTerm's own keys leave its words where they were (#3197).
-func TestAPromptEmptiedByHandIsTold(t *testing.T) {
+// The draft is told of each key that emptied the prompt, and whose it was: MoltenTerm's own takes none of its words out (#3197).
+func TestAPromptThatIsEmptiedIsTold(t *testing.T) {
 	run := molten.AgentRunInfo{BlockId: "b1", Agent: "claude", Running: true, Started: 10, State: molten.AgentStateIdle}
 	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, run.Running }, func(string) bool { return true })
-	var told []string
-	w.onEmptied = func(blockId string) {
+	told := ""
+	w.onEmptied = func(blockId string, byHand bool) {
 		// Outside the watch's lock: who hears it may ask the watch.
 		w.state(blockId)
-		told = append(told, blockId)
+		told += map[bool]string{true: "a person's ", false: "its own "}[byHand]
 	}
 	own := func(keys string) {
 		w.expectOwn("b1", []byte(keys))
@@ -66,28 +66,28 @@ func TestAPromptEmptiedByHandIsTold(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		do   func()
-		want int
+		want string
 	}{
-		{"letters", func() { w.input("b1", []byte("hello")) }, 0},
-		{"Enter", func() { w.input("b1", []byte("\r")) }, 1},
-		{"a line cleared", func() { w.input("b1", []byte("again\x15")) }, 1},
-		{"a text and its Enter at once", func() { w.input("b1", []byte("again\r")) }, 1},
-		{"MoltenTerm's own message", func() { own("hello\r") }, 0},
-		{"MoltenTerm's own clearing", func() { w.input("b1", []byte("a")); own("\x15") }, 0},
+		{"letters", func() { w.input("b1", []byte("hello")) }, ""},
+		{"Enter", func() { w.input("b1", []byte("\r")) }, "a person's "},
+		{"a line cleared", func() { w.input("b1", []byte("again\x15")) }, "a person's "},
+		{"a text and its Enter at once", func() { w.input("b1", []byte("again\r")) }, "a person's "},
+		{"MoltenTerm's own message", func() { own("hello\r") }, "its own "},
+		{"MoltenTerm's own clearing", func() { w.input("b1", []byte("a")); own("\x03") }, "its own "},
 		{"an answer to the agent's question", func() {
 			run.State = molten.AgentStateWaiting
 			w.input("b1", []byte("1\r"))
 			run.State = molten.AgentStateIdle
-		}, 0},
+		}, ""},
 		{"an Enter in a shell", func() {
 			run.Running = false
 			w.input("b1", []byte("ls\r"))
 			run.Running = true
-		}, 0},
+		}, ""},
 	} {
-		told = nil
-		if tc.do(); len(told) != tc.want {
-			t.Errorf("%s: told %d times, want %d", tc.name, len(told), tc.want)
+		told = ""
+		if tc.do(); told != tc.want {
+			t.Errorf("%s: told of %q, want %q", tc.name, told, tc.want)
 		}
 	}
 }

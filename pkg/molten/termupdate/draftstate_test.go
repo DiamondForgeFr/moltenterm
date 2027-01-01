@@ -55,6 +55,32 @@ func TestDraftStateEmptiedPrompt(t *testing.T) {
 	}
 }
 
+// MoltenTerm's own key emptied the prompt, or did not: the draft keeps its words, once, and a person's key after it takes none.
+func TestDraftStateClearedPrompt(t *testing.T) {
+	for _, c := range []struct {
+		name, draft, prompt string
+		enter               bool
+		now, want           string
+	}{
+		{"and it is empty", "one two", "one two", false, "", "one two"},
+		{"and a person wrote there", "one two", "one two", false, "three", "three\none two"},
+		{"and a person sent something else", "one two", "one two", true, "", "one two"},
+		{"the key did nothing", "one two", "one two", false, "one two", "one two"},
+		{"the key did nothing, and a person went on", "one two", "one two", false, "one two three", "one two three"},
+		{"the draft has more", "one two three", "one two", false, "", "one two three"},
+	} {
+		s := draftState{Draft: drafted(c.draft), Prompt: drafted(c.prompt), LookedAt: 10}
+		s.promptCleared()
+		if c.enter {
+			s.promptEmptied()
+		}
+		s.promptIs(drafted(c.now), true, true, 20)
+		if got := strings.TrimSpace(shown(s.Draft)); got != c.want {
+			t.Errorf("%s: the draft is %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // The key that seemed to empty the prompt chose a completion: what the prompt holds comes back in the draft.
 func TestDraftStateAfterAKeyThatEmptiedNothing(t *testing.T) {
 	next := drafted("one two three")
