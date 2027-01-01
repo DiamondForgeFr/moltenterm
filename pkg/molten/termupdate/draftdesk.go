@@ -123,6 +123,10 @@ type draftPane struct {
 	turn    int
 	handing bool
 	poke    chan struct{}
+	// edits counts the changes the windows made. vain: how many tries of the worker pressed keys to no end since sign was seen.
+	edits int
+	vain  int
+	sign  handSign
 }
 
 type draftDesk struct {
@@ -263,15 +267,19 @@ func (d *draftDesk) edit(blockId string, e DraftEdit) (DraftView, bool) {
 		if c.seq > e.Heard {
 			was = c.now
 		}
+		before := p.state.Draft
 		p.state.edited(was, now)
 		c.seq, c.now = e.Seq, now
+		if !before.same(p.state.Draft) {
+			p.edits++
+		}
 	}), true
 }
 
 // emptied settles the draft after a key that empties the prompt. It runs on the terminal's input path: with nothing known of the
 // prompt, it does nothing.
 func (d *draftDesk) emptied(blockId string, settle func(s *draftState)) {
-	if s := d.state(blockId); s.Prompt.empty() && s.Next == nil {
+	if s := d.state(blockId); s.Raw == "" && s.Next == nil {
 		return
 	}
 	d.update(blockId, settle)
@@ -328,6 +336,26 @@ func (d *draftDesk) goal(blockId string) (dir string, turn int) {
 	defer d.lock.Unlock()
 	p := d.paneLocked(blockId)
 	return p.state.Dir, p.turn
+}
+
+// counts: see draftPane.
+func (d *draftDesk) counts(blockId string) (turn int, edits int) {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	p := d.paneLocked(blockId)
+	return p.turn, p.edits
+}
+
+// triedInVain adds more to the tries that pressed keys to no end, which start again once sign is another one.
+func (d *draftDesk) triedInVain(blockId string, sign handSign, more int) int {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	p := d.paneLocked(blockId)
+	if p.sign != sign {
+		p.sign, p.vain = sign, 0
+	}
+	p.vain += more
+	return p.vain
 }
 
 // turned: another switch came since turn.

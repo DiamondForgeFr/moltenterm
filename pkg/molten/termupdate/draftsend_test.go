@@ -4,9 +4,11 @@
 package termupdate
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
 // AC-4: whatever the prompt holds, a message written in the conversation leaves alone, once, and the rest is in the draft.
@@ -154,6 +157,104 @@ func TestDraftSendRefused(t *testing.T) {
 			t.Errorf("%s: the field shows %q", c.name, w.shows())
 		}
 		expectDraft(t, f, c.name, c.prompt, c.draft)
+	}
+}
+
+// A person pastes an image in the terminal, or types there, while a message with images goes in: no image is lost, and none is
+// there twice.
+func TestDraftSendAndAnImagePastedMeanwhile(t *testing.T) {
+	types := func(f *draftTerm) { f.types("me") }
+	pastes := func(f *draftTerm) { f.clipboard = "late"; f.types("\x16") }
+	for _, c := range []struct {
+		name    string
+		held    bool
+		message string
+		at      func(f *draftTerm) bool
+		does    func(f *draftTerm)
+		left    string
+		prompt  string
+	}{
+		// The prompt holds an image of the message, which is laid there.
+		{"an image before the message is laid", true, "do it, look at {#5}", func(f *draftTerm) bool { return true }, pastes, "do it, look at {#5}\n{#6}", "look {shot}{late}"},
+		// The path of the message's image is in the terminal, and the agent did not read it yet.
+		{"a word while the image goes in", false, "{a} do it", func(f *draftTerm) bool { return len(f.unread) > 0 }, types, "{a}me\n do it", "{a}me"},
+		{"an image while the image goes in", false, "{a} do it", func(f *draftTerm) bool { return len(f.unread) > 0 }, pastes, "{a}{#6}\n do it", "{a}{late}"},
+		{"an image while the second one goes in", false, "{a} {b} do it", func(f *draftTerm) bool { return f.prompt == "[Image #5] " && len(f.unread) > 0 }, pastes, "{a} {b}{#7}\n do it", "{a} {b}{late}"},
+	} {
+		f := makeDraftTerm(t, "")
+		w := f.window("w1")
+		if c.held {
+			f.types("look ")
+			f.pastes("shot")
+			f.quiet()
+			w.syncs(DraftToField)
+			f.settles()
+			w.syncs("")
+		}
+		done := false
+		during := func() {
+			if !done && f.u.drafts.state("b1").Out != nil && c.at(f) {
+				done = true
+				c.does(f)
+			}
+		}
+		takes := f.takes
+		if !c.held {
+			// The agent reads the path only some time after the person's keys were heard.
+			f.takes = 400 * time.Millisecond
+		}
+		f.ticks, f.stops = during, during
+		res := w.writes(c.message).sends()
+		f.ticks, f.stops, f.takes = nil, nil, takes
+		if !done || res.Result == InputSent {
+			t.Errorf("%s: %+v (%v)", c.name, res, done)
+		}
+		f.quiet()
+		w.syncs(DraftToField)
+		f.settles()
+		w.syncs("")
+		if w.shows() != c.left || f.holds() != c.prompt {
+			t.Errorf("%s: the field shows %q, want %q; the prompt holds %q, want %q", c.name, w.shows(), c.left, f.holds(), c.prompt)
+		}
+		if res := w.sends(); res.Result != InputSent {
+			t.Errorf("%s: then %+v", c.name, res)
+		}
+		if f.quiet(); len(f.sent) != 1 || strings.Count(f.sent[0], "{late}") != strings.Count(c.prompt, "{late}") || strings.Count(f.sent[0], "{a}") != strings.Count(c.message, "{a}") {
+			t.Errorf("%s: sent %q", c.name, f.sent)
+		}
+	}
+}
+
+// The prompt is never what it was a moment ago: after a few keys the send says what to do, and the message is in the draft again.
+func TestDraftSendToAPromptThatNeverSettles(t *testing.T) {
+	for _, message := range []string{"do it", "{#5} do it"} {
+		f := makeDraftTerm(t, "")
+		w := f.window("w1")
+		f.pastes("shot")
+		f.quiet()
+		w.writes("do it").sends()
+		n := 0
+		f.stops = func() {
+			if f.open == 0 {
+				n++
+				f.prompt = fmt.Sprint(imageLabel(5), " something else ", n)
+			}
+		}
+		if message == "do it" {
+			// Taken out of the field on purpose: nothing keeps the message from leaving but the prompt.
+			w.writes("").syncs("")
+		}
+		pressed := editorKeys(f)
+		res := w.writes(message).sends()
+		if res.Result != InputRefused || res.Reason != InputReasonPromptStuck || res.Offer != OfferGoto {
+			t.Errorf("%s: %+v", message, res)
+		}
+		if keys := editorKeys(f) - pressed; keys > 2*takeRounds+layRounds {
+			t.Errorf("%s: %d keys", message, keys)
+		}
+		if !strings.Contains(w.shows(), "do it") || len(f.sent) != 0 {
+			t.Errorf("%s: the field shows %q, sent %q", message, w.shows(), f.sent)
+		}
 	}
 }
 
@@ -302,28 +403,175 @@ func TestDraftSendWithoutTheHelper(t *testing.T) {
 	expectDraft(t, f, "a text in the prompt", "typed", "do that", "do it")
 }
 
-// draftRun is a developer who does anything, in any order, on both sides. Each word they write is written once in the run, so
-// that what becomes of it is told from it alone.
+// draftRun is a developer who does anything, in any order, on both sides, also in the middle of what MoltenTerm does. Each word
+// they write is written once in the run, so that what becomes of it is told from it alone.
 type draftRun struct {
 	f       *draftTerm
 	r       *rand.Rand
 	windows []*draftWindow
 	words   int
-	// out: the words the developer took out themselves. maybe: those of a send that a crash or a lost key cut, which may stay in
-	// the draft though they left.
-	out, maybe map[string]bool
-	steps      []string
+	// wrote: the words and the images of the run. out: those the developer took out themselves. maybe: those of a send that a
+	// crash cut, which may stay in the draft though they left.
+	wrote, out, maybe map[string]bool
+	// twice: an image was named more than once in the prompt, and its place in a message may be any of them.
+	twice bool
+	steps []string
+	// middles: one wait of MoltenTerm's in that many has something happen in it, 0 for none. inside: it happens now. busy: the
+	// window whose message is on its way.
+	middles int
+	inside  bool
+	busy    *draftWindow
+	// cut is what the disk held when the app stopped.
+	cut draftDisk
 }
+
+type draftDisk struct {
+	file []byte
+	meta waveobj.MetaMapType
+}
+
+var errAppStops = errors.New("the app stops")
 
 var runWord = regexp.MustCompile(`w\d+w|\{[^}]*\}`)
 
 func (d *draftRun) word() string {
 	d.words++
-	return fmt.Sprintf("w%dw", d.words)
+	word := fmt.Sprintf("w%dw", d.words)
+	d.wrote[word] = true
+	return word
+}
+
+func (d *draftRun) image(kind string) string {
+	d.words++
+	name := fmt.Sprintf("%s%d", kind, d.words)
+	d.wrote["{"+name+"}"] = true
+	return name
 }
 
 func (d *draftRun) note(format string, args ...any) {
+	if d.inside {
+		format = "    IN THE MIDDLE " + format
+	}
 	d.steps = append(d.steps, fmt.Sprintf(format, args...))
+}
+
+// during runs what MoltenTerm does, while everyone goes on. false: the app stopped there, and runs again.
+func (d *draftRun) during(w *draftWindow, does func()) (ended bool) {
+	d.busy, d.f.ticks, d.f.stops = w, d.middle, d.mayStop
+	defer func() {
+		d.busy, d.f.ticks, d.f.stops = nil, nil, nil
+		if stopped := recover(); stopped != nil {
+			if stopped != errAppStops {
+				panic(stopped)
+			}
+			d.comesBack()
+		}
+	}()
+	does()
+	return true
+}
+
+func (d *draftRun) draftFile() string { return filepath.Join(d.f.u.env.DraftDir, "b1.json") }
+
+// mayStop: the app stops here. What it does on its way out is undone (comesBack): a crash writes nothing.
+func (d *draftRun) mayStop() {
+	if d.inside || d.middles == 0 || d.f.u.env.DraftDir == "" || d.r.Intn(6*d.middles) != 0 {
+		return
+	}
+	d.cut = draftDisk{meta: d.f.meta}
+	d.cut.file, _ = os.ReadFile(d.draftFile())
+	panic(errAppStops)
+}
+
+func (d *draftRun) comesBack() {
+	d.note("    the app stops in the middle: %s", d.look())
+	var err error
+	if d.cut.file == nil {
+		err = os.RemoveAll(d.draftFile())
+	} else {
+		err = os.WriteFile(d.draftFile(), d.cut.file, 0600)
+	}
+	if err != nil {
+		d.fails("%v", err)
+	}
+	for _, w := range d.windows {
+		// What the window had not sent yet went with it.
+		for _, word := range d.wordsOf(wiredText(w.field)) {
+			d.out[word] = d.out[word] || !slices.Contains(d.wordsOf(wiredText(w.agreed)), word)
+		}
+	}
+	d.f.meta = d.cut.meta
+	d.f.restartApp()
+	d.openWindows()
+	d.note("    and runs again: %s", d.look())
+}
+
+func wiredText(d draftText) draftText { return draftText{Text: d.Text, Images: wireText(d).Images} }
+
+// middle is what happens while MoltenTerm waits: a person types and pastes in the terminal, and the other window goes on. They
+// press no Enter there, nor Ctrl+C: what these do then is a known doubt.
+func (d *draftRun) middle() {
+	d.mayStop()
+	f := d.f
+	if d.inside || d.middles == 0 || d.r.Intn(d.middles) != 0 || f.asks || f.open != 0 {
+		return
+	}
+	d.inside = true
+	defer func() { d.inside = false }()
+	w := d.windows[d.r.Intn(len(d.windows))]
+	if w == d.busy {
+		w = d.windows[1-slices.Index(d.windows, w)]
+	}
+	switch d.r.Intn(8) {
+	case 0:
+		d.typesWords()
+	case 1:
+		d.pastesText()
+	case 2:
+		if !slices.ContainsFunc(f.unread, func(c draftChunk) bool { return c.data == "\x16" }) {
+			f.clipboard = d.image("t")
+			d.note("pastes the image %s in the terminal: %s", f.clipboard, d.look())
+			f.types("\x16")
+		}
+	case 3:
+		d.edits(w)
+	case 4, 5:
+		message := shown(w.field)
+		res := w.sends()
+		d.note("%s sends %q: %s %s", w.client, message, res.Result, res.Reason)
+		if res.Result == InputSent {
+			d.fails("two messages were typed at once")
+		}
+	case 6:
+		dir := []string{DraftToPrompt, DraftToField}[d.r.Intn(2)]
+		d.note("%s shows the %s", w.client, dir)
+		w.syncs(dir)
+	case 7:
+		d.note("another try of the worker: %v", f.step(d.r.Intn(2)))
+	}
+}
+
+func (d *draftRun) typesWords() {
+	// The blank before it: a reading drops a final line break, and two words would be one.
+	text := " " + d.word() + []string{" ", "\n"}[d.r.Intn(2)]
+	d.note("types %q: %s", text, d.look())
+	if strings.HasSuffix(text, "\n") {
+		text = pasteStart + text + pasteEnd
+	}
+	d.f.types(text)
+}
+
+// pastesText: what a person copied from a page that had an object in it, or from the prompt itself.
+func (d *draftRun) pastesText() {
+	text := ""
+	if live := slices.Sorted(maps.Keys(d.f.live)); len(live) > 0 && !d.inside && d.r.Intn(2) == 0 {
+		d.twice = true
+		text = " " + d.word() + " " + imageLabel(live[d.r.Intn(len(live))]) + " "
+	} else {
+		text = " " + d.word() + " " + imageMark + " " + d.word() + imageMark + " "
+	}
+	d.note("pastes %q: %s", text, d.look())
+	d.f.types(pasteStart + text + pasteEnd)
 }
 
 func (d *draftRun) does() {
@@ -339,19 +587,15 @@ func (d *draftRun) does() {
 		return
 	}
 	switch what {
-	case 0, 1, 2:
-		// The blank before it: a reading drops a final line break, and two words would be one.
-		text := " " + d.word() + []string{" ", "\n"}[d.r.Intn(2)]
-		d.note("types %q", text)
-		if strings.HasSuffix(text, "\n") {
-			text = pasteStart + text + pasteEnd
-		}
-		f.types(text)
+	case 0, 1:
+		d.typesWords()
+	case 2:
+		d.readsAll()
+		d.pastesText()
 	case 3, 4, 5:
 		d.edits(w)
 	case 6:
-		name := fmt.Sprintf("t%d", d.words)
-		d.words++
+		name := d.image("t")
 		d.note("pastes the image %s in the terminal", name)
 		f.pastes(name)
 	case 7:
@@ -439,17 +683,19 @@ func (d *draftRun) does() {
 		// What the draft had not read yet goes with it, as the developer who asked for the command was told.
 		draft := d.wordsOf(f.u.drafts.state("b1").Draft)
 		for _, word := range runWord.FindAllString(f.holds(), -1) {
-			d.out[word] = d.out[word] || !slices.Contains(draft, word)
+			// An image that only the prompt had is gone with it.
+			d.out[word] = d.out[word] || !slices.Contains(draft, word) || strings.HasPrefix(word, "{t")
 		}
 		f.clears()
 	}
 	if d.r.Intn(3) > 0 {
-		try := d.r.Intn(2)
+		try, done := d.r.Intn(2), false
 		if d.r.Intn(2) == 0 {
 			f.quiet()
 		}
-		done := f.step(try)
-		d.note("  a try of the worker (%d): %v, %s", try, done, d.look())
+		if d.during(nil, func() { done = f.step(try) }) {
+			d.note("  a try of the worker (%d): %v, %s", try, done, d.look())
+		}
 	}
 }
 
@@ -494,9 +740,11 @@ func (d *draftRun) edits(w *draftWindow) {
 		if len(words) > 0 && d.r.Intn(2) == 0 {
 			at = words[d.r.Intn(len(words))][0]
 		}
-		word := d.word()
+		word := ""
 		if d.r.Intn(4) == 0 {
-			word = "{" + fmt.Sprintf("c%d", d.words) + "}"
+			word = "{" + d.image("c") + "}"
+		} else {
+			word = d.word()
 		}
 		d.note("%s writes %s", w.client, word)
 		w.field = d.keeps(w.field, text[:at]+[]string{" ", "\n"}[d.r.Intn(2)]+word+" "+text[at:])
@@ -552,8 +800,18 @@ func (d *draftRun) sends(w *draftWindow) {
 			enters++
 		}
 	}
-	res := w.sends()
-	d.note("%s sends %q: %s %s", w.client, message, res.Result, res.Reason)
+	var res ConversationResult
+	d.note("%s sends %q: %s", w.client, message, d.look())
+	if !d.during(w, func() { res = w.sends() }) {
+		if len(f.sent) > sent || slices.ContainsFunc(f.unread, func(c draftChunk) bool { return c.data == "\r" }) {
+			// Enter was pressed, and nothing says whether the message left.
+			for _, word := range meant {
+				d.maybe[word] = true
+			}
+		}
+		return
+	}
+	d.note("  so: %s %s", res.Result, res.Reason)
 	// The agent may take the Enter after the answer.
 	f.readAll()
 	if res.Result != InputSent {
@@ -563,7 +821,12 @@ func (d *draftRun) sends(w *draftWindow) {
 	if len(f.sent) < sent+1 || len(f.sent) > sent+1+enters {
 		d.fails("a message that was sent made %d messages", len(f.sent)-sent)
 	}
-	if got := runWord.FindAllString(f.sent[len(f.sent)-1], -1); !slices.Equal(got, meant) {
+	got := runWord.FindAllString(f.sent[len(f.sent)-1], -1)
+	if d.twice {
+		slices.Sort(got)
+		slices.Sort(meant)
+	}
+	if !slices.Equal(got, meant) {
 		d.fails("sent %q for %q", got, meant)
 	}
 }
@@ -630,7 +893,13 @@ func (d *draftRun) ends() {
 	for i := range held {
 		held[i] = d.real(held[i])
 	}
-	prompt := runWord.FindAllString(f.holds(), -1)
+	var prompt []string
+	for _, word := range runWord.FindAllString(f.holds(), -1) {
+		// The draft has an image once, where its first mark is.
+		if !slices.Contains(prompt, word) {
+			prompt = append(prompt, word)
+		}
+	}
 	if live := slices.DeleteFunc(slices.Clone(held), func(w string) bool { return strings.HasPrefix(w, "{gone#") }); !slices.Equal(live, prompt) {
 		d.fails("the draft has %q and the prompt %q", live, prompt)
 	}
@@ -654,21 +923,15 @@ func (d *draftRun) ends() {
 		}
 		return n
 	}
-	for n := 1; n <= d.words; n++ {
-		for _, word := range []string{fmt.Sprintf("w%dw", n), fmt.Sprintf("{c%d}", n)} {
-			sent, kept := count(left, word), count(held, word)
-			wrote := slices.ContainsFunc(d.steps, func(s string) bool {
-				return strings.Contains(s, "writes "+word) || strings.Contains(s, "types \" "+word)
-			})
-			switch {
-			case !wrote:
-			case kept > 1 || (sent > 1 && !d.maybe[word]):
-				d.fails("%s was sent %d times and is in the draft %d times", word, sent, kept)
-			case sent == 1 && kept == 1 && !d.maybe[word]:
-				d.fails("%s was sent, and is in the draft too", word)
-			case sent+kept == 0 && !d.out[word]:
-				d.fails("%s is lost", word)
-			}
+	for _, word := range slices.Sorted(maps.Keys(d.wrote)) {
+		sent, kept := count(left, word), count(held, word)
+		switch {
+		case kept > 1 || (sent > 1 && !d.maybe[word]):
+			d.fails("%s was sent %d times and is in the draft %d times", word, sent, kept)
+		case sent == 1 && kept == 1 && !d.maybe[word]:
+			d.fails("%s was sent, and is in the draft too", word)
+		case sent+kept == 0 && !d.out[word]:
+			d.fails("%s is lost", word)
 		}
 	}
 }
@@ -683,18 +946,23 @@ func TestDraftRandom(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for seed := range runs {
-		// Only the runs with a restart of the app need the files.
-		kept := ""
-		if seed%4 == 0 {
-			kept = filepath.Join(dir, fmt.Sprint(seed))
-		}
-		f := makeDraftTerm(t, kept)
-		d := &draftRun{f: f, r: rand.New(rand.NewSource(int64(seed))), out: map[string]bool{}, maybe: map[string]bool{}}
-		d.note("run %d", seed)
-		d.openWindows()
-		for range 5 + d.r.Intn(30) {
-			d.does()
-		}
-		d.ends()
+		runDraft(t, seed, dir)
 	}
+}
+
+func runDraft(t *testing.T, seed int, dir string) {
+	// Only the runs with a restart of the app need the files.
+	kept := ""
+	if seed%2 == 0 {
+		kept = filepath.Join(dir, fmt.Sprint(seed))
+	}
+	f := makeDraftTerm(t, kept)
+	d := &draftRun{f: f, r: rand.New(rand.NewSource(int64(seed))), wrote: map[string]bool{}, out: map[string]bool{}, maybe: map[string]bool{}}
+	d.middles = []int{0, 15, 60}[seed%3]
+	d.note("run %d", seed)
+	d.openWindows()
+	for range 5 + d.r.Intn(30) {
+		d.does()
+	}
+	d.ends()
 }

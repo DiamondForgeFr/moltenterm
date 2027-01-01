@@ -609,13 +609,13 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			ctx: ctx, blockId: blockId, name: name, paths: paths, key: key, stillClear: stillClear,
 			wrap: base, agent: agent, trace: trace,
 		})
+		if drafted {
+			u.sawPasted(blockId, drawn)
+		}
 		if r != nil {
 			return imagesLeft(*r)
 		}
 		inPrompt, numbers = true, drawn
-		if drafted {
-			u.sawPasted(blockId, drawn)
-		}
 	}
 	// What the images left in the prompt, with a refusal of the text or of Enter after them, is not followed to its end by the
 	// watch either: the next message needs the writer's gesture, as after a refusal inside typeImages. textTyped: the text is in

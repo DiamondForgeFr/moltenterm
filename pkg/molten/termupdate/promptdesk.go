@@ -114,6 +114,8 @@ type promptPane struct {
 	// signAt: when the agent was seen to read the key pressed at signOf (unread).
 	signOf int64
 	signAt int64
+	// pressed counts the keys.
+	pressed int
 	// loaded: what an earlier wavesrv kept was read; kept: what the terminal's job holds (promptkept.go).
 	loaded bool
 	kept   keptPrompt
@@ -148,7 +150,15 @@ func (d *promptDesk) open(blockId string, agent molten.AgentProcess, change *pro
 	r := &promptRequest{id: uuid.NewString(), agent: agent, change: change, state: promptPressed, pressedAt: at,
 		settledBefore: p.settledAt, sinceBefore: p.late.since}
 	p.request, p.settledAt, p.late.since = r, at, at
+	p.pressed++
 	return r
+}
+
+// pressed is how many keys were pressed in the terminal.
+func (d *promptDesk) pressed(blockId string) int {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	return d.paneLocked(blockId).pressed
 }
 
 // drop forgets a request whose key was surely not pressed.
@@ -158,6 +168,7 @@ func (d *promptDesk) drop(blockId string) {
 	p := d.paneLocked(blockId)
 	if r := p.request; r != nil {
 		p.request, p.settledAt, p.late.since = nil, r.settledBefore, r.sinceBefore
+		p.pressed--
 	}
 }
 

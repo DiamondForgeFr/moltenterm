@@ -49,6 +49,8 @@ const (
 	placeholderWaitMax    = 15 * time.Second
 	// placeholderPoll is the pause between two looks at the placeholders, each of which reads every check again.
 	placeholderPoll = 50 * time.Millisecond
+	// imageLateWait is how long a paste that a person's key interrupted is still followed, for its number alone.
+	imageLateWait = 2 * time.Second
 	// MaxConversationImages is how many images one message holds.
 	MaxConversationImages = 10
 

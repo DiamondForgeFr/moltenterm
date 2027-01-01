@@ -49,6 +49,8 @@ type draftTerm struct {
 	// lost: the key that the terminal loses, by its number from now (1: the next one).
 	lost int
 	told []DraftChange
+	// stops runs on both sides of each key of MoltenTerm's, where the app may stop too (ticks: where it waits).
+	stops func()
 }
 
 type draftChunk struct {
@@ -82,6 +84,10 @@ func makeDraftTerm(t *testing.T, dir string) *draftTerm {
 		env.DraftDir = dir
 		env.DraftChanged = func(change DraftChange) { f.told = append(f.told, change) }
 		env.SendInput = func(blockId string, data []byte) error {
+			if f.stops != nil {
+				f.stops()
+				defer func() { f.stops() }()
+			}
 			if f.lost--; f.lost == 0 {
 				return fmt.Errorf("the terminal is gone")
 			}
@@ -149,6 +155,10 @@ func (f *draftTerm) restartApp() {
 }
 
 func (f *draftTerm) takesKey(data string) {
+	if data == "\x16" {
+		// What the clipboard holds now, however late the key is read.
+		data += f.clipboard
+	}
 	f.unread = append(f.unread, draftChunk{at: f.fakeTerm.now.Add(f.takes), data: data})
 }
 
@@ -187,8 +197,8 @@ func (f *draftTerm) reads(data string) {
 			return
 		}
 		f.prompt += strings.ReplaceAll(text, "\r", "\n")
-	case data == "\x16":
-		f.attaches(f.clipboard)
+	case strings.HasPrefix(data, "\x16"):
+		f.attaches(data[1:])
 	case data == "\r":
 		if strings.TrimSpace(f.prompt) != "" {
 			f.sends()
@@ -268,19 +278,25 @@ func (f *draftTerm) sends() {
 
 func (f *draftTerm) works() {
 	now := f.fakeTerm.now.UnixMilli()
-	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.HookedAt = molten.AgentStateWorking, now })
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateSince, run.HookedAt = molten.AgentStateWorking, now, now
+	})
 }
 
 func (f *draftTerm) waits() {
 	now := f.fakeTerm.now.UnixMilli()
 	f.asks = true
-	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.HookedAt = molten.AgentStateWaiting, now })
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateSince, run.HookedAt = molten.AgentStateWaiting, now, now
+	})
 }
 
 func (f *draftTerm) rests() {
 	now := f.fakeTerm.now.UnixMilli()
 	f.asks = false
-	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.HookedAt, run.EndedAt = molten.AgentStateIdle, now, now })
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateSince, run.HookedAt, run.EndedAt = molten.AgentStateIdle, now, now, now
+	})
 }
 
 // types is a person at the terminal, one key at a time; a longer text in one go is a paste.

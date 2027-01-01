@@ -23,7 +23,7 @@ func TestDraftStateAfterARewriteNobodyAnswered(t *testing.T) {
 	} {
 		next := drafted(c.next)
 		s := draftState{Draft: drafted(c.draft), Prompt: drafted(c.prompt), LookedAt: 10, Next: &next}
-		s.promptIs(drafted(c.now), true, true, 20)
+		s.promptIs(drafted(c.now), "", true, true, 20)
 		if got := shown(s.Draft); got != c.want {
 			t.Errorf("%s: the draft is %q, want %q", c.name, got, c.want)
 		}
@@ -74,7 +74,7 @@ func TestDraftStateClearedPrompt(t *testing.T) {
 		if c.enter {
 			s.promptEmptied()
 		}
-		s.promptIs(drafted(c.now), true, true, 20)
+		s.promptIs(drafted(c.now), "", true, true, 20)
 		if got := strings.TrimSpace(shown(s.Draft)); got != c.want {
 			t.Errorf("%s: the draft is %q, want %q", c.name, got, c.want)
 		}
@@ -86,7 +86,7 @@ func TestDraftStateAfterAKeyThatEmptiedNothing(t *testing.T) {
 	next := drafted("one two three")
 	s := draftState{Draft: next, Prompt: drafted("one two"), LookedAt: 10, Next: &next}
 	s.promptEmptied()
-	s.promptIs(drafted("one two three"), true, true, 20)
+	s.promptIs(drafted("one two three"), "", true, true, 20)
 	if got := strings.TrimSpace(shown(s.Draft)); got != "one two three" {
 		t.Errorf("the draft is %q", got)
 	}

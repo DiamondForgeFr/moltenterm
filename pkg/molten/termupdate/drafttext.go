@@ -118,22 +118,19 @@ func (d draftText) holds(image DraftImage) bool {
 // shellPrefix opens the agent's shell mode, and is no character of the prompt then.
 const shellPrefix = "!"
 
-// promptImage is the mark of an image in the prompt. One of another form stays a word of the text.
-var promptImage = regexp.MustCompile(`\[Image #(\d{1,7})\]`)
+// promptImage is the mark of an image in the prompt, as the agent writes it. One of another form stays a word of the text.
+var promptImage = regexp.MustCompile(`\[Image #([1-9]\d{0,6})\]`)
 
-// fromPrompt reads the text of the agent's prompt. known: the images of the prompt whose numbers are known. pasted: what
-// MoltenTerm pasted for an image, which is nobody's text when the agent did not take it.
+// fromPrompt reads the text of the agent's prompt, as a window's text is read (plainText). known: the images of the prompt whose
+// numbers are known. pasted: what MoltenTerm pasted for an image, which is nobody's text when the agent did not take it.
 func fromPrompt(raw string, shell bool, known []DraftImage, pasted []string) draftText {
-	text := strings.ReplaceAll(raw, imageMark, "")
+	text := strings.ReplaceAll(plainText(raw), imageMark, "")
 	for _, p := range pasted {
 		text = strings.ReplaceAll(text, p, "")
 	}
 	var images []DraftImage
 	text = promptImage.ReplaceAllStringFunc(text, func(mark string) string {
-		n, err := strconv.Atoi(promptImage.FindStringSubmatch(mark)[1])
-		if err != nil || n == 0 {
-			return mark
-		}
+		n, _ := strconv.Atoi(promptImage.FindStringSubmatch(mark)[1])
 		image := DraftImage{N: n}
 		if at := slices.IndexFunc(known, func(i DraftImage) bool { return i.N == n && !i.Gone }); at >= 0 {
 			image = known[at]

@@ -238,8 +238,8 @@ type imageTyping struct {
 
 // typeImages pastes each image's path into the prompt and waits for the agent to turn it into its placeholder, one after the
 // other: the next is not pasted before the last one is seen. It returns no refusal when every placeholder is on the screen and
-// Enter may be pressed, with the number of each image in the order of the paths; anything else is the refusal to give back,
-// and Enter is never pressed here.
+// Enter may be pressed, with the number of each image in the order of the paths; anything else is the refusal to give back, with
+// the numbers of the images the agent took until then, and Enter is never pressed here.
 //
 // A way out after the first paste (a placeholder that does not come, the end of the images' time, a dialog, a human's key, a
 // failure of any key) leaves something in the prompt that the watch cannot follow to the end: the agent may still draw a
@@ -263,31 +263,38 @@ func (u *Updater) typeImages(t imageTyping) (numbers []int, rtn *ConversationRes
 			u.promptUnknown(t.blockId)
 		}
 	}()
+	// taken gives the numbers of the first n images: one drawn after them is not MoltenTerm's.
+	taken := func(n int) []int {
+		drawn := watch.Numbers()
+		return drawn[:min(n, len(drawn))]
+	}
 	end := u.imagesEnd(t.ctx)
 	for i, path := range t.paths {
 		t.trace.step, t.trace.image = stepImage, i+1
 		typed := i > 0
 		if typed {
 			if !u.env.Now().Before(end) {
-				return nil, u.imageMissing(t, watch, true)
+				return taken(i), u.imageMissing(t, watch, true)
 			}
 			if r := t.key(true, " "); r != nil {
-				return nil, r
+				return taken(i), r
 			}
 		}
 		watch.Expect(imageName(path))
 		pasted = true
 		if r := t.key(typed, pasteStart+path+pasteEnd); r != nil {
-			return nil, r
+			return taken(i), r
 		}
 		full := imageWait(path)
 		wait := min(full, end.Sub(u.env.Now()))
 		done, late := u.awaitPlaceholders(wait, i+1, watch.Seen, func() *ConversationResult { return t.stillClear(true) })
 		if late != nil {
-			return nil, late
+			// Somebody typed after the paste, which the agent reads first: its number tells this image from one they paste.
+			u.awaitPlaceholders(min(imageLateWait, end.Sub(u.env.Now())), i+1, watch.Seen, func() *ConversationResult { return nil })
+			return taken(i + 1), late
 		}
 		if !done {
-			return nil, u.imageMissing(t, watch, wait < full)
+			return taken(i + 1), u.imageMissing(t, watch, wait < full)
 		}
 	}
 	return watch.Numbers(), nil

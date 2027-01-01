@@ -32,11 +32,15 @@ const (
 	handWaitMax = 5 * time.Second
 	handSeldom  = 10 * time.Second
 	handTimeout = time.Minute
+	// handTries: a hand-over that pressed keys this many times to no end presses no more until something changes (handSign).
+	handTries = 3
 
 	// Why a hand-over waits, next to the reasons of a PromptAnswer.
 	handReasonNoAgent = "noagent"
 	handReasonImages  = "images"
 	handReasonRounds  = "rounds"
+	// handReasonOnlyThere: the prompt holds an image that is nowhere else, and that the rewrite would lose.
+	handReasonOnlyThere = "onlythere"
 )
 
 // ConversationDraft makes the change of a window, follows a switch, and gives the draft.
@@ -108,9 +112,30 @@ func (u *Updater) handDraft(blockId string) {
 	}
 }
 
+// handSign is what may change the fate of a hand-over that came to nothing: a switch, a change made in a window, a key typed in
+// the terminal, another agent or another state of it.
+type handSign struct {
+	turn, edits int
+	typed       int64
+	agent       draftAgent
+	state       string
+	since       int64
+}
+
+func (u *Updater) handSign(blockId string) handSign {
+	run, _ := u.agentRun(blockId)
+	sign := handSign{typed: u.promptKeys(blockId).Typed, agent: draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}, state: run.State, since: run.StateSince}
+	sign.turn, sign.edits = u.drafts.counts(blockId)
+	return sign
+}
+
 // handStep is one try. done: the draft goes nowhere any more; again: a switch came meanwhile, which is not to wait.
 func (u *Updater) handStep(blockId string, try int) (done bool, again bool, wait time.Duration) {
 	dir, turn := u.drafts.goal(blockId)
+	sign, pressed := u.handSign(blockId), u.prompts.pressed(blockId)
+	if dir != "" && u.drafts.triedInVain(blockId, sign, 0) >= handTries {
+		return false, u.drafts.turned(blockId, turn), handSeldom
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), handTimeout)
 	defer cancel()
 	r := handed{arrived: true}
@@ -121,7 +146,11 @@ func (u *Updater) handStep(blockId string, try int) (done bool, again bool, wait
 		done = u.drafts.arrived(blockId, turn, r.behind)
 		return done, !done, 0
 	}
-	if dir == DraftToField && r.reason != PromptReasonTyping && r.reason != InputReasonBusy && !u.promptKnownEmpty(blockId) {
+	stops := u.prompts.pressed(blockId) > pressed && u.drafts.triedInVain(blockId, sign, 1) >= handTries
+	switch {
+	case stops:
+		u.drafts.setBehind(blockId, u.behindUnread(blockId, dir))
+	case dir == DraftToField && r.reason != PromptReasonTyping && r.reason != InputReasonBusy && !u.promptKnownEmpty(blockId):
 		u.drafts.setBehind(blockId, DraftBehindWaiting)
 	}
 	wait = min(handWaitMin<<min(try, 8), handWaitMax)
@@ -214,7 +243,7 @@ func (u *Updater) takesImages(blockId string) bool {
 func (u *Updater) promptKnownEmpty(blockId string) bool {
 	in, s := u.inputState(blockId), u.drafts.state(blockId)
 	// A run counts as fresh until a key is heard, and MoltenTerm may have put the draft in its prompt already.
-	if in.Foreign || in.Own || in.Pasting || s.Next != nil || !s.Prompt.empty() {
+	if in.Foreign || in.Own || in.Pasting || s.Next != nil || s.Raw != "" {
 		return false
 	}
 	if u.freshRun(blockId, in) {
@@ -230,7 +259,7 @@ func (u *Updater) promptAsLeft(blockId string) bool {
 		return true
 	}
 	in, s := u.inputState(blockId), u.drafts.state(blockId)
-	return in.Known && (in.Foreign || in.Own) && !in.Pasting && !s.Prompt.empty() && u.promptKeys(blockId).Typed <= s.LookedAt
+	return in.Known && (in.Foreign || in.Own) && !in.Pasting && s.Raw != "" && u.promptKeys(blockId).Typed <= s.LookedAt
 }
 
 // lookAtPrompt brings what the prompt holds into the draft. The caller has the terminal's turn. wait: how long it waits for a
@@ -266,11 +295,14 @@ func (u *Updater) askWhenQuiet(ctx context.Context, blockId string, st shellStat
 // promptSeen: the prompt holds the text of answer, asked for at.
 func (u *Updater) promptSeen(blockId string, answer PromptAnswer, promptFirst bool, at int64) {
 	typed := u.promptKeys(blockId).Typed
-	paths := u.pastedForms(blockId, u.drafts.state(blockId).Pasted)
+	was := u.drafts.state(blockId)
+	paths := u.pastedForms(blockId, slices.Concat(was.Pasted, was.Draft.Images))
+	litter := slices.ContainsFunc(paths, func(path string) bool { return strings.Contains(answer.Text, path) })
 	u.drafts.change(blockId, func(p *draftPane) {
 		s := &p.state
 		quiet := typed <= s.LookedAt
-		s.promptIs(s.read(answer.Text, answer.Shell, quiet, paths), !quiet, promptFirst, at)
+		s.promptIs(s.read(answer.Text, answer.Shell, quiet, paths), answer.Text, !quiet, promptFirst, at)
+		s.Litter = litter
 		if p.behind != DraftBehindUnsent {
 			p.behind = ""
 		}
@@ -305,8 +337,15 @@ func inPrompt(d draftText, held []DraftImage, shell bool) string {
 // rewritePrompt puts want in the place of what the prompt held last, and keeps what came of it. Every image of want is in the
 // prompt.
 func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellState, want draftText, wait time.Duration) PromptAnswer {
-	held, shell := u.drafts.state(blockId).Prompt, u.inputState(blockId).Shell
-	expected, text := inPrompt(held, held.Images, shell), inPrompt(want, held.Images, shell)
+	s := u.drafts.state(blockId)
+	held, expected := s.Prompt, s.Raw
+	// An image that leaves the prompt is gone for good. One that the draft or the message names leaves it in no rewrite that has not
+	// heard of it: somebody pasted it a moment ago.
+	kept := func(i DraftImage) bool { return s.Draft.holds(i) || (s.Out != nil && s.Out.holds(i)) }
+	if slices.ContainsFunc(held.Images, func(i DraftImage) bool { return i.inPromptOnly() && kept(i) && !want.holds(i) }) {
+		return PromptAnswer{Result: PromptRefused, Reason: handReasonOnlyThere}
+	}
+	text := heldBack(inPrompt(want, held.Images, u.inputState(blockId).Shell))
 	if reason := rewriteRefusal(expected, text); reason != "" {
 		return PromptAnswer{Result: PromptRefused, Reason: reason}
 	}
@@ -321,13 +360,13 @@ func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellSta
 	}
 	at := u.env.Now().UnixMilli() - 1
 	u.drafts.update(blockId, func(s *draftState) { s.Next = &want })
-	answer := u.askWhenQuiet(ctx, blockId, st, &promptChange{expected: expected, text: heldBack(text)}, wait)
+	answer := u.askWhenQuiet(ctx, blockId, st, &promptChange{expected: expected, text: text}, wait)
 	if answer.Result == PromptUnsure {
 		return answer
 	}
 	u.drafts.update(blockId, func(s *draftState) {
 		if answer.Result == PromptWritten {
-			s.written(want, at)
+			s.written(want, text, at)
 		} else {
 			s.Next, s.Emptied = nil, false
 		}
@@ -370,7 +409,7 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 			pasted = len(missing)
 			u.pasteForDraft(ctx, blockId, st, missing)
 			continue
-		case want.same(s.Prompt):
+		case want.same(s.Prompt) && !s.Litter:
 			return PromptAnswer{Result: PromptWritten}, missing
 		default:
 			answer = u.rewritePrompt(ctx, blockId, st, want, wait)
@@ -385,8 +424,12 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 // leaveShell takes the prompt out of the agent's shell mode, in which a message of the draft would run as a command: the text goes
 // first, then the Backspace that leaves the mode (shellmode.go).
 func (u *Updater) leaveShell(ctx context.Context, blockId string, st shellState, s draftState, wait time.Duration) PromptAnswer {
-	if inPrompt(s.Prompt, s.Prompt.Images, true) != "" {
-		return u.rewritePrompt(ctx, blockId, st, draftText{}, wait)
+	if s.Raw != "" {
+		answer := u.rewritePrompt(ctx, blockId, st, draftText{}, wait)
+		if answer.Reason == handReasonOnlyThere {
+			answer.Reason = InputReasonShellMode
+		}
+		return answer
 	}
 	if r := u.draftKey(ctx, blockId, st)(false, keyBackspace); r != nil || u.inputState(blockId).Shell {
 		return PromptAnswer{Result: PromptNotNow, Reason: InputReasonShellMode}
@@ -429,7 +472,7 @@ func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellSta
 		text := textOf(next)
 		s.Next, s.Pasted = &text, pasting
 	})
-	numbers, r := u.typeImages(imageTyping{
+	numbers, _ := u.typeImages(imageTyping{
 		ctx: ctx, blockId: blockId, name: st.adapter.Name(), agent: st.agent.Agent, paths: paths,
 		key: u.draftKey(ctx, blockId, st),
 		stillClear: func(typed bool) *ConversationResult {
@@ -442,9 +485,7 @@ func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellSta
 		wrap:  func(r AgentInputResult) AgentInputResult { return r },
 		trace: &sendTrace{},
 	})
-	if r == nil {
-		u.sawPasted(blockId, numbers)
-	}
+	u.sawPasted(blockId, numbers)
 }
 
 // sawPasted: the numbers the agent drew for the images just pasted, in their order.
