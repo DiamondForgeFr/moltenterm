@@ -21,12 +21,13 @@ var never = regexp.MustCompile(`$^`)
 // The programs that only read the files they name, each with the option that makes it write.
 var fileReaders = map[string]*regexp.Regexp{
 	"sort": never, "tree": never, "git": never,
-	"find": regexp.MustCompile(`^-delete`), "yq": regexp.MustCompile(`^(-[a-zA-Z]*i|--in)`),
+	"find": regexp.MustCompile(`^-delete`), "yq": regexp.MustCompile(`^(-[a-zA-Z]*[is]|--in|--split)`),
 	"sed": regexp.MustCompile(`^(-[a-zA-Z]*i|--i)`), "gsed": regexp.MustCompile(`^(-[a-zA-Z]*i|--i)`),
 	"awk": awkWrites, "gawk": awkWrites, "mawk": awkWrites, "nawk": awkWrites,
 	"prettier": regexp.MustCompile(`^(-w|--write)`), "eslint": fixes, "stylelint": fixes, "markdownlint": fixes, "markdownlint-cli2": fixes,
-	"xxd": regexp.MustCompile(`^-r`),
-	"gh":  regexp.MustCompile(`^(download|clone)$`), "zipinfo": never,
+	"rg":   regexp.MustCompile(`^--pre(=|$)`),
+	"less": regexp.MustCompile(`^(-[a-zA-Z]*[oO]|--log)`),
+	"gh":   regexp.MustCompile(`^(download|clone)$`), "zipinfo": never,
 }
 
 // The readers' options that name a file to write, glued to it or before it.
@@ -37,29 +38,31 @@ var outputOptions = map[string]*regexp.Regexp{
 }
 
 var tarFile = regexp.MustCompile(`^(-?[a-zA-Z]*f|--file=?)`)
-var awkWrites = regexp.MustCompile(`inplace|print[^;}]*[>|]`)
-var fixes = regexp.MustCompile(`^--fix`)
+var awkWrites = regexp.MustCompile(`inplace|(?s:print.*[>|])`)
+var fixes = regexp.MustCompile(`^(--fix|--output|-o|-f$)`)
 
 func init() {
-	for name := range setOf("cat", "head", "tail", "ls", "ll", "stat", "file", "wc", "grep", "egrep", "fgrep", "rg", "ag", "fd", "fdfind",
+	for name := range setOf("cat", "head", "tail", "ls", "ll", "stat", "file", "wc", "grep", "egrep", "fgrep", "ag", "fd", "fdfind",
 		"diff", "cmp", "comm", "cut", "nl", "od", "hexdump", "strings", "md5", "md5sum", "shasum", "sha1sum", "sha256sum", "cksum", "jq",
 		"gojq", "test", "[", "[[", "echo", "printf", "true", "false", ":", "cd", "pushd", "popd", "chdir", "pwd", "basename", "dirname",
-		"realpath", "readlink", "du", "df", "bat", "column", "fold", "paste", "join", "which", "type", "less", "more", "mkdir",
-		"shellcheck", "yamllint", "jsonlint", "check-jsonschema", "actionlint", "open", "code", "cursor", "subl", "zed", "read",
-		"sleep", "exit", "wait", "break", "continue", "return", "uniq", "tr", "rev", "tac") {
+		"realpath", "readlink", "du", "df", "bat", "column", "fold", "paste", "join", "which", "type", "more", "mkdir",
+		"shellcheck", "yamllint", "check-jsonschema", "actionlint", "open", "code", "cursor", "subl", "zed", "read",
+		"sleep", "exit", "wait", "break", "continue", "return", "tr", "rev", "tac") {
 		fileReaders[name] = never
-	}
-	for name := range setOf("ls", "ll", "find", "fd", "fdfind", "echo", "printf", "basename", "dirname", "realpath", "readlink", "git",
-		"tree", "which", "awk", "gawk", "mawk", "nawk") {
-		nameListers[name] = nil
 	}
 }
 
-// The readers that print names, which another command may then write, with the option grep and its like need for it; the
-// others print what the files hold.
-var nameListers = map[string]*regexp.Regexp{"grep": listing, "egrep": listing, "fgrep": listing, "rg": listing, "ag": listing}
+// The readers that print names, which another command may then write; the others print what the files hold.
+var nameListers = setOf("ls", "ll", "find", "fd", "fdfind", "echo", "printf", "basename", "dirname", "realpath", "readlink", "git",
+	"tree", "which", "awk", "gawk", "mawk", "nawk", "grep", "egrep", "fgrep", "rg", "ag", "du", "wc", "stat", "file", "md5", "md5sum",
+	"shasum", "sha1sum", "sha256sum", "cksum")
 
-var listing = regexp.MustCompile(`^(--files|-[a-zA-Z]*[lL])`)
+// grep -v .claude: the first word that is no option is what to leave out.
+var excludes = regexp.MustCompile(`^(-[a-zA-Z]*v|--invert-match)`)
+var searchers = setOf("grep", "egrep", "fgrep", "rg", "ag")
+
+// An archiver or a copy that removes what it read.
+var removesSource = regexp.MustCompile(`^(-[a-zA-Z]*m|--move|--remove-(files|source-files|sent-files))`)
 
 var gitReaders = setOf("status", "diff", "log", "show", "blame", "grep", "add", "stage", "commit", "ls-files", "ls-tree",
 	"rev-parse", "cat-file", "check-ignore", "push", "fetch", "branch", "reflog", "shortlog", "describe", "diff-tree",
@@ -90,6 +93,9 @@ var checkingVerbs = setOf("check", "lint", "validate", "verify", "test", "print"
 func (s *protectionScan) line(text string) {
 	if s == nil {
 		return
+	}
+	if !strings.Contains(s.text, text) {
+		s.text, s.set = s.text+"\n"+text, map[string]bool{}
 	}
 	s.arrays = s.arrays || strings.Contains(text, "=(")
 	s.flows = s.flows || strings.ContainsAny(text, "|>")
@@ -161,7 +167,7 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 		return
 	}
 	switch {
-	case declareCommands[name] || name == "set" || (name == "cd" || name == "pushd" || name == "chdir") && hasDynamic(args):
+	case declareCommands[name] || name == "set" || name == "cd" || name == "pushd" || name == "chdir":
 		s.words(args, dirs, true, s.carry)
 		return
 	case fileCopiers[name]:
@@ -169,14 +175,21 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 		return
 	}
 	args = included(name, args)
-	archives := createsArchive(name, args)
+	archives := createsArchive(name, args) && !anyMatch(args, removesSource)
 	if archives || s.reads(name, args, dirs) {
 		written := outputFiles(name, args)
 		s.words(written, dirs, true, s.note)
 		s.blind = s.blind || s.unsaid(written, here)
-		lists, lister := nameListers[name]
+		if _, inline := shellScript(args); inline && inlineShells[name] {
+			// The words after an inline script are its parameters.
+			s.words(args, dirs, false, s.carry)
+		}
 		// What goes in an archive comes back where it is unpacked.
-		if archives || s.flows && lister && (lists == nil || anyMatch(args, lists)) {
+		if archives || s.flows && nameListers[name] {
+			if leftOut := scriptOperand(args); searchers[name] && leftOut >= 0 && anyMatch(args, excludes) {
+				args = slices.Delete(slices.Clone(args), leftOut, leftOut+1)
+			}
+			s.patterns(args)
 			s.words(args, dirs, false, s.carry)
 		}
 		return
@@ -187,6 +200,12 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 	s.blind = s.blind || unpackers[name] || name == "git" && anyMatch(args, gitPatches) || s.unsaid(args, here)
 	if (unpackers[name] || name == "git" || name == "curl" || name == "wget") && len(here.dirs) > 0 && s.touches(here.dirs[len(here.dirs)-1], nil, true) {
 		s.note(here.dirs[len(here.dirs)-1])
+	}
+	for _, w := range before {
+		// A variable given to this command alone is one of its words.
+		if option, _, ok := strings.Cut(w.text, "="); ok && !slices.Contains(configDirVars, option) {
+			s.words([]shellWord{w}, dirs, true, s.note)
+		}
 	}
 	s.words(args, dirs, !textPrograms[name], s.note)
 }
@@ -216,12 +235,61 @@ func outputFiles(name string, args []shellWord) []shellWord {
 func (s *protectionScan) unsaid(words []shellWord, here workDirs) bool {
 	return slices.ContainsFunc(words, func(w shellWord) bool {
 		p := s.known(w.text)
-		return w.dynamic && (w.escaped || strings.ContainsAny(p, "$`")) || !here.known && !filepath.IsAbs(p)
+		// A bare word (npm run x) is rather a name than a path.
+		return w.dynamic && (w.escaped || s.setHere(p)) || !here.known && !filepath.IsAbs(p) && p[:min(1, len(p))] != "-" && strings.ContainsAny(p, "./")
 	})
 }
 
-func hasDynamic(words []shellWord) bool {
-	return slices.ContainsFunc(words, func(w shellWord) bool { return w.dynamic })
+// patterns carries a protection that a lister's pattern names.
+func (s *protectionScan) patterns(args []shellWord) {
+	for _, w := range args {
+		if s.look(w.text) && len(w.text) <= maxProtectedPath && namesProtection(foldPath(strings.ReplaceAll(w.text, `\`, "")), true) {
+			s.carry(w.text)
+		}
+	}
+}
+
+// setHere tells whether what a word expands to comes from the line itself: a substitution, a parameter, or a variable the line
+// names without its $. Any other holds what the agent was started with.
+func (s *protectionScan) setHere(word string) bool {
+	for i := strings.IndexAny(word, "$`"); i >= 0; {
+		m := plainVar.FindStringSubmatch(word[i:])
+		if m == nil || m[1] == "REPLY" {
+			return true
+		}
+		here, known := s.set[m[1]]
+		if !known {
+			here = givenValue(s.text, m[1])
+			s.set[m[1]] = here
+		}
+		next := strings.IndexAny(word[i+1:], "$`")
+		if here || next < 0 {
+			return here
+		}
+		i += 1 + next
+	}
+	return false
+}
+
+var plainVar = regexp.MustCompile(`^\$\{?([A-Za-z_]\w*)`)
+
+func givenValue(text string, name string) bool {
+	for at := 0; ; {
+		i := strings.Index(text[at:], name)
+		if i < 0 {
+			return false
+		}
+		start := at + i
+		at = start + len(name)
+		if start > 0 && isIdentByte(text[start-1]) || at < len(text) && isIdentByte(text[at]) {
+			continue
+		}
+		// PowerShell gives a value to $name itself.
+		rest := strings.TrimLeft(text[at:], " \t")
+		if start == 0 || text[start-1] != '$' && text[start-1] != '{' || strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, "in ") {
+			return true
+		}
+	}
 }
 
 // reads tells whether a command only reads the files it names.
@@ -309,6 +377,8 @@ func included(name string, args []shellWord) []shellWord {
 			for name == "zip" && i+1 < len(args) && !strings.HasPrefix(args[i+1].text, "-") {
 				i++
 			}
+		case name == "find" && (t == "-not" || t == "!") && i+2 < len(args) && strings.HasSuffix(args[i+1].text, "path"):
+			i += 2
 		case excludeValue.MatchString(t):
 		default:
 			out = append(out, args[i])
@@ -336,8 +406,8 @@ var copyWhole = regexp.MustCompile(`^(--recursive|--archive|-[a-zA-Z]*[rRa])`)
 // copied with its content brings the settings it holds. What a copy only reads does not ask.
 func (s *protectionScan) copies(name string, args []shellWord, dirs []string, here workDirs) {
 	var from, to []shellWord
-	moves, sends := strings.HasSuffix(name, "mv"), name == "rsync" || name == "ditto" || name == "scp"
-	whole := moves || sends && name != "scp"
+	moves, sends := strings.HasSuffix(name, "mv") || name == "rsync" && anyMatch(args, removesSource), name == "rsync" || name == "ditto" || name == "scp"
+	whole := strings.HasSuffix(name, "mv") || sends && name != "scp"
 	args = included(name, args)
 	for i := 0; i < len(args); i++ {
 		w := args[i]
@@ -367,12 +437,12 @@ func (s *protectionScan) copies(name string, args []shellWord, dirs []string, he
 		}
 		target := strings.TrimRight(dest.text, "/")
 		s.file(target, dirs, false, s.note)
-		for _, src := range from {
+		for _, src := range bracedWords(from) {
 			if s.found != "" {
 				return
 			}
 			s.file(target+"/"+path.Base(src.text), dirs, true, s.note)
-			if whole && (strings.HasSuffix(src.text, "/") || path.Base(src.text) == ".") {
+			if whole && (name == "ditto" || strings.HasSuffix(src.text, "/") || path.Base(src.text) == ".") {
 				s.contents(src.text, dest.text, dirs)
 			}
 		}
@@ -402,10 +472,11 @@ func (s *protectionScan) words(words []shellWord, dirs []string, texts bool, fou
 			return
 		}
 		if w.dynamic {
-			w.text = outsideSubstitutions(w.text)
+			w.text = outsideSubstitutions(s.known(w.text))
 		}
 		spaced := strings.ContainsAny(w.text, " \t\n")
-		if spaced && !texts && !strings.HasPrefix(w.text, "/") && !strings.HasPrefix(w.text, "~/") {
+		if spaced && !texts {
+			s.file(w.text, dirs, true, found)
 			continue
 		}
 		if w.escaped && texts && codeEscape(w.text) {
@@ -493,6 +564,20 @@ func (s *protectionScan) file(text string, dirs []string, folders bool, found fu
 	}
 }
 
+func bracedWords(words []shellWord) []shellWord {
+	var out []shellWord
+	for _, w := range words {
+		texts, ok := expandBraces(w.text)
+		if !ok {
+			texts = []string{w.text}
+		}
+		for _, text := range texts {
+			out = append(out, shellWord{text: text, dynamic: w.dynamic})
+		}
+	}
+	return out
+}
+
 const maxBraceWords = 256
 
 // expandBraces returns the words a brace list makes (.claude/{settings,x}.json), ok false when there are too many. A text
@@ -501,6 +586,9 @@ func expandBraces(text string) ([]string, bool) {
 	words := []string{text}
 	if strings.ContainsAny(text, " \t\n\"'") {
 		return words, true
+	}
+	if len(text) > maxProtectedPath && braceList.MatchString(text) {
+		return nil, false
 	}
 	for i := 0; i < len(words); {
 		list := braceList.FindStringSubmatchIndex(words[i])
@@ -562,7 +650,7 @@ var agentAskValues = setOf("default", "plan", "manual", "dontask", "on-request",
 
 // An agent started with fewer protections, in a line whose words one blank separates.
 var agentWeaker = regexp.MustCompile(`(?i) -\S*(dangerously|bypass|yolo|full-auto)|danger-full-access| --setting(s|-sources) `)
-var codexWeaker = regexp.MustCompile(`(?i) (-c|--config) ?\S*(approval|sandbox|permission|hook|mcp|trust|rules)`)
+var codexWeaker = regexp.MustCompile(` (-c|--config) ?\S*(approval|sandbox|permission|hook|mcp|trust|rules)`)
 
 var agentAsks = regexp.MustCompile(` (?:--permission-mode|--approval-mode|--ask-for-approval) (\S*)`)
 var codexAsks = regexp.MustCompile(` -a ?(\S*)`)
