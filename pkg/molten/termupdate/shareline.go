@@ -25,7 +25,7 @@ const (
 	pasteStart = "\x1b[200~"
 	pasteEnd   = "\x1b[201~"
 	// A line longer than this (in characters) is not a share or hand-off line.
-	maxTypedLine = 600
+	maxTypedLine = agentrequest.MaxLine
 	// MaxTypedMessage is the longest message the developer writes to an agent in a field of MoltenTerm (Brokk's), in
 	// characters: his whole text, never cut (#2236). A hand-off line is a short pointer and keeps maxTypedLine.
 	MaxTypedMessage = 4000
@@ -139,10 +139,12 @@ func (u *Updater) TypeLine(ctx context.Context, blockId string, line string) Age
 // typeLine types the line; submit: press Enter after it when the prompt holds no draft the user may still be writing.
 //
 // Every line of MoltenTerm's own goes through here, and nothing else does: a message the developer wrote is typed by
-// TypeMessageLine or by the conversation's own path. So this is where the record of a request is made (FR-CONV-007,
-// pkg/molten/agentrequest), of the line as it was typed, once it was.
+// TypeMessageLine or by the conversation's own path. So this is where the line gets its opening (#2149), and where the
+// record of a request is made (FR-CONV-007, pkg/molten/agentrequest), of the line as it was typed, once it was.
 func (u *Updater) typeLine(ctx context.Context, blockId string, line string, submit bool) AgentInputResult {
-	line = cleanTypedLine(line)
+	if line = cleanTypedLine(line); line != "" {
+		line = agentrequest.Signed(ctx, line)
+	}
 	typing := agentrequest.Begin(ctx, blockId)
 	out := u.typeTextUpTo(ctx, blockId, line, submit, maxTypedLine)
 	if out.Result == InputSent {

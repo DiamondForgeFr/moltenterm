@@ -28,8 +28,9 @@ func TestTheHandedOffSubjectIsARequest(t *testing.T) {
 		t.Fatalf("hand-off briefs %v, %v", entries, err)
 	}
 	now := time.Now().UnixMilli()
+	line := "[From Brokk (MoltenTerm), on the developer's click] " + HandoffLine(filepath.Join(l.handoffDir, entries[0].Name()))
 	found := store.Match(agentrequest.Read{BlockId: got.Launch.Block, Agent: got.Launch.Agent, Session: "s1", Run: now, Sure: true,
-		Messages: []agentrequest.Message{{Key: "o0", At: now, Text: HandoffLine(filepath.Join(l.handoffDir, entries[0].Name()))}}})
+		Messages: []agentrequest.Message{{Key: "o0", At: now, Text: line}}})
 	if recs := found["o0"].Records; len(recs) != 1 || recs[0].Kind != agentrequest.KindBrainstorm || !recs[0].Click {
 		t.Fatalf("the first message is %+v", found)
 	}

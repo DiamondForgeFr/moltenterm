@@ -9,8 +9,16 @@ import (
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 )
+
+const plainOpening = "[From Brokk (MoltenTerm)] "
+
+// fromCamille is what the hand-offs say of a line another agent sent: it is typed with its own opening.
+func fromCamille() context.Context {
+	return agentrequest.With(context.Background(), agentrequest.Request{Kind: agentrequest.KindAgent, From: &agentrequest.Sender{Name: "Camille"}})
+}
 
 func typeLine(f *inputTerm, line string) AgentInputResult {
 	return MakeUpdater(f.env()).TypeLine(context.Background(), "b1", line)
@@ -23,7 +31,7 @@ func TestTypeLinePastesWithoutEnter(t *testing.T) {
 	if out.Result != InputSent || out.AgentName != "Claude Code" {
 		t.Fatalf("got %+v", out)
 	}
-	want := "\x1b[200~I shared the tab \"Docs\" (https://example.com/a) with you.\x1b[201~"
+	want := "\x1b[200~" + plainOpening + "I shared the tab \"Docs\" (https://example.com/a) with you.\x1b[201~"
 	if strings.Join(f.input, "|") != want {
 		t.Fatalf("typed %q", f.input)
 	}
@@ -37,7 +45,7 @@ func TestTypeLinePastesWithoutEnter(t *testing.T) {
 func TestTypeLineStripsControlCharacters(t *testing.T) {
 	f := claudeInputTerm()
 	out := typeLine(f, "a\rb\n\x1b[201~c\x03")
-	if out.Result != InputSent || strings.Join(f.input, "|") != "\x1b[200~ab[201~c\x1b[201~" {
+	if out.Result != InputSent || strings.Join(f.input, "|") != "\x1b[200~"+plainOpening+"ab[201~c\x1b[201~" {
 		t.Fatalf("got %+v, typed %q", out, f.input)
 	}
 }
@@ -74,13 +82,13 @@ func TestTypeLineRefusals(t *testing.T) {
 func TestHandoffLineSubmitsWithoutADraft(t *testing.T) {
 	f := claudeInputTerm()
 	f.state.Draft = false
-	out := MakeUpdater(f.env()).typeLine(context.Background(), "b1", "[From Camille] do it", true)
+	out := MakeUpdater(f.env()).typeLine(fromCamille(), "b1", "[From Camille] do it", true)
 	if out.Result != InputSent || !out.Submitted || strings.Join(f.input, "|") != "\x1b[200~[From Camille] do it\x1b[201~|\r" {
 		t.Fatalf("got %+v, typed %q", out, f.input)
 	}
 	g := claudeInputTerm()
 	g.state.Draft = true
-	out = MakeUpdater(g.env()).typeLine(context.Background(), "b1", "[From Camille] do it", true)
+	out = MakeUpdater(g.env()).typeLine(fromCamille(), "b1", "[From Camille] do it", true)
 	if out.Result != InputSent || out.Submitted || strings.Join(g.input, "|") != "\x1b[200~[From Camille] do it\x1b[201~" {
 		t.Fatalf("a draft must not be sent: %+v, typed %q", out, g.input)
 	}
@@ -123,7 +131,7 @@ func TestMessageLineKeepsItsLineBreaks(t *testing.T) {
 		t.Fatalf("got %+v, typed %q", out, f.input)
 	}
 	g := claudeInputTerm()
-	if out := typeLine(g, "a\nb"); out.Result != InputSent || strings.Join(g.input, "|") != pasteStart+"ab"+pasteEnd {
+	if out := typeLine(g, "a\nb"); out.Result != InputSent || strings.Join(g.input, "|") != pasteStart+plainOpening+"ab"+pasteEnd {
 		t.Fatalf("a share line keeps no line break: %+v, typed %q", out, g.input)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -111,7 +112,7 @@ func prunedWhileAdded(err error, tree string) bool {
 // batchPromptLine holds the rules that must hold even if the brief is not read; it fits the guarded typing path's 600
 // characters, so the result file is named in the brief only (the brief's path with .result for .md).
 func batchPromptLine(item BatchItem, base string, tree string, brief string) string {
-	return fmt.Sprintf("MoltenTerm merge queue: rebase PR #%d (%s) on origin/%s in %s, resolve the conflicts, run the "+
+	return fmt.Sprintf("Merge queue: rebase PR #%d (%s) on origin/%s in %s, resolve the conflicts, run the "+
 		"project's checks, push with --force-with-lease, never merge the PR. Follow the brief %s: its last step writes "+
 		"the result.", item.Number, item.HeadRef, base, tree, brief)
 }
@@ -124,9 +125,9 @@ func renderBatchBrief(run BatchRun, item BatchItem, tree string, result string) 
 		fmt.Fprintf(&b, "GitHub cannot merge PR #%d by rebase: it cannot replay its commits on %s (a merge commit in the branch, or commits that "+
 			"are already there in another form). The developer asked for it to be rebased into a straight line on %s, with this pull request's own commits only. ", item.Number, run.Base, run.Base)
 	} else {
-		fmt.Fprintf(&b, "PR #%d conflicts with %s now that the PRs before it are merged. ", item.Number, run.Base)
+		fmt.Fprintf(&b, "PR #%d conflicts with %s now that the PRs before it are merged, so the merge queue asks for this rebase by itself. ", item.Number, run.Base)
 	}
-	b.WriteString("MoltenTerm merges each PR itself once its checks pass; your part is the rebase. You work under the " +
+	b.WriteString(agentrequest.Provenance + "MoltenTerm merges each PR itself once its checks pass; your part is the rebase. You work under the " +
 		"developer's usual permissions, in a worktree of your own: the developer's main checkout is not touched.\n\n")
 	fmt.Fprintf(&b, "- Pull request: #%d", item.Number)
 	if item.Title != "" {
@@ -260,8 +261,7 @@ func (b *BatchRunner) startBatchAgent(about context.Context, ctl *batchCtl, agen
 		molten.WorktreeMetaKey:     agent.tree,
 		OriginMetaKey:              origin,
 	}
-	command := reviewsession.CommandLine(id, []string{"--", line})
-	blockId, err := r.openAgent(ctx, tabId, meta, id, line, command)
+	blockId, _, err := r.openAgent(ctx, tabId, meta, id, nil, line)
 	if blockId == "" {
 		if r.env.CloseTab != nil {
 			r.env.CloseTab(ctx, tabId)

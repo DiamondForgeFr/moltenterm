@@ -28,7 +28,7 @@ func (f *restartFixture) investigateRequest(start bool) InvestigateRequest {
 
 func checkInvestigatePrompt(t *testing.T, line string, briefPath string) {
 	t.Helper()
-	for _, part := range []string{"PR #9 (feature/9-fix-x) is blocked", "CI failed: Backend", "resolve in this order", "Fix on feature/9-fix-x and push",
+	for _, part := range []string{"PR #9 (feature/9-fix-x) is blocked", "CI failed: Backend", "resolve in this order", "Fix on that branch and push",
 		"push --force-with-lease, never over commits by others", "rerun a flaky job and ticket it", "Never merge", "only for a real decision", briefPath} {
 		if !strings.Contains(line, part) {
 			t.Errorf("the prompt misses %q: %s", part, line)

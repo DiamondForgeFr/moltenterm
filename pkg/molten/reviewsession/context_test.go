@@ -195,7 +195,7 @@ func TestStartBriefsUnderThePanel(t *testing.T) {
 		r.AfterBlockId = "aipane"
 	})
 	typed := f.typed[ls.blockId]
-	if !strings.HasSuffix(typed, " --append-system-prompt-file /data/molten/agent-launch/review-guide.md -- 'MoltenTerm: brief this pull request. Read review_context, then post the briefing with review_post_briefing, following the briefing section of the review guide, in the developerlanguage it names.'") {
+	if !strings.HasSuffix(typed, " --append-system-prompt-file /data/molten/agent-launch/review-guide.md -- '[From Brokk (MoltenTerm), on the developer'\"'\"'s click] Brief this pull request. Read review_context, then post the briefing with review_post_briefing, following the briefing section of the review guide, in the developerlanguage it names.'") {
 		t.Errorf("typed %q", typed)
 	}
 	if f.after[ls.blockId] != "aipane" {
@@ -254,7 +254,7 @@ func TestSetHeadAndBrief(t *testing.T) {
 	f.draft = false
 	f.prompts[ls.blockId] = f.prompts[ls.blockId][:1]
 	res, _ = ls.m.Brief(ctx, mcpreview.SessionKey{Id: ls.id})
-	if res.Status != mcpreview.BriefAsked || !strings.Contains(f.prompts[ls.blockId][1], "brief this pull request") {
+	if res.Status != mcpreview.BriefAsked || !strings.Contains(f.prompts[ls.blockId][1], "Brief this pull request") {
 		t.Errorf("ask again %+v %q", res, f.prompts[ls.blockId])
 	}
 	// The same head again: nothing saved, nothing asked without Brief.

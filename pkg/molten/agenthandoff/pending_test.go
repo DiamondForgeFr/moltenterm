@@ -86,7 +86,7 @@ func TestFirstSendIsPendingListedAnsweredAndLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the brief and the receipt", func() bool { return len(env.typedLines()) == 2 })
-	if lines := env.typedLines(); lines[0].blockId != "blockB" || lines[1].blockId != "blockA" || !strings.HasPrefix(lines[1].line, receiptPrefix) {
+	if lines := env.typedLines(); lines[0].blockId != "blockB" || lines[1].blockId != "blockA" || !strings.HasPrefix(lines[1].line, byClick) {
 		t.Fatalf("delivery: %+v", lines)
 	}
 	if changes.Load() == before {

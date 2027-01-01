@@ -119,9 +119,12 @@ func (e *fakeEnv) TypePrompt(ctx context.Context, blockId string, line string) T
 	e.lock.Lock()
 	defer e.lock.Unlock()
 	about, _ := agentrequest.From(ctx)
-	e.typed = append(e.typed, typed{blockId: blockId, line: line, about: about})
+	// The line as the typing path types it (termupdate.typeLine).
+	e.typed = append(e.typed, typed{blockId: blockId, line: agentrequest.Signed(ctx, line), about: about})
 	return out
 }
+
+const byClick = agentrequest.SignedStart + ", on the developer's click] "
 
 func (e *fakeEnv) typedLines() []typed {
 	e.lock.Lock()
@@ -384,6 +387,7 @@ func TestLateAllowDeliversAndTellsTheSender(t *testing.T) {
 	m, env, _, _ := makeFixture(t)
 	res, id := sendUnanswered(t, m, env)
 	if res.Status != StatusPending || res.BriefPath != "" || !strings.Contains(res.Message, "nothing is sent to Jérôme until they allow it") ||
+		!strings.Contains(res.Message, "starting with "+agentrequest.SignedStart+".") ||
 		strings.Contains(res.Message, "nothing was sent") {
 		t.Fatalf("pending: %+v", res)
 	}
@@ -398,7 +402,7 @@ func TestLateAllowDeliversAndTellsTheSender(t *testing.T) {
 	if lines[0].blockId != "blockB" || !strings.HasPrefix(lines[0].line, "[From Camille") {
 		t.Fatalf("brief prompt: %+v", lines[0])
 	}
-	if lines[1].blockId != "blockA" || !strings.HasPrefix(lines[1].line, "[MoltenTerm] The developer allowed your handoff to Jérôme. Sent to Jérôme.") {
+	if lines[1].blockId != "blockA" || !strings.HasPrefix(lines[1].line, byClick+"The developer allowed your handoff to Jérôme. Sent to Jérôme.") {
 		t.Fatalf("receipt: %+v", lines[1])
 	}
 	if keys := env.resolvedKeys(); len(keys) != 1 || keys[0] != NotificationKeyPrefix+id {
@@ -444,7 +448,7 @@ func TestLateReceiptWaitsForABusySender(t *testing.T) {
 	}
 	env.setState("blockA", molten.AgentStateIdle)
 	waitFor(t, "the receipt", func() bool { return len(env.typedLines()) == 2 })
-	if l := env.typedLines()[1]; l.blockId != "blockA" || !strings.HasPrefix(l.line, receiptPrefix) {
+	if l := env.typedLines()[1]; l.blockId != "blockA" || !strings.HasPrefix(l.line, byClick) {
 		t.Fatalf("receipt: %+v", l)
 	}
 }
@@ -906,6 +910,29 @@ func TestPromptLineStaysShort(t *testing.T) {
 	shell := promptLine(Party{Project: "p"}, Brief{Goal: "g"}, "/b")
 	if shell != "[From a terminal · p] g Read the brief first: /b" {
 		t.Fatalf("%q", shell)
+	}
+	// MoltenTerm's own line leaves its opening to the typing path, and room for it.
+	app := promptLine(Party{FirstName: AppName, App: true}, Brief{Goal: strings.Repeat("é", 1000)}, "/data/molten/handoffs/x/brief.md")
+	if len(app) > agentrequest.MaxSaid || !strings.HasPrefix(app, "é") || !strings.HasSuffix(app, "… Read the brief first: /data/molten/handoffs/x/brief.md") {
+		t.Fatalf("%d %q", len(app), app)
+	}
+}
+
+// What an agent sends reads as it always did, even from one the developer named as MoltenTerm signs (#2149).
+func TestAnAgentsHandoffKeepsItsOwnOpening(t *testing.T) {
+	m, env, _, _ := makeFixture(t)
+	env.lock.Lock()
+	run := env.runs["blockA"]
+	run.FirstName = agentrequest.SignedName
+	env.runs["blockA"] = run
+	env.lock.Unlock()
+	m.setPairDecision(pairKey("blockA", "blockB"), DecisionAlways)
+	if _, err := m.Send(context.Background(), SendRequest{Token: "tokA", To: "Jérôme", Brief: Brief{Goal: "Look at it."}}); err != nil {
+		t.Fatal(err)
+	}
+	lines := env.typedLines()
+	if len(lines) != 1 || !strings.HasPrefix(lines[0].line, agentrequest.SignedStart+" · Claude Code · ") || lines[0].about.From == nil {
+		t.Fatalf("typed: %+v", lines)
 	}
 }
 

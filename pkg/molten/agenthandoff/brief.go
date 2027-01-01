@@ -70,8 +70,9 @@ type Party struct {
 	Workspace   string
 	TabId       string
 	Tab         string
-	// App: MoltenTerm itself wrote the request, on the developer's click (#1143).
-	App bool
+	// App: MoltenTerm itself wrote the request (#1143). Came: whether a click asked for it (agentrequest.Request.Came).
+	App  bool
+	Came string
 }
 
 // label: "Camille (Claude Code)", "a terminal" for a pane without an agent.
@@ -392,7 +393,7 @@ func writeBrief(dataDir string, from Party, to Party, b Brief, now time.Time) (s
 	path := filepath.Join(dir, BriefFileName)
 	text := renderBrief(from, to, b, facts, now)
 	if from.App {
-		text = renderAppBrief(to, b, now, OutcomePathOf(path))
+		text = renderAppBrief(from, to, b, now, OutcomePathOf(path))
 	}
 	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 		return "", err
@@ -589,7 +590,12 @@ func renderBrief(from Party, to Party, b Brief, files []fileFacts, now time.Time
 }
 
 // promptLine is the short prompt typed into the receiver's terminal: the sender header, the goal and the brief's path.
+// MoltenTerm's own line gets its opening from the typing path (agentrequest.Signed), so it leaves room for it.
 func promptLine(from Party, b Brief, briefPath string) string {
+	if from.App {
+		tail := " Read the brief first: " + briefPath
+		return cutBytes(cleanLine(b.Goal), max(agentrequest.MaxSaid-len(tail), 40)) + tail
+	}
 	header := "[From " + from.callName()
 	if from.AgentName != "" && from.FirstName != "" {
 		header += " · " + from.AgentName

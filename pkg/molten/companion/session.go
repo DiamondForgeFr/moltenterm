@@ -266,7 +266,7 @@ func (s *Session) Title() string {
 	if s.firstPrompt == nil {
 		return ""
 	}
-	return preview(s.firstPrompt.Text)
+	return titleOf(s.firstPrompt.Text)
 }
 
 func (s *Session) FirstCommand() string {

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
@@ -603,7 +604,7 @@ func TestCleanupAfterMerge(t *testing.T) {
 		}
 	}
 	briefs, _ := filepath.Glob(filepath.Join(f.dataDir, "molten", "reviews", "*", "rebase", "9-01234567.md"))
-	if len(briefs) != 1 || !strings.Contains(readText(t, briefs[0]), "after the developer merged PR #7 into develop") {
+	if len(briefs) != 1 || !strings.Contains(readText(t, briefs[0]), "by itself, without a click of the developer's, once PR #7 was merged into develop") {
 		t.Errorf("the brief must name the merge: %v", briefs)
 	}
 	// A busy agent is not interrupted; with no agent on the branch nothing starts.
@@ -691,6 +692,9 @@ func TestCleanupOtherPrRebaseNotAsked(t *testing.T) {
 	cleaner.env.AskRebase = func(ctx context.Context, req RebaseRequest) (RestartResult, error) {
 		if req.Number != 9 || req.HeadRef != "feature/9-x" || req.BaseRef != "develop" || req.MergedPr != 7 || req.Start {
 			t.Errorf("request: %+v", req)
+		}
+		if about := aboutRebase(req); about.Kind != agentrequest.KindRebase || about.Click {
+			t.Errorf("nobody clicked for the cleanup's own request: %+v", about)
 		}
 		return RestartResult{Status: RestartFailed, Reason: RestartReasonBrief, Message: "the brief could not be written"}, nil
 	}

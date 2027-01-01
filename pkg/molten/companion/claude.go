@@ -273,7 +273,7 @@ func claudeHead(path string) headFacts {
 			if h.command == "" {
 				h.command = commandName(text)
 			}
-			h.prompt = preview(titlePrompt(text))
+			h.prompt = titleOf(titlePrompt(text))
 		}
 		return h.cwd != "" && h.started != 0 && h.prompt != ""
 	})

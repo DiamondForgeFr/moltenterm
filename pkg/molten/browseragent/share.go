@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
@@ -27,7 +28,8 @@ const (
 
 	actionEngaged = "Working in the tab you shared"
 
-	maxShareTitle = 80
+	maxShareTitle   = 80
+	shareWhoseWords = "What comes after this is in the developer's own words."
 
 	errShareNotUi        = "only a MoltenTerm window can share a tab with an agent"
 	errShareTabGone      = "This tab is no longer in the panel"
@@ -393,7 +395,7 @@ func (m *Manager) holderOf(key TabKey) (sessionInfo, bool) {
 	return sessionInfo{id: s.id, blockId: s.blockId, agentName: s.agentName}, true
 }
 
-// ShareTell types "I shared the tab ..." into the prompt of the agent the tab is shared with, without Enter (AC6). The
+// ShareTell types "The developer shared the tab ..." into the prompt of the agent the tab is shared with, without Enter (AC6). The
 // line comes from the panel's own copy of the tab, never from the window's request.
 func (m *Manager) ShareTell(ctx context.Context, source string, req ShareTellRequest) (ShareTellResult, error) {
 	if !isUiSource(source) {
@@ -475,6 +477,9 @@ func aboutShare(page molten.BrowserPanelTab, private bool) agentrequest.Request 
 	return req
 }
 
+// shareLine is typed without Enter, and the developer writes what they want after it: it says whose words those are, since
+// the line itself is opened by MoltenTerm (#2149). An address too long for the line is left out rather than cut, the agent
+// finds the tab in tabs_context.
 func shareLine(page molten.BrowserPanelTab) (string, bool) {
 	link, ok := shareUrl(page.Url)
 	if !ok {
@@ -484,5 +489,11 @@ func shareLine(page molten.BrowserPanelTab) (string, bool) {
 	if u, err := url.Parse(link); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	return fmt.Sprintf("I shared the tab \"%s\" (%s) with you.", shareTitle(page.Title, host), link), true
+	// The title is the page's own text: it never closes the quotes it is in.
+	title := strings.ReplaceAll(shareTitle(page.Title, host), `"`, "'")
+	line := fmt.Sprintf("The developer shared the tab \"%s\" (%s) with you. %s", title, link, shareWhoseWords)
+	if utf8.RuneCountInString(line) > agentrequest.MaxSaid {
+		line = fmt.Sprintf("The developer shared the tab \"%s\" with you. %s", title, shareWhoseWords)
+	}
+	return line, true
 }

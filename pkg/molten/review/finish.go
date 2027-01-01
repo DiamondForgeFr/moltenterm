@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 )
@@ -244,7 +245,7 @@ func finishPromptLine(req FinishRequest, briefPath string) string {
 		ready = " It is still a draft: once nothing is left and its full CI is green, mark it ready and move its ticket " +
 			"on as the project's workflow says."
 	}
-	return fmt.Sprintf("MoltenTerm: check PR #%d (%s) and finish it. Left: %s. Verify it against its ticket's acceptance "+
+	return fmt.Sprintf("Check PR #%d (%s) and finish it. Left: %s. Verify it against its ticket's acceptance "+
 		"criteria, fix what remains (rebase on origin/%s, never merge it in; push with --force-with-lease), never merge "+
 		"the PR.%s Brief: %s", req.Number, req.HeadRef, left, req.BaseRef, ready, briefPath)
 }
@@ -253,7 +254,7 @@ func renderFinishBrief(req FinishRequest, tree string, ticket int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Check and finish PR #%d\n\n", req.Number)
 	b.WriteString("MoltenTerm wrote this brief when the developer clicked Check the agents in the Integration panel (the PR panel): verify whether " +
-		"work remains on this pull request and finish it. You work under the developer's usual permissions.\n\n")
+		"work remains on this pull request and finish it. " + agentrequest.Provenance + "You work under the developer's usual permissions.\n\n")
 	fmt.Fprintf(&b, "- Pull request: #%d", req.Number)
 	if req.Title != "" {
 		fmt.Fprintf(&b, " %s", req.Title)

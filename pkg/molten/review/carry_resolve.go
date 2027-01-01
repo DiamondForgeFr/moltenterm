@@ -13,6 +13,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoice"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/release"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -145,7 +146,7 @@ func (req CarryResolveRequest) what() string {
 
 // carryPromptLine holds the rules that must hold even if the brief is not read; it fits the guarded typing path.
 func carryPromptLine(req CarryResolveRequest, briefPath string) string {
-	return fmt.Sprintf("MoltenTerm: carrying %s from %s to %s conflicts (%d files). Resolve it in your copy: branch %s, git cherry-pick -x, "+
+	return fmt.Sprintf("Carrying %s from %s to %s conflicts (%d files). Resolve it in your copy: branch %s, git cherry-pick -x, "+
 		"push, then a PR into %s. Never push %s or %s, never merge, never force-push. Brief: %s",
 		req.what(), req.From, req.To, len(req.Files), req.Branch, req.To, req.To, req.From, briefPath)
 }
@@ -156,7 +157,7 @@ func renderCarryBrief(req CarryResolveRequest, tree string, bodyPath string, com
 	b.WriteString("MoltenTerm wrote this brief when the developer clicked Hand it to the agent on a carry that conflicts: a pull request " +
 		"was merged into the release line, its fix must reach the trunk too, and cherry-picking it onto the trunk conflicts. " +
 		"MoltenTerm opened nothing and pushed nothing. The developer asks you to do the carry by hand, within the rules below; " +
-		"MoltenTerm tells them what you did. You work under the developer's usual permissions.\n\n")
+		"MoltenTerm tells them what you did. " + agentrequest.Provenance + "You work under the developer's usual permissions.\n\n")
 	if req.Source != "" {
 		fmt.Fprintf(&b, "- Source: %s\n", req.Source)
 	}
@@ -284,7 +285,6 @@ func (r *Restarter) AskCarryResolve(ctx context.Context, req CarryResolveRequest
 		return result, nil
 	}
 	line := carryPromptLine(req, briefPath)
-	command := reviewsession.CommandLine(agent, []string{"--", line})
 	meta := waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
@@ -292,7 +292,7 @@ func (r *Restarter) AskCarryResolve(ctx context.Context, req CarryResolveRequest
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
 	}
-	blockId, err := r.openAgent(describe(ctx, aboutCarry(req, briefPath)), tabId, meta, agent, line, command)
+	blockId, _, err := r.openAgent(describe(ctx, aboutCarry(req, briefPath)), tabId, meta, agent, nil, line)
 	result.BlockId, result.Agent, result.AgentName = blockId, agent, molten.AgentDisplayName(agent)
 	result.TabId, result.Hidden = tabId, req.Mode == AgentModeBackground
 	if blockId == "" {

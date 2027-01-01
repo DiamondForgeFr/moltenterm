@@ -599,15 +599,14 @@ func (r *Restarter) startSecurityFix(ctx context.Context, in securityLaunch, fix
 		return securityAnswer(SecurityFixStoppedStatus, current)
 	}
 	line := securityPromptLine(ticket.number, ids, briefPath)
-	command := reviewsession.CommandLine(agent, []string{"--", line})
 	var openErr error
-	blockId, openErr = r.openAgent(describe(ctx, aboutSecurityFix(ticket.number, len(ids), briefPath, !in.auto)), tabId, waveobj.MetaMapType{
+	blockId, _, openErr = r.openAgent(describe(ctx, aboutSecurityFix(ticket.number, len(ids), briefPath, !in.auto)), tabId, waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
 		waveobj.MetaKey_CmdCwd:     tree,
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
-	}, agent, line, command)
+	}, agent, nil, line)
 	if blockId == "" {
 		undo()
 		return r.securityRetry(ctx, in, fix, secfix.ReasonLaunchFailed, fmt.Sprintf("The agent was not started (%v).", openErr))
@@ -708,7 +707,7 @@ func (r *Restarter) securityBranch(ctx context.Context, dir string, ticket int, 
 
 // securityPromptLine holds the rules that must hold even if the brief is not read; it is the same line for every agent.
 func securityPromptLine(ticket int, ids []string, briefPath string) string {
-	return fmt.Sprintf("MoltenTerm: security fix, ticket #%d, advisories %s. Bump each dependency to its fixed version, or record an "+
+	return fmt.Sprintf("Security fix, ticket #%d, advisories %s. Bump each dependency to its fixed version, or record an "+
 		"applicability review with evidence under the project's dependency policy; never an exception, never a bypass. Work only "+
 		"in this worktree, open a draft pull request that resolves #%d, never merge. Brief: %s",
 		ticket, strings.Join(shownIds(ids), ", "), ticket, briefPath)

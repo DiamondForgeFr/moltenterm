@@ -19,9 +19,8 @@ import (
 // only needs the reference.
 
 const (
-	// The guarded path types at most 600 bytes (termupdate's maxTypedLine); a longer question is read with
-	// review_selection.
-	maxAskLine     = 590
+	// What the guarded path leaves a line once it is opened; a longer question is read with review_selection.
+	maxAskLine     = agentrequest.MaxSaid
 	maxQuestionLen = 8000
 	askLinePrefix  = "Review question"
 )

@@ -61,7 +61,7 @@ func TestAskReleaseResolveStartsTheAgentOutOfSight(t *testing.T) {
 		t.Errorf("the main checkout moved to %s", main)
 	}
 	command := f.opened[0]
-	for _, part := range []string{"claude -- ", "release v1.0.0-5 failed at Promote develop", "rerun the failed jobs when the code is not the cause",
+	for _, part := range []string{"claude -- ", "Release v1.0.0-5 failed at Promote develop", "rerun the failed jobs when the code is not the cause",
 		"PR into develop", "Never push develop or main, never merge, tag, publish or run the release", res.BriefPath} {
 		if !strings.Contains(command, part) {
 			t.Errorf("the prompt misses %q: %s", part, command)

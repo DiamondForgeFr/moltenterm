@@ -40,6 +40,11 @@ func anchorLines(at *mcpreview.Anchor) string {
 	return strconv.Itoa(at.Line)
 }
 
+// aboutReview is the first prompt of the review the developer started.
+func aboutReview(ctx context.Context, rec record) context.Context {
+	return about(ctx, rec, agentrequest.KindReview, nil, nil, agentrequest.Detail{})
+}
+
 // aboutBriefing: MoltenTerm asks for a new briefing by itself when the pull request moved, the developer otherwise.
 func aboutBriefing(ctx context.Context, rec record, moved bool) context.Context {
 	ctx = about(ctx, rec, agentrequest.KindBriefing, nil, nil, agentrequest.Detail{})

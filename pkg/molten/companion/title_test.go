@@ -79,6 +79,21 @@ func TestClaudeTitleCommandThenPrompt(t *testing.T) {
 	}
 }
 
+// A session MoltenTerm started is named by what was asked, not by who asked, whichever version asked (#2149).
+func TestTitleWithoutTheOpeningOfARequest(t *testing.T) {
+	for _, opening := range []string{"[From Brokk (MoltenTerm), on the developer's click] ", "[From Brokk (MoltenTerm), sent without a click] ", "[From MoltenTerm] "} {
+		c := discoverOne(t, userRec(opening+"PR #51 conflicts with main."))
+		if c.Prompt != "PR #51 conflicts with main." {
+			t.Errorf("title: %q", c.Prompt)
+		}
+		s := MakeSession()
+		s.AddPrompt(opening+"PR #51 conflicts with main.", 1)
+		if s.Title() != "PR #51 conflicts with main." || s.Digest().FirstPrompt.Text != opening+"PR #51 conflicts with main." {
+			t.Errorf("session: %q, %+v", s.Title(), s.Digest().FirstPrompt)
+		}
+	}
+}
+
 func TestClaudeTitleOnlyCommands(t *testing.T) {
 	c := discoverOne(t, fixtureRec{kind: "user", content: caveat, meta: true}, userRec(clearCommand), userRec(clearOutput))
 	if c.Prompt != "" || c.Command != "/clear" {
