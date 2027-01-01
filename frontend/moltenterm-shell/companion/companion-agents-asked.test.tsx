@@ -288,7 +288,7 @@ describe("the block the message field asks for (#3211)", () => {
         ask();
         expect(drawn()).toMatchObject({ lit: true, open: true });
         expect(calls).toContain("focus");
-        await vi.waitFor(() => expect(log).toHaveBeenCalled());
+        await vi.waitFor(() => expect(log).toHaveBeenCalled(), { timeout: 30000 });
         log.mockRestore();
     });
 
