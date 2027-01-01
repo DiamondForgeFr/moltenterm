@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -32,6 +33,9 @@ const (
 	maxShellDepth = 4
 	// How many $(…) a command line may hold before it stays with the person (#2888).
 	maxSubstitutions = 256
+	// How many folders a command may run in before the line stays with the person (#3217): each is looked at in turn.
+	maxWorkDirs    = 64
+	reasonManyDirs = "too many folders"
 )
 
 // reasonQuestionUnread is a question the conversation view cannot show in full (a text past the limits of
@@ -123,7 +127,7 @@ type PermissionCheck struct {
 // DenyReason says why a request stays with the person, in the terminal, "" when nothing here keeps it. AskReason adds what no
 // mode approves though a window may answer it.
 func DenyReason(c PermissionCheck) string {
-	return judge(c).deny
+	return denyReason(c)
 }
 
 // verdict is why a request is the developer's alone, each part "" when it has nothing to say. deny: the terminal answers it.
@@ -141,14 +145,20 @@ func judge(c PermissionCheck) verdict {
 		return verdict{deny: deny}
 	}
 	v := verdict{sandbox: sandboxReason(SandboxOf(c.Provider, c.Tool, c.Input)), tool: unknownToolReason(c)}
-	if c.scan.tool(); c.scan.found != "" {
-		v.protection = reasonProtection + clipDetail(c.scan.found)
+	c.scan.tool()
+	if said := c.scan.result(); said != "" {
+		v.protection = reasonProtection + clipDetail(said)
 	}
 	return v
 }
 
 func (v verdict) reason() string {
 	return cmp.Or(v.deny, v.protection, v.sandbox, v.tool)
+}
+
+// kept is what a window says of a request no automatic mode may approve, the sandbox aside, which a card words by itself.
+func (v verdict) kept() string {
+	return cmp.Or(v.deny, v.protection, v.tool)
 }
 
 func denyReason(c PermissionCheck) string {
@@ -320,6 +330,8 @@ type splitResult struct {
 	cmds [][]shellWord
 	// patterns: the command is a case pattern (*) …, a|b) …), ended by a ")" no "(" opened: no command runs it.
 	patterns []bool
+	// fromBody: the command a heredoc's body was given to, from 1, for a command read from that body; 0 for the others.
+	fromBody []int
 	// subs: the bodies of the command substitutions ($(…), `…`) found outside single quotes and outside the heredoc
 	// bodies read as data. The shell runs each before the command it stands in, so each is read as a command line of
 	// its own (#2888).
@@ -372,9 +384,9 @@ var heredocLineForbiddenVars = map[string]bool{"PATH": true, "IFS": true, "ENV":
 // heredocLineAllows tells whether every command of a line, the heredoc bodies aside, is one the allowlist knows, so its
 // quoted bodies written by cat or tee may be data. Anything else (a keyword, a loop, ., source, builtin, exec, a
 // wrapper, a redirection or an expansion before the name, a target glued to >&) puts every body back.
-func heredocLineAllows(cmds [][]shellWord, glued []bool, fromBody []bool) bool {
+func heredocLineAllows(cmds [][]shellWord, glued []bool, fromBody []int) bool {
 	for i, words := range cmds {
-		if fromBody[i] {
+		if fromBody[i] > 0 {
 			continue
 		}
 		if glued[i] || !heredocLineCommand(words) {
@@ -443,8 +455,8 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 	var piped []bool
 	// glued: the command starts right after >&, <& or >|, so its first word is a redirection's target, not a command.
 	var glued []bool
-	// fromBody: the command was read from a heredoc's body, which this shell does not run.
-	var fromBody []bool
+	// fromBody: the command was read from a heredoc's body, which this shell does not run; the one it feeds, from 1, else 0.
+	var fromBody []int
 	startsGlued := false
 	var cur []shellWord
 	var word strings.Builder
@@ -491,7 +503,7 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 			cmds = append(cmds, cur)
 			piped = append(piped, pipe)
 			glued = append(glued, startsGlued)
-			fromBody = append(fromBody, false)
+			fromBody = append(fromBody, 0)
 			patterns = append(patterns, false)
 		}
 		startsGlued = false
@@ -707,7 +719,7 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 							piped = append(piped, make([]bool, len(body.cmds))...)
 							glued = append(glued, make([]bool, len(body.cmds))...)
 							for range body.cmds {
-								fromBody = append(fromBody, true)
+								fromBody = append(fromBody, h.cmd+1)
 							}
 						}
 					}
@@ -769,7 +781,7 @@ func splitShell(line string, heredocs bool, data bool) splitResult {
 	if readsBodies() {
 		return splitShell(line, heredocs, false)
 	}
-	return splitResult{cmds: cmds, patterns: patterns, subs: subs, rest: line, ok: true}
+	return splitResult{cmds: cmds, patterns: patterns, fromBody: fromBody, subs: subs, rest: line, ok: true}
 }
 
 // doubleQuoted is a double-quoted string as splitShell reads it: its text, the index of its closing quote (noEnd or
@@ -1313,13 +1325,13 @@ func indexRune(runes []rune, from int, r rune) int {
 	return -1
 }
 
-// commandDenyReason reads a command line that starts in dir.
-func commandDenyReason(line string, dir string, c PermissionCheck) string {
+// commandDenyReason reads a command line that starts in one of dirs.
+func commandDenyReason(line string, dirs []string, c PermissionCheck) string {
 	// Each $(…) is read again with what it nests: past a bound, the reading would cost more than it is worth.
 	if strings.Count(line, "$(") > maxSubstitutions {
 		return reasonOpaque + reasonTooDeep
 	}
-	return scriptDenyReason(line, c, workDirs{dirs: []string{dir}, known: true}, 0)
+	return scriptDenyReason(line, c, workDirs{dirs: dirs, known: true}, 0)
 }
 
 // The detail of a line whose substitution the shells may end at different places (#2888).
@@ -1460,6 +1472,7 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 	}
 	s := splitShell(line, true, true)
 	cmds := s.cmds
+	c.scan.line(line)
 	// bash evaluates a variable's value again in arithmetic ($((x)), [[ $x -eq 1 ]], ${a[x]}): a quoted a[$(…)] given to
 	// a variable anywhere on the line (x='…', read x <<< '…', printf -v x '…') runs there.
 	if s.ok && lineHasArithmetic(line) && splitLatent(s, 0) {
@@ -1513,8 +1526,12 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 		if head.movesDir {
 			here = workDirs{}
 		}
-		if !s.ok || !s.patterns[k] {
-			c.scan.command(raw, words, here, !s.ok)
+		switch {
+		case !s.ok:
+			c.scan.command(raw, words, here, true)
+		case s.fromBody[k] > 0 && c.scan.bodyIsText(s.cmds[s.fromBody[k]-1], raw, here):
+		case !s.patterns[k]:
+			c.scan.command(raw, words, here, false)
 		}
 		for _, script := range head.inline {
 			if reason := scriptDenyReason(script, c, here, depth+1); reason != "" {
@@ -1554,7 +1571,9 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 		}
 		switch {
 		case key == "cd" || key == "pushd" || key == "chdir":
-			wd = wd.cd(words[1:], c.Home, cdpath)
+			if wd = wd.cd(words[1:], c.Home, cdpath); len(wd.dirs) > maxWorkDirs {
+				return reasonOpaque + reasonManyDirs
+			}
 		case key == "popd":
 			wd = workDirs{}
 		case key == "security":
@@ -1686,6 +1705,9 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 			}
 		}
 	}
+	if c.scan != nil {
+		c.scan.flows = true
+	}
 	for _, body := range s.subs {
 		if reason := scriptDenyReason(body, c, workDirs{}, depth+1); reason != "" {
 			return reason
@@ -1705,6 +1727,10 @@ type workDirs struct {
 // so a bare name may be another folder.
 func (wd workDirs) cd(args []shellWord, home string, cdpath bool) workDirs {
 	next := workDirs{dirs: append([]string(nil), wd.dirs...), known: wd.known}
+	// The last folder is the one the cd reaches when nothing fails; each is kept once.
+	add := func(dir string) {
+		next.dirs = append(slices.DeleteFunc(next.dirs, func(d string) bool { return d == dir }), dir)
+	}
 	args = cdOperands(args)
 	if cdpath && len(args) > 0 && !filepath.IsAbs(args[0].text) && !strings.HasPrefix(args[0].text, "~") &&
 		args[0].text != "." && args[0].text != ".." && !strings.HasPrefix(args[0].text, "./") &&
@@ -1715,7 +1741,7 @@ func (wd workDirs) cd(args []shellWord, home string, cdpath bool) workDirs {
 	if !wd.known {
 		dir, ok := changeDir("", false, args, home)
 		if ok {
-			next.dirs = append(next.dirs, dir)
+			add(dir)
 		}
 		return next
 	}
@@ -1725,7 +1751,7 @@ func (wd workDirs) cd(args []shellWord, home string, cdpath bool) workDirs {
 			next.known = false
 			continue
 		}
-		next.dirs = append(next.dirs, dir)
+		add(dir)
 	}
 	return next
 }

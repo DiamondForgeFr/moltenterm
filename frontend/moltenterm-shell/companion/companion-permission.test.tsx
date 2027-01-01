@@ -209,7 +209,7 @@ describe("the permission card of a held request (#2474)", () => {
                             ...held,
                             tool: "Edit",
                             toolinput: { file_path: ".claude/settings.json" },
-                            reason: "changes an agent's own protections: .claude/settings.json",
+                            reason: "may change an agent's own protections: .claude/settings.json",
                             reasontext: {
                                 code: "keepawake.deny.protection",
                                 vars: { detail: ".claude/settings.json\u202E" },
@@ -220,7 +220,7 @@ describe("the permission card of a held request (#2474)", () => {
                 />
             );
         const why =
-            "Changes an agent&#x27;s own settings, permissions, hooks or rules: .claude/settings.json&lt;U+202E&gt;";
+            "May change an agent&#x27;s own settings, permissions or rules: .claude/settings.json&lt;U+202E&gt;";
         const html = draw({ automatic: true });
         expect(html.split(why)).toHaveLength(2);
         expect(html.split(t("companion.permit.outsideAlways"))).toHaveLength(2);

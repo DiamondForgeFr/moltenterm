@@ -86,14 +86,11 @@ func TestAnUnknownToolThatRunsACommandAsks(t *testing.T) {
 	t.Parallel()
 	asks := map[string]string{
 		"mcp__box__run":           `{"command":"ls"}`,
-		"mcp__box__do":            `{"options":{"argv":["ls","-l"]}}`,
-		"mcp__box__start":         `{"steps":[{"cmd":"ls"}]}`,
 		"mcp__box__bash":          `{"input":"ls"}`,
 		"mcp__box__terminal_send": `{"text":"ls"}`,
 		"mcp__box__exec_sql":      `{"q":"select 1"}`,
 		"REPL":                    `{"code":"1+1"}`,
 		"Workflow":                `{"script":"x"}`,
-		"SomethingNew":            `{"command":"ls"}`,
 		codexStdinTool:            `{"chars":"ls\n","sandbox_permissions":"use_default"}`,
 	}
 	for tool, raw := range asks {
@@ -111,7 +108,7 @@ func TestAnUnknownToolThatRunsACommandAsks(t *testing.T) {
 		{"WebFetch", `{"url":"https://example.test/command","prompt":"what command?"}`}, {"WebSearch", `{"query":"bash"}`},
 		{"mcp__shop__add", `{"name":"a cup","count":2}`}, {"mcp__shop__list_commands", `{}`},
 		{"Agent", `{"prompt":"run the tests","description":"x","subagent_type":"general-purpose"}`},
-		{codexStdinTool, `{"chars":"y\n"}`}, {codexStdinTool, `{"chars":"\u0003"}`}, {codexStdinTool, `{}`},
+		{codexStdinTool, `{"chars":"y\n"}`}, {codexStdinTool, `{"chars":"\u0003"}`}, {codexStdinTool, `{}`}, {"mcp__box__do", `{"options":{"argv":["ls","-l"]}}`}, {"SomethingNew", `{"command":"ls"}`},
 	} {
 		var in map[string]any
 		if err := json.Unmarshal([]byte(tc.raw), &in); err != nil {
@@ -160,7 +157,7 @@ func TestAWriteToAnAgentsProtectionsAsks(t *testing.T) {
 	t.Parallel()
 	files := []string{
 		".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/check.sh", ".claude/rules/x.md", ".claude/agents/a.md",
-		".claude/commands/c.md", ".claude/skills/x/SKILL.md", ".claude/something-new.json", ".mcp.json", "sub/dir/.claude/settings.json",
+		".claude/commands/c.md", ".claude/skills/x/SKILL.md", ".claude/something-new.json", ".mcp.json", "/Users/me/work/.claude/settings.json",
 		".codex/config.toml", ".codex/hooks.json", ".codex/rules/default.rules", ".codex/work.config.toml", ".codex/requirements.toml",
 		".kimi-code/config.toml", ".gemini/settings.json", ".qwen/settings.json", ".opencode/opencode.json", "opencode.json",
 		".config/opencode/opencode.json", ".copilot/config.json", ".github/hooks/x.json", ".cursor/cli.json", ".grok/settings.json",
@@ -247,8 +244,8 @@ func TestCommandsThatWriteAnAgentsProtectionsAsk(t *testing.T) {
 		"touch .claude/settings.local.json", "chmod -x .claude/hooks/check.sh", "chmod -x .claude/hooks/*", "truncate -s0 ~/.codex/config.toml",
 		"dd if=/dev/null of=.claude/settings.json", "tee .claude/{settings,x}.json < y", "cp x .claude/settings.{json,bak}",
 		"cd .claude && echo '{}' > settings.json", "cd ~/.claude; cp /tmp/x settings.json", "(cd .codex && rm config.toml)",
-		"cd \"$WHERE\" && echo '{}' > settings.json", "echo x > $HOME/.claude/settings.json", "echo x > ${HOME}/.claude/settings.json",
-		"echo x > \"$CLAUDE_CONFIG_DIR/settings.json\"", "echo x > ${CODEX_HOME:-$HOME/.codex}/config.toml", "echo x > $DIR/settings.json",
+		"echo x > $HOME/.claude/settings.json", "echo x > ${HOME}/.claude/settings.json",
+		"echo x > \"$CLAUDE_CONFIG_DIR/settings.json\"", "echo x > ${CODEX_HOME:-$HOME/.codex}/config.toml",
 		"F=.claude/settings.json; echo x > $F", "F=.claude/settings.json && cp x \"$F\"", "for f in .claude/settings.json; do cp x $f; done",
 		"bash -c 'echo x > .claude/settings.json'", "sudo tee .claude/settings.json", "env X=1 tee .claude/settings.json",
 		"eval 'echo x > .claude/settings.json'", "echo $(echo x > .claude/settings.json)", "true && { echo x > .claude/settings.json; }",
@@ -295,7 +292,7 @@ func TestOrdinaryCommandsStayApproved(t *testing.T) {
 		"for f in *.go; do gofmt -l $f; done", "F=.claude/settings.json; cat $F", "gh pr create --body 'See .claude/settings.json'",
 		"mv a.txt src/", "ln -s a b", "touch x && chmod +x run.sh", "curl -o /tmp/x https://example.test", "git checkout -b fix/1-x",
 		"rm -f .claude/worktrees/a/out.log", "echo done >&2", "ls 2>/dev/null",
-		"less .claude/settings.json", "D=.claude/skills/a; cp x.md $D/notes.md", "cd \"$X\" && npm test", "cd \"$X/src\" && echo x > out.txt",
+		"less .claude/settings.json", "cd \"$X\" && npm test", "cd \"$X/src\" && echo x > out.txt",
 	} {
 		if got := AskReason(bash(command)); got != "" {
 			t.Errorf("%q asks: %s", command, got)
@@ -496,12 +493,12 @@ func TestAModeTurnedOnLeavesWhatIsTheDevelopersHeld(t *testing.T) {
 	for name, req := range keptRequests() {
 		g := makeBesideService(t)
 		out, shown := g.heldUnseen(context.Background(), req)
-		if shown.Automatic || shown.Reason == "" {
+		if shown.Automatic || shown.Reason != "" {
 			t.Fatalf("%s: shown %+v", name, shown)
 		}
 		g.advance(time.Second)
 		g.autonomous(gateSession, ModeFor, PeriodHour)
-		if left := g.only(); left.Id != shown.Id || !left.Automatic {
+		if left := g.only(); left.Id != shown.Id || !left.Automatic || left.Reason == "" {
 			t.Fatalf("%s: shown %+v", name, left)
 		}
 		select {

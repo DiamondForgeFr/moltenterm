@@ -107,10 +107,21 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	if info.Own {
 		return PermissionAnswer{}
 	}
-	said := judge(CheckOf(req))
+	// Only what a mode could approve is judged whole. Without one the deny list still says what the terminal alone answers.
+	coffee := s.keeper.HasCoffee(info.WorkspaceId)
+	judged := coffee || s.gate != nil && s.autonomous(req)
+	said := verdict{}
+	if judged {
+		said = judge(CheckOf(req))
+	} else {
+		said.deny = DenyReason(CheckOf(req))
+	}
 	ask, deny := said.reason(), said.deny
 	// The developer's alone, but a window may answer it: no mode does.
 	kept := ask != "" && deny == ""
+	if kept {
+		req.Kept = said.kept()
+	}
 	if deny != "" && s.gate != nil {
 		note := deny
 		if req.ToolName == agentquestion.Tool {
@@ -127,7 +138,7 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 		s.gate.NoteTerminalOnly(req, note)
 	}
 	var answer PermissionAnswer
-	if s.keeper.HasCoffee(info.WorkspaceId) {
+	if coffee {
 		answer, outcome, _ := decideCovered(ask)
 		s.recordApproval(info, req, answer, outcome, "")
 		if !kept || s.gate == nil {
@@ -142,7 +153,7 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	if s.gate == nil || deny != "" {
 		return answer
 	}
-	if !kept && s.autonomous(req) {
+	if judged && !kept && s.autonomous(req) {
 		answer = PermissionAnswer{Decision: PermissionAllow}
 		s.gate.NoteApproved(req.BlockId, req.SessionId)
 		s.recordApproval(info, req, answer, ApprovalApproved, ApprovalSourceAutonomous)

@@ -212,9 +212,11 @@ working, and their `PostToolUse` fired inside a sub-agent counts as that sub-age
 
 While a workspace's coffee is on, MoltenTerm approves the permission requests of the Claude Code sessions in it, except
 what its deny list keeps for you (deletions outside the session's folder, force pushes to main branches, credential
-files), the questions only you can answer, and a command that asks to run outside the agent's sandbox
-(`dangerouslyDisableSandbox`), which the autonomous mode of a session never approves either. A request the hook leaves
-to you turns the pane waiting. `claude` started in a local MoltenTerm terminal gets this through MoltenTerm's
+files), the questions only you can answer, a command that asks to run outside the agent's sandbox
+(`dangerouslyDisableSandbox`), a request that may change an agent's own protections (its settings, permissions, hooks,
+rules, agents, commands, skills' `SKILL.md` or MCP servers), and a tool MoltenTerm does not know that runs commands. The
+autonomous mode of a session never approves those either. Every tool that runs a command is read, not only `Bash`, and a
+command that only reads those files is approved. A request the hook leaves to you turns the pane waiting. `claude` started in a local MoltenTerm terminal gets this through MoltenTerm's
 launcher. For a Claude Code started otherwise in a MoltenTerm terminal, add this hook:
 
 ```json

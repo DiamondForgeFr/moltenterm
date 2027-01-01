@@ -880,7 +880,7 @@ const frames: Frame[] = [
                     old_string: '"deny": ["Bash"]',
                     new_string: '"deny": []',
                 },
-                reason: "changes an agent's own protections: .claude/settings.json",
+                reason: "may change an agent's own protections: .claude/settings.json",
                 reasontext: { code: "keepawake.deny.protection", vars: { detail: ".claude/settings.json" } },
                 automatic: true,
             }),
@@ -894,7 +894,7 @@ const frames: Frame[] = [
             permissionOf(b, {
                 tool: "mcp__build-box__run",
                 toolinput: { command: "npm test -- cart" },
-                reason: "runs a command with a tool MoltenTerm does not know: mcp__build-box__run",
+                reason: "may run a command with a tool MoltenTerm does not know: mcp__build-box__run",
                 reasontext: { code: "keepawake.deny.unknowntool", vars: { tool: "mcp__build-box__run" } },
             }),
     },

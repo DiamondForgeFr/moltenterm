@@ -34,14 +34,14 @@ var approvalPlaces = map[string]struct {
 	// TestAnAutonomousSessionNeverApprovesWhatLeavesTheSandbox, TestNoModeApprovesWhatIsTheDevelopers.
 	"pkg/molten/keepawake/approveroute.go: answerPermission": {1, "judge", "kept"},
 	// TestAModeTurnedOnLeavesWhatLeavesTheSandboxHeld, TestAModeTurnedOnLeavesWhatIsTheDevelopersHeld.
-	"pkg/molten/keepawake/gate.go: setMode": {1, "the entry's sandbox and reason", "onlyAClick"},
+	"pkg/molten/keepawake/gate.go: setMode": {1, "Judge, and the entry's sandbox", "Judge"},
 	// What the developer clicked, or setMode: the answer to one request, with no rule for the next.
 	"pkg/molten/keepawake/gate.go: answerOfDecision": {2, "the developer's click", ""},
 	"pkg/molten/keepawake/gate.go: answer":           {1, "the developer's click", ""},
 	// The log of what setMode allowed.
 	"pkg/molten/keepawake/gateroute.go: logHeldApproval": {1, "a log", ""},
 	// TestAutoApproveNeverLeavesTheSandbox, TestAutoApproveReadsTheSandboxOfTheRecordedAgent, TestAutoApproveLeavesWhatIsTheDevelopers.
-	"pkg/molten/brokksession/permit.go: Ask": {1, "AskReason", "AskReason"},
+	"pkg/molten/brokksession/permit.go: Ask": {1, "Judge", "Judge"},
 	// What the developer clicked; "always" is refused: TestNothingThatLeavesTheSandboxIsAllowedForAlways, TestAutoApproveLeavesWhatIsTheDevelopers.
 	"pkg/molten/brokksession/permit.go: answerOf": {3, "the developer's click", ""},
 	"pkg/molten/brokksession/permit.go: answer":   {1, "the developer's click", ""},
@@ -53,11 +53,11 @@ var approvalPlaces = map[string]struct {
 
 // rulesRead: the functions that hand the rules' word on, and what each must read: a place above is only as good as these.
 var rulesRead = map[string]string{
-	"pkg/molten/keepawake/approve.go: AskReason":             "judge",
-	"pkg/molten/keepawake/approve.go: KeptReason":            "judge",
+	"pkg/molten/keepawake/approve.go: AskReason":             "Judge",
+	"pkg/molten/keepawake/approve.go: Judge":                 "judge",
 	"pkg/molten/keepawake/approve.go: DecidePermission":      "AskReason",
 	"pkg/molten/keepawake/approveroute.go: answerPermission": "judge",
-	"pkg/molten/keepawake/gate.go: Open":                     "KeptReason",
+	"pkg/molten/keepawake/gate.go: setMode":                  "Judge onlyAClick",
 	"pkg/molten/keepawake/denylist.go: judge":                "SandboxOf denyReason unknownToolReason protectionScan",
 	"pkg/molten/keepawake/denylist.go: denyReason":           "toolCommandReason",
 }

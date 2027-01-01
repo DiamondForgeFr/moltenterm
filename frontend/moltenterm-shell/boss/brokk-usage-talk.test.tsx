@@ -793,7 +793,7 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
             });
             const kept = renderCards();
             expect(kept).toContain(
-                "Changes an agent&#x27;s own settings, permissions, hooks or rules: .claude/settings.json<"
+                "May change an agent&#x27;s own settings, permissions or rules: .claude/settings.json<"
             );
             expect(kept).not.toContain('data-testid="brokk-permission-always"');
             expect(kept).toMatch(/aria-describedby="[^"]+"[^>]*data-testid="brokk-permission-allow"/);
