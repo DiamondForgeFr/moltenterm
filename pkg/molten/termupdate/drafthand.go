@@ -26,8 +26,8 @@ const (
 	layRounds = 8
 	// lateQuiet: a hand-over that had to wait changes the prompt only this long after a person last typed there.
 	lateQuiet = 3 * time.Second
-	// The waits between two tries: the agent's states wake the worker too. handSeldom is the one after a key that nothing
-	// answered, and while no agent is there.
+	// The waits between two tries: the agent's states wake the worker too, and start them again. handSeldom is the one after a key
+	// that nothing answered.
 	handWaitMin = 250 * time.Millisecond
 	handWaitMax = 5 * time.Second
 	handSeldom  = 10 * time.Second
@@ -99,16 +99,28 @@ func (u *Updater) handDraft(blockId string) {
 		if done {
 			return
 		}
-		if again {
+		switch {
+		case again:
 			try = -1
-			continue
+		case u.rests(blockId, wait):
+			try = 0
 		}
+	}
+}
+
+// rests waits for wait to pass, however long it takes when it is 0, or for something to change, which it tells.
+func (u *Updater) rests(blockId string, wait time.Duration) (poked bool) {
+	var over <-chan time.Time
+	if wait > 0 {
 		timer := time.NewTimer(wait)
-		select {
-		case <-u.drafts.poked(blockId):
-		case <-timer.C:
-		}
-		timer.Stop()
+		defer timer.Stop()
+		over = timer.C
+	}
+	select {
+	case <-u.drafts.poked(blockId):
+		return true
+	case <-over:
+		return false
 	}
 }
 
@@ -155,8 +167,11 @@ func (u *Updater) handStep(blockId string, try int) (done bool, again bool, wait
 	}
 	wait = min(handWaitMin<<min(try, 8), handWaitMax)
 	switch r.reason {
-	case PromptReasonNoAnswer, PromptReasonWriteFailed, handReasonNoAgent:
+	case PromptReasonNoAnswer, PromptReasonWriteFailed:
 		wait = handSeldom
+	case handReasonNoAgent:
+		// An agent that starts tells its state.
+		wait = 0
 	}
 	return false, u.drafts.turned(blockId, turn), wait
 }
@@ -189,14 +204,19 @@ func (u *Updater) hand(ctx context.Context, blockId string, dir string, late boo
 	}
 	defer u.end(blockId)
 	st, out := u.inspect(ctx, blockId)
-	switch {
-	case out != nil:
+	if out != nil {
 		return handed{arrived: true}
-	case st.adapter == nil && st.busy != "":
-		return handLater(InputReasonNotForeground)
-	case st.adapter == nil && dir == DraftToPrompt:
-		return handLater(handReasonNoAgent)
-	case st.adapter == nil:
+	}
+	if st.adapter == nil {
+		run, ok := u.agentRun(blockId)
+		switch {
+		case ok && run.Running:
+			// Its process is starting, or is behind another program.
+			return handLater(InputReasonNotForeground)
+		case dir == DraftToPrompt && !u.drafts.state(blockId).Draft.empty():
+			return handLater(handReasonNoAgent)
+		}
+		// Nothing is left to hand over: the prompt of the next agent is empty.
 		return handed{arrived: true}
 	}
 	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgentOf(st.agent)) })

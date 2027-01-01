@@ -73,6 +73,44 @@ func afterPaste(f *draftTerm, text string) func(string) bool {
 	return func(string) bool { return f.prompt == text }
 }
 
+// The keys said that a person's text was in the prompt, for sure, and the prompt was empty: it is read, so the message simply
+// goes, and the next one is not held either.
+func TestDraftSendToAnEmptyPromptSaidToBeForeign(t *testing.T) {
+	for name, before := range map[string]func(f *draftTerm){
+		"the agent rests": func(*draftTerm) {},
+		"the agent works": func(f *draftTerm) { f.works() },
+		"read before, by a switch of the display": func(f *draftTerm) {
+			w := f.window("w2")
+			w.syncs(DraftToField)
+			f.step(0)
+		},
+	} {
+		for _, message := range []string{"do it", "do it, look at {a}"} {
+			f := makeDraftTerm(t, "")
+			if before(f); f.run.State == molten.AgentStateWorking && strings.Contains(message, "{") {
+				// An image waits for the agent's rest, whatever the prompt holds.
+				continue
+			}
+			f.watch.input("b1", []byte("h"))
+			f.quiet()
+			if in := f.watch.state("b1"); !in.Foreign || !in.Known || f.prompt != "" {
+				t.Fatalf("%s: the watch says %+v, the prompt holds %q", name, in, f.prompt)
+			}
+			w := f.window("w1")
+			if res := w.writes(message).sends(); res.Result != InputSent || res.Brought || w.shows() != "" {
+				t.Errorf("%s: %+v, the field shows %q", name, res, w.shows())
+			}
+			f.rests()
+			f.quiet()
+			keys := editorKeys(f)
+			if res := w.writes("and then").sends(); res.Result != InputSent || editorKeys(f) != keys {
+				t.Errorf("%s: the next one: %+v, the prompt read %d times", name, res, editorKeys(f)-keys)
+			}
+			expectDraft(t, f, name, "", "", message, "and then")
+		}
+	}
+}
+
 // A prompt that is known to be empty is not read before each message.
 func TestDraftSendPressesNoKeyForNothing(t *testing.T) {
 	f := makeDraftTerm(t, "")

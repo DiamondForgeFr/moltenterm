@@ -237,6 +237,16 @@ func publishDraft(change DraftChange) {
 	wps.Broker.Publish(wps.WaveEvent{Event: ConversationDraftEvent, Scopes: []string{scope}, Data: change})
 }
 
+// blocksOf lists the terminals an event is about, by its scopes.
+func blocksOf(event *wps.WaveEvent) (rtn []string) {
+	for _, scope := range event.Scopes {
+		if oref, err := waveobj.ParseORef(scope); err == nil && oref.OType == waveobj.OType_Block {
+			rtn = append(rtn, oref.OID)
+		}
+	}
+	return rtn
+}
+
 func terminalGone(blockId string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 	defer cancel()
@@ -644,9 +654,11 @@ func Start() {
 			s.images.DropBlock(blockId)
 		}
 	})
-	rpcClient.EventListener.On(molten.AgentStateEvent, func(*wps.WaveEvent) {
+	rpcClient.EventListener.On(molten.AgentStateEvent, func(event *wps.WaveEvent) {
 		s.trigger()
-		s.updater.drafts.pokeAll()
+		for _, blockId := range blocksOf(event) {
+			s.updater.drafts.wakes(blockId)
+		}
 	})
 	rpcClient.EventListener.On(wps.Event_BlockJobStatus, func(*wps.WaveEvent) { s.trigger() })
 	for _, event := range []string{molten.AgentStateEvent, wps.Event_BlockJobStatus, wps.Event_BlockClose} {
