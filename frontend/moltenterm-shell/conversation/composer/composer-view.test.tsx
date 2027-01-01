@@ -10,9 +10,12 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AgentScreen } from "../../agent-screen/agent-screen";
+import type { PermitRequest } from "../../companion/companion-permit-model";
 import { I18nModel, t } from "../../i18n/i18n";
 import { ConversationState, emptyConversation } from "../conversation-model";
 import { MarkPreview } from "../image-mark";
+import type { LiveView } from "../live/live-model";
 import type { DraftImage, PickerState } from "./composer-attach";
 import { pickedWords } from "./composer-field";
 import { PickerRows } from "./composer-lists";
@@ -24,7 +27,7 @@ import { ComposerView } from "./composer-view";
 const Idle: ComposerFacts = { agent: "claude", name: "Jules", working: false, waiting: false, run: "claude|1|1" };
 let sequence = 0;
 
-function makeModel(initial: Partial<ComposerFacts> = {}) {
+function makeModel(initial: Partial<ComposerFacts> = {}, more: Partial<ComposerDeps> = {}) {
     sequence += 1;
     const facts = atom({ ...Idle, ...initial }) as PrimitiveAtom<ComposerFacts>;
     const deps: ComposerDeps = {
@@ -35,6 +38,7 @@ function makeModel(initial: Partial<ComposerFacts> = {}) {
         after: () => () => {},
         gotoTerminal: () => {},
         ...NoGate,
+        ...more,
     };
     return { model: new ComposerModel(`view-block-${sequence}`, deps), facts };
 }
@@ -63,6 +67,62 @@ function notice(model: ComposerModel, patch: Record<string, unknown>) {
         ...patch,
     } as never);
 }
+
+describe("the agent's live screen (#3221)", () => {
+    const screen: AgentScreen = {
+        kind: "asks",
+        top: 0,
+        bottom: 3,
+        topKnown: true,
+        choice: 1,
+        columns: 20,
+        closes: "close",
+        subject: "",
+    };
+    const open = (model: ComposerModel, patch: Partial<LiveView> = {}) =>
+        globalStore.set(model.live.viewAtom, { state: "open", screen, since: 1, closes: true, ...patch });
+
+    it("takes the field's place, says who waits once, and keeps the draft", () => {
+        const { model } = makeModel({ waiting: true });
+        model.edit("half a message");
+        notice(model, {});
+        open(model);
+        const html = draw(model);
+        expect(html).toContain('data-testid="live-screen"');
+        expect(html).toContain("Jules is waiting for your choice");
+        expect(html).toContain('aria-label="Jules&#x27;s screen"');
+        expect(html).toContain('data-testid="live-close"');
+        for (const gone of ["composer-field", "composer-shown", "composer-notice"]) {
+            expect(html).not.toContain(`data-testid="${gone}"`);
+        }
+        globalStore.set(model.live.viewAtom, { state: "reads", screen: null, since: 0, closes: false });
+        expect(draw(model)).toContain("half a message</textarea>");
+    });
+
+    it("names a sign-in and a trust, and has no close control where Escape is an answer", () => {
+        const { model } = makeModel();
+        open(model, { screen: { ...screen, subject: "signin" }, closes: false });
+        expect(draw(model)).toContain("Jules needs to sign in");
+        expect(draw(model)).not.toContain('data-testid="live-close"');
+        open(model, { screen: { ...screen, subject: "trust" }, closes: false });
+        expect(draw(model)).toContain("Jules asks whether you trust this folder");
+    });
+
+    it("is never there with a card", () => {
+        const request = { id: "r", blockid: "b", tool: "Bash", toolinput: { command: "ls" }, at: 1, state: "held" };
+        const { model } = makeModel({}, { request: atom({ ...request, deadline: 1e15 } as PermitRequest) });
+        open(model);
+        expect(globalStore.get(model.slotAtom)).toBe("permission");
+        expect(draw(model)).not.toContain('data-testid="live-screen"');
+    });
+
+    it("leaves the field while the screen is read and asks nothing, whatever the agent's state says", () => {
+        const { model } = makeModel({ waiting: true });
+        expect(globalStore.get(model.slotAtom)).toBe("waiting");
+        globalStore.set(model.live.viewAtom, { state: "reads", screen: null, since: 0, closes: false });
+        expect(globalStore.get(model.slotAtom)).toBe("");
+    });
+});
 
 describe("the field", () => {
     it("draws nothing when no agent runs", () => {

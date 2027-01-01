@@ -2586,6 +2586,15 @@
             "retry": "Réessayer",
             "dismiss": "Fermer ce message"
         },
+        "live": {
+            "title": "{name} attend votre choix",
+            "line": "Répondez dans son écran, ci-dessous.",
+            "signinTitle": "{name} doit se connecter",
+            "signinLine": "Terminez ici, dans son écran.",
+            "trustTitle": "{name} demande si vous faites confiance à ce dossier",
+            "screen": "Écran de {name}",
+            "close": "Fermer ce menu"
+        },
         "composer": {
             "label": "Message à {name}",
             "placeholder": "Écrivez à {name}. @ pour un agent ou un fichier, / pour une commande",

@@ -1,0 +1,266 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// When the agent's live screen takes the message field's place (FR-CONV-011, #3221). The terminal's own rows decide: the
+// screen opens once one that waits for the developer has stood for OpenAfterMs, and leaves once the agent's prompt is back.
+// A screen that is neither opens only when something else says the agent waits, or when it stands while the agent rests, for
+// UnknownAfterMs, in a run whose prompt was recognised before: a prompt this version cannot tell must never close the field.
+// A request the gate knows has its card, and no live screen. Nothing here types, but closeFromScreen, which the close control
+// alone calls.
+
+import { globalStore } from "@/app/store/jotaiStore";
+import { atom, type Atom, type PrimitiveAtom } from "jotai";
+import { type AgentScreen, type AgentScreenProfile, readAgentScreen } from "../../agent-screen/agent-screen";
+import { type LiveTerm, rowsOf } from "./live-term";
+
+export const OpenAfterMs = 400;
+// Longer than the moment the agent's prompt leaves the screen for the editor that reads it (#3197).
+export const UnknownAfterMs = 3000;
+export const CloseAfterMs = 120;
+// How long the prompt stands after a command that opens a menu before the menu is no longer expected.
+const MenuForgetMs = 3000;
+// The rows are read at most this often, and at every frame while they are drawn in the conversation.
+const ReadEveryMs = 120;
+const ReadOpenMs = 16;
+
+const EscapeKey = "\x1b";
+
+// none: the terminal cannot be read. reads: it is, and the field stands. open: its screen takes the field's place.
+export type LiveView = {
+    state: "none" | "reads" | "open";
+    screen: AgentScreen;
+    // When the screen that is open came.
+    since: number;
+    // Escape only closes it.
+    closes: boolean;
+};
+
+export const NoLive: LiveView = { state: "none", screen: null, since: 0, closes: false };
+
+export type LiveFacts = {
+    agent: string;
+    run: string;
+    working: boolean;
+    waiting: boolean;
+};
+
+export type LiveHost = {
+    term: Atom<LiveTerm>;
+    facts: Atom<LiveFacts>;
+    // The gate holds a request or a question of the agent, which has its card.
+    asked: Atom<boolean>;
+    // A command sent from the field opens a menu.
+    menu: Atom<boolean>;
+    forgetMenu: () => void;
+    profile: (agent: string) => AgentScreenProfile;
+    now: () => number;
+    after: (ms: number, run: () => void) => () => void;
+};
+
+type Target = "open" | "field" | "keep";
+
+export class LiveScreenModel {
+    host: LiveHost;
+    viewAtom = atom(NoLive) as PrimitiveAtom<LiveView>;
+    private stops: (() => void)[] = null;
+    private offTerm: () => void = null;
+    private pending: { target: Target; at: number } = null;
+    private cancelPending: () => void = null;
+    private cancelRead: () => void = null;
+    private cancelForget: () => void = null;
+    // The run whose prompt was recognised.
+    private promptSeenIn = "";
+    // The run of the screen that was open when the view left, and since when.
+    private kept = { run: "", since: 0 };
+
+    constructor(host: LiveHost) {
+        this.host = host;
+    }
+
+    view(): LiveView {
+        return globalStore.get(this.viewAtom);
+    }
+
+    // While a view shows the conversation.
+    start(): () => void {
+        if (this.stops != null) {
+            return () => {};
+        }
+        const { term, facts, asked, menu } = this.host;
+        this.stops = [
+            globalStore.sub(term, () => this.follow()),
+            globalStore.sub(facts, () => this.check()),
+            globalStore.sub(asked, () => this.check()),
+            globalStore.sub(menu, () => this.check()),
+        ];
+        this.follow(true);
+        return () => this.stop();
+    }
+
+    private stop() {
+        const view = this.view();
+        this.kept =
+            view.state === "open"
+                ? { run: globalStore.get(this.host.facts).run, since: view.since }
+                : { run: "", since: 0 };
+        this.stops?.forEach((stop) => stop());
+        this.stops = null;
+        this.offTerm?.();
+        this.offTerm = null;
+        this.cancelRead?.();
+        this.cancelRead = null;
+        this.cancelForget?.();
+        this.cancelForget = null;
+        this.settle(null);
+        this.show(NoLive);
+    }
+
+    private follow(first = false) {
+        this.offTerm?.();
+        const term = globalStore.get(this.host.term);
+        const writes = term?.terminal.onWriteParsed(() => this.readSoon());
+        const sizes = term?.terminal.onResize(() => this.readSoon());
+        this.offTerm = () => {
+            writes?.dispose();
+            sizes?.dispose();
+        };
+        this.check(first);
+    }
+
+    private readSoon() {
+        this.cancelRead ??= this.host.after(this.view().state === "open" ? ReadOpenMs : ReadEveryMs, () => {
+            this.cancelRead = null;
+            this.check();
+        });
+    }
+
+    private read(): AgentScreen {
+        const term = globalStore.get(this.host.term);
+        const profile = this.host.profile(globalStore.get(this.host.facts).agent);
+        if (term == null || profile == null) {
+            return null;
+        }
+        const { terminal } = term;
+        return readAgentScreen(rowsOf(terminal), terminal.cols, terminal.buffer.active.type === "alternate", profile);
+    }
+
+    // What the field's place holds for this screen, and how long the screen stands before it does.
+    private wants(screen: AgentScreen, facts: LiveFacts): { target: Target; after: number } {
+        if (screen.kind === "prompt") {
+            return { target: "field", after: CloseAfterMs };
+        }
+        if (screen.kind === "asks") {
+            return { target: "open", after: OpenAfterMs };
+        }
+        if (screen.kind === "blank") {
+            return { target: "keep", after: 0 };
+        }
+        if (facts.waiting || globalStore.get(this.host.menu)) {
+            return { target: "open", after: OpenAfterMs };
+        }
+        return !facts.working && this.promptSeenIn === facts.run
+            ? { target: "open", after: UnknownAfterMs }
+            : { target: "keep", after: 0 };
+    }
+
+    // first: the view has just come, and what stands on the screen stood there before it.
+    private check(first = false) {
+        if (this.stops == null) {
+            return;
+        }
+        const facts = globalStore.get(this.host.facts);
+        const screen = facts.run === "" ? null : this.read();
+        if (screen == null) {
+            this.settle(null);
+            this.show(NoLive);
+            return;
+        }
+        if (screen.kind === "prompt") {
+            this.promptSeenIn = facts.run;
+        }
+        this.expectMenu(screen);
+        const reads: LiveView = { ...NoLive, state: "reads" };
+        if (globalStore.get(this.host.asked)) {
+            this.settle(null);
+            this.show(reads);
+            return;
+        }
+        const open = this.view().state === "open";
+        const { target, after } = this.wants(screen, facts);
+        if (target === "keep" || (target === "open") === open) {
+            this.settle(null);
+            this.show(open ? this.opened(screen, facts, this.view().since) : reads);
+            return;
+        }
+        if (this.pending?.target !== target) {
+            this.settle({ target, at: this.host.now() + (first && screen.kind === "asks" ? 0 : after) });
+        }
+        if (this.host.now() < this.pending.at) {
+            this.show(open ? this.opened(screen, facts, this.view().since) : reads);
+            return;
+        }
+        this.settle(null);
+        if (target === "field") {
+            this.show(reads);
+            this.host.forgetMenu();
+            return;
+        }
+        const since = this.kept.run === facts.run && this.kept.since > 0 ? this.kept.since : this.host.now();
+        this.kept = { run: "", since: 0 };
+        this.show(this.opened(screen, facts, since));
+    }
+
+    private opened(screen: AgentScreen, facts: LiveFacts, since: number): LiveView {
+        return { state: "open", screen, since, closes: this.mayClose(screen, facts) };
+    }
+
+    // Escape is the answer "no" of a dialog, and leaves the agent on some screens: it is offered for a menu of an agent at
+    // rest, where it closes and nothing else.
+    private mayClose(screen: AgentScreen, facts: LiveFacts): boolean {
+        if (screen.kind !== "asks" || screen.subject !== "" || facts.waiting || facts.working) {
+            return false;
+        }
+        return screen.closes === "close" || (screen.closes === "exit" && globalStore.get(this.host.menu));
+    }
+
+    private settle(pending: { target: Target; at: number }) {
+        this.cancelPending?.();
+        this.cancelPending = null;
+        this.pending = pending;
+        if (pending == null) {
+            return;
+        }
+        const wait = pending.at - this.host.now();
+        if (wait > 0) {
+            this.cancelPending = this.host.after(wait, () => this.check());
+        }
+    }
+
+    // A command that showed no menu (it answered at once) leaves none to expect.
+    private expectMenu(screen: AgentScreen) {
+        const expected = globalStore.get(this.host.menu) && screen.kind === "prompt" && this.view().state !== "open";
+        if (!expected) {
+            this.cancelForget?.();
+            this.cancelForget = null;
+            return;
+        }
+        this.cancelForget ??= this.host.after(MenuForgetMs, () => {
+            this.cancelForget = null;
+            this.host.forgetMenu();
+        });
+    }
+
+    private show(view: LiveView) {
+        if (JSON.stringify(view) !== JSON.stringify(this.view())) {
+            globalStore.set(this.viewAtom, view);
+        }
+    }
+
+    // The developer closes the menu: the Escape they would press, for the screen that stands there now.
+    closeFromScreen() {
+        this.check();
+        if (this.view().closes) {
+            globalStore.get(this.host.term).terminal.input(EscapeKey, true);
+        }
+    }
+}

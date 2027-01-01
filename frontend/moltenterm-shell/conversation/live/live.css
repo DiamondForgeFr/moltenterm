@@ -1,0 +1,78 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The agent's live screen in the message field's place (FR-CONV-011, #3221), after the validated mockup: the field's own
+   frame, a head, and the terminal's ground flush under it. The terminal itself is drawn over the ground by look.css. */
+
+.mt-live {
+    overflow: hidden;
+    border: 1px solid var(--mt-line-2);
+    border-radius: var(--mt-radius-panel);
+    outline: none;
+    background: var(--mt-surface-2);
+    box-shadow: var(--mt-shadow-e1);
+}
+
+.mt-live-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    font-size: var(--mt-text-13);
+    line-height: 1.5;
+}
+
+.mt-live-dot {
+    margin-top: 6px;
+}
+
+.mt-live-words {
+    flex: 1;
+    min-width: 0;
+    color: var(--mt-text-2);
+}
+
+.mt-live-words > p {
+    margin: 2px 0 0;
+}
+
+.mt-live-title {
+    margin: 0;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-15);
+    font-weight: var(--mt-weight-semibold);
+    line-height: 1.4;
+}
+
+.mt-live-age {
+    flex: none;
+    line-height: 22px;
+}
+
+.mt-live-screen {
+    position: relative;
+}
+
+.mt-live-screen > .mt-pour-ground {
+    border-radius: 0;
+}
+
+.mt-live-place {
+    position: relative;
+    overflow-x: hidden;
+    overflow-y: auto;
+    outline: none;
+    cursor: text;
+}
+
+/* A conversation shorter than the panel stands on the frame, not at the far end of it. */
+.mt-conv-layer:has(.mt-live) .mt-conv-scroll {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+}
+
+.mt-conv-layer:has(.mt-live) .mt-conv-col {
+    flex: none;
+    margin-top: auto;
+}

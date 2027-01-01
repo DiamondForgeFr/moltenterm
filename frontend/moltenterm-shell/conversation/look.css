@@ -28,6 +28,21 @@
     content-visibility: hidden;
 }
 
+/* The agent's live screen (FR-CONV-011, #3221): the same element, over the conversation, moved to the message field's place
+   and cut to the rows that show there (live/live-place.ts). A transform and a cut change no size, so the resize observer, the
+   fit and the agent hear nothing; what is cut away takes no click. The stage clips, and cannot be scrolled: a key typed would
+   scroll it to the terminal's own input. */
+.term-stage[data-live] {
+    overflow: clip;
+}
+
+.term-stage[data-live] > .term-connectelem {
+    position: relative;
+    z-index: 2;
+    transform: translate(var(--mt-live-x, 0), var(--mt-live-y, 0));
+    clip-path: inset(var(--mt-live-top, 100%) var(--mt-live-right, 0) var(--mt-live-bottom, 0) var(--mt-live-left, 0));
+}
+
 .mt-conv-layer {
     position: absolute;
     inset: 0;

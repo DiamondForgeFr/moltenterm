@@ -21,6 +21,8 @@ import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
 import { holdsQueued, waitAnswered, waitingQuestions, type ConversationState } from "../conversation-model";
 import { ImageMark } from "../image-mark";
+import { whenRested } from "../live/live-rest";
+import { LiveFrame } from "../live/live-view";
 import { AgentMark } from "./agent-mark";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
 import { AgentsButton } from "./composer-at-work";
@@ -535,11 +537,53 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         },
         [model]
     );
+    const live = useAtomValue(model.live.viewAtom);
+    const root = useRef<HTMLDivElement>(null);
+    const liveFrame = useRef<HTMLDivElement>(null);
+    // The agent's screen left with the keyboard: the field takes it, once what was typed for the agent is over.
+    const liveLeft = useRef(false);
+    const cameLive = useRef(false);
+    const resting = useRef<() => void>(null);
+    const liveLeaves = useCallback((hadKeyboard: boolean) => {
+        liveLeft.current = hadKeyboard;
+        handoff.current.fieldLeft(hadKeyboard);
+    }, []);
+    useLayoutEffect(() => {
+        const stop = model.live.start();
+        const conversation = root.current?.closest("[data-conv-focus]");
+        // The screen stood there before the conversation did: it takes the keyboard the conversation came with.
+        cameLive.current =
+            model.live.view().state === "open" && conversation?.contains(document.activeElement) === true;
+        return stop;
+    }, [model]);
+    useEffect(() => () => resting.current?.(), []);
     const cardShown = cardInSlot(slot, request, now);
     useLayoutEffect(() => {
-        if (handoff.current.cardTakes(cardShown)) {
-            card.current?.focus();
+        const fromLive = liveLeft.current;
+        liveLeft.current = false;
+        resting.current?.();
+        const takes = handoff.current.cardTakes(cardShown || slot === "live");
+        if (slot === "live") {
+            if (takes || cameLive.current) {
+                liveFrame.current?.focus({ preventScroll: true });
+            }
+            cameLive.current = false;
+            return;
         }
+        if (takes) {
+            card.current?.focus();
+            return;
+        }
+        if (!fromLive) {
+            return;
+        }
+        const holder = root.current;
+        holder?.focus({ preventScroll: true });
+        resting.current = whenRested(() => {
+            if (holder === document.activeElement) {
+                field.current?.focus();
+            }
+        });
     }, [cardShown, slot]);
     useEffect(() => {
         model.observe(state);
@@ -825,7 +869,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const onBackClick = () => model.leaveMenu();
     const onCloseNoticeClick = () => model.dismissNotice();
     return (
-        <div className="mt-composer" data-testid="conversation-composer">
+        <div ref={root} className="mt-composer" tabIndex={-1} data-testid="conversation-composer">
             <div className="mt-composer-col">
                 {pending.length > 0 ? (
                     <div role="group" aria-label={t("conversation.composer.sentList")} className="mt-composer-group">
@@ -840,7 +884,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         ))}
                     </div>
                 ) : null}
-                {notice != null ? (
+                {notice != null && slot !== "live" ? (
                     <Notice
                         notice={notice}
                         name={name}
@@ -862,6 +906,15 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         now={now}
                         cardRef={card}
                         onGoToTerminal={onGoToTerminalClick}
+                    />
+                ) : slot === "live" ? (
+                    <LiveFrame
+                        model={model.live}
+                        blockId={model.blockId}
+                        name={name}
+                        view={live}
+                        frameRef={liveFrame}
+                        leaves={liveLeaves}
                     />
                 ) : slot === "readonly" ? (
                     <ReadonlyBox

@@ -20,6 +20,7 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, PrimitiveAtom } from "jotai";
+import { agentScreenProfile } from "../../agent-screen/agent-screen";
 import {
     isQuestion,
     PermitAnswerResult,
@@ -31,6 +32,8 @@ import type { ServerText } from "../../i18n/server-text";
 import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
+import { LiveScreenModel } from "../live/live-model";
+import { liveTermAtom } from "../live/live-term";
 import type { Look } from "../look-model";
 import { holdSentPicture, tellSentPictures } from "../sent-pictures";
 import type { Mention, MentionFate } from "./composer-agents";
@@ -206,7 +209,9 @@ export type ComposerNotice = {
 // knows and a card answers or sends to the terminal; the agent asks for something in its terminal that the window cannot show
 // (waiting), a command opened a menu there (menu), or what is typed from here does not reach its session (off); or the agent is one
 // whose terminal takes nothing from here (readonly), with its words and the way to the terminal. "" when the field shows.
-export type ShownWhy = "" | "question" | "permission" | "waiting" | "menu" | "off" | "readonly";
+// live: the agent's own screen (../live/live-model.ts), for what it shows that no card draws. Where the window reads that screen,
+// it says what the agent asks, and neither waiting nor menu is ever told.
+export type ShownWhy = "" | "question" | "permission" | "live" | "waiting" | "menu" | "off" | "readonly";
 
 // What a line of the field's place says: the same three; a request whose time to answer here has passed (expired), which the
 // gate goes on holding for a moment before it gives it back to the agent's own prompt; and a question the card cannot show in
@@ -289,6 +294,8 @@ export class ComposerModel {
     controlAtom: Atom<ComposerControl>;
     // What the developer does with the question or the permission request in the field's place.
     card: CardModel;
+    // The agent's own screen, for what it asks that no card draws.
+    live: LiveScreenModel;
     // The images, the files and the commands the draft may hold besides its words.
     attach: AttachModel;
     private sequence = 0;
@@ -338,6 +345,22 @@ export class ComposerModel {
                 ...BehindNotices[behind],
             };
         });
+        this.live = new LiveScreenModel({
+            term: liveTermAtom(blockId),
+            facts: deps.facts,
+            asked: atom((get) => {
+                const ask = get(deps.request);
+                return ask != null && (ask.state === "held" || get(deps.facts).waiting);
+            }),
+            menu: atom((get) => {
+                const { run } = get(deps.facts);
+                return run !== "" && get(this.menuAtom) === run;
+            }),
+            forgetMenu: () => this.leaveMenu(),
+            profile: agentScreenProfile,
+            now: () => deps.now(),
+            after: (ms, run) => deps.after(ms, run),
+        });
         this.slotAtom = atom((get) => {
             const facts = get(deps.facts);
             // The gate decides what the agent waits on, not the agent's state, which can still say it works while the gate
@@ -347,10 +370,14 @@ export class ComposerModel {
             if (ask != null && (ask.state === "held" || facts.waiting)) {
                 return ask.state === "held" && isQuestion(ask) ? "question" : "permission";
             }
-            if (facts.waiting) {
+            const live = get(this.live.viewAtom).state;
+            if (live === "open") {
+                return "live";
+            }
+            if (live === "none" && facts.waiting) {
                 return "waiting";
             }
-            if (facts.run !== "" && get(this.menuAtom) === facts.run) {
+            if (live === "none" && facts.run !== "" && get(this.menuAtom) === facts.run) {
                 return "menu";
             }
             if (facts.run !== "" && get(this.offAtom) === facts.run) {

@@ -18,13 +18,13 @@ export function ConversationComposer({ blockId, state }: { blockId: string; stat
     return <ComposerView model={composerOf(blockId)} state={state} />;
 }
 
-// A card of the agent's question or request stands in the field's place: the view above it leaves what the agent waits for
-// to the card (conversation-live.tsx).
+// A card of the agent's question or request, or the agent's own screen, stands in the field's place: the view above it leaves
+// what the agent waits for to it (conversation-live.tsx).
 export function useCardInSlot(blockId: string): boolean {
     const model = composerOf(blockId);
     const facts = useAtomValue(model.deps.facts);
     const slot = useAtomValue(model.slotAtom);
     const request = useAtomValue(model.deps.request);
     const now = useTick(request?.state === "held");
-    return facts.agent !== "" && cardInSlot(slot, request, now);
+    return facts.agent !== "" && (slot === "live" || cardInSlot(slot, request, now));
 }
