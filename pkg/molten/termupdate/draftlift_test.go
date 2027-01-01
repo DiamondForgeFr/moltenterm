@@ -222,6 +222,20 @@ func TestDraftRestartWithALaidImage(t *testing.T) {
 	}
 }
 
+// A message sent once more (leaveAgain of shared-draft.ts) leaves alone, and what the field holds since stays there.
+func TestDraftSentAgainBesideTheField(t *testing.T) {
+	for _, message := range []string{"do it", "do {b} it", "look at it here"} {
+		f, w := laidImage(t)
+		if res := f.window("again").writes(message).sends(); res.Result != InputSent {
+			t.Fatalf("%s: %s %s", message, res.Result, res.Reason)
+		}
+		f.readAll()
+		if w.syncs(""); !slices.Equal(f.sent, []string{message}) || strings.TrimSpace(w.shows()) != laidField {
+			t.Errorf("%s: sent %q, the field shows %q", message, f.sent, w.shows())
+		}
+	}
+}
+
 // The agent's state changes again and again while it answers no key: no try is added.
 func TestDraftAgentChangedStartsOneWorker(t *testing.T) {
 	f, _ := laidImage(t)

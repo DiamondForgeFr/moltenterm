@@ -46,7 +46,12 @@ export type SharedEdit = { client: string; seq: number; heard: number; was: Shar
 export type DraftBehind = "" | "unread" | "waiting" | "unsent";
 
 // must match DraftView in pkg/molten/termupdate/draftdesk.go
-export type SharedView = SharedText & { rev: number; behind?: DraftBehind };
+export type SharedView = SharedText & {
+    rev: number;
+    behind?: DraftBehind;
+    // The agent recorded other words than those of the message sent at that time (ConversationSendResult.sentat).
+    differs?: number;
+};
 
 export type DraftDeps = {
     // Makes a change, says which display the terminal switched to, asks for a refused image to be laid again, and gives the draft.
@@ -64,6 +69,8 @@ export type DraftField = {
     show: (view: SharedView) => void;
     // What became of a message whose answer was lost: it is in the draft, so it did not leave; or it is not.
     found: (inDraft: boolean) => void;
+    // See SharedView.differs: said again with each answer.
+    differs: (sentAt: number) => void;
 };
 
 export const TellAfterMs = 400;
@@ -223,6 +230,7 @@ export class SharedDraft {
     // A message is on its way. leaves counts them: what was asked before one left says nothing of the field after it.
     private leaving: { seq: number; was: SharedText; message: SharedText } = null;
     private leaves = 0;
+    private paused = false;
     // The message whose answer was lost, until the draft says whether it holds it.
     private lost: { was: SharedText; message: SharedText } = null;
     private failures = 0;
@@ -292,6 +300,20 @@ export class SharedDraft {
         this.now();
     }
 
+    // A message that left goes once more: it is put in the draft beside what the field holds, as another window would, and nothing
+    // is told nor shown until its call is over.
+    leaveAgain(message: SharedText): SharedEdit {
+        this.leaves++;
+        this.paused = true;
+        return { client: crypto.randomUUID(), seq: 1, heard: 0, was: NoText, now: message };
+    }
+
+    settledAgain() {
+        this.paused = false;
+        this.stale = true;
+        this.now();
+    }
+
     dispose() {
         this.disposed = true;
         this.cancel?.();
@@ -315,7 +337,7 @@ export class SharedDraft {
     }
 
     private async tell() {
-        if (this.asking || this.leaving != null || this.disposed) {
+        if (this.asking || this.leaving != null || this.paused || this.disposed) {
             return;
         }
         if (this.shows === "terminal" && this.field.busy()) {
@@ -383,6 +405,9 @@ export class SharedDraft {
         // The news of a change comes before the answer that holds it.
         const missed = this.newest > view.rev;
         this.show(view);
+        if (view.differs > 0) {
+            this.field.differs(view.differs);
+        }
         if (this.shows != null || this.retries.length > 0 || missed) {
             this.stale ||= missed;
             this.now();

@@ -718,6 +718,22 @@ const frames: Frame[] = [
             }),
     },
     {
+        name: "sent-differs",
+        state: atRest,
+        draft: { text: shortFollowUp, rev: 1 },
+        setup: (m) =>
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "differs",
+                message: "",
+                localKey: "conversation.composer.sentDiffers",
+                localVars: { name: globalStore.get(m.deps.facts).name },
+                offer: "again",
+                typed: false,
+                pasted: false,
+            }),
+    },
+    {
         name: "draft-terminal-image",
         state: atRest,
         draft: {

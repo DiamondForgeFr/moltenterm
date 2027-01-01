@@ -14,8 +14,8 @@
 // An agent the message names by an "@" is called by the name it has when the message leaves. One that left, or whose name
 // another agent has too, is told before anything is typed, and the writer decides (#842).
 //
-// sendFromField, sendFromFieldAnyway, sendFromFieldAfterClearing and stopFromField are the only ways to send or stop, and the guard
-// test (composer-guard.test.ts) fails when anything but a key or click handler of the field calls them: no effect, subscription
+// sendFromField, sendFromFieldAnyway, sendFromFieldAfterClearing, sendAgainFromField and stopFromField are the only ways to send or
+// stop, and the guard test (composer-guard.test.ts) fails when anything but a key or click handler of the field calls them: no effect, subscription
 // or timer does.
 
 import { globalStore } from "@/app/store/jotaiStore";
@@ -47,7 +47,16 @@ import {
     MaxMessageChars,
     StopResult,
 } from "./composer-types";
-import { changeTo, DraftBehind, DraftDeps, ofKey, SharedDraft, SharedImage, SharedText } from "./shared-draft";
+import {
+    changeTo,
+    DraftBehind,
+    DraftDeps,
+    isKeptKey,
+    ofKey,
+    SharedDraft,
+    SharedImage,
+    SharedText,
+} from "./shared-draft";
 
 // How long a message that was typed waits for its record before it is "not seen in the session". Generous: the agent writes
 // the record as it takes the message, a turn that runs long included, since a message typed while it works is held and
@@ -165,9 +174,11 @@ export type PendingMessage = {
     numbers?: number[];
     // The agents it names, as they were when it left: under the names the message calls them by.
     mentions?: Mention[];
+    // What wavesrv was asked, which a second send asks again.
+    request?: ConversationSendRequest;
 };
 
-export type NoticeOffer = "" | "clear" | "interrupt" | "goto" | "anyway";
+export type NoticeOffer = "" | "clear" | "interrupt" | "goto" | "anyway" | "again";
 
 // Why a message or a stop was refused, in words, with what the writer may do about it.
 export type ComposerNotice = {
@@ -283,6 +294,10 @@ export class ComposerModel {
     private sequence = 0;
     // The message whose call was lost, until the terminal's draft says whether it left.
     private lostId = "";
+    // The message that the agent recorded with other words, while the notice offers to send it again, and when the last one that was
+    // said left.
+    private differed: PendingMessage = null;
+    private saidDiffers = 0;
     private noticeSequence = 0;
     private timers = new Map<string, () => void>();
     private misses = new Map<string, number>();
@@ -368,7 +383,8 @@ export class ComposerModel {
             draftAtom: this.draftAtom,
             writeDraft: (text) => this.edit(text),
             say: (said) => this.say({ ...said, offer: "", typed: false, pasted: false }),
-            elsewhere: () => this.pending().flatMap((p) => p.images ?? []),
+            elsewhere: () =>
+                [...this.pending(), ...(this.differed == null ? [] : [this.differed])].flatMap((p) => p.images ?? []),
         });
         this.controlAtom = atom((get) => {
             const facts = get(deps.facts);
@@ -396,6 +412,7 @@ export class ComposerModel {
                 busy: () => this.attach.busy(),
                 show: (view) => this.showShared(view),
                 found: (inDraft) => this.foundLost(inDraft),
+                differs: (sentAt) => this.foundDiffers(sentAt),
             },
             this.deps.after
         );
@@ -418,6 +435,7 @@ export class ComposerModel {
 
     // The terminal shows this from now on: the draft goes with it.
     follows(look: Look) {
+        this.attach.switched();
         this.shared?.follows(look);
     }
 
@@ -485,6 +503,43 @@ export class ComposerModel {
             this.attach.restoreImages(message.images ?? []);
         }
         this.sayNotSent("unreachable", "conversation.composer.unreachable", this.read(this.deps.facts).run);
+    }
+
+    // The agent was given other words than the message's, for sure: it is said once, in the window the message left from.
+    private foundDiffers(sentAt: number) {
+        const message = this.pending().find((p) => p.sentAt === sentAt && p.phase !== "sending");
+        if (message == null || this.saidDiffers === sentAt) {
+            return;
+        }
+        this.saidDiffers = sentAt;
+        this.dropPending([message.id], false);
+        // An image that only the prompt held left with it.
+        const whole = (message.images ?? []).every((image) => isKeptKey(image.id));
+        this.say({
+            reason: "differs",
+            message: "The agent did not receive this message as it was written.",
+            localKey: whole ? "conversation.composer.sentDiffers" : "conversation.composer.sentDiffersImage",
+            localVars: { name: this.read(this.deps.facts).name },
+            offer: whole ? "again" : "",
+            typed: false,
+            pasted: false,
+            run: message.run,
+        });
+        this.differed = message;
+    }
+
+    // Nothing offers to send that message again any more.
+    private letDifferedGo() {
+        const message = this.differed;
+        this.differed = null;
+        if (message != null) {
+            this.attach.release(message.images ?? []);
+        }
+    }
+
+    private clearNotice() {
+        this.write(this.noticeAtom, null);
+        this.letDifferedGo();
     }
 
     private read<T>(a: Atom<T>): T {
@@ -561,9 +616,12 @@ export class ComposerModel {
         if (this.sharing) {
             return;
         }
+        this.attach.writes();
         this.shared?.changed();
-        if (this.read(this.noticeAtom) != null) {
-            this.write(this.noticeAtom, null);
+        // What the agent made of a message that left is not about the field.
+        const notice = this.read(this.noticeAtom);
+        if (notice != null && notice.reason !== "differs") {
+            this.clearNotice();
         }
     }
 
@@ -591,6 +649,7 @@ export class ComposerModel {
     private say(notice: Omit<ComposerNotice, "id">) {
         this.noticeSequence++;
         this.write(this.noticeAtom, { ...notice, id: this.noticeSequence });
+        this.letDifferedGo();
     }
 
     private sayNotSent(reason: string, localKey: string, run: string) {
@@ -601,7 +660,7 @@ export class ComposerModel {
         if (this.read(this.shownNoticeAtom) !== this.read(this.noticeAtom)) {
             this.write(this.unsaidAtom, this.read(this.shared.behindAtom));
         }
-        this.write(this.noticeAtom, null);
+        this.clearNotice();
     }
 
     // The writer closes a message that was not seen: it was typed, and nothing says it is not in the session after all.
@@ -642,6 +701,35 @@ export class ComposerModel {
         const before = this.allowed.text === text ? this.allowed.problems : [];
         this.allowed = { text, problems: new Set([...before, this.told]) };
         void this.submit(false);
+    }
+
+    // The writer read that the agent was given other words than those of a message, and sends that message again. What is in the
+    // field stays there.
+    sendAgainFromField() {
+        void this.submitAgain();
+    }
+
+    private async submitAgain() {
+        const message = this.differed;
+        const facts = this.read(this.deps.facts);
+        if (message == null || this.read(this.busyAtom) || this.read(this.shownNoticeAtom)?.offer !== "again") {
+            return;
+        }
+        if (facts.agent === "" || facts.readonly === true || this.read(this.slotAtom) !== "") {
+            return;
+        }
+        this.differed = null;
+        this.sequence++;
+        const id = `m${this.sequence}`;
+        const { numbers: _, ...again } = message;
+        const left: PendingMessage = { ...again, id, phase: "sending", leftAt: this.deps.now(), sentAt: 0, kind: "" };
+        const { draft, clearconfirmed: __, ...request } = message.request;
+        await this.type(left, {
+            ...request,
+            runstarted: facts.started > 0 ? facts.started : undefined,
+            draft: draft == null ? undefined : this.shared?.leaveAgain(draft.now),
+        });
+        this.shared?.settledAgain();
     }
 
     // The first agent of the message that left, or whose name is another's too, and that the writer did not say to send.
@@ -732,18 +820,11 @@ export class ComposerModel {
         // From what wavesrv is given, not from the draft: the record holds what was typed, without a slot the writer pasted.
         const norm = echoText(wordsSent(sent));
         const leftAt = this.deps.now();
-        this.write(this.pendingAtom, [
-            ...this.pending(),
-            { id, text, norm, phase: "sending", leftAt, sentAt: 0, run: facts.run, kind: "", images: held, mentions },
-        ]);
         this.writeDraft("");
         this.attach.closePicker();
-        this.write(this.noticeAtom, null);
-        this.write(this.busyAtom, true);
-        noteSent(this.blockId);
-        let result: ConversationSendResult = null;
-        try {
-            result = await this.deps.send({
+        const answered = await this.type(
+            { id, text, norm, phase: "sending", leftAt, sentAt: 0, run: facts.run, kind: "", images: held, mentions },
+            {
                 blockid: this.blockId,
                 agent: facts.agent,
                 // A space closes a mention that ends the message: wavesrv types it, so that Enter sends instead of choosing in
@@ -753,16 +834,34 @@ export class ComposerModel {
                 runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,
                 draft,
-            });
+            },
+            () => (this.lostId = id)
+        );
+        this.shared?.settled(answered);
+    }
+
+    // The message is on its way until wavesrv answers. false: no answer came.
+    private async type(
+        message: PendingMessage,
+        request: ConversationSendRequest,
+        lost: () => void = () => {}
+    ): Promise<boolean> {
+        this.write(this.pendingAtom, [...this.pending(), { ...message, request }]);
+        this.clearNotice();
+        this.write(this.busyAtom, true);
+        noteSent(this.blockId);
+        let result: ConversationSendResult = null;
+        try {
+            result = await this.deps.send(request);
         } catch (e) {
             console.error("conversation message", e);
         }
         this.write(this.busyAtom, false);
         if (result == null) {
-            this.lostId = id;
+            lost();
         }
-        this.settle(id, text, result);
-        this.shared?.settled(result != null);
+        this.settle(message.id, message.text, result);
+        return result != null;
     }
 
     // The answer of wavesrv. A refusal typed nothing, or left the text in the prompt without Enter: the text goes back to the
@@ -956,7 +1055,7 @@ export class ComposerModel {
         }
         this.write(this.stoppingAtom, false);
         if (result?.result === "sent") {
-            this.write(this.noticeAtom, null);
+            this.clearNotice();
             return;
         }
         if (result == null) {
@@ -983,6 +1082,7 @@ export class ComposerModel {
     }
 
     dispose() {
+        this.letDifferedGo();
         this.attach.release(this.pending().flatMap((p) => p.images ?? []));
         this.attach.dispose();
         this.disposed = true;

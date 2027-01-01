@@ -4,6 +4,7 @@
 package termupdate
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -885,9 +886,13 @@ func (d *draftRun) handsOff() {
 		typed = typed || f.holds() != ""
 	}
 	var res AgentInputResult
-	if !d.during(nil, func() { res = f.handsOff("please read this") }) {
+	if !d.during(nil, func() { res = f.u.typeLine(context.Background(), "b1", "please read this", true) }) {
 		return
 	}
+	// The line is over: what the agent reads of it now is in the middle of nothing.
+	d.inside = true
+	f.readAll()
+	d.inside = false
 	d.note("  so: %s %s submitted=%v, %s", res.Result, res.Reason, res.Submitted, d.look())
 	if d.middles > 0 || typed || res.Result != InputSent {
 		return
