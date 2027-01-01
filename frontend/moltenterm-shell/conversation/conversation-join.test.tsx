@@ -19,6 +19,7 @@ import { AgentStateInfo, EmptyAgentStates } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { I18nModel } from "../i18n/i18n";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoGate } from "./composer/composer-model";
+import { markOf } from "./composer/composer-marks";
 import { MaxMessageChars } from "./composer/composer-types";
 import { composerOf, resetComposers, setComposerDeps, windowComposerDeps } from "./composer/composer-window";
 import { fillDraft, hasDraftField, holdDraftField, sentCountOf } from "./conversation-draft";
@@ -26,6 +27,7 @@ import { listFoldOf } from "./conversation-folds";
 import { ConversationHostView } from "./conversation-host";
 import { draftOf, forgetKept, keep, keptOf } from "./conversation-kept";
 import { ConversationState, ConvItem, EarlierHeld, emptyConversation, NoEarlier } from "./conversation-model";
+import { sentPicture } from "./sent-pictures";
 
 vi.mock("@/app/store/global", () => ({
     getBlockMetaKeyAtom: vi.fn(),
@@ -297,6 +299,34 @@ describe("the message that was sent", () => {
         const f = await sentMessage();
         f.model.observe(conversation(said("user", "Check the invoice too", f.now() - 600000)));
         expect(globalStore.get(f.model.pendingAtom)).toHaveLength(1);
+    });
+});
+
+describe("the pictures of the message that was sent (#3209)", () => {
+    it("are its record's as the host draws it, before any effect runs", () => {
+        const f = fixture();
+        setComposerDeps(() => f.deps);
+        const images = [{ mark: markOf(0), id: "img1", mime: "image/png", bytes: 3, url: "blob:x", data: "AAAA" }];
+        globalStore.set(composerOf(f.blockId).pendingAtom, [
+            {
+                id: "m1",
+                text: "see",
+                norm: "see",
+                phase: "waiting",
+                sentAt: 50,
+                run: Idle.run,
+                kind: "",
+                images,
+                numbers: [3],
+            },
+        ]);
+        const state = conversation({ ...said("user", "see [Image #3]", 60), images: [{ n: 3 }] });
+        renderToStaticMarkup(
+            <Provider store={globalStore}>
+                <ConversationHostView blockId={f.blockId} state={state} />
+            </Provider>
+        );
+        expect(sentPicture(f.blockId, 3, 60)).toEqual({ mime: "image/png", data: "AAAA" });
     });
 });
 

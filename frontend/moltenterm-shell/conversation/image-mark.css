@@ -2,23 +2,29 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 /* An image at its place in a message's text (FR-CONV-003, #3159), after the validated mockup of #3159: 20 px high in the line,
-   the picture fills the end of the mark and its number follows. */
+   the picture fills the end of the mark and its number follows.
+
+   Its centre is the centre of the capitals beside it, whatever the size of the text and whatever the mark holds (#3209): laid out
+   on its own, it has no baseline but its bottom edge, which would else be the one of the icon of a picture that is not there. To
+   the line it is 14 px high, 3 px less on each side, so that a mark makes no line of text taller. */
 
 .mt-image-mark {
     position: relative;
     display: inline-flex;
     align-items: center;
+    contain: layout;
     height: 20px;
-    margin: 0 1px;
+    margin: -3px 1px;
     padding: 0;
     border: 0;
     border-radius: var(--mt-radius-control);
     overflow: hidden;
     background: color-mix(in srgb, var(--mt-veil) 11%, transparent);
     color: var(--mt-text-1);
+    font: inherit;
     line-height: 20px;
     white-space: nowrap;
-    vertical-align: -5px;
+    vertical-align: calc(0.5cap - 10px);
     cursor: pointer;
     transition: background-color var(--mt-duration-fast) var(--mt-ease);
 }

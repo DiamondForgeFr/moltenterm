@@ -238,7 +238,7 @@ describe("the images of the draft", () => {
         expect(named.name).toBe("secret-name.png");
         // The name a browser gives a pasted picture says nothing.
         expect(pasted.name).toBeUndefined();
-        expect(Object.keys(pasted).sort()).toEqual(["bytes", "height", "id", "mark", "mime", "url", "width"]);
+        expect(Object.keys(pasted).sort()).toEqual(["bytes", "data", "height", "id", "mark", "mime", "url", "width"]);
         expect(fx.sent).toEqual([base64Of(Png), base64Of(Png)]);
     });
 
@@ -389,12 +389,37 @@ describe("the images of the draft", () => {
         expect(fx.images()[0].mark).not.toBe(markOf(0));
     });
 
+    it("shows the picture at once, while wavesrv still makes its copy, and keeps the same one after (#3209)", async () => {
+        const slow = deferred<StageResult>();
+        const fx = makeFixture({ stage: () => slow.promise });
+        fx.model.addImagesFromGesture([png(), png()]);
+        const shown = fx.images().map((image) => image.url);
+        expect(shown.every((url) => url.startsWith("blob:"))).toBe(true);
+        expect(fx.images().map((image) => image.id)).toEqual(["", ""]);
+        slow.resolve(staged(1));
+        const kept = await fx.kept(2);
+        expect(kept.map((image) => image.url)).toEqual(shown);
+        expect(kept[0].data).toBe(base64Of(Png));
+    });
+
+    it("lets go of the picture of an image that is refused, or that leaves before its copy is made (#3209)", async () => {
+        const revoked = vi.spyOn(URL, "revokeObjectURL");
+        const slow = deferred<StageResult>();
+        const fx = makeFixture({ stage: () => slow.promise });
+        fx.model.addImagesFromGesture([png()]);
+        const { url } = fx.images()[0];
+        expect(revoked).not.toHaveBeenCalled();
+        slow.resolve({ result: "refused", message: "No." } as StageResult);
+        await vi.waitFor(() => expect(fx.images()).toHaveLength(0));
+        expect(revoked.mock.calls).toEqual([[url]]);
+    });
+
     it("opens the viewer only for an image of the draft whose picture is there", async () => {
         const slow = deferred<StageResult>();
         const fx = makeFixture({ stage: () => slow.promise });
         fx.model.openViewer(markOf(9));
         expect(fx.viewer()).toBe("");
-        fx.model.addImagesFromGesture([png()]);
+        fx.model.addImagesFromGesture([new File([new Uint8Array(Png)], "untold", { type: "" })]);
         const { mark } = fx.images()[0];
         fx.model.openViewer(mark);
         expect(fx.viewer()).toBe("");

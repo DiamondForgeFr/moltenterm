@@ -396,11 +396,25 @@ describe("the image of a chip (#2455)", () => {
         expect(await cache.load("a", read)).toBe(image);
         expect(read).toHaveBeenCalledTimes(1);
         const failing = vi.fn(async () => {
-            throw new Error("none");
+            throw new Error('uimsg:{"code":"companion.noimage"}\nthis image is not in the session');
         });
         expect(await cache.load("b", failing)).toBeNull();
         expect(await cache.load("b", failing)).toBeNull();
         expect(failing).toHaveBeenCalledTimes(2);
+    });
+
+    it("is not gone when it was not read for now: that fails, and the next read may give it (#3209)", async () => {
+        const cache = new ImageCache();
+        for (const message of [
+            "EC-TIME: timeout waiting for response",
+            'uimsg:{"code":"companion.imageunread"}\nthe image was not read for now',
+        ]) {
+            await expect(cache.load("c", () => Promise.reject(new Error(message)))).rejects.toThrow(message);
+        }
+        expect(await cache.load("c", async () => image)).toBe(image);
+        const unread = renderToStaticMarkup(<ImageTipView n={3} image={null} unread pixels={null} onPixels={noop} />);
+        expect(unread).toContain("not read for now");
+        expect(unread).not.toContain("Image unavailable");
     });
 
     it("keeps no more than its budget, the oldest going first", async () => {

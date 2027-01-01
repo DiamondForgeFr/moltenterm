@@ -5,7 +5,8 @@
 // its picture at its place in the text (image-mark.tsx, #3159), never as a link or as "[Image #1]", and a click shows it full
 // size. Its number is the session's, which the agent and the companion call it by. The image is read by wavesrv
 // from the session's transcript by its number and the time of its message, never by a path or an address, and held in the
-// same bounded cache the companion's chips use; an image that cannot be read says so.
+// same bounded cache the companion's chips use; an image that cannot be read says so. One this window sent is shown from its
+// memory, with no read at all (sent-pictures.ts).
 
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState } from "react";
 import { ImageAccess, ImageAccessContext, useChipImage } from "../companion/companion-image-access";
@@ -13,6 +14,7 @@ import { ImageLoader, readCompanionImage } from "../companion/companion-tips";
 import { CompanionImage, ImageCache, imageSource } from "../companion/companion-tips-model";
 import { ConvImage } from "./conversation-model";
 import { ImageMark } from "./image-mark";
+import { sentPicture } from "./sent-pictures";
 
 const ImageDialog = lazy(() => import("../companion/companion-image-dialog").then((m) => ({ default: m.ImageDialog })));
 
@@ -37,7 +39,13 @@ export function ConversationImages({
     const read = useMemo(() => loadImage ?? (blockId ? readCompanionImage(blockId) : null), [loadImage, blockId]);
     useEffect(() => () => cache.clear(), [cache]);
     const access = useMemo<ImageAccess>(
-        () => (read == null ? null : { load: (n, at) => cache.load(`${blockId}|${n}|${at}`, () => read(n, at)) }),
+        () =>
+            read == null
+                ? null
+                : {
+                      load: (n, at) => cache.load(`${blockId}|${n}|${at}`, () => read(n, at)),
+                      have: (n, at) => sentPicture(blockId, n, at),
+                  },
         [cache, read, blockId]
     );
     const open = useMemo<OpenImage>(() => (n, at) => setFull({ n, at }), []);
@@ -55,14 +63,29 @@ export function ConversationImages({
     );
 }
 
-// The mark of an image as it stands: found is undefined while it is being read, null when it cannot be found.
-export function RecordedMark({ n, found, onOpen }: { n: number; found: CompanionImage; onOpen?: () => void }) {
+// The mark of an image as it stands: found is undefined while it is being read, null when it cannot be found, or was not read for
+// now (unread).
+export function RecordedMark({
+    n,
+    found,
+    unread = false,
+    onOpen,
+    onRetry,
+}: {
+    n: number;
+    found: CompanionImage;
+    unread?: boolean;
+    onOpen?: () => void;
+    onRetry?: () => void;
+}) {
     return (
         <ImageMark
             n={Math.max(n, 0)}
             src={found != null ? imageSource(found) : ""}
-            gone={found === null}
+            gone={found === null && !unread}
+            unread={unread}
             onOpen={onOpen}
+            onRetry={onRetry}
         />
     );
 }
@@ -70,8 +93,10 @@ export function RecordedMark({ n, found, onOpen }: { n: number; found: Companion
 function ReadMark({ image, fallbackAt }: { image: ConvImage; fallbackAt?: number }) {
     const open = useContext(OpenImageContext);
     const at = image.at ?? fallbackAt ?? 0;
-    const found = useChipImage(image.n, at);
-    return <RecordedMark n={image.n} found={found} onOpen={() => open?.(image.n, at)} />;
+    const { image: found, unread, retry } = useChipImage(image.n, at);
+    return (
+        <RecordedMark n={image.n} found={found} unread={unread} onOpen={() => open?.(image.n, at)} onRetry={retry} />
+    );
 }
 
 type Piece = { text: string } | { image: ConvImage };

@@ -7,6 +7,8 @@
 // the answer's markdown, whose links are the only elements it can place, gets #mt-image-N links from imageLinks, which
 // its renderer draws as the same chip.
 
+import { unwireError } from "../i18n/server-text";
+
 // A pasted image's chip: its number in the session, and the time (Unix ms) of the message that holds it. The time
 // is read from the element or its nearest ancestor that has one (the answer block names its answer's time).
 export const ImageAttr = "data-image";
@@ -101,8 +103,15 @@ export function imageBytes(image: CompanionImage): number {
     return Math.max(0, Math.floor((data.length * 3) / 4) - padding);
 }
 
+// wavesrv read the session and the image is not in it, or cannot be shown. must match errNoImage in
+// pkg/molten/companion/images.go; any other failure says nothing of the image.
+function isGone(e: unknown): boolean {
+    const message = e instanceof Error ? e.message : String(e ?? "");
+    return unwireError(message).text?.code === "companion.noimage";
+}
+
 // A small cache of the images read, by key, bounded by ImageCacheBytes: the oldest go first. A read that failed is not
-// kept (null is what it gives): the transcript may hold the image at the next hover.
+// kept: it gives null when the image is not there, and fails when it was not read for now.
 export class ImageCache {
     private entries = new Map<string, Promise<CompanionImage>>();
     private sizes = new Map<string, number>();
@@ -122,8 +131,11 @@ export class ImageCache {
                 this.note(key, image?.data.length ?? 0);
                 return image;
             },
-            () => {
+            (e) => {
                 this.entries.delete(key);
+                if (!isGone(e)) {
+                    throw e;
+                }
                 return null as CompanionImage;
             }
         );

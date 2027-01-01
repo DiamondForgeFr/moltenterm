@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useSharedAgent } from "../agent-state-reads";
 import type { ImageLoader } from "../companion/companion-tips";
 import { ConversationComposer, useCardInSlot } from "./composer/composer";
+import { composerOf } from "./composer/composer-window";
 import { fillDraft, useDraftField, useSentCount } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
 import { ConversationLinksProvider } from "./conversation-links-provider";
@@ -54,6 +55,8 @@ export function ConversationHostView({
     }, [blockId]);
     const onStart = useCallback((text: string) => void fillDraft(blockId, text), [blockId]);
     const onShowTerminal = useCallback(() => void LookPours.getInstance().choose(blockId, "terminal"), [blockId]);
+    // Before the view draws the record of a message that was just sent: its pictures are there from its first frame.
+    useMemo(() => composerOf(blockId).handOver(state), [blockId, state]);
     return (
         <>
             <ConversationView
