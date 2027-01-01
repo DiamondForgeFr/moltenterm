@@ -125,7 +125,7 @@ describe("the agent's Markdown, read safely", () => {
         expect(html).not.toMatch(/<h[1-6]/);
         expect(html).toContain('<p class="mt-conv-md-h">Plan</p>');
         expect(html).toContain("<blockquote>");
-        expect(html).toContain('<div class="mt-conv-md-table"><table>');
+        expect(html).toContain('<div class="mt-conv-md-table"><table role="table">');
         expect(html).toContain("<hr/>");
         expect(html).toContain("<ol>");
         expect(html).toContain("<pre><code");

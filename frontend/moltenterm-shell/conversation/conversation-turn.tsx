@@ -151,11 +151,11 @@ function Note({ item }: { item: ConvItem }) {
 }
 
 // What the agent says, the same while it works and once it is done.
-function SaidView({ block }: { block: TextBlock }) {
+function SaidView({ block, latest }: { block: TextBlock; latest: boolean }) {
     return (
         <div className="mt-conv-said" data-testid="conversation-said">
             {block.items.map((item) => (
-                <AgentText key={item.key} item={item} />
+                <AgentText key={item.key} item={item} latest={latest} />
             ))}
         </div>
     );
@@ -168,9 +168,11 @@ type BlockProps = {
     open: boolean;
     planWaits: boolean;
     last: boolean;
+    // The last thing the agent said, in the last turn: a mark of what is in progress is still true there.
+    latest: boolean;
 };
 
-function blockBody({ block, turn, open, planWaits, last }: BlockProps) {
+function blockBody({ block, turn, open, planWaits, last, latest }: BlockProps) {
     switch (block.kind) {
         case "message":
             return <MessageView item={block.item} turn={turn} open={open} />;
@@ -183,7 +185,7 @@ function blockBody({ block, turn, open, planWaits, last }: BlockProps) {
                 <WorkView block={block} open={open} />
             );
         case "text":
-            return <SaidView block={block} />;
+            return <SaidView block={block} latest={latest} />;
     }
 }
 
@@ -278,6 +280,7 @@ export const TurnView = memo(function TurnView({
     const plan = useTurnPlan(turn, open);
     const said = useRequestSaysWorking(turn);
     const planWaits = waits || (open && callsWait(plan.blocks));
+    const lastSaid = last ? plan.blocks.filter((block) => block.kind === "text").pop() : null;
     return (
         <TurnSection open={open}>
             {plan.blocks.map((block) => (
@@ -288,6 +291,7 @@ export const TurnView = memo(function TurnView({
                     open={open}
                     planWaits={planWaits}
                     last={last}
+                    latest={block === lastSaid}
                 />
             ))}
             {plan.idle && !waits && !said ? (

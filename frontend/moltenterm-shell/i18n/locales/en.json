@@ -2178,6 +2178,15 @@
                 "other": "Copied, {count} hidden characters shown as marks"
             }
         },
+        "table": {
+            "mark": {
+                "ready": "OK",
+                "running": "In progress",
+                "waiting": "Waiting",
+                "blocked": "Not OK",
+                "draft": "To do"
+            }
+        },
         "image": {
             "mark": "Image {n}",
             "markNamed": "Image {n}, {name}",

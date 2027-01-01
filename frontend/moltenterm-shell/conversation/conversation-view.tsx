@@ -15,6 +15,7 @@ import type { ImageLoader } from "../companion/companion-tips";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
+import { makeShownTexts } from "./conversation-arrivals";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { listFoldOf, makeFoldStore } from "./conversation-folds";
 import { heldScrollTop, Pin, RoundingPx } from "./conversation-hold";
@@ -539,6 +540,13 @@ export function ConversationView({
     const onFoldsRef = useRef(onFolds);
     onFoldsRef.current = onFolds;
     const folds = useMemo(() => makeFoldStore(memory?.folds ?? {}, (next) => onFoldsRef.current?.(next)), []);
+    // Another session in the same terminal is read from its start: what it holds then was written before.
+    const shown = useMemo(makeShownTexts, [state.session?.started]);
+    useEffect(() => {
+        if (state.status === "ready") {
+            shown.note(state.turns);
+        }
+    }, [shown, state]);
     const [stepShown, setStepShown] = useState(true);
     // Read from the store as a yes or no, so that a step that unfolds does not draw the whole view again.
     const saysWorking = () =>
@@ -548,8 +556,8 @@ export function ConversationView({
         });
     const inTurn = useSyncExternalStore(folds.subscribe, saysWorking, saysWorking);
     const env = useMemo<ConversationEnv>(
-        () => ({ folds, onLink, onShowTerminal, onReview: setReviewing }),
-        [folds, onLink, onShowTerminal]
+        () => ({ folds, shown, onLink, onShowTerminal, onReview: setReviewing }),
+        [folds, shown, onLink, onShowTerminal]
     );
     let body: React.ReactNode;
     if (state.status === "loading") {

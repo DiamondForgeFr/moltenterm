@@ -2178,6 +2178,15 @@
                 "other": "Copié, {count} caractères cachés affichés sous forme de repères"
             }
         },
+        "table": {
+            "mark": {
+                "ready": "OK",
+                "running": "En cours",
+                "waiting": "En attente",
+                "blocked": "Pas OK",
+                "draft": "À faire"
+            }
+        },
         "image": {
             "mark": "Image {n}",
             "markNamed": "Image {n}, {name}",

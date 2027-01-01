@@ -14,6 +14,18 @@ import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AgentLink, AgentNumber } from "./conversation-link";
 import { bareNumbersIn, type ThingKind } from "./conversation-links";
+import {
+    AgentTable,
+    KindProp,
+    NumberProp,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeading,
+    TableRow,
+    TableSpan,
+} from "./conversation-table";
+import { statesAsMarks, tablesLaidOut } from "./conversation-table-layout";
 
 export const AllowedElements = [
     "p",
@@ -43,6 +55,7 @@ export const AllowedElements = [
     "a",
     "img",
     "input",
+    "span",
 ];
 
 function textOf(node: ReactNode): string {
@@ -74,11 +87,13 @@ function makeComponents(onLink: OnLink): Components {
         h4: Heading,
         h5: Heading,
         h6: Heading,
-        table: ({ children }) => (
-            <div className="mt-conv-md-table">
-                <table>{children}</table>
-            </div>
-        ),
+        table: AgentTable,
+        thead: TableHead,
+        tbody: TableBody,
+        tr: TableRow,
+        th: TableHeading,
+        td: TableCell,
+        span: TableSpan,
         // A task list's box is a mark of the text, never a control.
         input: ({ checked }) => <span aria-hidden>{checked ? "[x] " : "[ ] "}</span>,
         a: ({ href, children, ...rest }) => {
@@ -104,9 +119,6 @@ type MdNode = {
     children?: MdNode[];
     data?: { hName: string; hProperties: Record<string, string> };
 };
-
-const NumberProp = "data-mt-number";
-const KindProp = "data-mt-kind";
 
 function numberNodes(text: string): MdNode[] {
     const nodes: MdNode[] = [];
@@ -163,7 +175,8 @@ function htmlAsText() {
 }
 
 // The numbers first: raw HTML is not text yet then, so a number in it stays what the agent wrote.
-const RemarkPlugins = [remarkGfm, numbersAsMarks, htmlAsText];
+const RemarkPlugins = [remarkGfm, numbersAsMarks, statesAsMarks, htmlAsText];
+const RehypePlugins = [tablesLaidOut];
 
 // react-markdown blanks an address it finds unsafe (javascript:, data:), which would hide it from the developer. Only
 // AgentLink ever draws an address, and only decideLink makes one a click target, so the address reaches it as written.
@@ -181,6 +194,7 @@ export const ConversationMarkdown = memo(function ConversationMarkdown({
     return (
         <ReactMarkdown
             remarkPlugins={RemarkPlugins}
+            rehypePlugins={RehypePlugins}
             allowedElements={AllowedElements}
             unwrapDisallowed
             urlTransform={AddressAsWritten}

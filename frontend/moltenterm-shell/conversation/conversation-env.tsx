@@ -6,11 +6,14 @@
 // its own and to controls that are not drawn.
 
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
+import type { ShownTexts } from "./conversation-arrivals";
 import { FoldStore, makeFoldStore } from "./conversation-folds";
 import { ConvTurn } from "./conversation-model";
 
 export type ConversationEnv = {
     folds: FoldStore;
+    // What of the agent's text was shown already. Without it, nothing comes in with a motion.
+    shown?: ShownTexts;
     // Opens an http or https address of the agent's text. Without it, no link is a click target.
     onLink?: (url: string) => void;
     // Puts the terminal in front: the control of what the view cannot show. Without it, no such control is drawn.
