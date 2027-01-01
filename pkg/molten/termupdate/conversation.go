@@ -258,7 +258,10 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		res.Pasted = false
 	}
 	if res.Result != InputSent {
-		u.logRefused(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
+		u.logLine(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
+	} else if res.Submitted && res.Kind == KindMessage && u.env.SentMessages != nil {
+		written := nameImages(cleanMessage(req.Text), res.ImageNumbers)
+		u.background("comparesSent", func() { u.comparesSent(req.BlockId, written, res.SentAt) })
 	}
 	return res
 }
@@ -291,7 +294,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	defer u.end(blockId)
 	defer func() { u.draftWent(blockId, went, trace) }()
 	if drafted {
-		if r := u.draftLost(blockId, message); r != nil {
+		if r := u.draftLost(blockId, message, 0); r != nil {
 			return convRefusal(*r, false)
 		}
 	}
@@ -444,6 +447,12 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		trace.brought = brought
 		if r != nil {
 			return convRefusal(base(*r), false)
+		}
+		if drafted {
+			// The agent read its keys up to here: an Enter pressed before this send has sent what it had to.
+			if r := u.draftLost(blockId, message, u.env.Now().UnixMilli()); r != nil {
+				return convRefusal(*r, false)
+			}
 		}
 		if len(held) > 0 {
 			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: laidText(text, lead), kind: kind, gate: gate, wrap: base, trace: trace})

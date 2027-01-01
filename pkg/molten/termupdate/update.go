@@ -148,6 +148,9 @@ type Env struct {
 	ImagePath    func(blockId string, id string) (string, bool)
 	ImageNumbers func(ctx context.Context, blockId string, since int64) (companion.ImageNumbers, error)
 	Placeholders Placeholders
+	// SentMessages gives the messages the terminal's agent recorded since a time (companion.ConversationSent); false: its
+	// transcript cannot be read. nil: nothing proves that a message left.
+	SentMessages func(blockId string, since int64) ([]companion.SentMessage, bool)
 	// ImageProgress: the bytes of the transcript ImageNumbers read, and its size then; nil: not known. Logf writes the line of a
 	// refused message (sendtrace.go); nil: the log.
 	ImageProgress func(blockId string) (read int64, total int64)

@@ -6,7 +6,6 @@ package termupdate
 import (
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -127,14 +126,6 @@ func (u *Updater) refusedLine(blockId string, t *sendTrace, res ConversationResu
 		fmt.Fprintf(&b, " wanted=%d counted=%d last=%d stray=%t echoed=%t", w.Wanted, w.Counted, w.Last, w.Stray, w.Echoed)
 	}
 	return b.String()
-}
-
-func (u *Updater) logRefused(line string) {
-	if u.env.Logf != nil {
-		u.env.Logf("%s\n", line)
-		return
-	}
-	log.Printf("%s\n", line)
 }
 
 // refusedStageLine is the line of an image that was not kept: reason is a code of convimage, size what the window sent, encoded.

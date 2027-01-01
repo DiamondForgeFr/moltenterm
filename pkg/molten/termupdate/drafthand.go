@@ -81,6 +81,7 @@ func (u *Updater) ResumeDrafts(gone func(blockId string) bool) {
 			u.drafts.forget(blockId)
 			continue
 		}
+		u.followsDoubt(blockId)
 		if dir := u.drafts.state(blockId).Dir; dir != "" {
 			u.headDraft(blockId, dir)
 		}
@@ -220,6 +221,7 @@ func (u *Updater) hand(ctx context.Context, blockId string, dir string, late boo
 		return handed{arrived: true}
 	}
 	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgentOf(st.agent)) })
+	u.awaitsProof(blockId, 0)
 	if u.promptHelper(blockId, st) != "" {
 		if run, ok := u.agentRun(blockId); !ok || !run.Running {
 			// Right after MoltenTerm's own start, the process is there before its run is known, and the run says whether it has the
@@ -418,6 +420,7 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 	// tries once more when it takes none: a number too high to be told from an old one is known the next time (stray).
 	looked, pasted, stuck := false, 0, 0
 	for range layRounds {
+		u.provesSent(blockId)
 		s, in := u.drafts.state(blockId), u.inputState(blockId)
 		want, missing := s.wanted(target(s))
 		if s.Next == nil {
@@ -535,11 +538,15 @@ func (u *Updater) sawPasted(blockId string, numbers []int) {
 
 // draftEmptied: the watch saw a key that empties the prompt (Enter, Ctrl+C). byHand: a person's. In an editor of theirs, it is no
 // such key. MoltenTerm's own empties it for a command of its panel, or sends a message.
-func (u *Updater) draftEmptied(blockId string, byHand bool) {
+func (u *Updater) draftEmptied(blockId string, byHand bool, byEnter bool) {
 	switch {
 	case !byHand:
 		u.drafts.emptied(blockId, (*draftState).promptCleared)
 	case u.prompts.editor(blockId).process.pid == 0:
-		u.drafts.emptied(blockId, (*draftState).promptEmptied)
+		at := u.env.Now().UnixMilli()
+		u.drafts.emptied(blockId, func(s *draftState) { s.promptKeyed(byEnter, at) })
+		if byEnter {
+			u.followsDoubt(blockId)
+		}
 	}
 }

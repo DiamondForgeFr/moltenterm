@@ -526,6 +526,9 @@ var errAppStops = errors.New("the app stops")
 
 var runWord = regexp.MustCompile(`w\d+w|\{[^}]*\}`)
 
+// runGlued is the same as the draft has it: two words with no blank between them are one.
+var runGlued = regexp.MustCompile(`(?:w\d+w)+|\{[^}]*\}`)
+
 func (d *draftRun) word() string {
 	d.words++
 	word := fmt.Sprintf("w%dw", d.words)
@@ -649,6 +652,10 @@ func (d *draftRun) middle() {
 func (d *draftRun) typesWords() {
 	// The blank before it: a reading drops a final line break, and two words would be one.
 	text := " " + d.word() + []string{" ", "\n"}[d.r.Intn(2)]
+	if d.r.Intn(4) == 0 {
+		// Right behind the last word, which it makes another one.
+		text = text[1:]
+	}
 	d.note("types %q: %s", text, d.look())
 	if strings.HasSuffix(text, "\n") {
 		text = pasteStart + text + pasteEnd
@@ -705,6 +712,12 @@ func (d *draftRun) does() {
 			}
 		}
 		d.tookOut(before, f.holds())
+		if s := f.u.drafts.state("b1"); s.Next != nil && !s.Next.empty() && (s.Doubt == nil || !s.Doubt.Whole) {
+			// Nobody knows whether the prompt had taken that text, nor what of it is left there.
+			for _, word := range slices.Concat(d.wordsOf(*s.Next), d.wordsOf(s.Prompt)) {
+				d.maybe[word] = true
+			}
+		}
 	case 8:
 		d.note("Enter in the terminal")
 		s := f.u.drafts.state("b1")
@@ -714,15 +727,14 @@ func (d *draftRun) does() {
 			d.maybe[word] = d.maybe[word] || slices.Contains(d.wordsOf(s.Prompt), word)
 		}
 		if s.Next != nil {
-			// Nothing said whether the prompt had taken that text: Enter may have sent it, or what was there before. What both hold is
-			// no doubt.
-			next, before := d.wordsOf(*s.Next), d.wordsOf(s.Prompt)
-			for _, word := range append(slices.Clone(next), before...) {
-				if !slices.Contains(next, word) || !slices.Contains(before, word) {
-					d.maybe[word] = true
+			// The image that left may be another one, when the number of this one was not seen.
+			for _, image := range s.Next.withNumbers(slices.Concat(s.Pasted, s.Prompt.Images)).Images {
+				if image.N == 0 || len(s.Next.words()) == 0 {
+					d.maybe["{"+nameOfId(image.Id)+"}"] = true
 				}
 			}
 		}
+		f.recordsIn = []time.Duration{0, 0, 500 * time.Millisecond}[d.r.Intn(3)]
 		f.types("\r")
 	case 9:
 		d.note("Ctrl+C in the terminal")
@@ -824,14 +836,15 @@ func (d *draftRun) tookOut(before string, after string) {
 // edits puts a word or an image somewhere in the field, or takes one out.
 func (d *draftRun) edits(w *draftWindow) {
 	text := shown(w.field)
-	words := runWord.FindAllStringIndex(text, -1)
+	words := runGlued.FindAllStringIndex(text, -1)
 	if len(words) > 0 && d.r.Intn(4) == 0 {
 		at := words[d.r.Intn(len(words))]
-		word := text[at[0]:at[1]]
-		d.note("%s takes out %s", w.client, word)
-		d.out[d.real(word)] = true
-		d.out[word] = true
-		w.field = d.keeps(w.field, text[:at[0]]+text[at[1]:])
+		d.note("%s takes out %s", w.client, text[at[0]:at[1]])
+		for _, word := range runWord.FindAllString(text[at[0]:at[1]], -1) {
+			d.out[d.real(word)] = true
+			d.out[word] = true
+		}
+		w.field = d.keeps(w.field, strings.TrimSuffix(text[:at[0]], " ")+" "+text[at[1]:])
 	} else {
 		at := len(text)
 		if len(words) > 0 && d.r.Intn(2) == 0 {
@@ -899,13 +912,16 @@ func (d *draftRun) sends(w *draftWindow) {
 	}
 	var res ConversationResult
 	d.note("%s sends %q: %s", w.client, message, d.look())
-	if !d.during(w, func() { res = w.sends() }) {
-		if len(f.sent) > sent || slices.ContainsFunc(f.unread, func(c draftChunk) bool { return c.data == "\r" }) {
-			// Enter was pressed, and nothing says whether the message left.
-			for _, word := range meant {
-				d.maybe[word] = true
-			}
+	// The agent asks something right before Enter, and the message stays in its prompt.
+	asks := d.r.Intn(4) == 0
+	if asks {
+		f.u.env.RequestInFlight = func(string) bool {
+			out := f.u.drafts.state("b1").Out
+			return out != nil && len(out.words()) > 0 && strings.Contains(f.prompt, out.words()[0])
 		}
+		defer func() { f.u.env.RequestInFlight = func(string) bool { return false } }()
+	}
+	if !d.during(w, func() { res = w.sends() }) {
 		return
 	}
 	d.note("  so: %s %s", res.Result, res.Reason)
@@ -955,6 +971,14 @@ func (d *draftRun) look() string {
 			look += fmt.Sprintf(", and was to take %q", d.wordsOf(*s.Next))
 		}
 		look += ")"
+	}
+	if s.Doubt != nil {
+		for _, text := range s.Doubt.Texts {
+			look += fmt.Sprintf(", in doubt: %q", d.wordsOf(text.Text))
+			for _, image := range text.Text.Images {
+				look += fmt.Sprintf(" #%d", image.N)
+			}
+		}
 	}
 	return look
 }
@@ -1052,13 +1076,16 @@ func (d *draftRun) ends() {
 func TestDraftRandom(t *testing.T) {
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
-	runs := 1500
+	from, runs := 0, 1500
 	if testing.Short() {
 		runs = 300
 	}
+	// A longer look than each run of the tests takes: DRAFT_SEEDS=5000+20000.
+	fmt.Sscanf(os.Getenv("DRAFT_SEEDS"), "%d+%d", &from, &runs)
 	dir := t.TempDir()
-	for seed := range runs {
+	for seed := from; seed < from+runs; seed++ {
 		runDraft(t, seed, dir)
+		os.RemoveAll(filepath.Join(dir, fmt.Sprint(seed)))
 	}
 }
 

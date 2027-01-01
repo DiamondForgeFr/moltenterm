@@ -139,6 +139,8 @@ type draftPane struct {
 	edits int
 	vain  int
 	sign  handSign
+	// proving: the record of a message in doubt is looked for (draftsent.go).
+	proving bool
 }
 
 type draftDesk struct {
@@ -205,7 +207,7 @@ func (d *draftDesk) with(blockId string, fn func(p *draftPane)) *draftPane {
 		p.rev = d.now().UnixMilli()
 		p.state, p.saved = d.load(blockId)
 		// The message that was leaving when MoltenTerm stopped: nothing says that it left.
-		p.state.cameBack(true)
+		p.state.cameBack(true, false)
 		d.images.set(blockId, imageIds(p.state))
 	}
 	fn(p)
@@ -391,6 +393,12 @@ func (d *draftDesk) triedInVain(blockId string, sign handSign, more int) (vain i
 		vain = p.vain
 	})
 	return vain
+}
+
+// proves says whether the record of a message in doubt is looked for from now on; changed: it was not said already.
+func (d *draftDesk) proves(blockId string, on bool) (changed bool) {
+	d.with(blockId, func(p *draftPane) { changed, p.proving = p.proving != on, on })
+	return changed
 }
 
 // turned: another switch came since turn.

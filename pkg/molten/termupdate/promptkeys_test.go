@@ -54,10 +54,10 @@ func TestAPromptThatIsEmptiedIsTold(t *testing.T) {
 	run := molten.AgentRunInfo{BlockId: "b1", Agent: "claude", Running: true, Started: 10, State: molten.AgentStateIdle}
 	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, run.Running }, func(string) bool { return true })
 	told := ""
-	w.onEmptied = func(blockId string, byHand bool) {
+	w.onEmptied = func(blockId string, byHand bool, byEnter bool) {
 		// Outside the watch's lock: who hears it may ask the watch.
 		w.state(blockId)
-		told += map[bool]string{true: "a person's ", false: "its own "}[byHand]
+		told += map[bool]string{true: "a person's ", false: "its own "}[byHand] + map[bool]string{true: "Enter "}[byEnter]
 	}
 	own := func(keys string) {
 		w.expectOwn("b1", []byte(keys))
@@ -69,10 +69,11 @@ func TestAPromptThatIsEmptiedIsTold(t *testing.T) {
 		want string
 	}{
 		{"letters", func() { w.input("b1", []byte("hello")) }, ""},
-		{"Enter", func() { w.input("b1", []byte("\r")) }, "a person's "},
+		{"Enter", func() { w.input("b1", []byte("\r")) }, "a person's Enter "},
+		{"Ctrl+C", func() { w.input("b1", []byte("a\x03")) }, "a person's "},
 		{"a line cleared", func() { w.input("b1", []byte("again\x15")) }, "a person's "},
-		{"a text and its Enter at once", func() { w.input("b1", []byte("again\r")) }, "a person's "},
-		{"MoltenTerm's own message", func() { own("hello\r") }, "its own "},
+		{"a text and its Enter at once", func() { w.input("b1", []byte("again\r")) }, "a person's Enter "},
+		{"MoltenTerm's own message", func() { own("hello\r") }, "its own Enter "},
 		{"MoltenTerm's own clearing", func() { w.input("b1", []byte("a")); own("\x03") }, "its own "},
 		{"an answer to the agent's question", func() {
 			run.State = molten.AgentStateWaiting

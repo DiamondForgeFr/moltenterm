@@ -44,6 +44,14 @@ type draftTerm struct {
 	live      map[int]string
 	clipboard string
 	sent      []string
+	// transcript is what the agent recorded of them, each known once recordsIn passed; records changes what it writes.
+	transcript []draftRecord
+	recordsIn  time.Duration
+	records    func(text string) string
+	// readAt: when the agent read its last key, which may be in the middle of a wait that began at sleptAt.
+	readAt, sleptAt time.Time
+	// spawned: what runs in the background, for a test to run.
+	spawned []func()
 	// gone: the images whose copies MoltenTerm has no more.
 	gone map[string]bool
 	// lost: the key that the terminal loses, by its number from now (1: the next one).
@@ -56,6 +64,11 @@ type draftTerm struct {
 type draftChunk struct {
 	at   time.Time
 	data string
+}
+
+type draftRecord struct {
+	companion.SentMessage
+	known time.Time
 }
 
 const draftImageDir = "/cache/conversation-images/b1/"
@@ -80,6 +93,14 @@ func makeDraftTerm(t *testing.T, dir string) *draftTerm {
 		env.ImageNumbers = func(context.Context, string, int64) (companion.ImageNumbers, error) {
 			return companion.ImageNumbers{Highest: f.recorded}, nil
 		}
+		env.SentMessages = func(_ string, since int64) (rtn []companion.SentMessage, ok bool) {
+			for _, record := range f.transcript {
+				if record.At >= since && !f.fakeTerm.now.Before(record.known) {
+					rtn = append(rtn, record.SentMessage)
+				}
+			}
+			return rtn, true
+		}
 		env.ImagePath = func(_ string, id string) (string, bool) { return draftImageDir + id + ".png", !f.gone[nameOfId(id)] }
 		env.DraftDir = dir
 		env.DraftChanged = func(change DraftChange) { f.told = append(f.told, change) }
@@ -99,6 +120,7 @@ func makeDraftTerm(t *testing.T, dir string) *draftTerm {
 			return nil
 		}
 		env.Sleep = func(d time.Duration) {
+			f.sleptAt = f.fakeTerm.now
 			f.pass(d)
 			f.readKeys()
 			if f.ticks != nil {
@@ -121,7 +143,7 @@ func (f *draftTerm) newWatch(env *Env) {
 }
 
 func (f *draftTerm) hookUpdater() {
-	f.u.spawn = func(func()) {}
+	f.u.spawn = func(does func()) { f.spawned = append(f.spawned, does) }
 	f.watch.onEmptied = f.u.draftEmptied
 }
 
@@ -166,6 +188,9 @@ func (f *draftTerm) takesKey(data string) {
 func (f *draftTerm) readKeys() {
 	for f.open == 0 && len(f.unread) > 0 && !f.fakeTerm.now.Before(f.unread[0].at) {
 		data := f.unread[0].data
+		if f.readAt = f.unread[0].at; f.sleptAt.After(f.readAt) {
+			f.readAt = f.sleptAt
+		}
 		f.unread = f.unread[1:]
 		if !f.asks {
 			f.reads(data)
@@ -269,6 +294,11 @@ func (f *draftTerm) sends() {
 		}
 	}
 	f.sent = append(f.sent, message)
+	text := strings.TrimSpace(f.prompt)
+	if f.records != nil {
+		text = f.records(text)
+	}
+	f.transcript = append(f.transcript, draftRecord{companion.SentMessage{At: f.readAt.UnixMilli(), Text: text}, f.readAt.Add(f.recordsIn)})
 	for n := range f.live {
 		f.recorded = max(f.recorded, n)
 	}

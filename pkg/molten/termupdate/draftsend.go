@@ -47,7 +47,8 @@ func messageOf(req ConversationRequest) (draftText, bool) {
 }
 
 // draftLost refuses a message some of which is in the draft no more: sent once more, it would leave twice.
-func (u *Updater) draftLost(blockId string, message draftText) *AgentInputResult {
+func (u *Updater) draftLost(blockId string, message draftText, read int64) *AgentInputResult {
+	u.awaitsProof(blockId, read)
 	if _, lost := splitText(message, u.drafts.state(blockId).Draft); lost.empty() {
 		return nil
 	}
@@ -135,7 +136,8 @@ func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState,
 	if slices.ContainsFunc(message.Images, func(i DraftImage) bool { return i.Id == "" && !prompt.holds(i) }) {
 		return nil, imageGone()
 	}
-	u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leaving(message) })
+	at := u.env.Now().UnixMilli()
+	u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leaving(message, at) })
 	target := makeDraftText(m.text, message.Images)
 	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, false, typingWait)
 	if answer.Result != PromptWritten {
@@ -202,8 +204,9 @@ func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m
 
 // typesMessage: the message is typed from here on, in a prompt that holds nothing.
 func (u *Updater) typesMessage(blockId string, message draftText, trace *sendTrace) {
+	at := u.env.Now().UnixMilli()
 	u.drafts.update(blockId, func(s *draftState) {
-		trace.out = s.leaving(message)
+		trace.out = s.leaving(message, at)
 		s.Next, s.Pasted = &message, slices.Clone(message.Images)
 		for i := range s.Pasted {
 			s.Pasted[i].N = 0
@@ -223,7 +226,8 @@ func (u *Updater) draftWent(blockId string, res ConversationResult, trace *sendT
 		case res.Submitted:
 			s.left(res.SentAt - 1)
 		default:
-			s.cameBack(trace.step == stepImage || trace.step == stepText || trace.step == stepEnter || trace.step == stepLay)
+			whole := trace.step == stepEnter
+			s.cameBack(whole || trace.step == stepImage || trace.step == stepText || trace.step == stepLay, whole)
 		}
 	})
 }
