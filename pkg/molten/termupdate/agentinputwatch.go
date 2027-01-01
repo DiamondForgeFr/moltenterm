@@ -1373,6 +1373,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		(p.menu.chose || !slices.ContainsFunc(submitted, writesMessage))
 	p.menu.chose = p.menu.chose || rewound
 	if !own && !onlyTerminalReplies(data) {
+		// A key typed once the menu ended is for the prompt: what the prompt holds is then a person's, and no more the menu's.
+		p.menu.hooked(run)
+		p.menu.unread = p.menu.unread && (p.menu.isOpen || p.menu.text)
 		p.menu.key(data, closes, w.moves[blockId], w.now().UnixMilli())
 	}
 	if closes {
