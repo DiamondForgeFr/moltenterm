@@ -1,9 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Keeping the steps in view where they are when a list of steps grows or shrinks above them (#3184): the developer shows
-// every step, goes back to the last ones, or the agent begins a step while they read. Where each step stands is read from the
-// page just before it changes, and the first one still there afterwards is what the list holds in place
+// Keeping what the developer reads where it is when a turn grows or folds above it (#3184, #3220): they show every step, go
+// back to the last ones, the agent begins a step, or says something and its work folds to a line. Where things stand is read
+// from the page just before it changes, and the first one still there afterwards is what the list holds in place
 // (conversation-view.tsx), before the change is painted.
 
 import { Component, createContext, createRef, ReactNode } from "react";
@@ -11,12 +11,14 @@ import { Component, createContext, createRef, ReactNode } from "react";
 // Something on screen and how far its top is under the top of the list's box.
 export type Spot = { el: Element; top: number };
 
+type Box = { top: number; bottom: number };
+
 export type ListHold = {
     // The list's box on screen, null while the list follows its end: what arrives scrolls into view then.
-    box: () => { top: number; bottom: number } | null;
+    box: () => Box | null;
     hold: (spot: Spot) => void;
-    // The work changed while the list follows its end: it goes there at once.
-    follow: (work: Element) => void;
+    // Something changed while the list follows its end: it goes there at once.
+    follow: (changed: Element) => void;
 };
 
 export const ListHoldContext = createContext<ListHold>(null);
@@ -27,7 +29,7 @@ const CountRow = ".mt-conv-work-head";
 
 // What of the work is in view, by what must stay still first: the steps, then the line that counts the ones before them, then
 // the count of the list.
-export function spotsIn(work: Element, box: { top: number; bottom: number }): Spot[] {
+export function spotsIn(work: Element, box: Box): Spot[] {
     return [StepRows, BeforeRow, CountRow]
         .flatMap((rows) => Array.from(work.querySelectorAll(rows)))
         .flatMap((el) => {
@@ -93,6 +95,91 @@ export class WorkSection extends Component<{ source: string; children: ReactNode
             >
                 {this.props.children}
             </section>
+        );
+    }
+}
+
+// The blocks of a turn in view, top first. They follow one another, so the first is found by halves: a long turn holds
+// hundreds of texts, and this runs at every record that comes.
+export function blocksIn(turn: Element, box: Box): Element[] {
+    const blocks = turn.children;
+    let low = 0;
+    let high = blocks.length;
+    while (low < high) {
+        const mid = (low + high) >> 1;
+        if (blocks[mid].getBoundingClientRect().bottom > box.top) {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    const found: Element[] = [];
+    for (let i = low; i < blocks.length && blocks[i].getBoundingClientRect().top < box.bottom; i++) {
+        found.push(blocks[i]);
+    }
+    return found;
+}
+
+type InView = { block: Element; spots: Spot[] };
+
+// What of each block in view must stay still: a text or a message itself, and of some work its steps.
+export function inView(turn: Element, box: Box): InView[] {
+    return blocksIn(turn, box).flatMap((block) => {
+        const spots =
+            block.getAttribute("data-kind") === "work"
+                ? spotsIn(block, box)
+                : [{ el: block, top: block.getBoundingClientRect().top - box.top }];
+        return spots.length > 0 ? [{ block, spots }] : [];
+    });
+}
+
+// The first thing the developer had in view, or what took its place.
+export function firstToHold(seen: InView[]): Spot | null {
+    for (const { block, spots } of seen) {
+        const spot = block.isConnected ? spotToHold(spots, block) : null;
+        if (spot != null) {
+            return spot;
+        }
+    }
+    return null;
+}
+
+type TurnSnapshot = { seen: InView[]; following: boolean };
+
+// A turn as its records come: what arrives under what the developer reads, or folds over it, does not move it.
+export class TurnSection extends Component<{ open: boolean; children: ReactNode }> {
+    static contextType = ListHoldContext;
+    declare context: ListHold;
+    turn = createRef<HTMLDivElement>();
+
+    getSnapshotBeforeUpdate(): TurnSnapshot {
+        const turn = this.turn.current;
+        const box = this.context?.box();
+        return {
+            seen: turn == null || box == null ? [] : inView(turn, box),
+            following: this.context != null && box == null,
+        };
+    }
+
+    componentDidUpdate(_props: unknown, _state: unknown, { seen, following }: TurnSnapshot) {
+        const spot = firstToHold(seen);
+        if (spot != null) {
+            this.context.hold(spot);
+        } else if (following) {
+            this.context.follow(this.turn.current);
+        }
+    }
+
+    render() {
+        return (
+            <div
+                ref={this.turn}
+                className="mt-conv-turn"
+                data-testid="conversation-turn"
+                data-open={this.props.open ? "" : undefined}
+            >
+                {this.props.children}
+            </div>
         );
     }
 }

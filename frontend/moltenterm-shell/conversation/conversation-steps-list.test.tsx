@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { ConversationEnvContext } from "./conversation-env";
-import { allFoldOf, listFoldOf, makeFoldStore, stepFoldOf } from "./conversation-folds";
+import { allFoldOf, listFoldOf, makeFoldStore, setFoldIn, stepFoldOf } from "./conversation-folds";
 import type { ConvItem, ConvToolCall, ConvTurn } from "./conversation-model";
 import { StepView, WorkView } from "./conversation-step";
 import {
@@ -27,7 +27,17 @@ import {
     TurnPlan,
     WorkBlock,
 } from "./conversation-steps";
-import { ListHold, Spot, spotsIn, spotToHold, WorkSection } from "./conversation-steps-hold";
+import {
+    blocksIn,
+    firstToHold,
+    inView,
+    ListHold,
+    Spot,
+    spotsIn,
+    spotToHold,
+    TurnSection,
+    WorkSection,
+} from "./conversation-steps-hold";
 
 afterEach(async () => {
     vi.unstubAllGlobals();
@@ -43,13 +53,13 @@ const call = (key: string, tool: Partial<ConvToolCall> = {}): ConvItem => ({
 });
 const stepOf = (n: number, status: StepStatus = "done", extra: Partial<Step> = {}): Step => ({
     key: `s${n}`,
-    title: `Step ${n}`,
+    title: "",
     status,
     start: n * 1000,
     end: status === "done" ? n * 1000 + 1000 : undefined,
     added: 0,
     removed: 0,
-    items: [call(`c${n}`)],
+    items: [call(`c${n}`, { target: `part ${n}` })],
     ...extra,
 });
 const done = (count: number) => Array.from({ length: count }, (_, i) => stepOf(i + 1));
@@ -136,7 +146,8 @@ describe("what the line says of them", () => {
 const Block: WorkBlock = {
     kind: "work",
     key: "w",
-    source: "narration",
+    source: "calls",
+    listed: true,
     steps: [
         stepOf(1, "done", { added: 12, removed: 4 }),
         stepOf(2, "done", { items: [call("c2", { error: true })] }),
@@ -154,7 +165,6 @@ const Block: WorkBlock = {
         }),
         ...done(30).slice(3),
     ],
-    done: 30,
 };
 
 function draw(folds: Record<string, boolean> = {}, block = Block, open = false): string {
@@ -167,6 +177,8 @@ function draw(folds: Record<string, boolean> = {}, block = Block, open = false):
 const shownIn = (html: string) => (html.match(/data-testid="conversation-step"/g) ?? []).length;
 const lineOf = (html: string) =>
     /<button[^>]*data-testid="conversation-before-toggle"[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
+const headOf = (html: string) =>
+    /<button[^>]*data-testid="conversation-work-toggle"[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
 const wordsOf = (html: string) =>
     html
         .replace(/<[^>]*>/g, "")
@@ -176,10 +188,11 @@ const wordsOf = (html: string) =>
 describe("the list of steps", () => {
     it("shows the last five by default, under a line that says what the ones before did", () => {
         const html = draw();
-        expect(html).toContain("30 steps");
+        // The steps say what they did: their count alone is over them.
+        expect(wordsOf(headOf(html))).toBe("30 steps");
         expect(shownIn(html)).toBe(5);
-        expect(html).toContain("Step 26");
-        expect(html).not.toContain("Step 25<");
+        expect(html).toContain("part 26");
+        expect(html).not.toContain("part 25<");
         const line = lineOf(html);
         expect(line).toContain('aria-expanded="false"');
         // The name of the control: what it counts, then what it does.
@@ -223,6 +236,36 @@ describe("the list of steps", () => {
         expect(shownIn(draw({ "w:list": true, [allFoldOf("w")]: true }))).toBe(30);
     });
 
+    it("is one line once the agent has spoken after it, with what its steps did and the questions they asked (#3220)", () => {
+        const over = { ...Block, listed: false };
+        const html = draw({}, over);
+        expect(shownIn(html)).toBe(0);
+        expect(headOf(html)).toContain('aria-expanded="false"');
+        expect(wordsOf(headOf(html))).toBe("30 steps +12−4 1 failure 30 s");
+        // A question and its answer are never behind a fold (AC-12 of #3097).
+        expect(html.match(/data-testid="conversation-asked-line"/g)).toHaveLength(2);
+        expect(html.match(/Which file\?/g)).toHaveLength(1);
+        // The developer's choice wins, both ways.
+        expect(shownIn(draw({ "w:list": true }, over))).toBe(5);
+        expect(shownIn(draw({ "w:list": false }))).toBe(0);
+        // A plan says what is done of it, and no sum: its work is in the groups.
+        const plan: WorkBlock = { ...over, source: "plan", steps: done(3), done: 3, total: 3 };
+        expect(wordsOf(headOf(draw({}, plan)))).toBe("Plan: 3 of 3 steps done");
+    });
+
+    it("stays listed once the developer opened something in it, whatever the agent says then (#3220)", () => {
+        const over = { ...Block, listed: false };
+        for (const key of [stepFoldOf("w", "s28"), allFoldOf("w")]) {
+            const folds = makeFoldStore();
+            setFoldIn(folds, "w", key, true);
+            expect(shownIn(draw(folds.all(), over)), key).toBeGreaterThan(0);
+        }
+        // Folding a detail does not open the list it is in.
+        const folds = makeFoldStore();
+        setFoldIn(folds, "w", stepFoldOf("w", "s28"), false);
+        expect(shownIn(draw(folds.all(), over))).toBe(0);
+    });
+
     it("keeps a step whose detail is unfolded in view, with those after it", () => {
         const html = draw({ [stepFoldOf("w", "s20")]: true });
         expect(shownIn(html)).toBe(11);
@@ -260,17 +303,14 @@ describe("the list of steps", () => {
 
 describe("a step that arrives", () => {
     it("leaves the steps already drawn as they are, and the memoised rows with them", () => {
-        // Two items a step, the same objects from one turn to the next, as the store keeps them.
-        const said = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n): ConvItem[] => [
-            { key: `t${n}`, rev: 1, kind: "text", at: n * 1000, text: `Look at part ${n}.` },
-            { ...call(`c${n}`), at: n * 1000 + 100 },
-        ]);
+        // The same objects from one turn to the next, as the store keeps them.
+        const calls = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): ConvItem => ({ ...call(`c${n}`), at: n * 1000 }));
         const asked: ConvItem = { key: "u", rev: 1, kind: "user", at: 1, text: "Go" };
         const turn = (count: number): ConvTurn => ({
             key: "u",
             rev: count,
             start: 1000,
-            items: [asked, ...said.slice(0, count * 2)],
+            items: [asked, ...calls.slice(0, count)],
         });
         const stepsOf = (plan: TurnPlan) => plan.blocks.flatMap((block) => (block.kind === "work" ? block.steps : []));
         const held = plannedTurn(turn(8), true);
@@ -280,7 +320,7 @@ describe("a step that arrives", () => {
         // The eighth was in progress and is done now: it is the one row to draw again, with the new one.
         stepsOf(held)
             .slice(0, 7)
-            .forEach((step, i) => expect(stepsOf(next)[i], step.title).toBe(step));
+            .forEach((step, i) => expect(stepsOf(next)[i], step.key).toBe(step));
         expect(StepView).toHaveProperty("$$typeof", Symbol.for("react.memo"));
     });
 });
@@ -396,7 +436,7 @@ describe("the section of the steps, as the page changes", () => {
             hold: (spot) => held.push(spot),
             follow: (work) => followed.push(work),
         };
-        const section = new WorkSection({ source: "narration", children: null });
+        const section = new WorkSection({ source: "calls", children: null });
         section.context = hold;
         section.work = { current: page as HTMLElement };
         return { section, held, followed };
@@ -433,5 +473,92 @@ describe("the section of the steps, as the page changes", () => {
         elsOf(page)[1].isConnected = false;
         section.componentDidUpdate(null, null, before);
         expect(focused).toEqual(["before"]);
+    });
+});
+
+type FakeBlock = { kind: string; top: number; bottom: number; isConnected: boolean; rows?: Element };
+
+// A turn whose blocks stand one under the other, as the page lays them out. reads: how many blocks were measured.
+function turnPage(...blocks: [kind: string, height: number, rows?: Element][]) {
+    let top = -2000;
+    let reads = 0;
+    const els = blocks.map(([kind, height, rows]): FakeBlock => {
+        const block = { kind, top, bottom: top + height, isConnected: true, rows };
+        top += height + 14;
+        return Object.assign(block, {
+            getAttribute: () => kind,
+            getBoundingClientRect: () => {
+                reads++;
+                return { top: block.top, bottom: block.bottom };
+            },
+            querySelectorAll: (selector: string) => rows?.querySelectorAll(selector) ?? [],
+            querySelector: (selector: string) => rows?.querySelector(selector) ?? null,
+        });
+    });
+    return { turn: { children: els } as unknown as HTMLDivElement, els, reads: () => reads };
+}
+const asBlock = (spot: Spot) => spot.el as unknown as FakeBlock;
+
+describe("a turn whose records come while the developer reads back in it (#3220)", () => {
+    const texts = (count: number) => Array.from({ length: count }, (): [string, number] => ["text", 86]);
+
+    it("holds the first thing they have in view: a text, or a step of the work that stands there", () => {
+        const { turn, els } = turnPage(...texts(40));
+        const first = els.findIndex((block) => block.bottom > Box.top);
+        const spot = firstToHold(inView(turn, Box));
+        expect(asBlock(spot)).toBe(els[first]);
+        expect(spot.top).toBe(els[first].top - Box.top);
+        const steps = pageOf(row("step 1", 20), row("step 2", 110), row("step 3", 144));
+        const work = turnPage(["work", 2300, steps], ["text", 80]);
+        expect(nameOf(firstToHold(inView(work.turn, Box)))).toBe("step 2");
+    });
+
+    it("holds the line of a group that folds, in the place of its first step, when it was all they had over the rest", () => {
+        const steps = pageOf(row("count", 20), row("step 1", 120), row("step 2", 154));
+        const { turn } = turnPage(["work", 2300, steps], ["working", 28]);
+        const seen = inView(turn, Box);
+        elsOf(steps)[1].isConnected = false;
+        elsOf(steps)[2].isConnected = false;
+        const spot = firstToHold(seen);
+        expect([nameOf(spot), spot.top]).toEqual(["count", 20]);
+    });
+
+    it("goes to the next thing in view when the first one went away, and holds nothing when all did", () => {
+        const { turn, els } = turnPage(...texts(40));
+        const seen = inView(turn, Box);
+        expect(seen.length).toBeGreaterThan(2);
+        const inside = els.filter((block) => block.bottom > Box.top && block.top < Box.bottom);
+        inside[0].isConnected = false;
+        expect(asBlock(firstToHold(seen))).toBe(inside[1]);
+        inside.forEach((block) => (block.isConnected = false));
+        expect(firstToHold(seen)).toBeNull();
+    });
+
+    it("measures what is in view and not the whole turn, however long it is", () => {
+        const long = turnPage(...texts(2000));
+        const found = blocksIn(long.turn, Box);
+        expect(found.map((el) => (el as unknown as FakeBlock).top)).toEqual(
+            long.els.filter((block) => block.bottom > Box.top && block.top < Box.bottom).map((block) => block.top)
+        );
+        expect(long.reads()).toBeLessThan(40);
+    });
+
+    function sectionOver(turn: HTMLDivElement, box: typeof Box | null) {
+        const held: Spot[] = [];
+        const followed: Element[] = [];
+        const section = new TurnSection({ open: true, children: null });
+        section.context = { box: () => box, hold: (spot) => held.push(spot), follow: (el) => followed.push(el) };
+        section.turn = { current: turn };
+        section.componentDidUpdate(null, null, section.getSnapshotBeforeUpdate());
+        return { held, followed };
+    }
+
+    it("is put back where it was after the change, and goes to its end when the developer is there", () => {
+        const { turn, els } = turnPage(...texts(40));
+        const reading = sectionOver(turn, Box);
+        expect(reading.held.map(asBlock)).toEqual([els.find((block) => block.bottom > Box.top)]);
+        expect(reading.followed).toEqual([]);
+        const atEnd = sectionOver(turn, null);
+        expect([atEnd.held, atEnd.followed]).toEqual([[], [turn]]);
     });
 });

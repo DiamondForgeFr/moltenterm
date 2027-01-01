@@ -2491,8 +2491,8 @@
         "steps": {
             "list": "Étapes",
             "plan": {
-                "one": "{count} étape faite sur {total}",
-                "other": "{count} étapes faites sur {total}"
+                "one": "Plan\u00a0: {count} étape faite sur {total}",
+                "other": "Plan\u00a0: {count} étapes faites sur {total}"
             },
             "count": {
                 "one": "{count} étape",

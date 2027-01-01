@@ -441,12 +441,14 @@
     white-space: nowrap;
 }
 
-/* What the agent did, as steps on one line of progress (AC-2): the count that folds the list, then every step on a rail
-   (done, in progress, to come) with its detail folded. */
+/* What the agent did between two texts, as steps on one line of progress (AC-2): the count that folds the list, then every step
+   on a rail (done, in progress, to come) with its detail folded. Its lines carry 6 px of padding for their hover: set back by as
+   much, their marks and words stand on the edge of the texts. */
 .mt-conv-work {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    margin-left: -6px;
 }
 
 .mt-conv-work-head {
@@ -472,12 +474,14 @@
     border-radius: var(--mt-radius-control);
 }
 
+/* Quieter than what the agent says around it. */
 .mt-conv-work-toggle {
     min-height: 28px;
-    gap: 6px;
-    flex: none;
+    gap: 8px;
+    max-width: 100%;
     cursor: pointer;
-    font-size: var(--mt-text-13);
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
 }
 
 button.mt-conv-step-line {
@@ -503,6 +507,7 @@ button.mt-conv-step-line:focus-visible {
 }
 
 .mt-conv-work-count {
+    flex: none;
     font-weight: var(--mt-weight-medium);
 }
 
@@ -574,17 +579,18 @@ button.mt-conv-step-line:focus-visible {
 
 .mt-conv-before .mt-conv-step-mark,
 .mt-conv-before .mt-conv-step-line > svg,
-.mt-conv-before-sum > svg {
+.mt-conv-before .mt-conv-sum > svg {
     height: 20px;
 }
 
 .mt-conv-before .mt-conv-step-line > svg,
-.mt-conv-before-sum > svg {
+.mt-conv-before .mt-conv-sum > svg {
     flex: none;
     width: 14px;
 }
 
-.mt-conv-before-sum {
+/* What folded steps did, all together: on the line of the steps before the last ones, and on the line of a folded group. */
+.mt-conv-sum {
     display: inline-flex;
     flex: 0 1 auto;
     flex-wrap: wrap;
@@ -599,7 +605,7 @@ button.mt-conv-step-line:focus-visible {
     font-weight: var(--mt-weight-medium);
 }
 
-.mt-conv-before-failures {
+.mt-conv-sum-failures {
     color: var(--mt-state-blocked-text);
 }
 
@@ -769,6 +775,11 @@ button.mt-conv-step-line:focus-visible {
     overflow-wrap: anywhere;
 }
 
+/* Of a folded group: under its line, which has no mark. */
+.mt-conv-work-head + .mt-conv-asked {
+    margin-left: 0;
+}
+
 .mt-conv-asked-a {
     color: var(--mt-text-1);
     font-weight: var(--mt-weight-semibold);
@@ -884,8 +895,8 @@ button.mt-conv-step-line:focus-visible {
     color: var(--mt-text-3);
 }
 
-/* The answer, and what is under it */
-.mt-conv-answer {
+/* What the agent says, and what is under its answer */
+.mt-conv-said {
     display: flex;
     flex-direction: column;
     gap: 12px;

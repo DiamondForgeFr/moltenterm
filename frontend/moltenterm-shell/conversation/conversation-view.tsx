@@ -40,7 +40,8 @@ import {
     NoEarlier,
 } from "./conversation-model";
 import { StartingPoints } from "./conversation-starts";
-import { plannedTurn } from "./conversation-steps";
+import { stepName } from "./conversation-step";
+import { plannedTurn, Step } from "./conversation-steps";
 import { BeforeRow, ListHold, ListHoldContext, Spot } from "./conversation-steps-hold";
 import { EarlierLine, EndedLine, TurnView } from "./conversation-turn";
 import "./conversation.css";
@@ -117,6 +118,7 @@ function ConversationList({
     toEnd?: { current: () => void };
 } & Omit<ListMemory, "onFolds">) {
     const t = useT();
+    const lastTurnKey = rows[rows.length - (rows[rows.length - 1].kind === "turn" ? 1 : 2)]?.key;
     const scrollRef = useRef<HTMLDivElement>(null);
     // True while the developer is at the end of the list: what arrives then scrolls into view. Once they scroll up it
     // stays false, and nothing moves under them, until they come back to the end.
@@ -435,6 +437,7 @@ function ConversationList({
                                         turn={row.turn}
                                         open={row.open === true && works}
                                         waits={row.open === true && waits === true}
+                                        last={row.key === lastTurnKey}
                                     />
                                 ) : row.kind === "earlier" ? (
                                     <EarlierLine mode={row.earlier} onMore={onLoadEarlier} />
@@ -450,19 +453,20 @@ function ConversationList({
     );
 }
 
-// The title of the step the agent is on, for the control that goes back to the end.
-function currentStep(last: ConvTurn, ended: boolean, works: boolean): string {
+// The step the agent is on, named on the control that goes back to the end: its plan's when it keeps one, which comes last.
+function currentStep(last: ConvTurn, ended: boolean, works: boolean): Step {
     if (last == null || last.ended || ended || !works) {
-        return "";
+        return null;
     }
-    for (const block of [...plannedTurn(last, true).blocks].reverse()) {
-        if (block.kind !== "work") {
-            continue;
+    const { blocks } = plannedTurn(last, true);
+    for (let i = blocks.length - 1; i >= 0; i--) {
+        const block = blocks[i];
+        const step = block.kind === "work" ? block.steps.find((s) => s.status === "doing") : null;
+        if (step != null) {
+            return step;
         }
-        const step = block.steps.find((s) => s.status === "doing");
-        return step?.title ?? "";
     }
-    return "";
+    return null;
 }
 
 export function ConversationView({
@@ -517,6 +521,7 @@ export function ConversationView({
     const rows = useMemo(() => conversationRows(state, earlier), [state, earlier]);
     const lastTurn: ConvTurn = state.turns[state.turns.length - 1];
     const step = useMemo(() => currentStep(lastTurn, state.ended, works), [lastTurn, state.ended, works]);
+    const stepWords = step == null ? null : stepName(step, t);
     const answer = useMemo(() => questionWaiting(lastTurn, state.ended), [lastTurn, state.ended]);
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
     const [following, setFollowing] = useState(true);
@@ -536,7 +541,7 @@ export function ConversationView({
     // Read from the store as a yes or no, so that a step that unfolds does not draw the whole view again.
     const saysWorking = () =>
         turnSaysWorking(lastTurn, state.ended, agent, {
-            listed: (workKey) => folds.get(listFoldOf(workKey)) ?? true,
+            listed: (block) => folds.get(listFoldOf(block.key)) ?? block.listed,
             stepShown,
         });
     const inTurn = useSyncExternalStore(folds.subscribe, saysWorking, saysWorking);
@@ -601,7 +606,7 @@ export function ConversationView({
                     {showsList && !state.ended ? (
                         <LiveStrip
                             agent={agent}
-                            step={step}
+                            step={stepWords == null ? "" : `${stepWords.label} ${stepWords.target}`.trim()}
                             inTurn={inTurn}
                             answer={answer}
                             asking={asking}

@@ -16,8 +16,8 @@ import { StatusDot, StatusDotState } from "../suite/labels";
 import { DoneMark } from "../suite/step-timeline";
 import { DominoLoader } from "../suite/suite";
 import { ConvTurn } from "./conversation-model";
-import { LiveTime, waitingOf } from "./conversation-step";
-import { plannedTurn } from "./conversation-steps";
+import { callsWait, LiveTime, waitingOf } from "./conversation-step";
+import { plannedTurn, WorkBlock } from "./conversation-steps";
 
 // The agent's prompt takes a message when it is idle, done or stopped; it works or waits for the developer otherwise.
 export function agentWorks(agent: AgentStateInfo): boolean {
@@ -26,8 +26,8 @@ export function agentWorks(agent: AgentStateInfo): boolean {
 
 // What of the last turn is on screen while the end of the list is in view.
 export type TurnInView = {
-    // The steps of a block are listed: the developer may fold them in one line, which counts them and no more.
-    listed: (workKey: string) => boolean;
+    // The steps of a block are listed: folded in one line, they are counted and no more.
+    listed: (block: WorkBlock) => boolean;
     // The line of the step in progress is within the list's box: what stands under it (its unfolded detail, a long message
     // that waits for the agent) can be taller than the box.
     stepShown: boolean;
@@ -45,10 +45,12 @@ export function turnSaysWorking(last: ConvTurn, ended: boolean, agent: AgentStat
     if (plan.idle || !inView.stepShown) {
         return plan.idle;
     }
+    const held = callsWait(plan.blocks);
     return plan.blocks.some(
         (block) =>
             block.kind === "work" &&
-            inView.listed(block.key) &&
+            !(held && block.source === "plan") &&
+            inView.listed(block) &&
             block.steps.some((step) => step.status === "doing" && step.start != null && waitingOf(step) == null)
     );
 }

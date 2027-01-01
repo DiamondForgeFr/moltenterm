@@ -1,25 +1,26 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What the agent did between the developer's message and its answer, as steps (FR-CONV-002, #3069, AC-2, AC-9, AC-10): one
-// line of progress, every step listed with its time and the lines it changed and its detail folded; the detail unfolds to
-// what the agent said, the files it read, the diffs and the commands with their results. The list shows the last steps under a
-// line that counts the ones before them, or all of them, and folds whole into one line that counts the steps (#3184). A step
-// in progress carries the loader and its time, or what it waits for.
+// What the agent did between two things it said, as steps (FR-CONV-002, #3069, AC-2, AC-9, AC-10, #3220): one line that counts
+// them, every step listed with its time and the lines it changed and its detail folded; the detail unfolds to the file it
+// read, the diff or the command with its result. The list shows the last steps under a line that counts the ones before them,
+// or all of them, and folds whole into the line that counts the steps (#3184). A step in progress carries the loader and its
+// time, or what it waits for. The agent's own plan is drawn as the same list, with no detail: its work is in the groups.
 
 import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
-import { memo, useMemo, useSyncExternalStore } from "react";
-import { useT, useTCount } from "../i18n/i18n";
+import { memo, useSyncExternalStore } from "react";
+import { TFunction, useT, useTCount } from "../i18n/i18n";
 import { useNow } from "../project/use-now";
 import { StatusDot } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { duration } from "../time-format";
 import { useConversationEnv, useFold } from "./conversation-env";
-import { allFoldOf, listFoldOf, stepFoldOf } from "./conversation-folds";
+import { allFoldOf, listFoldOf, setFoldIn, stepFoldOf } from "./conversation-folds";
 import { askedLines, ConvItem } from "./conversation-model";
-import { AgentText, ToolDetail } from "./conversation-parts";
+import { ToolDetail } from "./conversation-parts";
 import {
-    detailOf,
+    Block,
+    failuresOf,
     LastShown,
     splitToCome,
     Step,
@@ -63,8 +64,16 @@ export function waitingOf(step: Step): "permission" | "answer" | null {
     return last.tool.approval ? "permission" : null;
 }
 
-// The questions the step's calls asked and what became of them, one line each, in the step where they were asked: not behind
-// the step's fold, so a question and its answer stay in the conversation whoever answered and wherever.
+// Every call in progress waits for the developer: so does the step of the plan they are for, which holds no call itself.
+export function callsWait(blocks: Block[]): boolean {
+    const doing = blocks.flatMap((block) =>
+        block.kind === "work" && block.source === "calls" ? block.steps.filter((step) => step.status === "doing") : []
+    );
+    return doing.length > 0 && doing.every((step) => waitingOf(step) != null);
+}
+
+// The questions the calls asked and what became of them, one line each, under the step where they were asked or under the line
+// of a folded group: not behind a fold, so a question and its answer stay in the conversation whoever answered and wherever.
 function AskedLines({ items }: { items: ConvItem[] }) {
     const t = useT();
     const calls = items.flatMap((item) => {
@@ -96,20 +105,24 @@ function AskedLines({ items }: { items: ConvItem[] }) {
     );
 }
 
-function StepTitle({ step }: { step: Step }) {
-    const t = useT();
-    if (step.title !== "") {
-        return <span className="mt-conv-step-title">{step.title}</span>;
-    }
-    const call = step.titleTool?.tool;
+// What a step is called: the plan's own words, or what its call does and on what. Never what the agent said, which the
+// conversation shows whole (#3220).
+export function stepName(step: Step, t: TFunction): { label: string; target: string } {
+    const call = step.items[0]?.tool;
     if (call == null) {
-        return <span className="mt-conv-step-title" />;
+        return { label: step.title, target: "" };
     }
     const label = call.family === "other" ? call.name : t(`conversation.tool.${call.family}`);
+    return { label, target: call.target ?? "" };
+}
+
+function StepTitle({ step }: { step: Step }) {
+    const t = useT();
+    const { label, target } = stepName(step, t);
     return (
         <span className="mt-conv-step-title">
             {label}
-            {call.target ? <span className="mt-conv-step-target"> {call.target}</span> : null}
+            {target !== "" ? <span className="mt-conv-step-target"> {target}</span> : null}
         </span>
     );
 }
@@ -123,7 +136,11 @@ function StepMark({ step, waiting }: { step: Step; waiting: boolean }) {
     const t = useT();
     switch (step.status) {
         case "done":
-            return <Ring done label={t("conversation.step.done")} />;
+            return failuresOf(step) > 0 ? (
+                <StatusDot state="blocked" label={t("conversation.tool.failed")} />
+            ) : (
+                <Ring done label={t("conversation.step.done")} />
+            );
         case "doing":
             return waiting ? (
                 <StatusDot state="waiting" label={t("conversation.step.waiting")} />
@@ -139,34 +156,26 @@ function StepMark({ step, waiting }: { step: Step; waiting: boolean }) {
     }
 }
 
-function StepDetail({ items, open }: { items: ConvItem[]; open: boolean }) {
-    return (
-        <div className="mt-conv-detail" data-testid="conversation-step-detail">
-            {items.map((item) =>
-                item.kind === "text" ? (
-                    <AgentText key={item.key} item={item} />
-                ) : (
-                    <ToolDetail key={item.key} item={item} open={open} />
-                )
-            )}
-        </div>
-    );
-}
-
+// waits: the agent waits for the developer while it is on this step of its plan, whose calls are in a group of their own.
 export const StepView = memo(function StepView({
     step,
     blockKey,
     open,
+    waits = false,
 }: {
     step: Step;
     blockKey: string;
     open: boolean;
+    waits?: boolean;
 }) {
     const t = useT();
-    const [shown, setShown] = useFold(stepFoldOf(blockKey, step.key), false);
-    const detail = useMemo(() => detailOf(step), [step]);
-    const expandable = detail.length > 0;
-    const waiting = open && step.status === "doing" ? waitingOf(step) : null;
+    const { folds } = useConversationEnv();
+    const foldKey = stepFoldOf(blockKey, step.key);
+    const [shown] = useFold(foldKey, false);
+    const expandable = step.items.length > 0;
+    const doing = open && step.status === "doing";
+    const waiting = doing ? waitingOf(step) : null;
+    const held = waiting != null || (doing && waits);
     const time =
         step.status === "doing" ? (
             <LiveTime since={step.start} />
@@ -176,7 +185,7 @@ export const StepView = memo(function StepView({
     const line = (
         <>
             <span className="mt-conv-step-mark">
-                <StepMark step={step} waiting={waiting != null} />
+                <StepMark step={step} waiting={held} />
             </span>
             <StepTitle step={step} />
             {waiting != null ? (
@@ -199,7 +208,7 @@ export const StepView = memo(function StepView({
         <li
             className="mt-conv-step"
             data-status={step.status}
-            data-waiting={waiting != null ? "" : undefined}
+            data-waiting={held ? "" : undefined}
             data-testid="conversation-step"
         >
             {expandable ? (
@@ -207,7 +216,7 @@ export const StepView = memo(function StepView({
                     type="button"
                     className="mt-conv-step-line"
                     aria-expanded={shown}
-                    onClick={() => setShown(!shown)}
+                    onClick={() => setFoldIn(folds, blockKey, foldKey, !shown)}
                     data-testid="conversation-step-toggle"
                 >
                     {line}
@@ -216,17 +225,44 @@ export const StepView = memo(function StepView({
                 <div className="mt-conv-step-line">{line}</div>
             )}
             <AskedLines items={step.items} />
-            {expandable && shown ? <StepDetail items={detail} open={open} /> : null}
+            {expandable && shown ? (
+                <div className="mt-conv-detail" data-testid="conversation-step-detail">
+                    {step.items.map((item) => (
+                        <ToolDetail key={item.key} item={item} open={open} />
+                    ))}
+                </div>
+            ) : null}
         </li>
     );
 });
+
+// What folded steps did, all together. asked: how many questions they asked is said too, for steps whose lines are not shown.
+function SumOf({ steps, asked = false }: { steps: Step[]; asked?: boolean }) {
+    const tc = useTCount();
+    const sum = sumOfSteps(steps);
+    return (
+        <>
+            <LineCounts added={sum.added} removed={sum.removed} />{" "}
+            {sum.failures > 0 ? (
+                <span className="mt-conv-sum-failures" data-testid="conversation-sum-failures">
+                    {tc("conversation.steps.failures", sum.failures)}
+                </span>
+            ) : null}{" "}
+            {asked && sum.questions > 0 ? (
+                <span data-testid="conversation-sum-questions">
+                    {tc("conversation.steps.questions", sum.questions)}
+                </span>
+            ) : null}{" "}
+            {sum.ms > 0 ? <span className="mt-conv-time">{duration(sum.ms, "precise")}</span> : null}
+        </>
+    );
+}
 
 // The line over the last steps, on the rail (#3184): how many steps come before them and what those did, or the way back to the
 // last ones once every step shows.
 function BeforeLine({ before, all, onToggle }: { before: Step[]; all: boolean; onToggle: () => void }) {
     const t = useT();
     const tc = useTCount();
-    const sum = sumOfSteps(before);
     return (
         <li className="mt-conv-step mt-conv-before">
             <button
@@ -253,20 +289,8 @@ function BeforeLine({ before, all, onToggle }: { before: Step[]; all: boolean; o
                 ) : (
                     <>
                         <span className="mt-conv-before-count">{tc("conversation.steps.before", before.length)}</span>{" "}
-                        <span className="mt-conv-before-sum">
-                            <LineCounts added={sum.added} removed={sum.removed} />{" "}
-                            {sum.failures > 0 ? (
-                                <span className="mt-conv-before-failures" data-testid="conversation-before-failures">
-                                    {tc("conversation.steps.failures", sum.failures)}
-                                </span>
-                            ) : null}{" "}
-                            {sum.questions > 0 ? (
-                                <span data-testid="conversation-before-questions">
-                                    {tc("conversation.steps.questions", sum.questions)}
-                                </span>
-                            ) : null}{" "}
-                            {sum.ms > 0 ? <span className="mt-conv-time">{duration(sum.ms, "precise")}</span> : null}{" "}
-                            <span className="sr-only">{t("conversation.steps.showAll")}</span>
+                        <span className="mt-conv-sum">
+                            <SumOf steps={before} asked /> <span className="sr-only">{t("conversation.steps.showAll")}</span>
                             <ChevronRight aria-hidden />
                         </span>
                     </>
@@ -276,12 +300,23 @@ function BeforeLine({ before, all, onToggle }: { before: Step[]; all: boolean; o
     );
 }
 
-export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlock; open: boolean }) {
+// listed: the steps show until the developer chose.
+export const WorkView = memo(function WorkView({
+    block,
+    open,
+    listed: fallback = block.listed,
+    waits = false,
+}: {
+    block: WorkBlock;
+    open: boolean;
+    listed?: boolean;
+    waits?: boolean;
+}) {
     const t = useT();
     const tc = useTCount();
     const { folds } = useConversationEnv();
-    const [listed, setListed] = useFold(listFoldOf(block.key), true);
-    const [all, setAll] = useFold(allFoldOf(block.key), false);
+    const [listed, setListed] = useFold(listFoldOf(block.key), fallback);
+    const [all] = useFold(allFoldOf(block.key), false);
     const [comeShown, setComeShown] = useFold(`${block.key}:come`, false);
     const unfolded = (step: Step) => folds.get(stepFoldOf(block.key, step.key)) === true;
     // Read from the store as a count, so that a step that unfolds draws the list again only when it changes what is listed.
@@ -294,7 +329,7 @@ export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlo
         if (all) {
             before.filter(unfolded).forEach((step) => folds.set(stepFoldOf(block.key, step.key), false));
         }
-        setAll(!all);
+        setFoldIn(folds, block.key, allFoldOf(block.key), !all);
     };
     const { folded } = splitToCome(block.steps);
     const first = folded[0];
@@ -312,10 +347,16 @@ export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlo
                     onClick={() => setListed(!listed)}
                     data-testid="conversation-work-toggle"
                 >
-                    <span className="mt-conv-work-count">{head}</span>
+                    <span className="mt-conv-work-count">{head}</span>{" "}
+                    {listed || block.source === "plan" ? null : (
+                        <span className="mt-conv-sum" data-testid="conversation-work-sum">
+                            <SumOf steps={block.steps} />
+                        </span>
+                    )}
                     {listed ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
                 </button>
             </div>
+            {listed ? null : <AskedLines items={block.steps.flatMap((step) => step.items)} />}
             {listed ? (
                 <ol className="mt-conv-steps" aria-label={t("conversation.steps.list")}>
                     {before.length > 0 ? (
@@ -345,7 +386,7 @@ export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlo
                                 ) : null}
                             </li>
                         ) : folded.includes(step) || hidden.has(step) ? null : (
-                            <StepView key={step.key} step={step} blockKey={block.key} open={open} />
+                            <StepView key={step.key} step={step} blockKey={block.key} open={open} waits={waits} />
                         )
                     )}
                 </ol>

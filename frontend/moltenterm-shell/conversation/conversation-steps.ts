@@ -1,10 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The steps of a turn (FR-CONV-002, #3069, AC-2 and AC-9): what the agent did between the developer's message and its
-// answer, as a list of steps on one line of progress. A pure function of the turn's items, so that nothing about steps is
-// in wavesrv: the steps come from the agent's own plan when it keeps one (the snapshots of its task list the timeline
-// records), and from what it says between its tool calls when it does not.
+// What a turn is drawn as (FR-CONV-002, #3069, #3220), in the order of its records: what the agent says to the developer, each
+// text at its place, and its work between two texts as one group of steps, a step for each call. The agent's own plan, when it
+// keeps one (the snapshots of its task list the timeline records), is a list of its own at the end of the turn. A pure function
+// of the turn's items, so that nothing about steps is in wavesrv.
 
 import { askedLines, type ConvEdit, type ConvItem, type ConvPlanStep, type ConvTurn } from "./conversation-model";
 
@@ -13,44 +13,41 @@ export const FoldToComeAfter = 4;
 export const ToComeShown = 2;
 // The steps a list shows until the developer asks for all of them (#3184).
 export const LastShown = 5;
-export const TitleMaxChars = 80;
 
 export type StepStatus = "done" | "doing" | "todo" | "left" | "stopped";
 
 export type Step = {
-    // Stable while the turn goes on, so that a step keeps its fold and its place: the plan step's text, or the first item.
+    // Stable while the turn goes on, so that a step keeps its fold and its place: the plan step's text, or its call.
     key: string;
-    // What the step is called: the plan's own words, the first sentence of what the agent said, or "" when it said none
-    // (the view then names the step by the call in titleTool).
+    // The plan's own words. "" for a call, which names its step itself.
     title: string;
-    titleTool?: ConvItem;
     status: StepStatus;
     // The record times of the step (Unix ms): when it began and, once it is over, when it ended.
     start?: number;
     end?: number;
     added: number;
     removed: number;
-    // What the agent said and the calls it made for the step, in order.
+    // The call of the step. None for a step of the plan: its work is in the groups.
     items: ConvItem[];
 };
 
 export type WorkBlock = {
     kind: "work";
     key: string;
-    source: "plan" | "narration";
+    source: "calls" | "plan";
     steps: Step[];
-    done: number;
-    // How many steps the plan has: absent for steps read from what the agent said, which has no total.
+    // How many steps of the plan are done, out of how many: absent for a group of calls, which has no total.
+    done?: number;
     total?: number;
-    // How long the work took, once it is over.
-    ms?: number;
+    // The steps show until the developer folds them. A group is over once the agent has spoken after it: it is then one line,
+    // which opens on a click.
+    listed: boolean;
 };
 
-export type Block =
-    | { kind: "message"; item: ConvItem }
-    | { kind: "note"; item: ConvItem }
-    | WorkBlock
-    | { kind: "answer"; key: string; items: ConvItem[] };
+// Texts of the agent's with nothing between them.
+export type TextBlock = { kind: "text"; key: string; items: ConvItem[] };
+
+export type Block = { kind: "message"; item: ConvItem } | { kind: "note"; item: ConvItem } | WorkBlock | TextBlock;
 
 export type TurnPlan = {
     blocks: Block[];
@@ -61,122 +58,14 @@ export type TurnPlan = {
 
 const PlanTools = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList", "update_plan"]);
 
-// The calls that keep the plan are not work of the step: their effect is the plan itself.
+// The calls that keep the plan are not work: their effect is the plan itself.
 export function isPlanTool(item: ConvItem): boolean {
     return item.kind === "tool" && PlanTools.has(item.tool?.name ?? "");
-}
-
-function cutChars(text: string, max: number): string {
-    const chars = Array.from(text);
-    if (chars.length <= max) {
-        return text;
-    }
-    const head = chars.slice(0, max - 1).join("");
-    const space = head.lastIndexOf(" ");
-    return `${space > max / 2 ? head.slice(0, space) : head}…`;
-}
-
-// The first sentence of what the agent said, with no Markdown marks, at most TitleMaxChars: the name of a step.
-export function titleOf(text: string): string {
-    let fenced = false;
-    let line = "";
-    for (const raw of (text ?? "").split("\n")) {
-        const l = raw.trim();
-        if (/^(```|~~~)/.test(l)) {
-            fenced = !fenced;
-            continue;
-        }
-        if (!fenced && l !== "") {
-            line = l;
-            break;
-        }
-    }
-    let title = line
-        .replace(/^(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, "")
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/[*_`]/g, "")
-        .trim();
-    const sentence = /^(.+?)[.!?:…](\s|$)/.exec(title);
-    if (sentence != null) {
-        title = sentence[1];
-    }
-    title = title.replace(/[.:\s]+$/, "");
-    return cutChars(title, TitleMaxChars);
-}
-
-const MaxTitleScan = 600;
-
-// What the first text of a step says beyond its title: the title is the first sentence of that text, and the line of the step
-// already says it. null when the title is not the start of the text (it was cut, or the text opens on a code block).
-export function restAfterTitle(text: string, title: string): string | null {
-    if (title === "" || title.endsWith("…")) {
-        return null;
-    }
-    const body = (text ?? "").replace(/^\s+/, "");
-    const end = body.indexOf("\n");
-    const line = end < 0 ? body : body.slice(0, end);
-    const more = end < 0 ? "" : body.slice(end + 1);
-    const head = line.slice(0, MaxTitleScan);
-    if (/^(```|~~~)/.test(head) || titleOf(head) !== title) {
-        return null;
-    }
-    // The shortest start of the line that gives the title: what follows it, the full stop and the marks that close it, are not
-    // the next sentence's.
-    let low = 1;
-    let high = head.length;
-    while (low < high) {
-        const mid = (low + high) >> 1;
-        if (titleOf(head.slice(0, mid)) === title) {
-            high = mid;
-        } else {
-            low = mid + 1;
-        }
-    }
-    const after = line.slice(low).replace(/^[*_`]*[.!?:…]*[*_`]*\s*/, "");
-    if (after !== "") {
-        return more === "" ? after : `${after}\n${more}`;
-    }
-    return more.replace(/^\s*\n/, "").replace(/^\s+$/, "");
-}
-
-const Rests = new WeakMap<ConvItem, ConvItem>();
-
-// What the unfolded detail of a step shows: its items, but for a step read from what the agent says, whose title is the first
-// sentence of its first text, that text from what the title does not already say. A text that is only its title is not shown
-// twice, and what is left of one keeps its object while the item does not change, so the row is not drawn again.
-export function detailOf(step: Step): ConvItem[] {
-    const first = step.items[0];
-    if (!step.key.startsWith("step:") || step.title === "" || first?.kind !== "text") {
-        return step.items;
-    }
-    let rest = Rests.get(first);
-    if (rest === undefined) {
-        const text = restAfterTitle(first.text, step.title);
-        rest = text == null ? first : text.trim() === "" ? null : { ...first, text };
-        Rests.set(first, rest);
-    }
-    if (rest === first) {
-        return step.items;
-    }
-    return rest == null ? step.items.slice(1) : [rest, ...step.items.slice(1)];
 }
 
 function planStatus(status: string): "pending" | "in_progress" | "completed" {
     return status === "completed" || status === "in_progress" ? status : "pending";
 }
-
-function linesOf(item: ConvItem): { added: number; removed: number } {
-    return { added: item.tool?.added ?? 0, removed: item.tool?.removed ?? 0 };
-}
-
-type RunContext = {
-    // The agent still works on this run: the turn is open and it is the last one.
-    live: boolean;
-    interrupted: boolean;
-    turnStart?: number;
-    // When the run ended, if it did: the time of its answer or of the turn's end.
-    endAt?: number;
-};
 
 // A plan step is known by its text, the n-th step of the same text by its own number: a snapshot holds the steps the turn
 // changed, so a step's place in a snapshot says nothing of which step it is.
@@ -189,22 +78,8 @@ function idsOf(plan: ConvPlanStep[]): string[] {
     });
 }
 
-// The step a plan snapshot says the agent works on: the one in progress, else the first not done, else the last.
-function ownerOf(plan: ConvPlanStep[]): string {
-    const ids = idsOf(plan);
-    const doing = plan.findIndex((todo) => planStatus(todo.status) === "in_progress");
-    if (doing >= 0) {
-        return ids[doing];
-    }
-    const next = plan.findIndex((todo) => planStatus(todo.status) !== "completed");
-    return ids[next >= 0 ? next : plan.length - 1];
-}
-
-function planSteps(items: ConvItem[], ctx: RunContext): Step[] {
-    const snapshots = items.filter((item) => item.kind === "plan" && (item.plan?.length ?? 0) > 0);
-    if (snapshots.length === 0) {
-        return [];
-    }
+// The steps of the plan as the last snapshot leaves them, timed by the snapshots that began and ended each.
+function planSteps(snapshots: ConvItem[], turn: ConvTurn, open: boolean): Step[] {
     const latest = snapshots[snapshots.length - 1].plan;
     const latestIds = idsOf(latest);
     const startAt = new Map<string, number>();
@@ -222,19 +97,19 @@ function planSteps(items: ConvItem[], ctx: RunContext): Step[] {
             }
         });
     }
-    const steps: Step[] = latest.map((todo, i) => {
+    return latest.map((todo, i) => {
         const status = planStatus(todo.status);
         let state: StepStatus;
         if (status === "completed") {
             state = "done";
         } else if (status === "in_progress") {
-            state = ctx.live ? "doing" : ctx.interrupted ? "stopped" : "left";
+            state = open ? "doing" : turn.interrupted ? "stopped" : "left";
         } else {
-            state = ctx.live ? "todo" : "left";
+            state = open ? "todo" : "left";
         }
         let start = startAt.get(latestIds[i]);
         if (start === undefined && endAt.has(latestIds[i])) {
-            start = i > 0 ? endAt.get(latestIds[i - 1]) : ctx.turnStart;
+            start = i > 0 ? endAt.get(latestIds[i - 1]) : turn.start;
         }
         return {
             key: `plan:${latestIds[i]}`,
@@ -247,164 +122,125 @@ function planSteps(items: ConvItem[], ctx: RunContext): Step[] {
             items: [],
         };
     });
-    const byId = new Map(latestIds.map((id, i) => [id, steps[i]]));
-    let owner = ownerOf(snapshots[0].plan);
-    for (const item of items) {
-        if (item.kind === "plan") {
-            if ((item.plan?.length ?? 0) > 0) {
-                owner = ownerOf(item.plan);
-            }
-            continue;
-        }
-        if (isPlanTool(item)) {
-            continue;
-        }
-        // The work of a step the plan dropped since (a deleted task) goes to the last one.
-        const step = byId.get(owner) ?? steps[steps.length - 1];
-        step.items.push(item);
-        const lines = linesOf(item);
-        step.added += lines.added;
-        step.removed += lines.removed;
-    }
-    return steps;
 }
 
-function narrationSteps(items: ConvItem[], ctx: RunContext): Step[] {
-    const steps: Step[] = [];
-    let current: Step = null;
-    let hasTool = false;
-    let lastCall: ConvItem = null;
-    for (const item of items) {
-        if (item.kind === "plan" || isPlanTool(item)) {
-            continue;
-        }
-        // What the agent says after a call starts what it does next; what it says before one is that step's. The calls of one
-        // message of the agent (a command and a question, #3097) run together: each is a step of its own, with its result and
-        // its answers, named by its call.
-        const sameMessage =
-            item.kind === "tool" && item.msgid != null && item.msgid !== "" && lastCall?.msgid === item.msgid;
-        if (current == null || (item.kind === "text" && hasTool) || sameMessage) {
-            current = {
-                key: `step:${item.key}`,
-                title: item.kind === "text" ? titleOf(item.text) : "",
-                status: "done",
-                start: item.at,
-                added: 0,
-                removed: 0,
-                items: [],
-            };
-            hasTool = false;
-            steps.push(current);
-        }
-        current.items.push(item);
-        if (item.kind === "tool") {
-            hasTool = true;
-            lastCall = item;
-            if (current.title === "" && current.titleTool == null) {
-                current.titleTool = item;
-            }
-            const lines = linesOf(item);
-            current.added += lines.added;
-            current.removed += lines.removed;
-        }
-    }
-    steps.forEach((step, i) => {
-        const next = steps[i + 1];
-        if (next != null) {
-            step.end = next.start;
-        } else if (!ctx.live) {
-            step.end = ctx.endAt ?? step.items[step.items.length - 1]?.at;
-        }
-    });
-    const last = steps[steps.length - 1];
-    if (last != null && ctx.live) {
-        last.status = "doing";
-    } else if (last != null && ctx.interrupted) {
-        last.status = "stopped";
-    }
-    if (ctx.live && lastCall?.msgid) {
-        // The calls of one message run together: one of the last message that has not ended is still being done, whichever
-        // step comes after it. A call of an earlier message with no result is not (point 9 of the review of #3102).
-        const running = (item: ConvItem) =>
-            item.kind === "tool" && item.msgid === lastCall.msgid && !item.tool?.done && !item.tool?.error;
-        for (const step of steps) {
-            if (step.items.some(running)) {
-                step.status = "doing";
-                step.end = undefined;
-            }
-        }
-    }
-    return steps;
+function callStep(item: ConvItem): Step {
+    return {
+        key: `step:${item.key}`,
+        title: "",
+        status: "done",
+        start: item.at,
+        added: item.tool?.added ?? 0,
+        removed: item.tool?.removed ?? 0,
+        items: [item],
+    };
 }
 
-// The blocks one stretch of the agent's work makes: its steps, and the answer that ends it.
-function workBlocks(run: ConvItem[], ctx: RunContext): Block[] {
-    let cut = run.length;
-    while (cut > 0 && run[cut - 1].kind === "text") {
-        cut--;
+// The plan stands at the end of the turn while the agent works, over the messages that still wait for it.
+function placePlan(blocks: Block[], plan: WorkBlock) {
+    const waits = (block: Block) => block?.kind === "message" && block.item.kind === "queued";
+    let place = blocks.length;
+    while (waits(blocks[place - 1])) {
+        place--;
     }
-    const worked = cut > 0;
-    const trailing = run.slice(cut);
-    // The text after the last call is the answer once the work is over; while it goes on, it is what the agent says of
-    // what it does next, which the step in progress is named by. A run with no call is the answer from the start.
-    const stepItems = worked ? (ctx.live ? run : run.slice(0, cut)) : [];
-    const answerItems = !worked || !ctx.live ? trailing : [];
-    const blocks: Block[] = [];
-    if (worked) {
-        const hasPlan = stepItems.some((item) => item.kind === "plan" && (item.plan?.length ?? 0) > 0);
-        const endAt = answerItems[0]?.at ?? run[run.length - 1]?.at;
-        const steps = hasPlan ? planSteps(stepItems, ctx) : narrationSteps(stepItems, { ...ctx, endAt });
-        if (steps.length > 0) {
-            const first = steps.find((step) => step.start !== undefined)?.start ?? ctx.turnStart;
-            blocks.push({
-                kind: "work",
-                key: `work:${run[0].key}`,
-                source: hasPlan ? "plan" : "narration",
-                steps,
-                done: steps.filter((step) => step.status === "done").length,
-                total: hasPlan ? steps.length : undefined,
-                ms: !ctx.live && first != null && endAt != null && endAt > first ? endAt - first : undefined,
-            });
-        }
-    }
-    if (answerItems.length > 0) {
-        blocks.push({ kind: "answer", key: `answer:${answerItems[0].key}`, items: answerItems });
-    }
-    return blocks;
+    blocks.splice(place, 0, plan);
 }
 
 export function planTurn(turn: ConvTurn, open: boolean): TurnPlan {
-    type Segment = { kind: "run"; items: ConvItem[] } | { kind: "message" | "note"; item: ConvItem };
-    const segments: Segment[] = [];
+    const blocks: Block[] = [];
+    const snapshots: ConvItem[] = [];
+    const calls: Step[] = [];
+    // What the next call or the next text joins.
+    let group: WorkBlock = null;
+    let said: TextBlock = null;
+    // The last thing the agent did is a call, whatever message came since.
+    let onCall = false;
+    // The first of the calls made since the agent, or the developer, last spoke.
+    let sinceSaid = 0;
+    // A message the agent took ends the work above it, before the first record of what it does with it. One that waits does not.
+    let taken = false;
     for (const item of turn.items ?? []) {
-        if (item.kind === "text" || item.kind === "tool" || item.kind === "plan") {
-            const last = segments[segments.length - 1];
-            if (last?.kind === "run") {
-                last.items.push(item);
-            } else {
-                segments.push({ kind: "run", items: [item] });
+        if (item.kind === "plan" || isPlanTool(item)) {
+            if (item.kind === "plan" && (item.plan?.length ?? 0) > 0) {
+                snapshots.push(item);
             }
-        } else {
-            segments.push({ kind: item.kind === "user" || item.kind === "queued" ? "message" : "note", item });
+            said = null;
+            taken = false;
+            continue;
+        }
+        if (item.kind !== "text" && item.kind !== "tool") {
+            blocks.push({ kind: item.kind === "user" || item.kind === "queued" ? "message" : "note", item });
+            group = null;
+            said = null;
+            if (item.kind === "user") {
+                taken = true;
+                sinceSaid = calls.length;
+            }
+            continue;
+        }
+        taken = false;
+        onCall = item.kind === "tool";
+        if (group != null) {
+            calls[calls.length - 1].end = item.at;
+        }
+        if (item.kind === "text") {
+            group = null;
+            sinceSaid = calls.length;
+            if (said == null) {
+                said = { kind: "text", key: `text:${item.key}`, items: [] };
+                blocks.push(said);
+            }
+            said.items.push(item);
+            continue;
+        }
+        said = null;
+        if (group == null) {
+            group = { kind: "work", key: `work:${item.key}`, source: "calls", steps: [], listed: true };
+            blocks.push(group);
+        }
+        const step = callStep(item);
+        group.steps.push(step);
+        calls.push(step);
+    }
+    const last = calls[calls.length - 1];
+    const live = open && !taken;
+    if (onCall && (live || turn.interrupted)) {
+        last.status = live ? "doing" : "stopped";
+    }
+    // The calls of one message run together: one of the last message that has not ended is still being done, whatever came
+    // after it. A call of an earlier message with no result is not (point 9 of the review of #3102). Codex does not say which
+    // message a call is of: those since the agent last spoke are taken as one.
+    const lastMessage = last?.items[0].msgid;
+    for (let i = calls.length - 1; live && i >= 0; i--) {
+        const { msgid, tool: call } = calls[i].items[0];
+        if (lastMessage ? msgid !== lastMessage : i < sinceSaid) {
+            break;
+        }
+        if (!call?.done && !call?.error) {
+            calls[i].status = "doing";
+            calls[i].end = undefined;
         }
     }
-    const lastRun = segments.map((segment) => segment.kind).lastIndexOf("run");
-    // A message the agent took ends the work above it, before the first record of what it does with it. One that waits does not.
-    const taken = segments.slice(lastRun + 1).some((segment) => segment.kind !== "run" && segment.item.kind === "user");
-    const blocks: Block[] = [];
-    segments.forEach((segment, i) => {
-        if (segment.kind !== "run") {
-            blocks.push({ kind: segment.kind, item: segment.item });
-            return;
+    let spokenAfter = false;
+    for (let i = blocks.length - 1; i >= 0; i--) {
+        const block = blocks[i];
+        if (block.kind === "work") {
+            block.listed = !spokenAfter || block.steps.some((step) => step.status === "doing");
         }
-        blocks.push(
-            ...workBlocks(segment.items, {
-                live: open && i === lastRun && !taken,
-                interrupted: turn.interrupted === true && i === lastRun,
-                turnStart: turn.start,
-            })
-        );
-    });
+        spokenAfter = spokenAfter || block.kind === "text";
+    }
+    if (snapshots.length > 0) {
+        const steps = planSteps(snapshots, turn, open);
+        placePlan(blocks, {
+            kind: "work",
+            key: `plan:${turn.key}`,
+            source: "plan",
+            steps,
+            done: steps.filter((step) => step.status === "done").length,
+            total: steps.length,
+            listed: true,
+        });
+    }
     const working = blocks.some(
         (block) => block.kind === "work" && block.steps.some((step) => step.status === "doing")
     );
@@ -424,6 +260,20 @@ export function plannedTurn(turn: ConvTurn, open: boolean): TurnPlan {
     return plan;
 }
 
+// The answer of a turn that is over: what the agent said last, unless it worked after saying it.
+export function answerOf(blocks: Block[]): TextBlock {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+        const block = blocks[i];
+        if (block.kind === "text") {
+            return block;
+        }
+        if (block.kind === "work" && block.source === "calls") {
+            return null;
+        }
+    }
+    return null;
+}
+
 function sameItems(a: ConvItem[], b: ConvItem[]): boolean {
     return a.length === b.length && a.every((item, i) => item === b[i]);
 }
@@ -432,7 +282,6 @@ function sameStep(a: Step, b: Step): boolean {
     return (
         a.key === b.key &&
         a.title === b.title &&
-        a.titleTool === b.titleTool &&
         a.status === b.status &&
         a.start === b.start &&
         a.end === b.end &&
@@ -442,7 +291,7 @@ function sameStep(a: Step, b: Step): boolean {
     );
 }
 
-function blockKeyOf(block: Block): string {
+export function blockKeyOf(block: Block): string {
     return block.kind === "message" || block.kind === "note" ? block.item.key : block.key;
 }
 
@@ -459,10 +308,10 @@ function reuseBlock(block: Block, held: Block): Block {
             block.source === held.source &&
             block.done === held.done &&
             block.total === held.total &&
-            block.ms === held.ms;
+            block.listed === held.listed;
         return same ? held : { ...block, steps };
     }
-    if (block.kind === "answer" && held.kind === "answer") {
+    if (block.kind === "text" && held.kind === "text") {
         return sameItems(block.items, held.items) ? held : block;
     }
     if ((block.kind === "message" || block.kind === "note") && (held.kind === "message" || held.kind === "note")) {
@@ -579,10 +428,16 @@ export function stepMs(step: Step): number {
     return step.status === "done" && step.start != null && step.end != null ? Math.max(0, step.end - step.start) : 0;
 }
 
+// The calls of a step that failed. A question the developer declined ended in error without failing (ToolHeader,
+// conversation-parts.tsx).
+export function failuresOf(step: Step): number {
+    return step.items.filter((item) => item.tool?.error && item.tool.family !== "question").length;
+}
+
 export type StepsSum = {
     added: number;
     removed: number;
-    // The calls the detail of a step marks as failed, and a step that was stopped on a call with no result.
+    // The calls marked as failed, and a step that was stopped on a call with no result.
     failures: number;
     questions: number;
     // The sum of the times on the steps' lines, not the span from the first to the last.
@@ -592,8 +447,7 @@ export type StepsSum = {
 export function sumOfSteps(steps: Step[]): StepsSum {
     const sum: StepsSum = { added: 0, removed: 0, failures: 0, questions: 0, ms: 0 };
     for (const step of steps) {
-        // A question the developer declined ended in error without failing (ToolHeader, conversation-parts.tsx).
-        const failed = step.items.filter((item) => item.tool?.error && item.tool.family !== "question").length;
+        const failed = failuresOf(step);
         sum.added += step.added;
         sum.removed += step.removed;
         sum.failures += failed === 0 && step.status === "stopped" ? 1 : failed;
@@ -603,22 +457,4 @@ export function sumOfSteps(steps: Step[]): StepsSum {
         }
     }
     return sum;
-}
-
-// What a plan or a narration of the whole turn says when it is folded: the done and the total of its steps.
-export function stepCount(blocks: Block[]): { done: number; total: number | undefined; count: number } {
-    let done = 0;
-    let count = 0;
-    let total: number | undefined;
-    for (const block of blocks) {
-        if (block.kind !== "work") {
-            continue;
-        }
-        done += block.done;
-        count += block.steps.length;
-        if (block.total !== undefined) {
-            total = (total ?? 0) + block.total;
-        }
-    }
-    return { done, total, count };
 }
