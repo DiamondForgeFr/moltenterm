@@ -144,6 +144,7 @@ describe("the agent's prompt", () => {
             [[`╭${line}╮`, `│ >${" ".repeat(Cols - 4)}│`, `╰${line}╯`], true],
             [[Rule, "❯ a", Rule], false],
             [[Rule, "❯", "  a second line", Rule], false],
+            [[Rule, "❯ [Image #5] ", Rule], false],
             [[Rule, "! ", Rule], false],
             [[Rule, ...Menu], false],
         ] as [string[], boolean][]) {

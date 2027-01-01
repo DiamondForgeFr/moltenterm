@@ -785,6 +785,19 @@ describe("a message the agent did not receive as it was written", () => {
         expect(w.notice()).toMatchObject({ reason: "differs", offer: "again" });
     });
 
+    it("is not sent again under a screen of the agent that is about to show, and can be once it left", async () => {
+        const { desk, w } = await differs();
+        const holds = vi.spyOn(w.model.live, "holdsField").mockReturnValue(true);
+        w.model.sendAgainFromField();
+        await flush();
+        expect(desk.sent).toHaveLength(1);
+        expect(w.notice()).toMatchObject({ reason: "differs", offer: "again" });
+        holds.mockReturnValue(false);
+        w.model.sendAgainFromField();
+        await flush();
+        expect(desk.sent).toEqual(["do it well", "do it well"]);
+    });
+
     it("comes back in the field when the second send is refused", async () => {
         const { desk, w } = await differs();
         desk.refuses = "typing";

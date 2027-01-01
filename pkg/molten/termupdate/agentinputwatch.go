@@ -1180,6 +1180,8 @@ func (w *inputWatch) promptBecameLocked(blockId string, run molten.AgentRunInfo,
 		p.draft, p.foreign = p.draft || !empty, p.foreign || !empty
 	} else {
 		p.known, p.holds, p.draft, p.foreign = true, !empty, !empty, !empty
+		// The prompt was read, or written whole: a window has nothing more to say of the keys a menu took (promptseen.go).
+		p.menu.unread = false
 		p.restored, p.restoredForeign, p.imageDoubt = false, false, 0
 		p.line = lineTracker{}
 		for i := 0; i < min(len(text), maxTrackedLine); i++ {
