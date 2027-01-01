@@ -40,7 +40,8 @@ const (
 )
 
 const (
-	draftDirName = "drafts"
+	draftDirName    = "drafts"
+	draftFileSuffix = ".json"
 	// maxDraftBytes bounds a draft: no prompt takes more.
 	maxDraftBytes = agenteditor.MaxTextBytes
 	// A file holds a few texts, each character of which JSON may write on six.
@@ -113,11 +114,22 @@ type draftClient struct {
 	now draftText
 }
 
+// draftPane is the draft of one terminal. A change of a long text takes a while: each terminal has a lock of its own, which the
+// others, and their keys, never wait for.
 type draftPane struct {
+	blockId string
+	// saving: one writer of the file at a time. It is taken before lock, and guards saved, what the file holds (only the first
+	// reading sets it without: nothing writes before it).
+	saving sync.Mutex
+	saved  []byte
+
+	// lock guards what follows. loaded: the file was read. closed: the terminal is gone, and nothing is kept for it any more.
+	lock    sync.Mutex
+	loaded  bool
+	closed  bool
 	state   draftState
 	behind  string
 	rev     int64
-	saved   []byte
 	clients []draftClient
 	// turn counts the switches of the display. handing: a worker hands the draft over. poke tells it that something changed.
 	turn    int
@@ -130,12 +142,13 @@ type draftPane struct {
 }
 
 type draftDesk struct {
-	lock sync.Mutex
 	// dir: where the drafts are kept, "" for nowhere.
 	dir     string
 	now     func() time.Time
 	changed func(DraftChange)
-	panes   map[string]*draftPane
+	// lock guards panes, and nothing of what a pane holds. A terminal that closed keeps its pane (draftPane.closed).
+	lock  sync.Mutex
+	panes map[string]*draftPane
 	// images: the copies the drafts name, which the sweep of the copies leaves alone. It has a lock of its own, since a sweep asks
 	// from another one's.
 	images draftImages
@@ -163,20 +176,37 @@ func (d *draftImages) has(blockId string, id string) bool {
 }
 
 func makeDraftDesk(dir string, now func() time.Time, changed func(DraftChange)) *draftDesk {
-	return &draftDesk{dir: dir, now: now, changed: changed, panes: map[string]*draftPane{}, images: draftImages{ids: map[string][]string{}}}
+	d := &draftDesk{dir: dir, now: now, changed: changed, panes: map[string]*draftPane{}, images: draftImages{ids: map[string][]string{}}}
+	d.dropCutFiles()
+	return d
 }
 
-func (d *draftDesk) paneLocked(blockId string) *draftPane {
-	if p := d.panes[blockId]; p != nil {
-		return p
+func (d *draftDesk) pane(blockId string) *draftPane {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	p := d.panes[blockId]
+	if p == nil {
+		p = &draftPane{blockId: blockId, poke: make(chan struct{}, 1)}
+		d.panes[blockId] = p
 	}
-	// A revision is never one that a window heard of before a restart.
-	p := &draftPane{rev: d.now().UnixMilli(), poke: make(chan struct{}, 1)}
-	p.state, p.saved = d.load(blockId)
-	// The message that was leaving when MoltenTerm stopped: nothing says that it left.
-	p.state.cameBack(true)
-	d.panes[blockId] = p
-	d.images.set(blockId, imageIds(p.state))
+	return p
+}
+
+// with runs fn on the terminal's draft, under its lock.
+func (d *draftDesk) with(blockId string, fn func(p *draftPane)) *draftPane {
+	p := d.pane(blockId)
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if !p.loaded && !p.closed {
+		p.loaded = true
+		// A revision is never one that a window heard of before a restart.
+		p.rev = d.now().UnixMilli()
+		p.state, p.saved = d.load(blockId)
+		// The message that was leaving when MoltenTerm stopped: nothing says that it left.
+		p.state.cameBack(true)
+		d.images.set(blockId, imageIds(p.state))
+	}
+	fn(p)
 	return p
 }
 
@@ -197,44 +227,39 @@ func imageIds(s draftState) []string {
 }
 
 // state is a copy: its texts are never changed in place.
-func (d *draftDesk) state(blockId string) draftState {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	return d.paneLocked(blockId).state
+func (d *draftDesk) state(blockId string) (s draftState) {
+	d.with(blockId, func(p *draftPane) { s = p.state })
+	return s
 }
 
-func (d *draftDesk) view(blockId string) DraftView {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	return viewOf(d.paneLocked(blockId))
+func (d *draftDesk) view(blockId string) (view DraftView) {
+	d.with(blockId, func(p *draftPane) { view = viewOf(p) })
+	return view
 }
 
 func viewOf(p *draftPane) DraftView {
 	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: p.state.Draft.Images, Behind: p.behind}
 }
 
-// change is the one way to change a draft: it is kept before anyone is told.
-func (d *draftDesk) change(blockId string, fn func(p *draftPane)) DraftView {
-	view, told := d.changeLocked(blockId, fn)
+// change is the one way to change a draft: it is kept before anyone is told. The draft of a terminal that closed changes no more.
+func (d *draftDesk) change(blockId string, fn func(p *draftPane)) (view DraftView) {
+	told := false
+	p := d.with(blockId, func(p *draftPane) {
+		if !p.closed {
+			was, behind := p.state.Draft, p.behind
+			fn(p)
+			d.images.set(blockId, imageIds(p.state))
+			if told = !was.same(p.state.Draft) || behind != p.behind; told {
+				p.rev++
+			}
+		}
+		view = viewOf(p)
+	})
+	d.save(p)
 	if told && d.changed != nil {
 		d.changed(DraftChange{BlockId: blockId, Rev: view.Rev})
 	}
 	return view
-}
-
-func (d *draftDesk) changeLocked(blockId string, fn func(p *draftPane)) (DraftView, bool) {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	p := d.paneLocked(blockId)
-	was, behind := p.state.Draft, p.behind
-	fn(p)
-	d.save(blockId, p)
-	d.images.set(blockId, imageIds(p.state))
-	if was.same(p.state.Draft) && behind == p.behind {
-		return viewOf(p), false
-	}
-	p.rev++
-	return viewOf(p), true
 }
 
 func (d *draftDesk) update(blockId string, fn func(s *draftState)) {
@@ -273,6 +298,10 @@ func (d *draftDesk) edit(blockId string, e DraftEdit) (DraftView, bool) {
 		if !before.same(p.state.Draft) {
 			p.edits++
 		}
+		if p.handing && p.state.Draft.empty() {
+			// The worker may have nothing left to bring.
+			p.nudge()
+		}
 	}), true
 }
 
@@ -285,19 +314,20 @@ func (d *draftDesk) emptied(blockId string, settle func(s *draftState)) {
 	d.update(blockId, settle)
 }
 
-// forget: the terminal closed.
+// forget: the terminal closed. A window's last words, and a worker or a send in the middle of its work, may still come: they
+// change nothing.
 func (d *draftDesk) forget(blockId string) {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	if p := d.panes[blockId]; p != nil {
-		p.state = draftState{}
-		p.nudge()
-	}
-	delete(d.panes, blockId)
+	p := d.pane(blockId)
+	p.close()
 	d.images.set(blockId, nil)
-	if path := d.path(blockId); path != "" {
-		os.Remove(path)
-	}
+	d.save(p)
+}
+
+func (p *draftPane) close() {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	p.closed, p.state, p.behind, p.clients = true, draftState{}, "", nil
+	p.nudge()
 }
 
 func (p *draftPane) nudge() {
@@ -307,15 +337,22 @@ func (p *draftPane) nudge() {
 	}
 }
 
-// pokeAll tells the workers that an agent's state changed: theirs may take the draft now.
-func (d *draftDesk) pokeAll() {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	for _, p := range d.panes {
+// wakes tells the worker of the terminal, if one waits, that its agent's state changed: it may take the draft now.
+func (d *draftDesk) wakes(blockId string) {
+	if !d.knows(blockId) {
+		return
+	}
+	d.with(blockId, func(p *draftPane) {
 		if p.handing {
 			p.nudge()
 		}
-	}
+	})
+}
+
+func (d *draftDesk) knows(blockId string) bool {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	return d.panes[blockId] != nil
 }
 
 // heads: the draft goes there from now on. start: no worker does it yet.
@@ -332,30 +369,26 @@ func (d *draftDesk) heads(blockId string, dir string) (start bool) {
 
 // goal is where the draft goes, and the switch that said so.
 func (d *draftDesk) goal(blockId string) (dir string, turn int) {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	p := d.paneLocked(blockId)
-	return p.state.Dir, p.turn
+	d.with(blockId, func(p *draftPane) { dir, turn = p.state.Dir, p.turn })
+	return dir, turn
 }
 
 // counts: see draftPane.
 func (d *draftDesk) counts(blockId string) (turn int, edits int) {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	p := d.paneLocked(blockId)
-	return p.turn, p.edits
+	d.with(blockId, func(p *draftPane) { turn, edits = p.turn, p.edits })
+	return turn, edits
 }
 
 // triedInVain adds more to the tries that pressed keys to no end, which start again once sign is another one.
-func (d *draftDesk) triedInVain(blockId string, sign handSign, more int) int {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	p := d.paneLocked(blockId)
-	if p.sign != sign {
-		p.sign, p.vain = sign, 0
-	}
-	p.vain += more
-	return p.vain
+func (d *draftDesk) triedInVain(blockId string, sign handSign, more int) (vain int) {
+	d.with(blockId, func(p *draftPane) {
+		if p.sign != sign {
+			p.sign, p.vain = sign, 0
+		}
+		p.vain += more
+		vain = p.vain
+	})
+	return vain
 }
 
 // turned: another switch came since turn.
@@ -366,6 +399,7 @@ func (d *draftDesk) turned(blockId string, turn int) bool {
 
 // arrived ends the worker, unless another switch came since turn.
 func (d *draftDesk) arrived(blockId string, turn int, behind string) (done bool) {
+	done = true // a terminal that closed
 	d.change(blockId, func(p *draftPane) {
 		if done = p.turn == turn; done {
 			p.state.Dir, p.behind, p.handing = "", behind, false
@@ -379,11 +413,7 @@ func (d *draftDesk) dropped(blockId string) {
 	d.change(blockId, func(p *draftPane) { p.handing = false })
 }
 
-func (d *draftDesk) poked(blockId string) <-chan struct{} {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	return d.paneLocked(blockId).poke
-}
+func (d *draftDesk) poked(blockId string) <-chan struct{} { return d.pane(blockId).poke }
 
 // The files.
 
@@ -391,7 +421,7 @@ func (d *draftDesk) path(blockId string) string {
 	if d.dir == "" || !draftBlockPattern.MatchString(blockId) {
 		return ""
 	}
-	return filepath.Join(d.dir, blockId+".json")
+	return filepath.Join(d.dir, blockId+draftFileSuffix)
 }
 
 func (d *draftDesk) load(blockId string) (draftState, []byte) {
@@ -431,19 +461,30 @@ func readPrivate(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, maxDraftFile))
 }
 
-func (d *draftDesk) save(blockId string, p *draftPane) {
-	path := d.path(blockId)
+// latest is the state the file is to hold.
+func (p *draftPane) latest() (s draftState, closed bool) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	return p.state, p.closed
+}
+
+// save writes the last state, which may be a later one than the caller's: the file holds it once save returns.
+func (d *draftDesk) save(p *draftPane) {
+	path := d.path(p.blockId)
 	if path == "" {
 		return
 	}
-	if p.state.bare() {
-		if p.saved != nil {
+	p.saving.Lock()
+	defer p.saving.Unlock()
+	state, closed := p.latest()
+	if closed || state.bare() {
+		if closed || p.saved != nil {
 			os.Remove(path)
 			p.saved = nil
 		}
 		return
 	}
-	data, err := json.Marshal(p.state)
+	data, err := json.Marshal(state)
 	if err != nil || bytes.Equal(data, p.saved) {
 		return
 	}
@@ -452,14 +493,24 @@ func (d *draftDesk) save(blockId string, p *draftPane) {
 		err = fileutil.AtomicWriteFile(path, data, 0600)
 	}
 	if err != nil {
-		log.Printf("molten: the draft of block %s could not be kept: %v\n", blockId, err)
+		log.Printf("molten: the draft of block %s could not be kept: %v\n", p.blockId, err)
 		return
 	}
 	p.saved = data
 }
 
 // kept lists the terminals with a file.
-func (d *draftDesk) kept() []string {
+func (d *draftDesk) kept() []string { return d.files(draftFileSuffix) }
+
+// dropCutFiles removes what a write that the app's end cut left behind. Nothing writes yet.
+func (d *draftDesk) dropCutFiles() {
+	for _, blockId := range d.files(draftFileSuffix + fileutil.TempFileSuffix) {
+		os.Remove(d.path(blockId) + fileutil.TempFileSuffix)
+	}
+}
+
+// files lists the terminals with a file that ends so.
+func (d *draftDesk) files(suffix string) []string {
 	if d.dir == "" {
 		return nil
 	}
@@ -469,7 +520,7 @@ func (d *draftDesk) kept() []string {
 	}
 	var rtn []string
 	for _, e := range entries {
-		if id, ok := strings.CutSuffix(e.Name(), ".json"); ok && draftBlockPattern.MatchString(id) {
+		if id, ok := strings.CutSuffix(e.Name(), suffix); ok && draftBlockPattern.MatchString(id) {
 			rtn = append(rtn, id)
 		}
 	}

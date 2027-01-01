@@ -11,11 +11,15 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
+	"github.com/wavetermdev/waveterm/pkg/wps"
 )
 
 func draftDeskIn(dir string) *draftDesk { return makeDraftDesk(dir, time.Now, nil) }
@@ -116,6 +120,102 @@ func TestDraftDeskForgetsAClosedTerminal(t *testing.T) {
 	if kept := d.kept(); len(kept) != 1 || kept[0] != "b2" {
 		t.Errorf("the files of %q are left", kept)
 	}
+	// The window's last words come after the terminal closed.
+	d.edit("b1", deskEdit("w1", 2, 1, "one {a}", "one {a} and more"))
+	d.update("b1", func(s *draftState) { s.Draft = drafted("the end of a send") })
+	if d.heads("b1", DraftToField) {
+		t.Errorf("a worker starts for a closed terminal")
+	}
+	if kept := d.kept(); len(kept) != 1 || !d.state("b1").bare() || d.images.has("b1", wireId("a")) {
+		t.Errorf("after its last words, the files of %q are left, and the draft %+v", kept, d.state("b1").Draft)
+	}
+	// One that no window had asked for since the app started.
+	d = draftDeskIn(dir)
+	d.forget("b2")
+	if kept := d.kept(); len(kept) != 0 {
+		t.Errorf("the files of %q are left", kept)
+	}
+}
+
+// A terminal that closes in the middle of a hand-over or of a send: the worker ends, and nothing of the draft is on the disk.
+func TestDraftOfATerminalThatClosesMeanwhile(t *testing.T) {
+	// run closes the terminal at the nth time MoltenTerm presses a key or waits, and tells whether it came to that.
+	run := func(sends bool, nth int) (closed bool) {
+		dir := t.TempDir()
+		f := makeDraftTerm(t, dir)
+		w := f.window("w1")
+		times := 0
+		closes := func() {
+			if times++; times == nth {
+				closed = true
+				f.u.drafts.forget("b1")
+			}
+		}
+		w.writes("secret words {a}")
+		f.stops, f.ticks = closes, closes
+		if sends {
+			w.sends()
+		} else if w.syncs(DraftToPrompt); !f.settles() {
+			t.Errorf("closed at %d: the worker goes on", nth)
+		}
+		entries, err := os.ReadDir(dir)
+		if closed && (err != nil || len(entries) != 0) {
+			t.Errorf("sends %v, closed at %d: %v is left (%v)", sends, nth, entries, err)
+		}
+		return closed
+	}
+	for _, sends := range []bool{false, true} {
+		nth := 1
+		for run(sends, nth) {
+			nth++
+		}
+		if nth < 5 {
+			t.Errorf("sends %v: only %d moments", sends, nth)
+		}
+	}
+}
+
+// What a write cut by the app's end left is removed at the next start, and nothing else is.
+func TestDraftDeskDropsCutFiles(t *testing.T) {
+	dir := t.TempDir()
+	d := draftDeskIn(dir)
+	d.edit("b1", deskEdit("w1", 1, 0, "", "one"))
+	for _, name := range []string{"b1.json.tmp", "b2.json.tmp"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := draftDeskIn(dir).state("b1").Draft.Text; got != "one" {
+		t.Errorf("the draft is %q", got)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != "b1.json" {
+		t.Errorf("%v is left (%v)", entries, err)
+	}
+}
+
+// A long change in one terminal: the others, and the keys typed there, do not wait for it.
+func TestDraftDeskLocksOneTerminal(t *testing.T) {
+	d := draftDeskIn(t.TempDir())
+	d.edit("b2", deskEdit("w1", 1, 0, "", "two"))
+	done := make(chan struct{})
+	d.update("b1", func(*draftState) {
+		go func() {
+			defer close(done)
+			d.edit("b2", deskEdit("w1", 2, 1, "two", "two more"))
+			d.emptied("b2", (*draftState).promptEmptied)
+			d.wakes("b2")
+			d.forget("b3")
+		}()
+		select {
+		case <-done:
+		case <-time.After(time.Minute):
+			t.Errorf("another terminal waits for this one")
+		}
+	})
+	<-done
+	if got := d.view("b2").Text; got != "two more" {
+		t.Errorf("the other draft is %q", got)
+	}
 }
 
 func TestDraftDeskRefusesWhatIsNoDraft(t *testing.T) {
@@ -198,7 +298,7 @@ func TestDraftWorkerGoesOnUntilThePromptIsBack(t *testing.T) {
 	f.u.env.LoadJob = func(ctx context.Context, blockId string) (*waveobj.Block, *waveobj.Job, error) {
 		if tries++; tries == 3 {
 			f.rests()
-			f.u.drafts.pokeAll()
+			f.u.drafts.wakes("b1")
 		}
 		return load(ctx, blockId)
 	}
@@ -227,15 +327,51 @@ func TestDraftAfterAWorkerThatBroke(t *testing.T) {
 	expectDraft(t, f, "the next switch", "do it", "do it")
 }
 
-// An agent that changes its state wakes the workers that wait, and no other.
-func TestDraftPokesOnlyTheWorkersThatWait(t *testing.T) {
+// An agent that changes its state wakes the worker of its terminal, if one waits, and no other.
+func TestDraftWakesOnlyTheWorkerThatWaits(t *testing.T) {
 	d := draftDeskIn("")
-	d.heads("b1", DraftToPrompt)
-	<-d.poked("b1")
-	d.edit("b2", deskEdit("w1", 1, 0, "", "one"))
-	d.pokeAll()
-	d.pokeAll()
-	if n, other := len(d.poked("b1")), len(d.poked("b2")); n != 1 || other != 0 {
-		t.Errorf("poked %d and %d", n, other)
+	for _, blockId := range []string{"b1", "b2"} {
+		d.heads(blockId, DraftToPrompt)
+		<-d.poked(blockId)
+	}
+	d.edit("b3", deskEdit("w1", 1, 0, "", "one"))
+	tab, block := uuid.NewString(), uuid.NewString()
+	scopes := []string{waveobj.MakeORef(waveobj.OType_Tab, tab).String(), waveobj.MakeORef(waveobj.OType_Block, block).String(), "other"}
+	if got := blocksOf(&wps.WaveEvent{Scopes: scopes}); !slices.Equal(got, []string{block}) {
+		t.Errorf("the event is about %q", got)
+	}
+	d.wakes("b1")
+	d.wakes("b1")
+	d.wakes("b3")
+	d.wakes("b4")
+	if got := []int{len(d.poked("b1")), len(d.poked("b2")), len(d.poked("b3"))}; !slices.Equal(got, []int{1, 0, 0}) || d.knows("b4") {
+		t.Errorf("woken: %d", got)
+	}
+}
+
+// The agent ended. With nothing to hand over, the worker ends; with a draft, it waits for the next agent and looks at nothing
+// meanwhile.
+func TestDraftWorkerAfterItsAgent(t *testing.T) {
+	f := makeDraftTerm(t, "")
+	w := f.window("w1")
+	f.endAgent()
+	for _, dir := range []string{DraftToPrompt, DraftToField} {
+		if w.syncs(dir); !f.step(0) {
+			t.Errorf("%s: the worker goes on with no agent and no draft", dir)
+		}
+	}
+	w.writes("for the next one").syncs(DraftToPrompt)
+	if done, again, wait := f.u.handStep("b1", 1); done || again || wait != 0 {
+		t.Errorf("with a draft: done %v, again %v, it looks again after %v", done, again, wait)
+	}
+	var ended sync.WaitGroup
+	ended.Go(func() { f.u.handDraft("b1") })
+	w.writes("").syncs("")
+	ended.Wait()
+
+	w.writes("for the next one").syncs(DraftToPrompt)
+	f.startAgent()
+	if f.step(0); f.holds() != "for the next one" {
+		t.Errorf("the next agent's prompt holds %q", f.holds())
 	}
 }

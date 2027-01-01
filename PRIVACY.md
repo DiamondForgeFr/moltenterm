@@ -35,6 +35,15 @@ program and sign-in, to its own service, and counts in your use of it. MoltenTer
   sentence", your project's coding agent receives each ticket's number, title and first lines, never your files. At
   most 24 times a day.
 
+## Messages you have not sent yet
+
+A message you write to an agent, in the conversation's field or in the agent's own prompt once the conversation has shown
+it, is kept until you send it, so that no restart loses it. Each terminal has one small file, readable by your user account
+only, in MoltenTerm's own data folder (`molten/drafts`). It holds the text and the names of its images, and nothing else.
+The file goes away when you send the message or empty the field, and when you close the terminal; one that a stop of the app
+left behind goes at the next start. Nothing of it is sent to anyone or written in a log: only the agent you send the message
+to receives it.
+
 ## Optional: Claude Code plan usage
 
 This is off by default. When you turn on "Claude Code limits (experimental)" (the plan usage section of the companion
