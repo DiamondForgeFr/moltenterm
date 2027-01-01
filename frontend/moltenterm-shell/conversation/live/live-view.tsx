@@ -15,6 +15,7 @@ import { MoltenButton } from "../../suite/button";
 import { StatusDot } from "../../suite/labels";
 import { LiveTime } from "../conversation-step";
 import { PourGround } from "../look-pour-view";
+import { EnterGuard } from "./live-enter";
 import type { LiveScreenModel, LiveView } from "./live-model";
 import { cutOf, frameWidth, padOf, PadY, placeHeight, scrollFor, type Cells } from "./live-place";
 import { whenRested } from "./live-rest";
@@ -181,6 +182,9 @@ export function LiveFrame({
     const place = useRef<HTMLDivElement>(null);
     const rows = useRef<HTMLDivElement>(null);
     const resting = useRef<() => void>(null);
+    const enters = useRef<EnterGuard>(null);
+    const menu = useRef(false);
+    menu.current = view.screen.choice >= 0;
     // Declared before the one that hides the terminal: once hidden, it has no focus to tell of.
     useLayoutEffect(() => {
         const frame = frameRef.current;
@@ -188,6 +192,25 @@ export function LiveFrame({
     }, [blockId]);
     const layout = useTerminalIn(blockId, term, view, frameRef, place, rows);
     useEffect(() => () => resting.current?.(), []);
+    useLayoutEffect(() => {
+        const guard = new EnterGuard(performance.now());
+        enters.current = guard;
+        const element = term.connectElem;
+        // In the capture phase, before the terminal reads the key.
+        const key = (e: KeyboardEvent) => {
+            if (!guard.passes(e, true, menu.current)) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        };
+        const press = () => guard.take();
+        element.addEventListener("keydown", key, true);
+        element.addEventListener("pointerdown", press, true);
+        return () => {
+            element.removeEventListener("keydown", key, true);
+            element.removeEventListener("pointerdown", press, true);
+        };
+    }, [term]);
     // The frame has the keyboard for the time the developer's hands leave what they were typing.
     const onFrameFocus = (e: React.FocusEvent<HTMLDivElement>) => {
         if (e.target !== e.currentTarget) {
@@ -199,14 +222,32 @@ export function LiveFrame({
             if (document.activeElement === frame) {
                 term.terminal.focus();
             }
+            return document.activeElement !== frame;
         });
+    };
+    // The frame holds the keyboard for a moment, and takes no key for the screen, but the developer's own Escape.
+    const onFrameKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (e.target !== e.currentTarget) {
+            return;
+        }
+        enters.current?.passes(e, false, view.screen.choice >= 0);
+        if (e.key === "Escape" && !e.repeat) {
+            model.closeFromScreen();
+        }
     };
     const onPlaceClick = () => term.terminal.focus();
     const onPlaceScroll = () => layout.current();
     const onCloseClick = () => model.closeFromScreen();
     const keys = TitleKeys[view.screen.subject];
     return (
-        <div ref={frameRef} className="mt-live" tabIndex={-1} onFocus={onFrameFocus} data-testid="live-screen">
+        <div
+            ref={frameRef}
+            className="mt-live"
+            tabIndex={-1}
+            onFocus={onFrameFocus}
+            onKeyDown={onFrameKeyDown}
+            data-testid="live-screen"
+        >
             <div className="mt-live-head" role="status">
                 <StatusDot state="waiting" className="mt-live-dot" />
                 <div className="mt-live-words">

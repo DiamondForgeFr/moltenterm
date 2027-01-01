@@ -288,6 +288,9 @@ export class ComposerModel {
     stoppingAtom = atom(false) as PrimitiveAtom<boolean>;
     // The run a menu command was sent in: its menu is shown in the terminal until the writer comes back, or the run ends.
     menuAtom = atom("") as PrimitiveAtom<string>;
+    // The run a command left the field for, from the moment it left: wavesrv's answer, which says what it opens, comes after the
+    // agent drew it.
+    private commandAtom = atom("") as PrimitiveAtom<string>;
     // The run whose messages never showed in the session.
     offAtom = atom("") as PrimitiveAtom<string>;
     slotAtom: Atom<ShownWhy>;
@@ -354,9 +357,10 @@ export class ComposerModel {
             }),
             menu: atom((get) => {
                 const { run } = get(deps.facts);
-                return run !== "" && get(this.menuAtom) === run;
+                return run !== "" && (get(this.menuAtom) === run || get(this.commandAtom) === run);
             }),
-            forgetMenu: () => this.leaveMenu(),
+            // A command still being typed has opened nothing yet.
+            forgetMenu: () => (this.read(this.busyAtom) ? undefined : this.leaveMenu()),
             profile: agentScreenProfile,
             now: () => deps.now(),
             after: (ms, run) => deps.after(ms, run),
@@ -697,6 +701,7 @@ export class ComposerModel {
 
     leaveMenu() {
         this.write(this.menuAtom, "");
+        this.write(this.commandAtom, "");
     }
 
     goToTerminal() {
@@ -745,6 +750,9 @@ export class ComposerModel {
         if (facts.agent === "" || facts.readonly === true || this.read(this.slotAtom) !== "") {
             return;
         }
+        if (this.live.holdsField()) {
+            return;
+        }
         this.differed = null;
         this.sequence++;
         const id = `m${this.sequence}`;
@@ -775,6 +783,10 @@ export class ComposerModel {
         }
         const facts = this.read(this.deps.facts);
         if (facts.agent === "" || facts.readonly === true || this.read(this.slotAtom) !== "") {
+            return;
+        }
+        // The agent's screen is about to take the field's place: the text stays in the field.
+        if (this.live.holdsField()) {
             return;
         }
         // "Clear and send" answers an offer that was made for this agent's prompt: once the agent is another, or the offer is gone,
@@ -876,6 +888,9 @@ export class ComposerModel {
         this.write(this.pendingAtom, [...this.pending(), { ...message, request }]);
         this.clearNotice();
         this.write(this.busyAtom, true);
+        if (request.text.startsWith("/")) {
+            this.write(this.commandAtom, this.read(this.deps.facts).run);
+        }
         noteSent(this.blockId);
         let result: ConversationSendResult = null;
         try {
@@ -900,6 +915,7 @@ export class ComposerModel {
             return;
         }
         if (result != null && result.result !== "sent") {
+            this.write(this.commandAtom, "");
             this.dropPending([id], false);
             this.attach.restoreImages(message.images ?? []);
             // The terminal's draft holds the message that did not leave, and gives it back with what else it holds.

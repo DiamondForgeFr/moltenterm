@@ -16,16 +16,26 @@ const WindowClock: RestClock = {
     },
 };
 
-export function whenRested(run: () => void, clock: RestClock = WindowClock, keyboard: KeyClock = Keyboard): () => void {
+// What takes the keyboard may not be ready: covered until the next draw, or until the change of look has poured.
+const AgainMs = 60;
+
+// run says false when the keyboard could not be given: it is tried again.
+export function whenRested(
+    run: () => boolean,
+    clock: RestClock = WindowClock,
+    keyboard: KeyClock = Keyboard
+): () => void {
     let cancel: () => void = null;
     const look = () => {
         const left = SettleMs - keyboard.quietFor(clock.now());
         if (left <= 0) {
-            run();
+            if (!run()) {
+                cancel = clock.after(AgainMs, look);
+            }
             return;
         }
         cancel = clock.after(left, look);
     };
-    look();
+    cancel = clock.after(0, look);
     return () => cancel?.();
 }

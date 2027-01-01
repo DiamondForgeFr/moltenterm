@@ -23,6 +23,9 @@ const MenuForgetMs = 3000;
 const ReadEveryMs = 120;
 const ReadOpenMs = 16;
 
+// A second Escape within this time is a double press for the same screen: at the agent's prompt it would do something else.
+const EscapeAgainMs = 1000;
+
 const EscapeKey = "\x1b";
 
 // none: the terminal cannot be read. reads: it is, and the field stands. open: its screen takes the field's place.
@@ -49,7 +52,7 @@ export type LiveHost = {
     facts: Atom<LiveFacts>;
     // The gate holds a request or a question of the agent, which has its card.
     asked: Atom<boolean>;
-    // A command sent from the field opens a menu.
+    // A command left the field: the screen that takes the prompt's place is the one it opened.
     menu: Atom<boolean>;
     forgetMenu: () => void;
     profile: (agent: string) => AgentScreenProfile;
@@ -65,6 +68,7 @@ export class LiveScreenModel {
     private stops: (() => void)[] = null;
     private offTerm: () => void = null;
     private pending: { target: Target; at: number } = null;
+    private escapedAt = Number.NEGATIVE_INFINITY;
     private cancelPending: () => void = null;
     private cancelRead: () => void = null;
     private cancelForget: () => void = null;
@@ -192,8 +196,11 @@ export class LiveScreenModel {
             this.show(open ? this.opened(screen, facts, this.view().since) : reads);
             return;
         }
-        if (this.pending?.target !== target) {
-            this.settle({ target, at: this.host.now() + (first && screen.kind === "asks" ? 0 : after) });
+        // What says that the screen waits may come after it (a menu drawn in two parts, the word of wavesrv): it then opens
+        // sooner than first meant, never later.
+        const at = this.host.now() + (first && screen.kind === "asks" ? 0 : after);
+        if (this.pending?.target !== target || at < this.pending.at) {
+            this.settle({ target, at });
         }
         if (this.host.now() < this.pending.at) {
             this.show(open ? this.opened(screen, facts, this.view().since) : reads);
@@ -256,11 +263,33 @@ export class LiveScreenModel {
         }
     }
 
-    // The developer closes the menu: the Escape they would press, for the screen that stands there now.
-    closeFromScreen() {
-        this.check();
-        if (this.view().closes) {
-            globalStore.get(this.host.term).terminal.input(EscapeKey, true);
+    // The screen that stands in the terminal while the field still shows, when it is sure to take the field's place: one that
+    // asks, or whatever a command of the field opened. Null for none.
+    private coming(): AgentScreen {
+        if (this.stops == null || this.view().state !== "reads" || globalStore.get(this.host.asked)) {
+            return null;
         }
+        const screen = this.read();
+        const comes = screen?.kind === "asks" || (screen?.kind === "other" && globalStore.get(this.host.menu));
+        return comes ? screen : null;
+    }
+
+    // Nothing leaves the field meanwhile: its keys would answer that screen.
+    holdsField(): boolean {
+        return this.coming() != null;
+    }
+
+    // The developer closes the menu, by the close control or their own Escape: the key goes to the screen that stands there now,
+    // and only where the close control is offered. Says whether it was pressed.
+    closeFromScreen(): boolean {
+        this.check();
+        const coming = this.coming();
+        const closes = coming != null ? this.mayClose(coming, globalStore.get(this.host.facts)) : this.view().closes;
+        if (!closes || this.host.now() - this.escapedAt < EscapeAgainMs) {
+            return false;
+        }
+        this.escapedAt = this.host.now();
+        globalStore.get(this.host.term).terminal.input(EscapeKey, true);
+        return true;
     }
 }
