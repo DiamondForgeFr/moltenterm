@@ -261,7 +261,7 @@ export class AttachModel {
         });
         this.imagesAtom = atom((get) => {
             const held = get(this.heldAtom);
-            return marksOf(get(host.draftAtom))
+            return [...new Set(marksOf(get(host.draftAtom)))]
                 .map((mark) => held.find((image) => image.mark === mark))
                 .filter((image) => image != null);
         });
@@ -304,6 +304,13 @@ export class AttachModel {
 
     images(): DraftImage[] {
         return this.read(this.imagesAtom);
+    }
+
+    // The id of the image of each mark of a text: one that the prompt names twice is there twice.
+    idsIn(text: string): string[] {
+        return marksOf(text)
+            .map((mark) => this.imageOf(mark)?.id)
+            .filter((id) => id != null);
     }
 
     // The image a mark stands for, null for none.
@@ -392,10 +399,17 @@ export class AttachModel {
         return mentionWords(this.mentions().find((mention) => mention.mark === mark)?.agent);
     }
 
-    // A text as the field may show it: with the marks of the images it knows, once each, and of the agents it named.
+    // A text as the field may show it: with the marks of the images it knows, once each, and of the agents it named. An image that
+    // only the agent's prompt holds is named there as often as the writer pasted its mark.
     known(text: string): string {
-        const held = new Set([...this.read(this.heldAtom), ...this.read(this.namedAtom)].map((one) => one.mark));
-        return keepMarks(text, (mark) => held.has(mark));
+        const images = this.read(this.heldAtom);
+        const held = new Set([...images, ...this.read(this.namedAtom)].map((one) => one.mark));
+        const often = new Set(images.filter((one) => one.id !== "" && !isKeptKey(one.id)).map((one) => one.mark));
+        return keepMarks(
+            text,
+            (mark) => held.has(mark),
+            (mark) => often.has(mark)
+        );
     }
 
     // Writes in the draft, by the field when it is on the screen. late: the answer to a gesture that is over, which never takes

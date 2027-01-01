@@ -222,7 +222,7 @@ func mergeDrafts(base draftText, first draftText, second draftText) draftText {
 		out = append(out, mergeRegion(b, r)...)
 		at = r.until
 	}
-	return textOf(spaced(once(append(out, b[at:]...))))
+	return textOf(spaced(asOften(append(out, b[at:]...), first, second)))
 }
 
 // spaced: a word never follows a word in a text, nor a blank a blank. Where a merge puts two side by side, the words stay two

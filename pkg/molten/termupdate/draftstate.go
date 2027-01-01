@@ -116,6 +116,7 @@ func (s *draftState) read(raw string, shell bool, quiet bool, paths []string) dr
 			}
 		}
 		slices.Sort(numbers)
+		numbers = slices.Compact(numbers)
 		for i := 0; i < min(len(numbers), len(unseen)); i++ {
 			unseen[i].N = numbers[i]
 			known = append(known, unseen[i])
@@ -359,7 +360,7 @@ func (s *draftState) wanted(text draftText) (want draftText, missing []DraftImag
 		return true
 	})
 	want.Text = heldBack(want.Text)
-	return want, missing
+	return want, eachOnce(missing)
 }
 
 // lessDraft takes gone, which left, out of d, and the line breaks that parted the two.
@@ -390,6 +391,7 @@ func joinDrafts(first draftText, second draftText) draftText {
 // Two texts that share less than half of the shorter one's words are not versions of one another, and share only their images.
 func commonDraft(a draftText, b draftText) draftText {
 	common, _ := splitText(a, b)
+	common = textOf(asOften(tokensOf(common), b))
 	words := func(d draftText) int { return wordsIn(tokensOf(d)) - len(d.Images) }
 	if 2*words(common) >= min(words(a), words(b)) {
 		return common

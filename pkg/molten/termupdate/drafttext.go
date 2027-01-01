@@ -54,10 +54,10 @@ type draftText struct {
 	Images []DraftImage `json:"images,omitempty"`
 }
 
-// makeDraftText makes Text and Images agree, whatever a window or a file said: a mark with no image goes, and so does an
-// image with no mark, or one that is there already.
+// makeDraftText makes Text and Images agree, whatever a window or a file said: a mark with no image goes, and so does an image
+// with no mark. A text may name an image more than once, as a person may in the prompt.
 func makeDraftText(text string, images []DraftImage) draftText {
-	return textOf(once(tokensOf(draftText{Text: strings.ToValidUTF8(text, ""), Images: slices.Clone(images)})))
+	return textOf(tokensOf(draftText{Text: strings.ToValidUTF8(text, ""), Images: slices.Clone(images)}))
 }
 
 func (d draftText) empty() bool {
@@ -231,15 +231,31 @@ func textOf(tokens []draftToken) draftText {
 	return rtn
 }
 
-// once keeps the first of each image.
-func once(tokens []draftToken) []draftToken {
-	seen := map[string]bool{}
+// asOften keeps the first marks of each image, as many as the one of texts that names it most has.
+func asOften(tokens []draftToken, texts ...draftText) []draftToken {
+	left := map[string]int{}
+	for _, text := range texts {
+		often := map[string]int{}
+		for _, image := range text.Images {
+			often[image.key()]++
+			left[image.key()] = max(left[image.key()], often[image.key()])
+		}
+	}
 	return slices.DeleteFunc(tokens, func(t draftToken) bool {
 		if t.image == nil {
 			return false
 		}
-		again := seen[t.image.key()]
-		seen[t.image.key()] = true
-		return again
+		left[t.image.key()]--
+		return left[t.image.key()] < 0
 	})
+}
+
+// eachOnce is the images of a text that names one of them more than once.
+func eachOnce(images []DraftImage) (rtn []DraftImage) {
+	for _, image := range images {
+		if !slices.ContainsFunc(rtn, func(i DraftImage) bool { return sameImage(i, image) }) {
+			rtn = append(rtn, image)
+		}
+	}
+	return rtn
 }

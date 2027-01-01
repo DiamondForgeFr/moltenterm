@@ -233,6 +233,21 @@ func (u *Updater) comparesSent(blockId string, written string, at int64) {
 	u.logLine(differsLine(written, recorded))
 }
 
+// numbersOf gives the number of each of ids, which may name an image more than once: numbers has one for each image.
+func numbersOf(ids []string, numbers []int) (rtn []int) {
+	var seen []string
+	for _, id := range ids {
+		at := slices.Index(seen, id)
+		if at < 0 {
+			at, seen = len(seen), append(seen, id)
+		}
+		if at < len(numbers) {
+			rtn = append(rtn, numbers[at])
+		}
+	}
+	return rtn
+}
+
 func differsLine(written string, recorded []companion.SentMessage) string {
 	marks := func(text string) int { return len(promptImage.FindAllString(text, -1)) }
 	text := recorded[0].Text

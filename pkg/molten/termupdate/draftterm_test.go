@@ -282,18 +282,9 @@ func (f *draftTerm) holds() string {
 	return text
 }
 
-var shownImage = regexp.MustCompile(`\{[^}]*\} ?`)
-
-// sends: the prompt leaves, and a turn starts. MoltenTerm pastes the images of a message before its text, and names them at their
-// place: each is counted once, there.
+// sends: the prompt leaves, and a turn starts.
 func (f *draftTerm) sends() {
-	message := strings.TrimSpace(f.holds())
-	for _, image := range shownImage.FindAllString(message, -1) {
-		if strings.Count(message, strings.TrimSpace(image)) > 1 {
-			message = strings.Replace(message, image, "", 1)
-		}
-	}
-	f.sent = append(f.sent, message)
+	f.sent = append(f.sent, strings.TrimSpace(f.holds()))
 	text := strings.TrimSpace(f.prompt)
 	if f.records != nil {
 		text = f.records(text)
@@ -454,7 +445,16 @@ func (w *draftWindow) syncs(shows string) DraftView {
 
 func (w *draftWindow) takes(view DraftView) {
 	w.heard, w.waits = w.seq, false
-	w.field = makeDraftText(view.Text, namedImages(view.Images))
+	// The field shows once an image that MoltenTerm has a copy of, and one of the prompt as often as the prompt names it.
+	seen := map[string]bool{}
+	w.field = textOf(slices.DeleteFunc(tokensOf(makeDraftText(view.Text, namedImages(view.Images))), func(t draftToken) bool {
+		if t.image == nil || t.image.Id == "" {
+			return false
+		}
+		again := seen[t.image.Id]
+		seen[t.image.Id] = true
+		return again
+	}))
 	w.agreed = w.field
 }
 

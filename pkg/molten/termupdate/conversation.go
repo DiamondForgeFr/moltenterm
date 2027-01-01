@@ -260,7 +260,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	if res.Result != InputSent {
 		u.logLine(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
 	} else if res.Submitted && res.Kind == KindMessage && u.env.SentMessages != nil {
-		written := nameImages(cleanMessage(req.Text), res.ImageNumbers)
+		written := nameImages(cleanMessage(req.Text), numbersOf(req.Images, res.ImageNumbers))
 		u.background("comparesSent", func() { u.comparesSent(req.BlockId, written, res.SentAt) })
 	}
 	return res
@@ -590,6 +590,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	// never submitted into the shell mode (#3094): makePromptEntry gives the keys that leave it, or refuses. A clear sent
 	// them already, so they go only on a prompt that was known empty.
 	trace.step = stepShell
+	placed := laidText(text, lead)
 	if len(paths) > 0 {
 		// The text follows the images' placeholders, a space apart.
 		text = " " + text
@@ -625,6 +626,11 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			return imagesLeft(*r)
 		}
 		inPrompt, numbers = true, drawn
+		if reads && drafted && lead < len(message.Images) {
+			// An image among the words: typed after the images, the text would name it a second time. The prompt is rewritten as the
+			// message reads, each image once at its place.
+			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: placed, kind: kind, gate: gate, wrap: base, trace: trace})
+		}
 	}
 	// What the images left in the prompt, with a refusal of the text or of Enter after them, is not followed to its end by the
 	// watch either: the next message needs the writer's gesture, as after a refusal inside typeImages. textTyped: the text is in

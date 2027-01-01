@@ -174,7 +174,7 @@ func TestChangesOfVeryDifferentTexts(t *testing.T) {
 func TestPromptText(t *testing.T) {
 	known := []DraftImage{{Id: "a", N: 2}}
 	got := fromPrompt("see [Image #2] and [Image #5], [Image #2] [Pasted text #1] /tmp/x.png", false, known, []string{"/tmp/x.png"})
-	if shown(got) != "see {a} and {#5},  [Pasted text #1] " {
+	if shown(got) != "see {a} and {#5}, {a} [Pasted text #1] " {
 		t.Fatalf("read %q", shown(got))
 	}
 	held := []DraftImage{{Id: "a", N: 2}, {N: 5}}
@@ -198,7 +198,7 @@ func TestDraftTextAgreesWithItsImages(t *testing.T) {
 	}{
 		{"x " + imageMark + " y", nil, "x  y"},
 		{"x", []DraftImage{a}, "x"},
-		{imageMark + imageMark, []DraftImage{a, a}, "{a}"},
+		{imageMark + imageMark, []DraftImage{a, a}, "{a}{a}"},
 		{imageMark + " " + imageMark, []DraftImage{a, b}, "{a} {b}"},
 	} {
 		got := makeDraftText(c.text, c.images)
