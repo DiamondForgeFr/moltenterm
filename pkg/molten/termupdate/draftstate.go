@@ -403,12 +403,35 @@ func lessDraft(d draftText, gone draftText) draftText {
 	if gone.empty() {
 		return d
 	}
-	_, rest := splitText(d, gone)
+	rest, ok := cutWhole(d, gone)
+	if !ok {
+		_, rest = splitText(d, gone)
+	}
 	if rest.empty() {
 		return draftText{}
 	}
 	rest.Text = strings.Trim(rest.Text, "\n")
 	return rest
+}
+
+// cutWhole takes gone out of d where d holds it in one piece: a word that both texts have is then taken from the right one.
+func cutWhole(d draftText, gone draftText) (rest draftText, ok bool) {
+	all, piece := tokensOf(d), tokensOf(gone)
+	for len(piece) > 0 && piece[0].blank() {
+		piece = piece[1:]
+	}
+	for len(piece) > 0 && piece[len(piece)-1].blank() {
+		piece = piece[:len(piece)-1]
+	}
+	for at := len(all) - len(piece); len(piece) > 0 && at >= 0; at-- {
+		if !slices.EqualFunc(all[at:at+len(piece)], piece, draftToken.same) {
+			continue
+		}
+		rest = textOf(spaced(slices.Concat(all[:at], all[at+len(piece):])))
+		// An image leaves every place it stands in.
+		return rest, !slices.ContainsFunc(gone.Images, rest.holds)
+	}
+	return draftText{}, false
 }
 
 // joinDrafts puts second under first, whatever they share.

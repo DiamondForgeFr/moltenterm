@@ -13,6 +13,7 @@ import { emptyConversation } from "../conversation-model";
 import type { Look } from "../look-model";
 import { Everyone } from "./composer-agents-fixture";
 import { AttachDeps, FieldEditor, NoAttach } from "./composer-attach";
+import { openField } from "./composer-field-fixture";
 import { ImageSlot, marksOf, spelledParts, textToSend, withoutMarks } from "./composer-marks";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoGate } from "./composer-model";
 import type { ConversationSendRequest, ConversationSendResult } from "./composer-types";
@@ -28,6 +29,9 @@ import {
     SharedView,
     TellAfterMs,
 } from "./shared-draft";
+
+vi.mock("react", async (original) => (await import("../../component-fixture")).withHooks(await original<object>()));
+vi.mock("jotai", async (original) => (await import("../../component-fixture")).withAtoms(await original<object>()));
 
 const Facts: ComposerFacts = { agent: "claude", name: "Zoé", working: false, waiting: false, run: "claude|1|1" };
 
@@ -47,6 +51,7 @@ class Desk {
     draft: SharedText = { text: "" };
     rev = 100;
     behind: DraftBehind = "";
+    differs = 0;
     shows: Look[] = [];
     asks: SharedEdit[] = [];
     sent: string[] = [];
@@ -78,7 +83,7 @@ class Desk {
     }
 
     view(): SharedView {
-        return { ...this.draft, rev: this.rev, behind: this.behind };
+        return { ...this.draft, rev: this.rev, behind: this.behind, differs: this.differs };
     }
 
     edit(e: SharedEdit) {
@@ -149,7 +154,7 @@ class Desk {
             }
             this.sent.push(req.text);
             this.change(merged(message, this.draft, { text: "" }));
-            return { result: "sent", message: "Sent.", submitted: true, sentat: 1, brought };
+            return { result: "sent", message: "Sent.", submitted: true, sentat: this.sent.length, brought };
         });
 }
 
@@ -720,14 +725,106 @@ describe("what does not follow", () => {
     });
 });
 
+describe("a message the agent did not receive as it was written", () => {
+    const Kept = { id: "a".repeat(32), mime: "image/png" };
+    async function differs(draft: SharedText = { text: "do it well" }) {
+        const desk = new Desk();
+        desk.draft = draft;
+        const dropped: string[] = [];
+        const w = openWindow(desk, new Clock(), { drop: async (ids) => void dropped.push(...ids) });
+        await flush();
+        w.model.sendFromField();
+        await flush();
+        expect(w.notice()).toBeNull();
+        desk.differs = 1;
+        desk.tell();
+        await flush();
+        return { desk, w, dropped };
+    }
+
+    it("is said once, in the window it left from, in plain words, and nothing is sent by itself", async () => {
+        const { desk, w } = await differs();
+        const other = openWindow(desk);
+        await flush();
+        expect(other.notice()).toBeNull();
+        expect(w.notice()).toMatchObject({
+            reason: "differs",
+            localKey: "conversation.composer.sentDiffers",
+            localVars: { name: "Zoé" },
+            offer: "again",
+        });
+        expect(w.pending()).toEqual([]);
+        w.model.edit("the next one");
+        await w.tells();
+        expect(w.notice()).toMatchObject({ reason: "differs" });
+        w.model.dismissNotice();
+        desk.tell();
+        await flush();
+        expect(w.notice()).toBeNull();
+        w.model.sendAgainFromField();
+        await flush();
+        expect(desk.sent).toEqual(["do it well"]);
+    });
+
+    it("is sent again when the writer says so, once, and what is in the field stays there", async () => {
+        const { desk, w } = await differs();
+        w.model.edit("the next one");
+        w.model.sendAgainFromField();
+        w.model.sendAgainFromField();
+        expect(w.shows()).toBe("the next one");
+        await flush();
+        await w.tells();
+        expect(desk.sent).toEqual(["do it well", "do it well"]);
+        expect(w.shows()).toBe("the next one");
+        expect(desk.draft.text).toBe("the next one");
+        expect(w.notice()).toBeNull();
+        expect(w.pending()).toMatchObject([{ text: "do it well", phase: "waiting", sentAt: 2 }]);
+        desk.differs = 2;
+        desk.tell();
+        await flush();
+        expect(w.notice()).toMatchObject({ reason: "differs", offer: "again" });
+    });
+
+    it("comes back in the field when the second send is refused", async () => {
+        const { desk, w } = await differs();
+        desk.refuses = "typing";
+        w.model.edit("next");
+        w.model.sendAgainFromField();
+        await flush();
+        await w.tells();
+        expect(w.notice()).toMatchObject({ reason: "typing" });
+        expect(wordsIn(w.shows()).sort()).toEqual(["do", "it", "next", "well"]);
+        expect(desk.sent).toHaveLength(1);
+    });
+
+    it("keeps its images until it is sent again or the line is closed", async () => {
+        const text = `see ${ImageSlot} there`;
+        const one = await differs({ text, images: [Kept] });
+        expect(one.dropped).toEqual([]);
+        one.w.model.sendAgainFromField();
+        await flush();
+        expect(one.w.requests.map((r) => r.images)).toEqual([[Kept.id], [Kept.id]]);
+        expect(one.w.requests[1].draft.now).toMatchObject({ text, images: [{ id: Kept.id }] });
+        expect(one.dropped).toEqual([]);
+        const two = await differs({ text, images: [Kept] });
+        two.w.model.dismissNotice();
+        expect(two.dropped).toEqual([Kept.id]);
+    });
+
+    it("is not offered again when an image of it was only in the prompt", async () => {
+        const { w } = await differs({ text: `see ${ImageSlot}`, images: [{ n: 7 }] });
+        expect(w.notice()).toMatchObject({ localKey: "conversation.composer.sentDiffersImage", offer: "" });
+    });
+});
+
 describe("the caret of a field whose draft changed elsewhere", () => {
-    function withEditor(text: string, caret: number) {
+    function withEditor(text: string, caret: number, keyboard = true) {
         const desk = new Desk();
         desk.draft = { text };
         const w = openWindow(desk);
         const editor: FieldEditor = {
             selection: () => ({ start: caret, end: caret }),
-            holdsKeyboard: () => true,
+            holdsKeyboard: () => keyboard,
             splice: (from, to, put) => {
                 const held = w.model.text();
                 w.model.edit(held.slice(0, from) + put + held.slice(to));
@@ -746,10 +843,62 @@ describe("the caret of a field whose draft changed elsewhere", () => {
         const { desk, w, hold } = withEditor(text, caret);
         await flush();
         hold();
+        w.model.edit(text);
         desk.change({ text: next });
         await flush();
         expect(w.shows()).toBe(next);
         expect(globalStore.get(w.model.attach.caretAtom)).toEqual({ pos: want, text: next });
+    });
+
+    it.each([
+        ["the keyboard is there already", true, { pos: 15, text: "here Name there" }],
+        ["it is elsewhere, and stays there", false, { pos: 15, text: "here Name there", quiet: true }],
+    ])("goes after the terminal's words when the conversation is shown again: %s", async (_what, keyboard, want) => {
+        for (const caret of [0, 4]) {
+            const { desk, w, hold } = withEditor("here", caret, keyboard);
+            await flush();
+            hold();
+            w.model.edit("here");
+            w.model.follows("conversation");
+            desk.change({ text: "here Name there" });
+            await flush();
+            expect(globalStore.get(w.model.attach.caretAtom)).toEqual(want);
+        }
+    });
+
+    it("is in the real field where the writer left it, and after the words that came while the terminal was shown", async () => {
+        const listens = { addEventListener: () => {}, removeEventListener: () => {} };
+        vi.stubGlobal("document", {
+            visibilityState: "visible",
+            documentElement: null,
+            hasFocus: () => true,
+            ...listens,
+        });
+        const desk = new Desk();
+        desk.draft = { text: "only text" };
+        const w = openWindow(desk);
+        await flush();
+        const first = openField(w.model);
+        first.caretAt(4);
+        first.close();
+        const again = openField(w.model);
+        expect(again.el.selectionStart).toBe(4);
+        again.close();
+        desk.change({ text: "only text, more" });
+        await flush();
+        const last = openField(w.model);
+        expect(last.el.selectionStart).toBe(15);
+        last.type("!");
+        expect(last.el.value).toBe("only text, more!");
+        last.close();
+    });
+
+    it("is where the writer left it in the same text, and after another one", () => {
+        const { w } = withEditor("", 0);
+        expect(w.model.attach.caretOnShow("only text")).toBe(9);
+        w.model.attach.leavesCaret("only text", 4);
+        expect(w.model.attach.caretOnShow("only text")).toBe(4);
+        expect(w.model.attach.caretOnShow("only text, more")).toBe(15);
     });
 });
 

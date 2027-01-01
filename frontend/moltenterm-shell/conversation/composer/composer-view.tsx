@@ -23,8 +23,8 @@ import { holdsQueued, waitAnswered, waitingQuestions, type ConversationState } f
 import { ImageMark } from "../image-mark";
 import { AgentMark } from "./agent-mark";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
-import { visibleOf, type Chosen } from "./composer-attach";
 import { AgentsButton } from "./composer-at-work";
+import { visibleOf, type Chosen } from "./composer-attach";
 import { ContextButton } from "./composer-chips";
 import { editorOf, FieldText, goneWords, imageName, MarkedText } from "./composer-field";
 import { useKeyClock } from "./composer-fresh";
@@ -207,6 +207,7 @@ function Notice({
     name,
     onClearAndSend,
     onSendAnyway,
+    onSendAgain,
     onStop,
     onGoToTerminal,
     onClose,
@@ -215,6 +216,7 @@ function Notice({
     name: string;
     onClearAndSend: () => void;
     onSendAnyway: () => void;
+    onSendAgain: () => void;
     onStop: () => void;
     onGoToTerminal: () => void;
     onClose: () => void;
@@ -258,6 +260,17 @@ function Notice({
                         data-testid="composer-anyway"
                     >
                         {t("conversation.composer.sendAnyway")}
+                    </MoltenButton>
+                ) : null}
+                {notice.offer === "again" ? (
+                    <MoltenButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={onSendAgain}
+                        data-testid="composer-again"
+                    >
+                        {t("conversation.composer.sendAgain")}
                     </MoltenButton>
                 ) : null}
                 {notice.offer === "interrupt" ? (
@@ -508,7 +521,10 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             field.current = el;
             handoff.current.fieldShown();
             const letGo = model.attach.holdEditor(editorOf(el));
+            const at = model.attach.caretOnShow(el.value);
+            el.setSelectionRange(at, at);
             return () => {
+                model.attach.leavesCaret(el.value, el.selectionEnd);
                 handoff.current.fieldLeft(el != null && el === el.ownerDocument.activeElement);
                 field.current = null;
                 letGo();
@@ -554,7 +570,9 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         if (caret == null || el == null || el.value !== caret.text) {
             return;
         }
-        el.focus();
+        if (!caret.quiet) {
+            el.focus();
+        }
         el.setSelectionRange(caret.pos, caret.pos);
         model.attach.clearCaret();
     }, [caret, draft, model]);
@@ -799,6 +817,10 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         model.sendFromFieldAnyway();
         field.current?.focus();
     };
+    const onSendAgainClick = () => {
+        model.sendAgainFromField();
+        field.current?.focus();
+    };
     const onGoToTerminalClick = () => model.goToTerminal();
     const onBackClick = () => model.leaveMenu();
     const onCloseNoticeClick = () => model.dismissNotice();
@@ -824,6 +846,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         name={name}
                         onClearAndSend={onClearAndSendClick}
                         onSendAnyway={onSendAnywayClick}
+                        onSendAgain={onSendAgainClick}
                         onStop={onStopClick}
                         onGoToTerminal={onGoToTerminalClick}
                         onClose={onCloseNoticeClick}

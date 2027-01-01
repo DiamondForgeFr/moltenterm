@@ -258,6 +258,25 @@ describe("the field that names an agent", () => {
         expect(words(bubble)).toContain("@Zoé");
     });
 
+    it("says that the agent was given other words, and offers to send the message again", async () => {
+        const model = composer(Everyone);
+        globalStore.set(model.noticeAtom, {
+            id: 1,
+            reason: "differs",
+            message: "",
+            localKey: "conversation.composer.sentDiffers",
+            localVars: { name: "Jules" },
+            offer: "again",
+            typed: false,
+            pasted: false,
+        });
+        expect(words(view(model))).toContain("Jules did not receive your last message as you wrote it");
+        expect(view(model)).toContain('data-testid="composer-again"');
+        await inFrench();
+        expect(words(view(model))).toContain("Jules n'a pas reçu votre dernier message tel que vous l'avez écrit");
+        expect(view(model)).toContain("Renvoyer");
+    });
+
     it("says why nothing was sent and offers to send it all the same, and no other refusal does", async () => {
         const other = person("Zoé", { blockid: "block-other", listed: false });
         const model = naming(crew(Zoe, other), "now");

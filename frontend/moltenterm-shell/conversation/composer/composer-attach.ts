@@ -158,7 +158,8 @@ export type PickerState = {
 export type Chosen = "" | "word" | AddEntry["add"];
 
 // Where the caret goes once the field shows the text a choice made.
-export type CaretRequest = { pos: number; text: string };
+// quiet: the keyboard stays where it is.
+export type CaretRequest = { pos: number; text: string; quiet?: boolean };
 
 // The field on the screen, which writes as typing does, so that its undo has every step.
 export type FieldEditor = {
@@ -231,6 +232,9 @@ export class AttachModel {
     viewerAtom = atom("") as PrimitiveAtom<string>;
     pickerAtom = atom(null as PickerState) as PrimitiveAtom<PickerState>;
     caretAtom = atom(null as CaretRequest) as PrimitiveAtom<CaretRequest>;
+    private caretLeft: { text: string; pos: number } = null;
+    private caretShown = 0;
+    private wrote = false;
     private editor: FieldEditor = null;
     private sequence = 0;
     // Copies are made one after the other, so that a refusal is said for the image it is about.
@@ -292,6 +296,28 @@ export class AttachModel {
                 this.composing = false;
             }
         };
+    }
+
+    // Where the caret goes in a field that comes on the screen: where the writer left it in the same text, or after the text.
+    caretOnShow(text: string): number {
+        this.caretShown = this.caretLeft?.text === text ? this.caretLeft.pos : text.length;
+        this.wrote = false;
+        return this.caretShown;
+    }
+
+    leavesCaret(text: string, pos: number) {
+        this.caretLeft = { text, pos };
+    }
+
+    // The writer changed the text: the caret is theirs from now on.
+    writes() {
+        this.wrote = true;
+    }
+
+    // The terminal shows something else: the words that come next may be the prompt's.
+    switched() {
+        this.caretShown = this.editor?.selection().end ?? 0;
+        this.wrote = false;
     }
 
     // An input method is at work in the field: what is written over it then would break the word.
@@ -381,12 +407,16 @@ export class AttachModel {
         );
     }
 
-    // The draft changed elsewhere: the field shows it, and the caret stays with the words it was in.
+    // The draft changed elsewhere: the field shows it, and the caret stays with the words it was in. A writer who did nothing in the
+    // field since it came on the screen goes on after the text.
     writeShared(from: number, to: number, text: string) {
-        const wasEmpty = this.draft() === "";
+        const before = this.draft();
+        const wasEmpty = before === "";
         const caret = this.editor?.holdsKeyboard() ? this.editor.selection().end : null;
         this.splice(from, to, text, true);
-        if (caret == null) {
+        if (caret == null || (!this.wrote && (caret === this.caretShown || caret === before.length))) {
+            const now = this.draft();
+            this.write(this.caretAtom, { pos: now.length, text: now, ...(caret == null ? { quiet: true } : {}) });
             return;
         }
         let pos = from + text.length;
