@@ -25,11 +25,16 @@ const (
 	InputReasonTyping     = "typing"
 	InputReasonEditorOpen = "editoropen"
 	InputReasonPromptBusy = "promptbusy"
+	// InputReasonPromptStuck: whatever MoltenTerm did, the prompt held something else. Only the person at the terminal can empty it.
+	InputReasonPromptStuck = "promptstuck"
 	// InputReasonPromptImage: the prompt holds an image the writer had not seen, which is in the draft now.
 	InputReasonPromptImage = "promptimage"
 	// InputReasonDraftChanged: some of the message left the draft before the window heard of it: sent from another window or from
 	// the terminal, or taken out there.
 	InputReasonDraftChanged = "draftchanged"
+
+	// takeRounds bounds how often a send reads the prompt and empties it, when something comes there each time.
+	takeRounds = 4
 )
 
 // messageOf is the message as the draft holds it: what the field held, whole. No edit: the message comes from no draft.
@@ -68,7 +73,10 @@ func splitImages(ids []string) (copies []string, held []string) {
 func (u *Updater) takePrompt(ctx context.Context, blockId string, st shellState, message draftText, lays bool) (brought bool, rtn *AgentInputResult) {
 	name := st.adapter.Name()
 	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgentOf(st.agent)) })
-	for range layRounds {
+	for range takeRounds {
+		if ctx.Err() != nil {
+			return brought, promptRefusal(name, PromptAnswer{Result: PromptNotNow, Reason: PromptReasonNoAnswer})
+		}
 		was := u.drafts.state(blockId)
 		if answer := u.lookAtPrompt(ctx, blockId, st, true, typingWait); answer.Result != PromptText {
 			return brought, promptRefusal(name, answer)
@@ -77,11 +85,9 @@ func (u *Updater) takePrompt(ctx context.Context, blockId string, st shellState,
 		brought = brought || !s.Draft.same(was.Draft)
 		unseen := func(i DraftImage) bool { return i.inPromptOnly() && s.Draft.holds(i) && !message.holds(i) }
 		if slices.ContainsFunc(s.Prompt.Images, unseen) {
-			r := refused(InputReasonPromptImage, uimsg.Make("termupdate.conversation.promptimage", "agent", name),
-				fmt.Sprintf("An image pasted in %s's terminal is now in your message: look at it, then send again. Nothing was typed.", name))
-			return brought, &r
+			return brought, promptRefusal(name, PromptAnswer{Result: PromptRefused, Reason: handReasonOnlyThere})
 		}
-		if lays || inPrompt(s.Prompt, s.Prompt.Images, u.inputState(blockId).Shell) == "" {
+		if lays || s.Raw == "" {
 			return brought, nil
 		}
 		answer := u.rewritePrompt(ctx, blockId, st, draftText{}, typingWait)
@@ -98,8 +104,16 @@ func (u *Updater) takePrompt(ctx context.Context, blockId string, st shellState,
 // promptRefusal says why the prompt could not be taken.
 func promptRefusal(name string, answer PromptAnswer) *AgentInputResult {
 	r := refused(InputReasonPromptBusy, uimsg.Make("termupdate.conversation.promptbusy", "agent", name),
-		fmt.Sprintf("%s did not answer in its terminal just now: send again in a moment. Nothing was typed.", name))
+		fmt.Sprintf("%s did not answer in its terminal just now: send again in a moment, or look there. Nothing was typed.", name))
+	r.Offer = OfferGoto
 	switch {
+	case answer.Reason == handReasonRounds:
+		r = refused(InputReasonPromptStuck, uimsg.Make("termupdate.conversation.promptstuck", "agent", name),
+			fmt.Sprintf("MoltenTerm cannot empty the prompt of %s's terminal: empty it there, then send again. Nothing was sent.", name))
+		r.Offer = OfferGoto
+	case answer.Reason == handReasonOnlyThere:
+		r = refused(InputReasonPromptImage, uimsg.Make("termupdate.conversation.promptimage", "agent", name),
+			fmt.Sprintf("An image pasted in %s's terminal is now in your message: look at it, then send again. Nothing was typed.", name))
 	case answer.Reason == PromptReasonTyping || answer.Reason == PromptReasonChanged:
 		r = refused(InputReasonTyping, uimsg.Make("termupdate.conversation.typing", "agent", name),
 			fmt.Sprintf("Someone is typing in %s's terminal: send again in a moment. Nothing was typed.", name))

@@ -31,6 +31,11 @@ type draftState struct {
 	// developer took it out.
 	Prompt   draftText `json:"prompt"`
 	LookedAt int64     `json:"lookedat,omitempty"`
+	// Raw: the same to the letter, as the agent's editor gave it or was given it. Only that text says for sure that the prompt did
+	// not change: Prompt has an image once where the prompt names it twice. Litter: it holds the path of an image that MoltenTerm
+	// pasted and the agent did not take.
+	Raw    string `json:"raw,omitempty"`
+	Litter bool   `json:"litter,omitempty"`
 	// Next: what MoltenTerm was putting in the prompt when it lost sight of it. Emptied: a person emptied the prompt meanwhile.
 	Next    *draftText `json:"next,omitempty"`
 	Emptied bool       `json:"emptied,omitempty"`
@@ -63,7 +68,7 @@ func (s *draftState) agentIs(agent draftAgent) {
 		return
 	}
 	s.Agent = agent
-	s.promptHolds(draftText{}, 0)
+	s.promptHolds(draftText{}, "", 0)
 	s.promptImagesAre(nil)
 }
 
@@ -108,9 +113,9 @@ func (s *draftState) read(raw string, shell bool, quiet bool, paths []string) dr
 	return fromPrompt(raw, shell, known, paths)
 }
 
-// promptIs: the prompt holds now. typed: a person typed in the terminal since LookedAt; without it, what is missing there was
-// taken out by nobody. promptFirst: the prompt is the side being left, whose words come first.
-func (s *draftState) promptIs(now draftText, typed bool, promptFirst bool, at int64) {
+// promptIs: the prompt holds now, raw to the letter. typed: a person typed in the terminal since LookedAt; without it, what is
+// missing there was taken out by nobody. promptFirst: the prompt is the side being left, whose words come first.
+func (s *draftState) promptIs(now draftText, raw string, typed bool, promptFirst bool, at int64) {
 	base := s.Prompt
 	goesOn := !s.Prompt.empty() && now.goesOn(s.Prompt)
 	switch {
@@ -135,7 +140,7 @@ func (s *draftState) promptIs(now draftText, typed bool, promptFirst bool, at in
 		s.Draft = mergeDrafts(base, s.Draft, now)
 	}
 	s.promptImagesAre(now.Images)
-	s.promptHolds(now, at)
+	s.promptHolds(now, raw, at)
 }
 
 // startOf is now less what somebody added to the text the prompt held before: the one it was to take, or the one it had, the one
@@ -167,15 +172,20 @@ func (s *draftState) startOf(now draftText) (rtn draftText) {
 	return rtn
 }
 
-// promptHolds: text is in the prompt, and Draft accounts for it already.
-func (s *draftState) promptHolds(text draftText, at int64) {
-	s.Prompt, s.LookedAt, s.Next, s.Emptied, s.Pasted = text, at, nil, false, nil
+// promptHolds: text is in the prompt, raw to the letter, and Draft accounts for it already.
+func (s *draftState) promptHolds(text draftText, raw string, at int64) {
+	s.Prompt, s.Raw, s.Litter, s.LookedAt, s.Next, s.Emptied, s.Pasted = text, raw, false, at, nil, false, nil
+}
+
+// promptGone: the prompt holds nothing any more, as far as a key tells.
+func (s *draftState) promptGone() {
+	s.Prompt, s.Raw, s.Litter = draftText{}, "", false
 }
 
 // written: the prompt took Next. The agent reads no key meanwhile: what a person pressed to empty the prompt came after it.
-func (s *draftState) written(text draftText, at int64) {
+func (s *draftState) written(text draftText, raw string, at int64) {
 	emptied := s.Emptied
-	s.promptHolds(text, at)
+	s.promptHolds(text, raw, at)
 	if emptied {
 		s.promptEmptied()
 	}
@@ -190,11 +200,12 @@ func (s *draftState) promptEmptied() {
 		// any more.
 		both, rest := splitText(*s.Next, s.Prompt)
 		s.Draft = lessDraft(s.Draft, both)
-		s.Next, s.Prompt, s.Pasted, s.Emptied = &rest, draftText{}, nil, true
+		s.Next, s.Pasted, s.Emptied = &rest, nil, true
+		s.promptGone()
 		return
 	}
 	s.Draft = lessDraft(s.Draft, s.Prompt)
-	s.Prompt = draftText{}
+	s.promptGone()
 }
 
 // promptCleared: MoltenTerm emptied the prompt, for something else than the draft. Nobody took its words out: they stay in Draft,
@@ -204,7 +215,8 @@ func (s *draftState) promptCleared() {
 		was := s.Prompt
 		s.Next = &was
 	}
-	s.Prompt, s.Pasted = draftText{}, nil
+	s.Pasted = nil
+	s.promptGone()
 }
 
 // edited: a window changed was, the text it showed, into text.
@@ -223,7 +235,7 @@ func (s *draftState) leaving(message draftText) *draftText {
 // left: the agent took the message, and its prompt with it.
 func (s *draftState) left(at int64) {
 	s.Out = nil
-	s.promptHolds(draftText{}, at)
+	s.promptHolds(draftText{}, "", at)
 }
 
 // cameBack: the message did not leave. touched: some of it may be in the prompt.

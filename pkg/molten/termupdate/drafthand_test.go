@@ -5,8 +5,10 @@ package termupdate
 
 import (
 	"bytes"
+	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -469,6 +471,122 @@ func TestDraftOfAPromptThatCannotBeRead(t *testing.T) {
 	}
 	if strings.Contains(typedKeys(f.inputTerm), keyEditor) {
 		t.Errorf("a key was pressed in the prompt of an agent without the helper")
+	}
+}
+
+func editorKeys(f *draftTerm) int { return strings.Count(typedKeys(f.inputTerm), keyEditor) }
+
+// Texts that the draft does not hold to the letter: the prompt is rewritten in one go all the same, and refuses no message.
+func TestDraftOfAPromptThatIsNotRebuilt(t *testing.T) {
+	pasted := func(text string) func(f *draftTerm) {
+		return func(f *draftTerm) { f.types(pasteStart + text + pasteEnd) }
+	}
+	for _, c := range []struct {
+		name  string
+		types func(f *draftTerm)
+		shows string
+		with  string
+	}{
+		{"an image named twice", func(f *draftTerm) { f.pastes("shot"); pasted(" and [Image #5]")(f) }, "{#5} and ", "{shot} and more"},
+		{"an object character", pasted("hello \uFFFC world"), "hello  world", "hello  worldmore"},
+		{"a control character", pasted("a\x01b"), "ab", "abmore"},
+		{"a mark that is no image's", pasted("see [Image #05] there"), "see [Image #05] there", "see [Image #05] theremore"},
+	} {
+		f := makeDraftTerm(t, "")
+		w := f.window("w1")
+		c.types(f)
+		f.quiet()
+		held := f.prompt
+		w.syncs(DraftToField)
+		f.settles()
+		if w.syncs(""); w.shows() != c.shows {
+			t.Errorf("%s: the field shows %q, want %q", c.name, w.shows(), c.shows)
+		}
+		pressed := editorKeys(f)
+		w.syncs(DraftToPrompt)
+		if !f.step(0) || f.prompt != held || editorKeys(f) != pressed {
+			t.Errorf("%s: with nothing to change, the prompt holds %q after %d keys", c.name, f.prompt, editorKeys(f)-pressed)
+		}
+		w.writes(w.shows() + "more").syncs(DraftToPrompt)
+		if !f.step(0) || f.holds() != c.with || editorKeys(f) != pressed+1 {
+			t.Errorf("%s: the prompt holds %q after %d keys, want %q", c.name, f.holds(), editorKeys(f)-pressed, c.with)
+		}
+		if res := w.sends(); res.Result != InputSent {
+			t.Errorf("%s: %+v", c.name, res)
+		}
+		expectDraft(t, f, c.name, "", "", c.with)
+
+		f = makeDraftTerm(t, "")
+		c.types(f)
+		f.quiet()
+		w = f.window("w1")
+		if res := w.writes("do it").sends(); res.Reason == InputReasonPromptImage {
+			w.writes("do it").sends()
+		}
+		if !slices.Equal(f.sent, []string{"do it"}) {
+			t.Errorf("%s: sent %q beside it", c.name, f.sent)
+		}
+	}
+}
+
+// A prompt that never settles, or cannot be read: the worker presses a few keys, says that the draft did not go, and presses no
+// more until something changes.
+func TestDraftWorkerStopsPressing(t *testing.T) {
+	changes := func(f *draftTerm) {
+		n := 0
+		f.stops = func() {
+			if f.open == 0 {
+				n++
+				f.prompt = fmt.Sprint("always something else ", n)
+			}
+		}
+	}
+	stops := func(f *draftTerm) { f.helperStops = agenteditor.CallCommand }
+	for _, c := range []struct {
+		name   string
+		shows  string
+		breaks func(f *draftTerm)
+		ends   func(f *draftTerm)
+		behind string
+	}{
+		{"a prompt that changes", DraftToPrompt, changes, func(f *draftTerm) { f.stops = nil; f.types(" x") }, DraftBehindUnsent},
+		{"a helper that stops", DraftToPrompt, stops, func(f *draftTerm) { f.helperStops = ""; f.works(); f.rests() }, DraftBehindUnsent},
+		{"a helper that stops before a look", DraftToField, stops, func(f *draftTerm) { f.helperStops = ""; f.types(" x") }, DraftBehindUnread},
+	} {
+		f := makeDraftTerm(t, "")
+		w := f.window("w1")
+		f.types("typed")
+		f.quiet()
+		c.breaks(f)
+		w.writes("written").syncs(c.shows)
+		tries := func() {
+			for range 20 {
+				if f.step(1) {
+					t.Errorf("%s: the draft arrived", c.name)
+				}
+				f.quiet()
+			}
+		}
+		tries()
+		pressed := editorKeys(f)
+		if pressed == 0 || pressed > handTries*layRounds {
+			t.Errorf("%s: %d keys", c.name, pressed)
+		}
+		if view := w.syncs(""); view.Behind != c.behind {
+			t.Errorf("%s: %q is behind, want %q", c.name, view.Behind, c.behind)
+		}
+		tries()
+		if more := editorKeys(f) - pressed; more != 0 {
+			t.Errorf("%s: %d more keys", c.name, more)
+		}
+		c.ends(f)
+		f.quiet()
+		if !f.settles() {
+			t.Errorf("%s: the draft does not arrive once it can", c.name)
+		}
+		if view := w.syncs(""); view.Behind != "" || !strings.Contains(w.shows(), "written") {
+			t.Errorf("%s: then the field shows %q (%s)", c.name, w.shows(), view.Behind)
+		}
 	}
 }
 
