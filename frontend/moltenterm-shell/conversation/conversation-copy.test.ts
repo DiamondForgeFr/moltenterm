@@ -32,6 +32,12 @@ describe("copying text", () => {
             "a<U+3164>b<U+115F><U+E0041><U+000D><U+001B><U+0085>c"
         );
         expect(copyText("a\tb\nc")).toEqual({ text: "a\tb\nc", hidden: 0 });
+        expect(copyText("a\u2028b\u2029c").text).toBe("a<U+2028>b<U+2029>c");
+    });
+
+    it("leaves the line ends of a Windows file, and marks a carriage return alone", () => {
+        expect(copyText("a\r\nb\r\n")).toEqual({ text: "a\r\nb\r\n", hidden: 0 });
+        expect(copyText("a\r\r\nb\r")).toEqual({ text: "a<U+000D>\r\nb<U+000D>", hidden: 2 });
     });
 
     it("keeps the joiner of an emoji sequence, which is part of the emoji", () => {

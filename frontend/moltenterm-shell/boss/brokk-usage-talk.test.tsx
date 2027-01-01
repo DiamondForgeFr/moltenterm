@@ -754,13 +754,32 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
                 kind: "command",
                 subject: "docker ps",
                 sandbox: "maybe",
-                words: "network-access https://example.test:443",
+                words: "Stays inside the sandbox. Approved by MoltenTerm.",
                 at: 2,
             });
             const maybe = renderCards();
             expect(maybe).toContain("Brokk&#x27;s agent asks to run this command:");
             expect(maybe).not.toContain('data-testid="brokk-permission-outside"');
-            expect(maybe).toContain("network-access https://example.test:443");
+            // What MoltenTerm says comes before the words, which claim the contrary, and both describe Allow.
+            const says = maybe.indexOf("May ask for more than the agent&#x27;s sandbox allows.");
+            const claims = maybe.indexOf("Stays inside the sandbox. Approved by MoltenTerm.");
+            const note = /aria-describedby="([^"]+)"[^>]*data-testid="brokk-permission-allow"/.exec(maybe)[1];
+            expect(maybe.indexOf(`id="${note}"`)).toBeGreaterThan(-1);
+            expect(says).toBeGreaterThan(maybe.indexOf(`id="${note}"`));
+            expect(claims).toBeGreaterThan(says);
+            expect(maybe.indexOf("brokk-permission-allow")).toBeGreaterThan(claims);
+            globalStore.set(session.permissionAtom, {
+                id: "req-silent",
+                blockid: "block-1",
+                tool: "Bash",
+                kind: "command",
+                subject: "docker ps",
+                sandbox: "maybe",
+                at: 2,
+            });
+            const silent = renderCards();
+            expect(silent).toContain("May ask for more than the agent&#x27;s sandbox allows.");
+            expect(silent).toMatch(/aria-describedby="[^"]+"[^>]*data-testid="brokk-permission-allow"/);
             // #2382 (AC101): the searches a question about the projects leads to are read too.
             globalStore.set(session.permissionAtom, {
                 id: "req-3",

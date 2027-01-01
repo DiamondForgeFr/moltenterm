@@ -26,6 +26,7 @@ import {
     permitKind,
     PermitRequest,
     requestText,
+    sandboxMaybeLine,
     sentence,
 } from "./companion-permit-model";
 import "./companion-permit.css";
@@ -156,11 +157,15 @@ export function QuestionHeldCard({
 
 // What the command's options change, under its text (#3205): flat rows, the sandbox in the warning tone, the others neutral.
 // Called as a function, like the button, so the card stays a tree a test reads.
-function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: string) {
-    const alwaysLine = facts.maybe && always;
-    if (!facts.outside && !facts.words && !alwaysLine && !facts.background && facts.unknown.length === 0) {
+function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: string, wordsId: string) {
+    if (!facts.outside && !facts.maybe && !facts.words && !facts.background && facts.unknown.length === 0) {
         return null;
     }
+    const alwaysLine = always ? (
+        <span className="mt-perm-always" data-testid="companion-permit-always">
+            {t("companion.permit.outsideAlways")}
+        </span>
+    ) : null;
     return (
         <div className="mt-perm-facts" data-testid="companion-permit-facts">
             {facts.outside ? (
@@ -173,17 +178,22 @@ function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: 
                     data-testid="companion-permit-outside"
                 >
                     {t("companion.permit.outside")}
-                    {always ? (
-                        <span className="mt-perm-always" data-testid="companion-permit-always">
-                            {t("companion.permit.outsideAlways")}
-                        </span>
-                    ) : null}
+                    {alwaysLine}
                 </Callout>
+            ) : null}
+            {facts.maybe ? (
+                <div className="mt-perm-fact" id={outsideId} data-testid="companion-permit-maybe">
+                    <ShieldQuestionMark aria-hidden />
+                    <span>
+                        {sandboxMaybeLine(t)}
+                        {alwaysLine}
+                    </span>
+                </div>
             ) : null}
             {facts.words ? (
                 <div
                     className="mt-perm-fact"
-                    id={facts.maybe ? outsideId : undefined}
+                    id={facts.maybe ? wordsId : undefined}
                     data-testid="companion-permit-words"
                 >
                     <Quote aria-hidden />
@@ -191,12 +201,6 @@ function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: 
                         {t("companion.permit.words")}
                         <code tabIndex={0}>{facts.words}</code>
                     </span>
-                </div>
-            ) : null}
-            {alwaysLine ? (
-                <div className="mt-perm-fact" data-testid="companion-permit-always">
-                    <ShieldQuestionMark aria-hidden />
-                    <span>{t("companion.permit.outsideAlways")}</span>
                 </div>
             ) : null}
             {facts.background ? (
@@ -266,11 +270,13 @@ export function PermitRequestCard({
     const held = request.state === "held";
     const facts = permitFacts(request);
     // What the sandbox rows say is part of what Allow is announced with.
-    const described = facts.outside || (facts.maybe && facts.words !== "");
+    const described = facts.outside || facts.maybe;
     const kind = permitKind(request.tool);
     // The two cards of one request may be on the page at once.
     const lineId = `mt-permit-${variant}-${request.id}-line`;
     const outsideId = `mt-permit-${variant}-${request.id}-outside`;
+    const wordsId = `mt-permit-${variant}-${request.id}-words`;
+    const noteIds = facts.maybe && facts.words ? `${outsideId} ${wordsId}` : outsideId;
     const copy = variant === "conversation" && !request.clipped && renderCopy != null ? renderCopy(text) : null;
     const code = text ? (
         <pre className="mt-cdash-perm-args mt-cdash-perm-text" tabIndex={0} data-testid="companion-permit-text">
@@ -296,7 +302,7 @@ export function PermitRequestCard({
             ) : (
                 code
             )}
-            {factRows(facts, t, held && request.automatic === true, outsideId)}
+            {factRows(facts, t, held && request.automatic === true, outsideId, wordsId)}
             <div className="mt-cdash-perm-meta" data-testid="companion-permit-meta">
                 {folder
                     ? t("companion.permit.meta", { tool: request.tool, folder })
@@ -320,7 +326,7 @@ export function PermitRequestCard({
                             variant="primary"
                             className="rounded-4 py-1"
                             data-testid="companion-permit-allow"
-                            aria-describedby={described ? `${lineId} ${outsideId}` : undefined}
+                            aria-describedby={described ? `${lineId} ${noteIds}` : undefined}
                             disabled={busy}
                             onClick={() => onAnswer("allow")}
                         >

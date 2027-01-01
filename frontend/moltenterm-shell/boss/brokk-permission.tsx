@@ -10,7 +10,9 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
+import { ShieldQuestionMark } from "lucide-react";
 import { useId, useState } from "react";
+import { sandboxMaybeLine } from "../companion/companion-permit-model";
 import { copyText } from "../conversation/conversation-copy";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
@@ -61,6 +63,8 @@ export function BrokkPermissionCard({
     const [sending, setSending] = useState(false);
     const noteId = useId();
     const outside = ask.sandbox === "outside";
+    const maybe = ask.sandbox === "maybe";
+    const noted = outside || maybe || Boolean(ask.words);
     const title =
         outside && ask.kind === "command"
             ? t("companion.permit.line.commandOutside", { name })
@@ -91,7 +95,7 @@ export function BrokkPermissionCard({
             >
                 {copyText(ask.subject).text}
             </code>
-            {outside || ask.words ? (
+            {noted ? (
                 <div id={noteId} className="flex flex-col gap-1.5">
                     {outside ? (
                         <Callout
@@ -103,6 +107,12 @@ export function BrokkPermissionCard({
                         >
                             {t("companion.permit.outside")}
                         </Callout>
+                    ) : null}
+                    {maybe ? (
+                        <div className="flex items-start gap-2 text-primary" data-testid="brokk-permission-maybe">
+                            <ShieldQuestionMark aria-hidden className="mt-px size-3.5 shrink-0 text-secondary" />
+                            <span className="min-w-0">{sandboxMaybeLine(t)}</span>
+                        </div>
                     ) : null}
                     {ask.words ? (
                         <div className="text-secondary" data-testid="brokk-permission-words">
@@ -125,7 +135,7 @@ export function BrokkPermissionCard({
                         variant={decision === "allow" ? "primary" : "secondary"}
                         size="sm"
                         disabled={sending}
-                        aria-describedby={decision === "allow" && (outside || ask.words) ? noteId : undefined}
+                        aria-describedby={decision === "allow" && noted ? noteId : undefined}
                         data-testid={`brokk-permission-${decision}`}
                         onClick={() => void answer(decision)}
                     >

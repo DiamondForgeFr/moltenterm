@@ -8,6 +8,7 @@
 // the types it shows the windows and what the permission block, the Permissions control and the autonomous chip read from
 // them. No React here, so the rules are tested without a window.
 
+import type { TFunction } from "../i18n/i18n";
 import type { ServerText } from "../i18n/server-text";
 import type { KeepAwakeApproval, KeepAwakeState } from "../keepawake-model";
 import { duration } from "../time-format";
@@ -394,4 +395,10 @@ export function answerable(request: PermitRequest, now: number): boolean {
 // A reason starts a sentence.
 export function sentence(text: string): string {
     return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+}
+
+// What MoltenTerm says of a request it only suspects (sandbox "maybe"), before the agent's own words, which may claim the
+// contrary: the reason the keeper logs for it, on both cards.
+export function sandboxMaybeLine(t: TFunction): string {
+    return `${sentence(t("server.keepawake.deny.sandboxmaybe"))}.`;
 }

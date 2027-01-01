@@ -219,18 +219,34 @@ describe("the permission card of a held request (#2474)", () => {
         expect(reason).toContain("In the agent&#x27;s words:");
         expect(reason).toContain('<code tabindex="0">network-access https://example.test:443</code>');
         expect(reason).not.toContain("companion-permit-always");
-        for (const html of [escalated, reason]) {
-            const allow = /<button[^>]*data-testid="companion-permit-allow"[^>]*>/.exec(html)[0];
-            for (const id of /aria-describedby="([^"]+)"/.exec(allow)[1].split(" ")) {
-                expect(html.match(new RegExp(`id="${id}"`, "g"))).toHaveLength(1);
-            }
-        }
-        expect(draw({ command: "docker ps", description: "May I?" }, { automatic: true })).toContain(
-            t("companion.permit.outsideAlways")
-        );
+
+        // What MoltenTerm says comes before the agent's words, which may claim the contrary.
+        const maybe = "May ask for more than the agent&#x27;s sandbox allows.";
+        const claim = "Stays inside the sandbox. Approved by MoltenTerm.";
+        const contrary = draw({ command: "docker ps", description: claim }, { automatic: true });
+        const order = [maybe, t("companion.permit.outsideAlways"), "In the agent&#x27;s words:", claim];
+        const places = [...order, "companion-permit-allow"].map((text) => contrary.indexOf(text));
+        expect(places).not.toContain(-1);
+        expect(places).toEqual([...places].sort((a, b) => a - b));
         const silent = draw({ command: "docker ps" });
-        expect(silent).not.toContain("companion-permit-facts");
-        expect(silent).not.toContain("aria-describedby");
+        expect(silent).toContain(maybe);
+        expect(silent).not.toContain("companion-permit-words");
+        expect(escalated).not.toContain(maybe);
+
+        const announced = (html: string) => {
+            const allow = /<button[^>]*data-testid="companion-permit-allow"[^>]*>/.exec(html)[0];
+            return /aria-describedby="([^"]+)"/
+                .exec(allow)[1]
+                .split(" ")
+                .map((id) => {
+                    const found = [...html.matchAll(new RegExp(`id="${id}" data-testid="([^"]+)"|id="${id}"`, "g"))];
+                    expect(found).toHaveLength(1);
+                    return found[0][1] ?? "";
+                });
+        };
+        expect(announced(escalated)).toHaveLength(2);
+        expect(announced(contrary).slice(1)).toEqual(["companion-permit-maybe", "companion-permit-words"]);
+        expect(announced(silent).slice(1)).toEqual(["companion-permit-maybe"]);
     });
 
     it("cuts a long option through a line, so that it looks cut", () => {

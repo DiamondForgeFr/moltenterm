@@ -313,10 +313,8 @@ by a coffee or by the autonomous mode, as far as Codex says so: a command it run
 every version), a network access, input for a terminal that runs outside the sandbox, and a request for more permissions.
 Codex does not say it of everything: a command without a reason that leaves the sandbox before 0.179.0, or that asks for
 additional permissions, a program a running command starts, and a patch retried outside the sandbox get the same answer
-as any other. MoltenTerm writes nothing in `~/.codex` and
-never passes `--dangerously-bypass-hook-trust`. Your own `-c hooks...`, your own
- `PermissionRequest` hooks in a `config.toml`,
-hooks turned off (`[features] hooks = false`) or managed hooks only leave it out. Codex's own app-level approvals
+as any other. MoltenTerm writes nothing in `~/.codex` and never passes `--dangerously-bypass-hook-trust`. Your own
+`-c hooks...`, your own `PermissionRequest` hooks in a `config.toml`, hooks turned off (`[features] hooks = false`) or managed hooks only leave it out. Codex's own app-level approvals
 (Computer Use per app, the Full Access selection) are not approval requests: they still wait for you.
 
 ## Kimi Code
