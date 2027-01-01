@@ -254,6 +254,7 @@
 }
 
 .mt-conv-md-table {
+    container-type: inline-size;
     max-width: 100%;
     margin: 0 0 10px;
     overflow-x: auto;
@@ -275,6 +276,12 @@
    is too wide scrolls. */
 .mt-conv-md-table:has(.df-link-mark) :is(th, td):not(:has(.mt-conv-md-link)) {
     overflow-wrap: break-word;
+}
+
+/* A cell grows with what it holds, so 100% of it bounds nothing: a mark is never wider than what shows of the table, less the
+   cell's own sides. */
+.mt-conv-md-table .df-link-mark {
+    max-width: calc(100cqw - 22px);
 }
 
 .mt-conv-md-table th {
