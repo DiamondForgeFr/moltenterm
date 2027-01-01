@@ -5,7 +5,7 @@
 
 import type { Terminal } from "@xterm/xterm";
 import { describe, expect, it } from "vitest";
-import { MostAfterMs, PromptProof, type PromptSeenAnswer, ProofAfterMs, QuickRounds } from "./live-proof";
+import { LongRounds, MostAfterMs, PromptProof, type PromptSeenAnswer, ProofAfterMs, ShortAfterMs } from "./live-proof";
 import { type LiveTerm, onceDrawn } from "./live-term";
 
 function make() {
@@ -139,8 +139,8 @@ describe("the prompt that is back", () => {
                     t.pass();
                 }
             }
-            expect(t.waited.slice(0, QuickRounds)).toEqual(Array(QuickRounds).fill(ProofAfterMs));
-            const pauses = t.waited.filter((ms) => ms !== ProofAfterMs);
+            expect(t.waited.slice(0, LongRounds)).toEqual(Array(LongRounds).fill(ProofAfterMs));
+            const pauses = t.waited.filter((ms) => ms !== ProofAfterMs && ms !== ShortAfterMs);
             expect(pauses.length).toBeGreaterThan(5);
             expect(pauses).toEqual([...pauses].sort((a, b) => a - b));
             expect(pauses.at(-1)).toBe(MostAfterMs);
@@ -155,6 +155,48 @@ describe("the prompt that is back", () => {
             t.drawn();
             await t.answer({});
             expect(t.waits()).toBe(0);
+        }
+    });
+
+    // The counts of background agents: one tick for all, or one for each, evenly spread, which leaves the smallest gaps.
+    it.each([1, 3, 7])("is proved within seconds between the ticks of %i clocks of a second", async (clocks) => {
+        for (const offset of [0, 40, 90, 130]) {
+            let now = 0;
+            let moves = 0;
+            let timers: { at: number; run: () => void }[] = [];
+            let proved = -1;
+            const proof = new PromptProof({
+                ask: async (mark) => {
+                    if (mark === `m${moves}`) {
+                        proved = now;
+                        return {};
+                    }
+                    return { open: true, mark: `m${moves}` };
+                },
+                stands: () => true,
+                drawn: (run) => run(true),
+                after: (ms, run) => {
+                    const timer = { at: now + ms, run };
+                    timers.push(timer);
+                    return () => (timers = timers.filter((t) => t !== timer));
+                },
+            });
+            proof.see("r1");
+            for (; now < 10_000 && proved < 0; now += 5) {
+                if (
+                    Array.from({ length: clocks }, (_, i) => offset + Math.round((i * 200) / clocks) * 5).includes(
+                        now % 1000
+                    )
+                ) {
+                    moves++;
+                }
+                const due = timers.filter((t) => t.at <= now);
+                timers = timers.filter((t) => t.at > now);
+                due.forEach((t) => t.run());
+                await new Promise<void>((resolve) => setImmediate(resolve));
+            }
+            expect(proved).toBeGreaterThan(0);
+            expect(proved).toBeLessThan(5000);
         }
     });
 

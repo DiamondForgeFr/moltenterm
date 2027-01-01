@@ -26,10 +26,14 @@ export type ProofHost = {
 // The output that wavesrv counted in its mark comes to the window meanwhile.
 export const ProofAfterMs = 250;
 const UnreachedMs = 3000;
-// A terminal that prints without end never lets the screen be read between two of its words: after this many rounds for
-// nothing, each one waits twice as long as the one before, up to a bound. A refused message starts afresh (again).
-export const QuickRounds = 4;
-export const MostAfterMs = 30_000;
+// An agent at rest may print all the same: the time and the tokens of each of its background agents, every second. The screen is
+// then read in a shorter gap between two of them.
+export const ShortAfterMs = 100;
+export const LongRounds = 4;
+// A terminal that prints without end leaves no gap: after this many rounds for nothing, each one waits twice as long as the one
+// before, up to a bound the developer does not notice much. A refused message starts afresh (again).
+export const QuickRounds = 20;
+export const MostAfterMs = 5000;
 
 export class PromptProof {
     host: ProofHost;
@@ -104,7 +108,8 @@ export class PromptProof {
             this.later(round);
             return;
         }
-        this.cancel = this.host.after(ProofAfterMs, () =>
+        const wait = this.failed < LongRounds ? ProofAfterMs : ShortAfterMs;
+        this.cancel = this.host.after(wait, () =>
             this.host.drawn((whole) => {
                 if (round !== this.round) {
                     return;
