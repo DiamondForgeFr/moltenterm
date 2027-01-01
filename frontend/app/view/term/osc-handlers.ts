@@ -328,6 +328,10 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
                     }
                 });
             }
+            // MOLTENTERM-PATCH (#3222): no full-screen program runs at a prompt, so this one left its screen behind
+            if (terminal.buffer.active.type === "alternate") {
+                terminal.write("\x1b[?1049l");
+            }
             break;
         }
         case "C":
