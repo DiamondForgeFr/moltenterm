@@ -1207,6 +1207,7 @@ func runDraft(t *testing.T, seed int, dir string) {
 			return strings.TrimSpace(marks + " " + promptImage.ReplaceAllString(text, " "))
 		}
 	}
+	f.untagged = seed%4 == 1
 	d.note("run %d", seed)
 	d.openWindows()
 	for range 5 + d.r.Intn(30) {

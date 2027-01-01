@@ -223,6 +223,44 @@ func TestDraftSentDiffers(t *testing.T) {
 	}
 }
 
+// The messages of several lines and the long ones of the trial, as Claude Code 2.1.358 records them, and as it did before: none is
+// said to differ, and the record proves one that was sent by hand.
+func TestDraftPastedMessages(t *testing.T) {
+	trial := "R\u00e9ponds juste \u00ab ok \u00bb. \u00c9t\u00e9, c\u0153ur, \u00e7a \u2014 l'\u0153uf d\u2019hier \U0001f469\u200d\U0001f4bb \u2705\n\n  - une ligne  avec deux espaces\n\tune tabulation"
+	long := strings.TrimSpace(strings.Repeat("a line of a long text\n", 300))
+	for _, message := range []string{trial, long, "{a} " + trial, "see {a}one\ntwo {b} three\n\tfour"} {
+		for _, untagged := range []bool{false, true} {
+			name := fmt.Sprintf("%.20q untagged=%v", message, untagged)
+			f := makeDraftTerm(t, "")
+			f.untagged, f.u.env.Logf = untagged, func(line string, _ ...any) { t.Errorf("%s: logged as other words", name) }
+			w := f.window("w1")
+			f.spawned = nil
+			if res := w.writes(message).sends(); res.Result != InputSent {
+				t.Fatalf("%s: %s %s", name, res.Result, res.Reason)
+			}
+			f.readAll()
+			for _, does := range f.spawned {
+				does()
+			}
+			if view := f.u.drafts.view("b1"); view.Differs != 0 || len(f.transcript) != 1 {
+				t.Errorf("%s: said to differ, %d records", name, len(f.transcript))
+			}
+
+			f = makeDraftTerm(t, "")
+			f.untagged = untagged
+			w = f.window("w1")
+			f.refusedAtEnter(w, message)
+			f.types("\r")
+			f.readAll()
+			f.u.env.Sleep(5 * time.Second)
+			w.syncs("")
+			if f.u.provesSent("b1"); strings.TrimSpace(f.draft()) != "" || len(f.sent) != 1 {
+				t.Errorf("%s: sent by hand %d times, the draft is %.60q", name, len(f.sent), f.draft())
+			}
+		}
+	}
+}
+
 // What is typed right behind the last word of a message that stayed makes that word longer, and does not add a second one.
 func TestDraftWordGoneOnWithAfterARefusal(t *testing.T) {
 	for _, dir := range []string{DraftToField, DraftToPrompt} {

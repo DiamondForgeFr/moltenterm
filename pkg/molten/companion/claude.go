@@ -269,7 +269,7 @@ func claudeHead(path string) headFacts {
 			h.started = parseTime(str(rec, "timestamp"))
 		}
 		if h.prompt == "" && str(rec, "type") == "user" && !boolean(rec, "isMeta") && !boolean(rec, "isCompactSummary") {
-			text := claudePromptText(obj(rec, "message"))
+			text := WithoutPasteTags(claudePromptText(obj(rec, "message")))
 			if h.command == "" {
 				h.command = commandName(text)
 			}
@@ -333,9 +333,9 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		// attachment) rather than as a message of the user, so the queue tells it first.
 		op := str(rec, "operation")
 		if op == "enqueue" && !a.parseNotifications(str(rec, "content"), s) {
-			s.NoteQueue(op, str(rec, "content"), at)
+			s.NoteQueue(op, WithoutPasteTags(str(rec, "content")), at)
 		} else if op == "remove" {
-			s.NoteQueue(op, str(rec, "content"), at)
+			s.NoteQueue(op, WithoutPasteTags(str(rec, "content")), at)
 		} else if op != "enqueue" {
 			s.NoteQueue(op, "", at)
 		}
@@ -442,6 +442,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			s.NoteAgentTurn(at)
 			return
 		}
+		text = WithoutPasteTags(text)
 		s.NoteCommand(commandName(text))
 		claudeContextOutput(s, text, isMeta, at)
 		claudeDialogEnd(s, text, isMeta, at)
@@ -487,6 +488,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 				s.NoteAgentTurn(at)
 				continue
 			}
+			text = WithoutPasteTags(text)
 			s.NoteCommand(commandName(text))
 			claudeContextOutput(s, text, isMeta, at)
 			claudeDialogEnd(s, text, isMeta, at)
@@ -820,7 +822,7 @@ func (a *ClaudeAdapter) parseAttachment(att map[string]any, s *Session, at int64
 			if a.parseNotifications(prompt, s) {
 				s.NoteAgentTurn(at)
 			} else {
-				a.noteMessage(nil, s, prompt, at, true, 0)
+				a.noteMessage(nil, s, WithoutPasteTags(prompt), at, true, 0)
 			}
 		}
 	case "task_reminder", "todo_reminder":

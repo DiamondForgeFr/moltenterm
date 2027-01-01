@@ -18,13 +18,13 @@ export const EchoSlackMs = 500;
 // types the same words in the terminal within this window of a message that never landed.
 export const EchoWindowMs = 30000;
 
-// What a message says to the session: the characters wavesrv types (no control character but the line feed, which the
-// paste keeps), and its words with one space between them, as the timeline compares them.
+// What a message says to the session: the characters wavesrv types (no control character but the line feed and the tab, which
+// the paste keeps and Claude Code records as spaces), and its words with one space between them, as the timeline compares them.
 export function echoText(text: string): string {
     const typed = (text ?? "")
         .replace(/\r\n?/g, "\n")
         // eslint-disable-next-line no-control-regex
-        .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "");
+        .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
     return typed.split(/\s+/).filter(Boolean).join(" ");
 }
 
@@ -77,9 +77,11 @@ function sameWords(candidate: Candidate, wanted: EchoWanted): boolean {
         return false;
     }
     // Both sides lose their placeholders: a message whose own words read like one is compared as the record is.
-    const norm = echoText(wanted.norm.replace(Placeholder, ""));
+    // Claude Code writes a pasted text on lines of its own, so a blank beside an image says nothing (#3197).
+    const letters = (text: string) => text.replace(/ /g, "");
+    const norm = letters(echoText(wanted.norm.replace(Placeholder, "")));
     // The timeline shortens a very long message to its cap: what it kept is the start of what was sent.
-    return candidate.cut ? norm.startsWith(candidate.norm) : candidate.norm === norm;
+    return candidate.cut ? norm.startsWith(letters(candidate.norm)) : letters(candidate.norm) === norm;
 }
 
 // What the record of a message says of the images it left with, by the numbers the agent gave them (#3194): "missing" when it

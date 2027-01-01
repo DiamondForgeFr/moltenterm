@@ -24,7 +24,7 @@ describe("echoText", () => {
 
     it("drops what wavesrv drops before it types: control characters other than the line feed", () => {
         expect(echoText("a\u0007b\u001b[31mc")).toBe("ab[31mc");
-        expect(echoText("tab\there")).toBe("tabhere");
+        expect(echoText("tab\there")).toBe("tab here");
         expect(echoText("one\ntwo")).toBe("one two");
     });
 });
@@ -33,6 +33,16 @@ describe("findEchoes", () => {
     it("finds the message of the developer with the same words, after the key", () => {
         const echo = item("user", "Add a test for the cart", 5000);
         expect(findEchoes([wanted("m1", "Add a test\nfor the cart", 4900)], [turn(echo)]).get("m1")).toBe(echo.key);
+    });
+
+    // Claude Code 2.1.358 records a pasted text on lines of its own, and a tab as four spaces (#3197).
+    it("finds a pasted message with a tab, and one written right beside an image", () => {
+        const tab = item("user", "a list\n    one\n    two", 5000);
+        expect(findEchoes([wanted("m1", "a list\n\tone\n\ttwo", 4900)], [turn(tab)]).get("m1")).toBe(tab.key);
+        const beside = item("user", "look[Image #2]\nhere\nand there", 5000);
+        expect(findEchoes([wanted("m2", "look[Image #2]here\nand there", 4900)], [turn(beside)]).get("m2")).toBe(
+            beside.key
+        );
     });
 
     it("does not take other words for the message", () => {
