@@ -28,7 +28,7 @@ var (
 )
 
 // pageReadLock lets one page be read at a time: a page parses up to pageWindowMax bytes and holds a few megabytes. It
-// is not imageScanLock, which a window's hovers over pictures wait on.
+// is not a lock the reading of a picture waits on (imageindex.go).
 var pageReadLock sync.Mutex
 
 // convPageTurns is how many turns a page holds at most, the newest first kept.

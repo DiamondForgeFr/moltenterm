@@ -2183,7 +2183,8 @@
             "markNamed": "Image {n}, {name}",
             "enlarge": "click: enlarge",
             "enlargeKey": "Enter: enlarge",
-            "gone": "Image {n} could not be read"
+            "gone": "Image {n} could not be read",
+            "unread": "Image {n} was not read for now: click to try again"
         },
         "link": {
             "pr": "PR #{number}",
@@ -2819,6 +2820,7 @@
             "alt": "Pasted image {n}",
             "title": "Pasted image #{n}",
             "unavailable": "Image unavailable",
+            "unread": "This image was not read for now: open it again to try once more.",
             "size": "{width} × {height} px · {bytes}"
         },
         "loading": "Loading…",
@@ -14834,6 +14836,7 @@
             "answergone": "This answer is no longer kept.",
             "nofilechange": "This file was not changed in the session.",
             "noimage": "This image is not in the session's transcript.",
+            "imageunread": "The image was not read for now: try again.",
             "context": {
                 "otherrun": "Another agent, or another start of this one, runs here now: nothing changed. The lists are its own again.",
                 "nopart": "{name} cannot be turned off for this agent.",

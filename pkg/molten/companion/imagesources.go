@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,7 +22,9 @@ var imagePlaceholderRegex = termtext.ImagePlaceholder
 var (
 	// Claude Code writes an image as a base64 block of the user's message; imagePasteIds numbers the message's images
 	// as the placeholders do. When the image came from a file, a following meta record says its source.
-	claudeImageMarkers     = [][]byte{[]byte(`"imagePasteIds"`), []byte(`"type":"image"`), []byte(`[Image: source:`)}
+	claudeImageMarkers     = [][]byte{imagePasteIdsMarker, []byte(`[Image: source:`)}
+	claudeImageBlock       = []byte(`"type":"image"`)
+	claudeToolResult       = []byte(`"tool_result"`)
 	claudeImageSourceRegex = regexp.MustCompile(`^\[Image: source: (.+)\]$`)
 )
 
@@ -84,120 +85,73 @@ func claudeImageSources(msg map[string]any) []string {
 	return rtn
 }
 
-// FindImages: the user record whose imagePasteIds holds n, and in it the image block at the same index. The meta
-// record that follows it (its parentUuid is the record's uuid) names the file each image came from: the image of a
-// record whose block is gone, or unreadable, is read from there. A record without imagePasteIds, written by an older
-// Claude Code, gives its nth image block when the window knows the message's time.
-func (a *ClaudeAdapter) FindImages(path string, n int, at int64) ([]imageCandidate, error) {
-	type found struct {
-		uuid  string
-		index int
-		c     imageCandidate
+// ImageRecord: a user record's imagePasteIds number its image blocks, in order. The meta record that follows it (its parentUuid
+// is the record's uuid) names the file each image came from: the image of a record whose block is gone, or unreadable, is read
+// from there. A record without imagePasteIds, written by an older Claude Code, numbers none. The pictures a tool gave the agent
+// are most of what a transcript weighs: their lines are not parsed.
+func (a *ClaudeAdapter) ImageRecord(line []byte) (imageRecord, bool) {
+	if !containsAny(line, claudeImageMarkers) && (!bytes.Contains(line, claudeImageBlock) || bytes.Contains(line, claudeToolResult)) {
+		return imageRecord{}, false
 	}
-	var founds []found
-	sources := map[string][]string{}
-	err := scanTranscript(path, func(line []byte) bool {
-		if !containsAny(line, claudeImageMarkers) {
-			return true
-		}
-		var rec map[string]any
-		if json.Unmarshal(line, &rec) != nil || str(rec, "type") != "user" || boolean(rec, "isSidechain") {
-			return true
-		}
-		msg := obj(rec, "message")
-		if boolean(rec, "isMeta") {
-			if paths := claudeImageSources(msg); len(paths) > 0 {
-				sources[str(rec, "parentUuid")] = paths
-			}
-			return true
-		}
-		var blocks []string
-		for _, item := range arr(msg, "content") {
-			block := asObj(item)
-			if str(block, "type") != "image" {
-				continue
-			}
-			source := obj(block, "source")
-			data := ""
-			if str(source, "type") == "base64" {
-				data = str(source, "data")
-			}
-			blocks = append(blocks, data)
-		}
-		when := parseTime(str(rec, "timestamp"))
-		ids := claudePasteIds(rec)
-		index := -1
-		for i, id := range ids {
-			if id == n {
-				index = i
-				break
-			}
-		}
-		if index < 0 && len(ids) == 0 && len(blocks) >= n && at > 0 && when == at {
-			index = n - 1
-		}
-		if index < 0 {
-			return true
-		}
-		c := imageCandidate{at: when}
-		if index < len(blocks) {
-			c.b64 = blocks[index]
-		}
-		founds = append(founds, found{uuid: str(rec, "uuid"), index: index, c: c})
-		return true
-	})
-	if err != nil {
-		return nil, err
+	var rec map[string]any
+	if json.Unmarshal(line, &rec) != nil || str(rec, "type") != "user" || boolean(rec, "isSidechain") {
+		return imageRecord{}, false
 	}
-	var rtn []imageCandidate
-	for _, f := range founds {
-		if paths := sources[f.uuid]; f.index < len(paths) {
-			f.c.path = paths[f.index]
-		}
-		if f.c.b64 != "" || f.c.path != "" {
-			rtn = append(rtn, f.c)
-		}
+	msg := obj(rec, "message")
+	if boolean(rec, "isMeta") {
+		paths := claudeImageSources(msg)
+		return imageRecord{sourceOf: str(rec, "parentUuid"), sources: paths}, len(paths) > 0
 	}
-	return rtn, nil
+	ids := claudePasteIds(rec)
+	rtn := imageRecord{at: parseTime(str(rec, "timestamp")), uuid: str(rec, "uuid"), unnumbered: len(ids) == 0}
+	for _, item := range arr(msg, "content") {
+		block := asObj(item)
+		if str(block, "type") != "image" {
+			continue
+		}
+		image := recordedImage{}
+		if source := obj(block, "source"); str(source, "type") == "base64" {
+			image.b64 = str(source, "data")
+		}
+		rtn.images = append(rtn.images, image)
+	}
+	for i, id := range ids {
+		if i == len(rtn.images) {
+			rtn.images = append(rtn.images, recordedImage{})
+		}
+		rtn.images[i].n = id
+	}
+	return rtn, len(rtn.images) > 0
 }
 
-// FindImages: Codex records an image inline, as an input_image of the model's copy of the user message, whose text
+// ImageRecord: Codex records an image inline, as an input_image of the model's copy of the user message, whose text
 // before it names it ("<image name=[Image #N]>"), or as the image or local_image entry of the user message item, which
 // come in the order of the message's placeholders. A local image is a path the rollout records.
-func (a *CodexAdapter) FindImages(path string, n int, at int64) ([]imageCandidate, error) {
-	marker := []byte("[Image #" + strconv.Itoa(n) + "]")
-	var rtn []imageCandidate
-	err := scanTranscript(path, func(line []byte) bool {
-		if !bytes.Contains(line, marker) {
-			return true
-		}
-		var rec map[string]any
-		if json.Unmarshal(line, &rec) != nil {
-			return true
-		}
-		when := parseTime(str(rec, "timestamp"))
-		payload := obj(rec, "payload")
-		var images []imageCandidate
-		var labels []int
-		switch str(rec, "type") {
-		case "response_item":
-			images, labels = codexModelImages(payload)
-		case "event_msg":
-			images, labels = codexEventImages(payload)
-		}
-		for i, label := range labels {
-			if label == n && i < len(images) {
-				c := images[i]
-				c.at = when
-				rtn = append(rtn, c)
-			}
-		}
-		return true
-	})
-	if err != nil {
-		return nil, err
+func (a *CodexAdapter) ImageRecord(line []byte) (imageRecord, bool) {
+	if !bytes.Contains(line, imageNamed) {
+		return imageRecord{}, false
 	}
-	return rtn, nil
+	var rec map[string]any
+	if json.Unmarshal(line, &rec) != nil {
+		return imageRecord{}, false
+	}
+	payload := obj(rec, "payload")
+	var images []recordedImage
+	var labels []int
+	switch str(rec, "type") {
+	case "response_item":
+		images, labels = codexModelImages(payload)
+	case "event_msg":
+		images, labels = codexEventImages(payload)
+	}
+	rtn := imageRecord{at: parseTime(str(rec, "timestamp"))}
+	for i, label := range labels {
+		if i < len(images) && (images[i].b64 != "" || images[i].path != "") {
+			images[i].n = label
+			rtn.images = append(rtn.images, images[i])
+		}
+	}
+	return rtn, len(rtn.images) > 0
 }
 
 func codexImageValue(block map[string]any) string {
@@ -208,11 +162,11 @@ func codexImageValue(block map[string]any) string {
 }
 
 // codexModelImages: the images of a user message as the model got it, each with the number its opening text names.
-func codexModelImages(payload map[string]any) ([]imageCandidate, []int) {
+func codexModelImages(payload map[string]any) ([]recordedImage, []int) {
 	if str(payload, "type") != "message" || str(payload, "role") != "user" {
 		return nil, nil
 	}
-	var images []imageCandidate
+	var images []recordedImage
 	var labels []int
 	label := 0
 	for _, item := range arr(payload, "content") {
@@ -225,7 +179,7 @@ func codexModelImages(payload map[string]any) ([]imageCandidate, []int) {
 				}
 			}
 		case "input_image":
-			c := imageCandidate{}
+			c := recordedImage{}
 			if b64, ok := dataURLBase64(codexImageValue(block)); ok {
 				c.b64 = b64
 			}
@@ -238,9 +192,9 @@ func codexModelImages(payload map[string]any) ([]imageCandidate, []int) {
 }
 
 // codexEventImages: the images of a user message event, paired with the placeholders of its text in order.
-func codexEventImages(payload map[string]any) ([]imageCandidate, []int) {
+func codexEventImages(payload map[string]any) ([]recordedImage, []int) {
 	var text strings.Builder
-	var images []imageCandidate
+	var images []recordedImage
 	switch str(payload, "type") {
 	case "user_message":
 		text.WriteString(str(payload, "message"))
@@ -250,14 +204,14 @@ func codexEventImages(payload map[string]any) ([]imageCandidate, []int) {
 		}
 		for _, p := range paths {
 			if s, ok := p.(string); ok {
-				images = append(images, imageCandidate{path: s})
+				images = append(images, recordedImage{path: s})
 			}
 		}
 		if len(images) == 0 {
 			if urls, ok := payload["images"].([]any); ok {
 				for _, u := range urls {
 					s, _ := u.(string)
-					c := imageCandidate{}
+					c := recordedImage{}
 					if b64, ok := dataURLBase64(s); ok {
 						c.b64 = b64
 					}
@@ -277,13 +231,13 @@ func codexEventImages(payload map[string]any) ([]imageCandidate, []int) {
 				text.WriteString(str(block, "text"))
 				text.WriteString("\n")
 			case "image", "input_image":
-				c := imageCandidate{}
+				c := recordedImage{}
 				if b64, ok := dataURLBase64(codexImageValue(block)); ok {
 					c.b64 = b64
 				}
 				images = append(images, c)
 			case "local_image":
-				images = append(images, imageCandidate{path: str(block, "path")})
+				images = append(images, recordedImage{path: str(block, "path")})
 			}
 		}
 	}
@@ -292,7 +246,7 @@ func codexEventImages(payload map[string]any) ([]imageCandidate, []int) {
 
 // kimiPromptText is the user's text of a Kimi Code message with "[Image #N]" where it holds an image. Kimi's own
 // placeholder is gone from the wire record (an image_url part stands in its place), so the companion numbers the
-// session's images in order, and FindImages counts them the same way.
+// session's images in order, and the images are counted the same way when one is read.
 func kimiPromptText(content any, images *int) string {
 	items, ok := content.([]any)
 	if !ok {
@@ -321,45 +275,34 @@ func kimiImageURL(part map[string]any) string {
 
 var kimiImageMarkers = [][]byte{[]byte(`"image_url"`), []byte(`"imageUrl"`)}
 
-// FindImages: the nth image of the user's messages, counted in the order the session holds them. Only a data URL is an
-// image here; a kimi-file:// reference names a file in the daemon's own storage, which is not read. A transcript
-// larger than the companion reads whole was followed from its tail, so its numbers do not match: no image is given.
-func (a *KimiAdapter) FindImages(path string, n int, at int64) ([]imageCandidate, error) {
-	if info, err := os.Stat(path); err != nil || info.Size() > tailFullReadMax {
-		return nil, nil
+// countsImages: a transcript larger than the companion reads whole was followed from its tail, so its numbers do not match:
+// no image is given.
+func (a *KimiAdapter) countsImages(size int64) bool {
+	return size <= tailFullReadMax
+}
+
+// ImageRecord: the images of a message of the user's, whose numbers are their ranks in the session. Only a data URL is an
+// image here; a kimi-file:// reference names a file in the daemon's own storage, which is not read.
+func (a *KimiAdapter) ImageRecord(line []byte) (imageRecord, bool) {
+	if len(line) > tailLineMax || !containsAny(line, kimiImageMarkers) {
+		return imageRecord{}, false
 	}
-	count := 0
-	var rtn []imageCandidate
-	err := scanTranscript(path, func(line []byte) bool {
-		if len(line) > tailLineMax || !containsAny(line, kimiImageMarkers) {
-			return true
-		}
-		var rec map[string]any
-		if json.Unmarshal(line, &rec) != nil || str(rec, "type") != "context.append_message" {
-			return true
-		}
-		msg := obj(rec, "message")
-		if str(msg, "role") != "user" || str(obj(msg, "origin"), "kind") != "user" {
-			return true
-		}
-		for _, item := range arr(msg, "content") {
-			part := asObj(item)
-			if str(part, "type") != "image_url" {
-				continue
-			}
-			count++
-			if count != n {
-				continue
-			}
-			if b64, ok := dataURLBase64(kimiImageURL(part)); ok {
-				rtn = append(rtn, imageCandidate{at: kimiRecordTime(rec), b64: b64})
-			}
-			return false
-		}
-		return true
-	})
-	if err != nil {
-		return nil, err
+	var rec map[string]any
+	if json.Unmarshal(line, &rec) != nil || str(rec, "type") != "context.append_message" {
+		return imageRecord{}, false
 	}
-	return rtn, nil
+	msg := obj(rec, "message")
+	if str(msg, "role") != "user" || str(obj(msg, "origin"), "kind") != "user" {
+		return imageRecord{}, false
+	}
+	rtn := imageRecord{at: kimiRecordTime(rec)}
+	for _, item := range arr(msg, "content") {
+		part := asObj(item)
+		if str(part, "type") != "image_url" {
+			continue
+		}
+		b64, _ := dataURLBase64(kimiImageURL(part))
+		rtn.images = append(rtn.images, recordedImage{b64: b64})
+	}
+	return rtn, len(rtn.images) > 0
 }

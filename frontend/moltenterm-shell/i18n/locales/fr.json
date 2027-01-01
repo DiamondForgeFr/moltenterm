@@ -2183,7 +2183,8 @@
             "markNamed": "Image {n}, {name}",
             "enlarge": "clic : en grand",
             "enlargeKey": "Entrée : en grand",
-            "gone": "L'image {n} n'a pas pu être lue"
+            "gone": "L'image {n} n'a pas pu être lue",
+            "unread": "L'image {n} n'a pas été lue pour l'instant : cliquez pour réessayer"
         },
         "link": {
             "pr": "PR #{number}",
@@ -2819,6 +2820,7 @@
             "alt": "Image collée {n}",
             "title": "Image collée #{n}",
             "unavailable": "Image indisponible",
+            "unread": "Cette image n'a pas été lue pour l'instant : rouvrez-la pour réessayer.",
             "size": "{width} × {height} px · {bytes}"
         },
         "loading": "Chargement…",
@@ -14834,6 +14836,7 @@
             "answergone": "Cette réponse n'est plus conservée.",
             "nofilechange": "Ce fichier n'a pas été modifié dans la session.",
             "noimage": "Cette image n'est pas dans la transcription de la session.",
+            "imageunread": "L'image n'a pas été lue pour l'instant : réessayez.",
             "context": {
                 "otherrun": "Un autre agent, ou un autre démarrage de celui-ci, tourne maintenant ici : rien n'a changé. Les listes sont de nouveau les siennes.",
                 "nopart": "{name} ne peut pas être éteint pour cet agent.",

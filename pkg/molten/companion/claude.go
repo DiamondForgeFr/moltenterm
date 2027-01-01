@@ -753,7 +753,7 @@ func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string,
 const claudeClearCommand = "/clear"
 
 // claudeConvImages numbers the images of a message as their placeholders are: by imagePasteIds, or by their order in a
-// record of an older version that has none (FindImages reads them the same way, which is why it also gets the time).
+// record of an older version that has none (ImageRecord reads them the same way, which is why it also gets the time).
 func claudeConvImages(rec map[string]any, count int, at int64) []ConvImage {
 	if count <= 0 {
 		return nil

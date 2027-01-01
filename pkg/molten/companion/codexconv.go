@@ -160,7 +160,7 @@ func (a *CodexAdapter) noteCallId(s *Session, kind string, id string) {
 	s.NoteRecordPart(kind, id)
 }
 
-// codexConvImages numbers the images of a message by the placeholders of its text, as FindImages reads them.
+// codexConvImages numbers the images of a message by the placeholders of its text, as ImageRecord reads them.
 func codexConvImages(text string, at int64) []ConvImage {
 	numbers := imageNumbers(text)
 	if len(numbers) == 0 {

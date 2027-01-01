@@ -148,11 +148,12 @@ func TestClaudeImageOfTheMessageAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertImage(t, view, early)
+	// Without a time, it is the newest: the only one a long transcript is not read whole for.
 	view, err = readSessionImage(a, path, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertImage(t, view, early)
+	assertImage(t, view, late)
 }
 
 func TestClaudeImageFromTheRecordedFile(t *testing.T) {

@@ -4,17 +4,13 @@
 package companion
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
-	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
@@ -30,8 +26,6 @@ const (
 	MaxImageBytes = 6 * 1024 * 1024
 	// A record's line holds the image as base64 (4/3 of its size) next to the record's other fields.
 	imageLineMax = 12 * 1024 * 1024
-	// At most this much of a transcript is read to find one image.
-	imageScanMax = 1 << 30
 	imageMaxN    = 1 << 20
 	imageReadBuf = 1 << 20
 )
@@ -44,25 +38,32 @@ type ImageView struct {
 
 // ImageFinder is an adapter whose transcripts hold the pasted images of its agent's user messages.
 type ImageFinder interface {
-	// FindImages reads the transcript and gives where the image numbered n may be found, one candidate per message
-	// that holds it. at is the time (Unix ms) of the message that names it, or 0 when the window does not know.
-	FindImages(path string, n int, at int64) ([]imageCandidate, error)
+	// ImageRecord reads one line of a transcript: the images it holds, or the files of the images of another. ok is false
+	// for a line that tells nothing of them, which is nearly all of them.
+	ImageRecord(line []byte) (rec imageRecord, ok bool)
 }
 
-// imageCandidate is one place an image may be read from: its base64 text as the transcript holds it, or the path the
-// transcript records for it. Neither is trusted: readImage decodes and checks what it gets.
-type imageCandidate struct {
-	at   int64
-	b64  string
-	path string
+// imageCounter is a finder whose transcripts number no image: an image's number is its rank in the whole session.
+type imageCounter interface {
+	// countsImages tells whether the ranks of a transcript of this size are the ones its messages show.
+	countsImages(size int64) bool
 }
 
-// imageScanLock lets one transcript scan run at a time: a scan reads up to a whole transcript and holds a few
-// megabytes, and a window's hover would otherwise start one per chip.
-var imageScanLock sync.Mutex
+func imagesCounted(finder ImageFinder, size int64) (counted bool, readable bool) {
+	c, ok := finder.(imageCounter)
+	if !ok {
+		return false, true
+	}
+	return true, c.countsImages(size)
+}
 
 func errNoImage() error {
 	return uimsg.Errorf(uimsg.Make("companion.noimage"), "no such image in the session")
+}
+
+// errImageUnread is for an image that may well be there and was not read this time: asking again can give it.
+func errImageUnread() error {
+	return uimsg.Errorf(uimsg.Make("companion.imageunread"), "the image was not read for now")
 }
 
 func (m *Manager) Image(blockId string, n int, at int64) (ImageView, error) {
@@ -88,52 +89,13 @@ func (w *watcher) image(n int, at int64) (ImageView, error) {
 	return readSessionImage(finder, path, n, at)
 }
 
-// readSessionImage finds the image numbered n in the transcript and reads it: the candidate whose message is nearest
-// to at, an inline image before a recorded path of the same message.
+// readSessionImage reads the image numbered n of the message dated at (Unix ms; the newest message that holds the number when
+// the window does not know the time).
 func readSessionImage(finder ImageFinder, path string, n int, at int64) (ImageView, error) {
 	if n < 1 || n > imageMaxN {
 		return ImageView{}, errNoImage()
 	}
-	imageScanLock.Lock()
-	defer imageScanLock.Unlock()
-	candidates, err := finder.FindImages(path, n, at)
-	if err != nil || len(candidates) == 0 {
-		return ImageView{}, errNoImage()
-	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		di, dj := imageDistance(candidates[i].at, at), imageDistance(candidates[j].at, at)
-		if di != dj {
-			return di < dj
-		}
-		return candidates[i].b64 != "" && candidates[j].b64 == ""
-	})
-	for _, c := range candidates {
-		if view, err := c.read(); err == nil {
-			return view, nil
-		}
-	}
-	return ImageView{}, errNoImage()
-}
-
-// imageDistance orders the messages that name the same number (a session resumed numbers again from 1): the nearest
-// to the time asked first, the earliest first when none was asked.
-func imageDistance(messageAt int64, at int64) int64 {
-	if at <= 0 {
-		return messageAt
-	}
-	if messageAt > at {
-		return messageAt - at
-	}
-	return at - messageAt
-}
-
-func (c imageCandidate) read() (ImageView, error) {
-	if c.b64 != "" {
-		if view, err := decodeImage(c.b64); err == nil || c.path == "" {
-			return view, err
-		}
-	}
-	return readImageFile(c.path)
+	return sessionImages.find(finder, path, n, at)
 }
 
 // sniffImage tells the media type of image bytes by their signature, whatever their name or what the transcript says.
@@ -201,53 +163,6 @@ func readImageFile(path string) (ImageView, error) {
 		return ImageView{}, fmt.Errorf("the file is not an image")
 	}
 	return ImageView{Mime: mime, Data: data}, nil
-}
-
-// scanTranscript hands each line of a transcript to visit until it returns false. A line longer than imageLineMax is
-// skipped whole, and no more than imageScanMax is read, with no sign of either: it is for finding an image, never for telling
-// that there is none (imagemax.go reads for that). The file is opened read-only, never through a link.
-func scanTranscript(path string, visit func(line []byte) bool) error {
-	li, err := os.Lstat(path)
-	if err != nil || li.Mode()&os.ModeSymlink != 0 || !li.Mode().IsRegular() {
-		return fmt.Errorf("not a regular session transcript")
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	reader := bufio.NewReaderSize(io.LimitReader(f, imageScanMax), imageReadBuf)
-	for {
-		line, err := reader.ReadSlice('\n')
-		if err == bufio.ErrBufferFull {
-			line = readLongLine(reader, line)
-			err = nil
-		}
-		if len(line) > 0 && !visit(bytes.TrimSpace(line)) {
-			return nil
-		}
-		if err != nil {
-			return nil
-		}
-	}
-}
-
-// readLongLine finishes a line that filled the reader's buffer: its text, or nil when it is longer than imageLineMax.
-func readLongLine(reader *bufio.Reader, first []byte) []byte {
-	line := append([]byte(nil), first...)
-	for {
-		more, err := reader.ReadSlice('\n')
-		if len(line)+len(more) > imageLineMax {
-			for err == bufio.ErrBufferFull {
-				_, err = reader.ReadSlice('\n')
-			}
-			return nil
-		}
-		line = append(line, more...)
-		if err != bufio.ErrBufferFull {
-			return line
-		}
-	}
 }
 
 // imageNumbers reads the "[Image #N]" placeholders of a text, in order of appearance.
