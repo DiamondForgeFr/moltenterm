@@ -4,10 +4,13 @@
 package termupdate
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute/routetest"
+	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 )
 
 // #662: no terminal, local or remote, types into a terminal, steps an agent's permission mode up, restarts or
@@ -36,5 +39,37 @@ func TestRouteAnswersWindowsOnly(t *testing.T) {
 	routetest.MustRefuse(t, link, []routetest.From{e.Terminal()}, ConversationSendCommand, map[string]any{"blockid": routetest.TerminalBlock, "text": "hello"})
 	if _, errStr := routetest.Ask(t, link, e.Window(), ListCommand, nil); errStr != "" {
 		t.Fatalf("the window's list: %s", errStr)
+	}
+}
+
+// #3197: only a local terminal's own programs answer a key pressed in it, and for that terminal alone, whichever they name.
+func TestPromptCommandsAreTheTerminalsOwn(t *testing.T) {
+	e := routetest.Make(t)
+	asked := ""
+	s := &service{updater: MakeUpdater(Env{
+		ReadTable: func() (*proctree.Table, error) {
+			return proctree.MakeTable([]proctree.Proc{{Pid: 7, Ppid: 6, Pgid: 6, Tpgid: 6}, {Pid: 6, Ppid: 1, Pgid: 6, Tpgid: 6, Name: "claude"}}), nil
+		},
+		HumanControlAt: func(blockId string) int64 {
+			asked = blockId
+			return 0
+		},
+	})}
+	link, err := localroute.MakeLink(e.Router, s.route())
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := map[string]any{"blockid": "block-other", "pid": 7, "id": "x"}
+	others := append([]routetest.From{e.Window(), e.Electron()}, e.Forged()...)
+	for _, command := range []string{agenteditor.CallCommand, agenteditor.TextCommand, agenteditor.WrittenCommand} {
+		routetest.MustRefuse(t, link, others, command, req)
+	}
+	answer, errStr := routetest.Ask(t, link, e.Terminal(), agenteditor.CallCommand, req)
+	if data, _ := answer.(map[string]any); errStr != "" || data["do"] != agenteditor.DoEditor || asked != routetest.TerminalBlock {
+		t.Fatalf("the terminal's call: %v %q, asked for %q", answer, errStr, asked)
+	}
+	// A request that cannot be read is refused without a word of what it held.
+	if _, errStr := routetest.Ask(t, link, e.Terminal(), agenteditor.TextCommand, map[string]any{"text": []string{"a draft"}}); errStr == "" || strings.Contains(errStr, "draft") {
+		t.Fatalf("a bad request: %q", errStr)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -781,6 +782,9 @@ type inputWatch struct {
 	// next, so that a run is known to have none since it began. Unlike touched, it is noted before the input is read, and a
 	// mouse report counts.
 	heard map[string]int64
+	// control: when a person last typed a control key in each terminal (Unix ms): it may be their own editor key
+	// (prompteditor.go).
+	control map[string]int64
 	// touched: when each terminal last took a key or a paste, whatever ran there (Unix ms), the terminal's own answers
 	// left out: Codex asks for them as it starts (followsCodexLocked).
 	touched map[string]int64
@@ -809,6 +813,7 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		line:     map[string][]byte{},
 		now:      time.Now,
 		heard:    map[string]int64{},
+		control:  map[string]int64{},
 		holders:  map[string]*placeholderHolder{},
 		tails:    map[string][]byte{},
 	}
@@ -1054,6 +1059,10 @@ func (w *inputWatch) forget(blockId string) {
 }
 
 func (w *inputWatch) input(blockId string, data []byte) {
+	if string(data) == keyEditor && w.takeOwn(blockId, data) {
+		// MoltenTerm's own editor key (prompteditor.go) leaves the prompt as it is, or as promptBecame says.
+		return
+	}
 	defer w.touch(blockId, data)
 	own := w.noteInput(blockId, data)
 	// The terminal's own answers are no key at all: they neither make a key the watch could not follow (blind) nor change a
@@ -1085,8 +1094,62 @@ func (w *inputWatch) noteInput(blockId string, data []byte) bool {
 	}
 	if !onlyTerminalReplies(data) {
 		w.human[blockId] = true
+		if !isTerminalChatter(data) && bytes.ContainsFunc(data, unicode.IsControl) {
+			w.control[blockId] = w.now().UnixMilli()
+		}
 	}
 	return false
+}
+
+func (w *inputWatch) takeOwn(blockId string, data []byte) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return w.takeOwnLocked(blockId, data)
+}
+
+func (w *inputWatch) humanControlAt(blockId string) int64 {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return w.control[blockId]
+}
+
+// promptBecame: MoltenTerm put text in the prompt through the agent's editor, with a key pressed at since (#3197). The text is
+// the developer's, so nothing of MoltenTerm's clears it. Keys heard since may have come before or after it: what the prompt
+// holds is not known then, nor when since is 0.
+func (w *inputWatch) promptBecame(blockId string, text string, since int64) {
+	run, ok := w.runOf(blockId)
+	if !ok || !run.Running {
+		return
+	}
+	if tell, foreign := w.promptBecameLocked(blockId, run, text, since); tell != nil {
+		tell(foreign)
+	}
+}
+
+func (w *inputWatch) promptBecameLocked(blockId string, run molten.AgentRunInfo, text string, since int64) (func(bool), bool) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	p := w.paneLocked(blockId, run)
+	was, typed, empty := p.foreign, w.heard[blockId] >= since, text == ""
+	p.counted, p.chars, p.lines = empty && !typed, 0, strings.Contains(text, "\n")
+	if typed {
+		p.known, p.holds = false, false
+		p.draft, p.foreign = p.draft || !empty, p.foreign || !empty
+	} else {
+		p.known, p.holds, p.draft, p.foreign = true, !empty, !empty, !empty
+		p.restored, p.restoredForeign, p.imageDoubt = false, false, 0
+		p.line = lineTracker{}
+		for i := 0; i < min(len(text), maxTrackedLine); i++ {
+			p.line.add(text[i])
+		}
+	}
+	switch {
+	case p.foreign && !was:
+		return w.ownWatch[blockId], true
+	case empty && !typed:
+		return w.ownWatch[blockId], false
+	}
+	return nil, false
 }
 
 // noHumanInput: the terminal opened at openedAt (Unix ms) took no input but MoltenTerm's own since it opened. It holds
@@ -1566,6 +1629,7 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 		Shell:           p.shell,
 		ShellKnown:      p.shellKnown && !mayAsk,
 		Holds:           p.holds && !mayAsk,
+		Pasting:         p.inPaste || p.strOpen,
 		MayAsk:          mayAsk,
 		Menu:            p.menu.isOpen || p.menu.text,
 		MenuShown:       p.menu.text && !p.menu.isOpen,

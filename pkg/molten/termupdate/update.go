@@ -163,6 +163,13 @@ type Env struct {
 	// LeftRunning tells the commands the agent left running in the background: how many end by themselves, and the ids of
 	// the services, which do not. nil: none is known.
 	LeftRunning func(blockId string) (commands int, services []string)
+	// SettingsSetEditor tells whether the settings of a running agent, read again, give it an editor of their own in place of
+	// MoltenTerm's helper (prompteditor.go); nil: they do not. HumanControlAt: when a person last typed a control key in the
+	// terminal (Unix milliseconds), 0 when none was seen; nil: none. PromptBecame tells the input watch what a rewrite put in
+	// the prompt, its key pressed at since; since 0: what it may have put there.
+	SettingsSetEditor func(report molten.AgentIntegrationReport, cwd string) bool
+	HumanControlAt    func(blockId string) int64
+	PromptBecame      func(blockId string, text string, since int64)
 	// Current is the app's shell generation (shellutil.MoltenShellGeneration when 0).
 	Current int
 	Sleep   func(d time.Duration)
@@ -174,6 +181,7 @@ type Updater struct {
 	env     Env
 	lock    sync.Mutex
 	running map[string]bool
+	prompts *promptDesk
 }
 
 func MakeUpdater(env Env) *Updater {
@@ -186,7 +194,7 @@ func MakeUpdater(env Env) *Updater {
 	if env.Current == 0 {
 		env.Current = shellutil.MoltenShellGeneration
 	}
-	return &Updater{env: env, running: map[string]bool{}}
+	return &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk()}
 }
 
 func (u *Updater) begin(blockId string) bool {

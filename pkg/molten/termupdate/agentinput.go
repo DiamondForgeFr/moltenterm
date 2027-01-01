@@ -159,6 +159,8 @@ type AgentInputState struct {
 	ShellKnown bool
 	// Holds: the watch saw text go into the prompt and no key since that could have taken it all out (#3152).
 	Holds bool
+	// Pasting: a paste, or a string of the terminal's, began and did not end (#3197).
+	Pasting bool
 	// MayAsk: a Codex that just started and reported nothing yet may still ask to trust the folder or to update (#3152).
 	MayAsk bool
 	// Menu: a command that opens one of the agent's menus was submitted, and the prompt was not seen back since (a key that
@@ -525,10 +527,11 @@ func (u *Updater) sendSteps(ctx context.Context, blockId string, agent molten.Ag
 }
 
 // sendOptions: own and before, see sendSteps and sendCheckedSteps. interrupt: the keys stop the agent's turn, so a turn
-// that runs does not hold them; a dialog does (inputheld.go).
+// that runs does not hold them; a dialog does (inputheld.go). atOnce: no pause after the key, whose answer the caller awaits.
 type sendOptions struct {
 	own       bool
 	interrupt bool
+	atOnce    bool
 	before    func() bool
 }
 
@@ -571,7 +574,9 @@ func (u *Updater) sendCheckedSteps(ctx context.Context, blockId string, agent mo
 			takeBack()
 			return true, err
 		}
-		u.env.Sleep(exitEnterDelay)
+		if !opts.atOnce {
+			u.env.Sleep(exitEnterDelay)
+		}
 	}
 	return true, nil
 }

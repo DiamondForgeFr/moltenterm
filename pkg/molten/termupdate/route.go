@@ -14,6 +14,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/convimage"
@@ -211,8 +212,11 @@ func makeService() *service {
 		EffortKeysRemapped: func(agent string) bool {
 			return agentcontinuity.EffortKeysRemapped(agentEnv(), agent)
 		},
-		ClearEffort: attention.ClearAgentEffort,
-		LeftRunning: leftRunning,
+		ClearEffort:       attention.ClearAgentEffort,
+		LeftRunning:       leftRunning,
+		SettingsSetEditor: settingsSetEditor,
+		HumanControlAt:    s.inputs.humanControlAt,
+		PromptBecame:      s.inputs.promptBecame,
 	})
 	return s
 }
@@ -386,12 +390,51 @@ func (s *service) publishLoop() {
 
 // route: every command acts on a terminal at a window's click. Typing into an agent, raising its permission mode,
 // restarting or interrupting it is never a terminal's own call, so an agent cannot step itself or another one up (#662).
+// A terminal only answers a key MoltenTerm pressed in it: its agent's editor says it was started (promptdesk.go, #3197).
 func (s *service) route() localroute.Route {
-	return localroute.Route{Id: Route, Policy: localroute.Policy{Default: localroute.AllowWindow}, Handler: s.handle}
+	return localroute.Route{Id: Route, Policy: localroute.Policy{
+		Default: localroute.AllowWindow,
+		Commands: map[string]string{
+			agenteditor.CallCommand:    localroute.AllowLocalTerminal,
+			agenteditor.TextCommand:    localroute.AllowLocalTerminal,
+			agenteditor.WrittenCommand: localroute.AllowLocalTerminal,
+		},
+	}, Handler: s.handle}
 }
 
-func (s *service) handle(_ context.Context, command string, _ localroute.Caller, data any) (any, error) {
+// handlePrompt answers the editor of the terminal's agent. The terminal is the one of the caller's own token, never one it
+// names, and no error repeats what it sent.
+func (s *service) handlePrompt(command string, caller localroute.Caller, data any) (any, error) {
+	if caller.BlockId == "" {
+		return nil, fmt.Errorf("no terminal")
+	}
+	errBad := fmt.Errorf("the request could not be read")
 	switch command {
+	case agenteditor.CallCommand:
+		var req agenteditor.CallRequest
+		if utilfn.ReUnmarshal(&req, data) != nil {
+			return nil, errBad
+		}
+		return s.updater.promptCall(caller.BlockId, req), nil
+	case agenteditor.TextCommand:
+		var req agenteditor.TextRequest
+		if utilfn.ReUnmarshal(&req, data) != nil {
+			return nil, errBad
+		}
+		return s.updater.prompts.text(caller.BlockId, req), nil
+	}
+	var req agenteditor.WrittenRequest
+	if utilfn.ReUnmarshal(&req, data) != nil {
+		return nil, errBad
+	}
+	s.updater.prompts.written(caller.BlockId, req)
+	return nil, nil
+}
+
+func (s *service) handle(_ context.Context, command string, caller localroute.Caller, data any) (any, error) {
+	switch command {
+	case agenteditor.CallCommand, agenteditor.TextCommand, agenteditor.WrittenCommand:
+		return s.handlePrompt(command, caller, data)
 	case ListCommand:
 		return s.snapshot(), nil
 	case CheckCommand, RunCommand:
