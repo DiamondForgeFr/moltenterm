@@ -527,8 +527,8 @@ var errAppStops = errors.New("the app stops")
 
 var runWord = regexp.MustCompile(`w\d+w|\{[^}]*\}`)
 
-// runGlued is the same as the draft has it: two words with no blank between them are one.
-var runGlued = regexp.MustCompile(`(?:w\d+w)+|\{[^}]*\}`)
+// runGlued is the same as the draft has it: two words with no blank between them are one, behind the last one of a hand-off too.
+var runGlued = regexp.MustCompile(`(?:this)?(?:w\d+w)+|\{[^}]*\}`)
 
 func (d *draftRun) word() string {
 	d.words++
