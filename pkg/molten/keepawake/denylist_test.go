@@ -7,12 +7,15 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
 func denyCheck(tool string, input map[string]any) PermissionCheck {
 	return PermissionCheck{
 		Tool:     tool,
 		Input:    input,
+		Provider: molten.AgentIdClaude,
 		Cwd:      "/Users/me/work/app",
 		Home:     "/Users/me",
 		TempDirs: []string{"/tmp", "/private/tmp", "/var/folders"},

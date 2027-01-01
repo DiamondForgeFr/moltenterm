@@ -22,6 +22,7 @@ func TestDenyReasonText(t *testing.T) {
 		{reasonQuestion, "keepawake.deny.question", nil},
 		{reasonKeychain, "keepawake.deny.keychain", nil},
 		{reasonSandbox, "keepawake.deny.sandbox", nil},
+		{reasonSandboxMaybe, "keepawake.deny.sandboxmaybe", nil},
 		{reasonRemove + "/etc/x", "keepawake.deny.remove", map[string]string{"detail": "/etc/x"}},
 		{reasonForcePush + "main", "keepawake.deny.forcepush", map[string]string{"detail": "main"}},
 		{reasonCredential + "~/.ssh/id", "keepawake.deny.credential", map[string]string{"detail": "~/.ssh/id"}},

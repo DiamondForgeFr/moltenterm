@@ -105,11 +105,16 @@ func Plain(text string) string {
 const zwj = 0x200d
 
 // isHiddenRune is a character that draws nothing or changes how the text around it reads: the bidirectional marks and
-// overrides (a file name that reads "txt.exe" reversed), the zero-width spaces and joiners, the soft hyphen and the
-// invisible operators.
+// overrides (a file name that reads "txt.exe" reversed), the zero-width spaces and joiners, the soft hyphen, the invisible
+// operators, the Hangul fillers, the tag characters (the flags of England, Scotland and Wales are made of them: theirs are
+// marked too, since a hidden text is written the same way) and the control characters but the tab and the line feed.
 func isHiddenRune(r rune) bool {
 	switch {
-	case r == 0x00ad, r == 0x061c, r == 0x180e:
+	case r >= 0x0000 && r <= 0x0008, r >= 0x000b && r <= 0x001f, r >= 0x007f && r <= 0x009f:
+		return true
+	case r == 0x00ad, r == 0x061c, r == 0x180e, r == 0x3164, r == 0xfeff, r == 0xffa0:
+		return true
+	case r >= 0x115f && r <= 0x1160, r >= 0xe0000 && r <= 0xe007f:
 		return true
 	case r >= 0x200b && r <= 0x200f:
 		return true
@@ -118,8 +123,6 @@ func isHiddenRune(r rune) bool {
 	case r >= 0x2060 && r <= 0x2064:
 		return true
 	case r >= 0x2066 && r <= 0x2069:
-		return true
-	case r == 0xfeff:
 		return true
 	}
 	return false

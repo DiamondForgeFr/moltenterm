@@ -51,6 +51,11 @@ func TestRevealHidden(t *testing.T) {
 		{"an emoji with a variation selector and a joiner", "❤\ufe0f\u200d🔥", "❤\ufe0f\u200d🔥"},
 		{"a joiner after an emoji, then a letter", "👨\u200dx", "👨<U+200D>x"},
 		{"a joiner at the end", "ab\u200d", "ab<U+200D>"},
+		{"Hangul fillers", "a\u115fb\u1160c\u3164d\uffa0e", "a<U+115F>b<U+1160>c<U+3164>d<U+FFA0>e"},
+		{"ordinary Hangul", "\ud55c\uae00 \u1112\u1161", "\ud55c\uae00 \u1112\u1161"},
+		{"tag characters", "a\U000e0041\U000e007fb", "a<U+E0041><U+E007F>b"},
+		{"control characters", "ls\r\x1b[2K\x00\x7f\u0085 -a", "ls<U+000D><U+001B>[2K<U+0000><U+007F><U+0085> -a"},
+		{"a tab and a line feed", "a\tb\nc", "a\tb\nc"},
 		{"invalid UTF-8 is left", "a\xffb\u200b", "a\xffb<U+200B>"},
 	}
 	for _, tt := range tests {

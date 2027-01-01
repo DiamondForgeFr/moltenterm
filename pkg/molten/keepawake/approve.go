@@ -40,7 +40,8 @@ const (
 
 // PermissionRequest is what `molten agent permission` sends of a hook's input.
 type PermissionRequest struct {
-	BlockId        string         `json:"blockid"`
+	BlockId string `json:"blockid"`
+	// Agent is what the hook says it is; Provider is what MoltenTerm knows.
 	Agent          string         `json:"agent,omitempty"`
 	SessionId      string         `json:"sessionid,omitempty"`
 	Cwd            string         `json:"cwd,omitempty"`
@@ -66,6 +67,9 @@ type PermissionRequest struct {
 	// Flight: the number the request was given when it began to be followed as one that may be on the agent's screen
 	// (flight.go). Set by wavesrv.
 	Flight int64 `json:"-"`
+	// Provider: the agent MoltenTerm recorded for the terminal (service.providerOf), "" when it knows none or when the request
+	// names another one. What a request says of the agent's sandbox is read by it (#3205). Set by wavesrv.
+	Provider string `json:"-"`
 	// Coffee: a coffee covered the session when the request came, and left it to the developer (#3205). Set by wavesrv.
 	Coffee bool `json:"-"`
 }
@@ -353,10 +357,7 @@ func AskReason(check PermissionCheck) string {
 	if deny := DenyReason(check); deny != "" {
 		return deny
 	}
-	if LeavesSandbox(check.Input) {
-		return reasonSandbox
-	}
-	return ""
+	return sandboxReason(SandboxOf(check.Provider, check.Tool, check.Input))
 }
 
 // DecidePermission is the coffee approvals' rule: no answer outside a coffee; the deny list, the questions and what leaves

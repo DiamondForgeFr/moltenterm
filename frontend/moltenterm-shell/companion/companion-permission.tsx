@@ -8,7 +8,7 @@
 // and the way to the terminal. Hook-free, so the cards are tested without a window.
 
 import { cn } from "@/util/util";
-import { CirclePlay, CircleQuestionMark } from "lucide-react";
+import { CirclePlay, CircleQuestionMark, Quote, ShieldQuestionMark } from "lucide-react";
 import type { AgentStateInfo } from "../agent-state-model";
 import { copyText } from "../conversation/conversation-copy";
 import type { TFunction } from "../i18n/i18n";
@@ -157,7 +157,8 @@ export function QuestionHeldCard({
 // What the command's options change, under its text (#3205): flat rows, the sandbox in the warning tone, the others neutral.
 // Called as a function, like the button, so the card stays a tree a test reads.
 function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: string) {
-    if (!facts.outside && !facts.background && facts.unknown.length === 0) {
+    const alwaysLine = facts.maybe && always;
+    if (!facts.outside && !facts.words && !alwaysLine && !facts.background && facts.unknown.length === 0) {
         return null;
     }
     return (
@@ -178,6 +179,25 @@ function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: 
                         </span>
                     ) : null}
                 </Callout>
+            ) : null}
+            {facts.words ? (
+                <div
+                    className="mt-perm-fact"
+                    id={facts.maybe ? outsideId : undefined}
+                    data-testid="companion-permit-words"
+                >
+                    <Quote aria-hidden />
+                    <span>
+                        {t("companion.permit.words")}
+                        <code tabIndex={0}>{facts.words}</code>
+                    </span>
+                </div>
+            ) : null}
+            {alwaysLine ? (
+                <div className="mt-perm-fact" data-testid="companion-permit-always">
+                    <ShieldQuestionMark aria-hidden />
+                    <span>{t("companion.permit.outsideAlways")}</span>
+                </div>
             ) : null}
             {facts.background ? (
                 <div className="mt-perm-fact" data-testid="companion-permit-background">
@@ -245,6 +265,8 @@ export function PermitRequestCard({
     const folder = folderName(request.cwd);
     const held = request.state === "held";
     const facts = permitFacts(request);
+    // What the sandbox rows say is part of what Allow is announced with.
+    const described = facts.outside || (facts.maybe && facts.words !== "");
     const kind = permitKind(request.tool);
     // The two cards of one request may be on the page at once.
     const lineId = `mt-permit-${variant}-${request.id}-line`;
@@ -263,7 +285,7 @@ export function PermitRequestCard({
             data-variant={variant === "conversation" ? variant : undefined}
             aria-busy={busy ? true : undefined}
         >
-            <div className="mt-cdash-perm-line" id={facts.outside ? lineId : undefined}>
+            <div className="mt-cdash-perm-line" id={described ? lineId : undefined}>
                 {t(`companion.permit.line.${facts.outside && kind === "command" ? "commandOutside" : kind}`, { name })}
             </div>
             {code != null && copy != null ? (
@@ -298,7 +320,7 @@ export function PermitRequestCard({
                             variant="primary"
                             className="rounded-4 py-1"
                             data-testid="companion-permit-allow"
-                            aria-describedby={facts.outside ? `${lineId} ${outsideId}` : undefined}
+                            aria-describedby={described ? `${lineId} ${outsideId}` : undefined}
                             disabled={busy}
                             onClick={() => onAnswer("allow")}
                         >

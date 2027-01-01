@@ -1,8 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { shownRequest } from "../conversation/composer/composer-ask";
 import { I18nModel, t } from "../i18n/i18n";
 import type { CompanionToolCall } from "./companion-model";
 import {
@@ -159,7 +161,9 @@ describe("the permission card of a held request (#2474)", () => {
 
     it("says a command would leave the sandbox, in its title and in a warning read with Allow (#3205)", () => {
         const input = { command: "docker compose build demo-shop", dangerouslyDisableSandbox: true };
-        const html = renderToStaticMarkup(<PermitRequestCard {...card({}, { ...held, toolinput: input })} />);
+        const html = renderToStaticMarkup(
+            <PermitRequestCard {...card({}, { ...held, toolinput: input, sandbox: "outside" })} />
+        );
         expect(html).toContain("Flore wants to run a command outside the sandbox");
         expect(html).toContain(t("companion.permit.outside"));
         expect(html).not.toContain("companion-permit-always");
@@ -172,7 +176,10 @@ describe("the permission card of a held request (#2474)", () => {
             expect(html.indexOf(`id="${id}"`)).toBeLessThan(html.indexOf('data-testid="companion-permit-allow"'));
         }
         const other = renderToStaticMarkup(
-            <PermitRequestCard {...card({}, { ...held, toolinput: input })} variant="conversation" />
+            <PermitRequestCard
+                {...card({}, { ...held, toolinput: input, sandbox: "outside" })}
+                variant="conversation"
+            />
         );
         expect(other).not.toContain(`id="${ids[0]}"`);
     });
@@ -180,12 +187,64 @@ describe("the permission card of a held request (#2474)", () => {
     it("says it is asked even in an automatic mode only when the request says one is on, and it can be answered here", () => {
         const input = { command: "docker ps", dangerouslyDisableSandbox: true };
         const draw = (over: Partial<PermitRequest>) =>
-            renderToStaticMarkup(<PermitRequestCard {...card({}, { ...held, toolinput: input, ...over })} />);
+            renderToStaticMarkup(
+                <PermitRequestCard {...card({}, { ...held, toolinput: input, sandbox: "outside", ...over })} />
+            );
         expect(draw({ automatic: true })).toContain(t("companion.permit.outsideAlways"));
         expect(draw({})).not.toContain(t("companion.permit.outsideAlways"));
         expect(draw({ automatic: true, state: "terminal" })).toContain(t("companion.permit.outside"));
         expect(draw({ automatic: true, state: "terminal" })).not.toContain(t("companion.permit.outsideAlways"));
-        expect(draw({ automatic: true, toolinput: { command: "ls" } })).not.toContain("companion-permit-facts");
+        expect(draw({ automatic: true, sandbox: undefined, toolinput: { command: "ls" } })).not.toContain(
+            "companion-permit-facts"
+        );
+    });
+
+    it("says of Codex's request what Codex says, in its words, and no more than is known (#3205)", () => {
+        const draw = (toolinput: Record<string, unknown>, over: Partial<PermitRequest> = {}) =>
+            renderToStaticMarkup(
+                <PermitRequestCard {...card({}, { ...held, agent: "codex", toolinput, sandbox: "maybe", ...over })} />
+            );
+        const escalated = draw(
+            { command: "docker ps", sandbox_permissions: "require_escalated", description: "Do you allow Docker?" },
+            { sandbox: "outside" }
+        );
+        expect(escalated).toContain("Flore wants to run a command outside the sandbox");
+        expect(escalated).toContain(t("companion.permit.outside"));
+        expect(escalated).toContain('<code tabindex="0">Do you allow Docker?</code>');
+        expect(escalated).not.toContain("companion-permit-unknown");
+
+        const reason = draw({ command: "docker ps", description: "network-access https://example.test:443" });
+        expect(reason).toContain("Flore wants to run a command<");
+        expect(reason).not.toContain(t("companion.permit.outside"));
+        expect(reason).toContain("In the agent&#x27;s words:");
+        expect(reason).toContain('<code tabindex="0">network-access https://example.test:443</code>');
+        expect(reason).not.toContain("companion-permit-always");
+        for (const html of [escalated, reason]) {
+            const allow = /<button[^>]*data-testid="companion-permit-allow"[^>]*>/.exec(html)[0];
+            for (const id of /aria-describedby="([^"]+)"/.exec(allow)[1].split(" ")) {
+                expect(html.match(new RegExp(`id="${id}"`, "g"))).toHaveLength(1);
+            }
+        }
+        expect(draw({ command: "docker ps", description: "May I?" }, { automatic: true })).toContain(
+            t("companion.permit.outsideAlways")
+        );
+        const silent = draw({ command: "docker ps" });
+        expect(silent).not.toContain("companion-permit-facts");
+        expect(silent).not.toContain("aria-describedby");
+    });
+
+    it("cuts a long option through a line, so that it looks cut", () => {
+        const css = readFileSync(new URL("./companion-permit.css", import.meta.url), "utf8");
+        const rule = /\.mt-perm-fact code \{([^}]*)\}/.exec(css)[1];
+        const px = (name: string) => Number(new RegExp(`${name}: (\\d+)px`).exec(rule)[1]);
+        expect(px("max-height") % px("line-height")).toBe(px("line-height") / 2);
+    });
+
+    it("shows the agent's words with their hidden characters as marks", () => {
+        const sent = { ...held, agent: "codex", sandbox: "maybe" as const };
+        const shown = shownRequest({ ...sent, toolinput: { command: "ls", description: "safe\u202E\u3164\r ok" } });
+        const html = renderToStaticMarkup(<PermitRequestCard {...card({}, shown)} />);
+        expect(html).toContain("safe&lt;U+202E&gt;&lt;U+3164&gt;&lt;U+000D&gt; ok");
     });
 
     it("says what goes on in the background, and keeps every option it does not know", () => {

@@ -33,6 +33,10 @@ export type PermissionAsk = {
     kind: PermissionKind;
     subject: string;
     always?: boolean;
+    // What it says of his agent's sandbox (keepawake.SandboxOf), absent when it stays inside.
+    sandbox?: "outside" | "maybe";
+    // The reason his agent gives for a command.
+    words?: string;
     at: number;
     questions?: AgentQuestion[];
 };
@@ -57,9 +61,10 @@ export const PermissionKinds: PermissionKind[] = [
     "tool",
 ];
 
-// The decisions the card offers: always allow only when his agent offers it (#2257).
+// The decisions the card offers: always allow only when his agent offers it (#2257), and never
+// for what may leave his agent's sandbox, which wavesrv refuses too (#3205).
 export function permitChoices(ask: PermissionAsk): PermitDecision[] {
-    return ask?.always ? ["allow", "always", "deny"] : ["allow", "deny"];
+    return ask?.always && !ask.sandbox ? ["allow", "always", "deny"] : ["allow", "deny"];
 }
 
 export function isQuestion(ask: PermissionAsk): boolean {

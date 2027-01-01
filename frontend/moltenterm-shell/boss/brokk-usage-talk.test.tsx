@@ -23,7 +23,10 @@ vi.mock("@/app/store/global", async (importOriginal) => {
     };
 });
 vi.mock("../command-panel/bindings", () => ({ writeSettings: vi.fn(async () => {}) }));
-vi.mock("../suite/suite", () => ({ DominoLoader: () => <span data-testid="mock-domino" /> }));
+vi.mock("../suite/suite", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../suite/suite")>()),
+    DominoLoader: () => <span data-testid="mock-domino" />,
+}));
 vi.mock("../tab-activity", () => ({
     TabActivity: { getInstance: () => ({ every: () => () => {} }) },
     whileShown: () => ({}),
@@ -725,6 +728,39 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
                 at: 2,
             });
             expect(renderCards()).toContain('data-testid="brokk-permission-always"');
+            // #3205: what leaves his agent's sandbox is said before Allow, and is never allowed for always.
+            globalStore.set(session.permissionAtom, {
+                id: "req-out",
+                blockid: "block-1",
+                tool: "Bash",
+                kind: "command",
+                subject: "docker ps\u202E",
+                always: true,
+                sandbox: "outside",
+                words: "Needs\u200B Docker",
+                at: 2,
+            });
+            const outside = renderCards();
+            expect(outside).toContain("wants to run a command outside the sandbox");
+            expect(outside).toContain("Without this protection, it can reach all your files and the network.");
+            expect(outside).toContain("Needs&lt;U+200B&gt; Docker");
+            expect(outside).toContain("docker ps&lt;U+202E&gt;");
+            expect(outside).not.toContain('data-testid="brokk-permission-always"');
+            expect(outside).toMatch(/aria-describedby="[^"]+"[^>]*data-testid="brokk-permission-allow"/);
+            globalStore.set(session.permissionAtom, {
+                id: "req-maybe",
+                blockid: "block-1",
+                tool: "Bash",
+                kind: "command",
+                subject: "docker ps",
+                sandbox: "maybe",
+                words: "network-access https://example.test:443",
+                at: 2,
+            });
+            const maybe = renderCards();
+            expect(maybe).toContain("Brokk&#x27;s agent asks to run this command:");
+            expect(maybe).not.toContain('data-testid="brokk-permission-outside"');
+            expect(maybe).toContain("network-access https://example.test:443");
             // #2382 (AC101): the searches a question about the projects leads to are read too.
             globalStore.set(session.permissionAtom, {
                 id: "req-3",

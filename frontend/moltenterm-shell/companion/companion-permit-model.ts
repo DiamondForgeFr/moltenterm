@@ -50,6 +50,9 @@ export type PermitPick = { choices: number[]; text: string };
 // must match RequestKindQuestion in pkg/molten/keepawake/gate.go
 export const PermitKindQuestion = "question";
 
+// must match SandboxOutside and SandboxMaybe in pkg/molten/keepawake/sandbox.go
+export type PermitSandbox = "outside" | "maybe";
+
 // must match GateRequest in pkg/molten/keepawake/gate.go
 export type PermitRequest = {
     id: string;
@@ -73,6 +76,8 @@ export type PermitRequest = {
     expired?: boolean;
     // An automatic mode of its session (a coffee, the autonomous mode) left it to the developer.
     automatic?: boolean;
+    // What it says of the agent's sandbox, read by wavesrv; absent when it stays inside.
+    sandbox?: PermitSandbox;
     // Why the request stays with the developer (the deny list, its time over), with its code.
     reason?: string;
     reasontext?: ServerText;
@@ -297,43 +302,47 @@ function commandOnly(request: PermitRequest): string {
 }
 
 const SandboxOption = "dangerouslyDisableSandbox";
+const CodexSandboxOption = "sandbox_permissions";
 const BackgroundOption = "run_in_background";
-// What the card says in its own way, or what changes nothing of what the command may do.
-const QuietOptions = new Set(["command", "description", "timeout"]);
 
 // What a request's options change, as the card says it under the text (#3205).
 export type PermitFacts = {
-    // It would run outside the agent's sandbox.
+    // It would run outside the agent's sandbox, by what it says itself.
     outside: boolean;
+    // It may leave the sandbox, or ask for more than it gives: nothing more is known.
+    maybe: boolean;
+    // The reason the agent gives for the command, in its own words; "" when it gives none.
+    words: string;
     // It goes on after the agent's answer.
     background: boolean;
     // The options the card has no words for, as the agent wrote them: "name: value". Empty when the text is the whole input.
     unknown: string[];
 };
 
-// An option's name in small letters, without what is not a letter, the mark of a hidden character included (shownRequest).
-function plainName(name: string): string {
-    return name
-        .replace(/<U\+[0-9A-F]{4,6}>/g, "")
-        .toLowerCase()
-        .replace(/\P{L}/gu, "");
+// Claude Code describes every command, which says nothing of what it may do; from Codex, a description is the reason it gives
+// for what it asks beyond its sandbox (pkg/molten/keepawake/sandbox.go).
+function agentWords(request: PermitRequest): string {
+    const description = request.toolinput?.description;
+    return request.agent !== "claude" && typeof description === "string" ? description.trim() : "";
 }
 
-// An option left out, null or false asks nothing; anything else may be read as a yes.
-// must match LeavesSandbox in pkg/molten/keepawake/sandbox.go
-function sandboxAsked(input: Record<string, unknown>): boolean {
-    return Object.entries(input).some(
-        ([name, value]) => plainName(name) === plainName(SandboxOption) && value != null && value !== false
-    );
-}
-
-// Whether the card's own words say all of an option: another value than the ones they are for is shown as it is.
-function optionSaid(name: string, value: unknown): boolean {
-    if (QuietOptions.has(name)) {
-        return true;
-    }
-    if (name === SandboxOption || name === BackgroundOption) {
-        return value == null || typeof value === "boolean";
+// Whether the card's own words say all of an option, or the option changes nothing of what the command may do: another value
+// than the ones they are for is shown as it is.
+function optionSaid(request: PermitRequest, name: string, value: unknown): boolean {
+    switch (name) {
+        case "command":
+            return true;
+        case "description":
+            return value == null || typeof value === "string";
+        case "timeout":
+            return value == null || typeof value === "number";
+        case SandboxOption:
+        case BackgroundOption:
+            return value == null || typeof value === "boolean";
+        case CodexSandboxOption:
+            return (
+                request.agent === "codex" && (value == null || value === "use_default" || value === "require_escalated")
+            );
     }
     return false;
 }
@@ -347,11 +356,13 @@ export function permitFacts(request: PermitRequest): PermitFacts {
     const input = request?.toolinput ?? {};
     const command = commandOnly(request) != null;
     return {
-        outside: sandboxAsked(input),
+        outside: request?.sandbox === "outside",
+        maybe: request?.sandbox === "maybe",
+        words: command ? agentWords(request) : "",
         background: command && input[BackgroundOption] === true,
         unknown: command
             ? Object.entries(input)
-                  .filter(([name, value]) => !optionSaid(name, value))
+                  .filter(([name, value]) => !optionSaid(request, name, value))
                   .map(([name, value]) => optionLine(name, value))
             : [],
     };

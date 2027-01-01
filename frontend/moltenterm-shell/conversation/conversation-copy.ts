@@ -5,7 +5,7 @@
 // terminal's borders and line breaks and never the marks of a diff. Pure, so the rules are tested without a window.
 //
 // Hidden characters are never copied: a right-to-left override that makes "txt.exe" read "exe.txt", a zero-width space,
-// an invisible operator. What the view shows of a tool call's command, path or description already has them as marks
+// an invisible operator, a Hangul filler, a tag character, a control character but the tab and the line feed. What the view shows of a tool call's command, path or description already has them as marks
 // (<U+202E>, pkg/molten/termtext.RevealHidden), and a copy puts on the clipboard exactly what is shown, for every text it
 // copies: the developer who pastes a command into a terminal pastes the command they read, never one that reads
 // differently from what runs. The confirmation says how many characters were shown as marks, so it is not silent.
@@ -15,14 +15,21 @@ import type { ConvToolCall } from "./conversation-model";
 // must match isHiddenRune in pkg/molten/termtext/termtext.go
 export function isHiddenCodePoint(cp: number): boolean {
     return (
+        (cp >= 0x0000 && cp <= 0x0008) ||
+        (cp >= 0x000b && cp <= 0x001f) ||
+        (cp >= 0x007f && cp <= 0x009f) ||
         cp === 0x00ad ||
         cp === 0x061c ||
+        (cp >= 0x115f && cp <= 0x1160) ||
         cp === 0x180e ||
         (cp >= 0x200b && cp <= 0x200f) ||
         (cp >= 0x202a && cp <= 0x202e) ||
         (cp >= 0x2060 && cp <= 0x2064) ||
         (cp >= 0x2066 && cp <= 0x2069) ||
-        cp === 0xfeff
+        cp === 0x3164 ||
+        cp === 0xfeff ||
+        cp === 0xffa0 ||
+        (cp >= 0xe0000 && cp <= 0xe007f)
     );
 }
 

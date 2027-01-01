@@ -36,10 +36,10 @@ func TestAGivenBackTerminalIsReadAsTheDevelopersToAnswerLikeHisOwn(t *testing.T)
 // that leaves it to the agent's own prompt. A terminal without the marker still gets its coffee.
 func TestACoffeeNeverApprovesATerminalWithHisMarker(t *testing.T) {
 	requests := map[string]map[string]any{
-		"a command":                   {"blockid": "block-1", "toolname": "Bash", "toolinput": map[string]any{"command": "go test ./..."}},
-		"an edit outside his folder":  {"blockid": "block-1", "toolname": "Write", "toolinput": map[string]any{"file_path": "/work/elsewhere/notes.txt", "content": "x"}},
-		"a web fetch":                 {"blockid": "block-1", "toolname": "WebFetch", "toolinput": map[string]any{"url": "https://example.test/page"}},
-		"a request held for the hook": {"blockid": "block-1", "toolname": "Bash", "toolinput": map[string]any{"command": "go test ./..."}, "holdms": 120000},
+		"a command":                   {"blockid": "block-1", "agent": "claude", "toolname": "Bash", "toolinput": map[string]any{"command": "go test ./..."}},
+		"an edit outside his folder":  {"blockid": "block-1", "agent": "claude", "toolname": "Write", "toolinput": map[string]any{"file_path": "/work/elsewhere/notes.txt", "content": "x"}},
+		"a web fetch":                 {"blockid": "block-1", "agent": "claude", "toolname": "WebFetch", "toolinput": map[string]any{"url": "https://example.test/page"}},
+		"a request held for the hook": {"blockid": "block-1", "agent": "claude", "toolname": "Bash", "toolinput": map[string]any{"command": "go test ./..."}, "holdms": 120000},
 	}
 	askers := map[string]OwnSessionAsker{
 		"no asker": nil,

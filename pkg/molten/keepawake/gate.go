@@ -193,6 +193,9 @@ type GateRequest struct {
 	// Automatic: an automatic mode of the request's session left it to the developer (#3205): a coffee that covered it when
 	// it came, or the session's own mode, on now.
 	Automatic bool `json:"automatic,omitempty"`
+	// Sandbox: what the request says of the agent's sandbox (SandboxOutside, SandboxMaybe), "" when it stays inside: read from
+	// the agent's own input and the agent MoltenTerm recorded, never by the window.
+	Sandbox string `json:"sandbox,omitempty"`
 	// Kind is RequestKindQuestion for a held question of the agent, empty for a permission. A held question carries what it
 	// asks in Questions, read in full by agentquestion, and no ToolInput: the window never answers from a copy of the input.
 	Kind      string                   `json:"kind,omitempty"`
@@ -332,10 +335,8 @@ type gateEntry struct {
 	beside    bool
 	awaited   chan struct{}
 	isAwaited bool
-	// outside: the request asks to leave the agent's sandbox (LeavesSandbox), so no mode allows it; coffee: a coffee covered
-	// it when it came.
-	outside bool
-	coffee  bool
+	// coffee: a coffee covered the request when it came.
+	coffee bool
 }
 
 // companionHolder is the companion's holder of a terminal's claims: its windows cannot be told apart, and no view id can be
@@ -457,7 +458,7 @@ func (g *Gate) State() GateState {
 		}
 		view := e.view
 		view.Questions = agentquestion.Copy(view.Questions)
-		view.Automatic = e.outside && (e.coffee || g.modeCoversLocked(e, now))
+		view.Automatic = view.Sandbox != "" && (e.coffee || g.modeCoversLocked(e, now))
 		state.Requests = append(state.Requests, view)
 	}
 	sort.Slice(state.Requests, func(i, j int) bool {
@@ -915,8 +916,8 @@ func (g *Gate) makeEntry(req PermissionRequest, state string, reason string) *ga
 	return &gateEntry{view: GateRequest{
 		Id: g.env.NewId(), BlockId: req.BlockId, SessionId: req.SessionId, Agent: req.Agent, Tool: req.ToolName,
 		ToolInput: input, Clipped: clipped, Cwd: req.Cwd, At: g.env.Now().UnixMilli(), State: state,
-		Reason: reason, ReasonText: DenyReasonText(reason),
-	}, flight: req.Flight, outside: LeavesSandbox(req.ToolInput), coffee: req.Coffee}
+		Reason: reason, ReasonText: DenyReasonText(reason), Sandbox: SandboxOf(req.Provider, req.ToolName, req.ToolInput),
+	}, flight: req.Flight, coffee: req.Coffee}
 }
 
 // add keeps the entry in place of an older one of the same terminal: an agent asks one thing at a time, so an older
@@ -1346,7 +1347,7 @@ func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 		if e.view.State != RequestHeld || e.view.Kind == RequestKindQuestion || e.view.Clipped || e.view.BlockId != m.view.BlockId || !strings.EqualFold(e.view.SessionId, m.view.SessionId) {
 			continue
 		}
-		if e.outside {
+		if e.view.Sandbox != "" {
 			continue
 		}
 		// Another run's request: that run is not the one the mode is for (answer checks the same).
