@@ -31,10 +31,11 @@ const GithubOrigin = "https://github.com";
 const OwnerRegex = /^[a-z\d]+(?:-[a-z\d]+)*(?:_[a-z\d]+)?$/i;
 const RepoRegex = /^[\w.-]{1,100}$/;
 
-// GitHub's own pages, which are written as an owner and its repository are: /settings/profile, /orgs/acme.
+// GitHub's own pages, which are written as an owner and its repository are: /settings/profile, /orgs/acme. Left out: /copilot,
+// since no source of the conversation names an agent (agent-neutral.test.ts). Its pages read as a repository of that name.
 const GithubOwnPages = new Set(
     (
-        "about account advisories apps codespaces collections contact copilot customer-stories dashboard discussions " +
+        "about account advisories apps codespaces collections contact customer-stories dashboard discussions " +
         "enterprise enterprises events explore features home issues join login logout marketplace mobile models new " +
         "newsroom notifications open-source organizations orgs partners premium-support pricing projects pulls readme " +
         "resources search security sessions settings signup site solutions sponsors stars team topics trending " +
