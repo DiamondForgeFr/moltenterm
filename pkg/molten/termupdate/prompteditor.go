@@ -5,7 +5,6 @@ package termupdate
 
 import (
 	"context"
-	"errors"
 	"os"
 	"time"
 
@@ -27,12 +26,13 @@ import (
 // once the request has expired and been answered "not now", and must neither get the draft's new text nor open the developer's
 // editor, which they did not ask for. So an expired key stays known: the first call of that same agent process is told to
 // leave its file as it is, and the agent goes on with its prompt unchanged. No other key is pressed behind it while it may
-// still wait in the terminal (promptDesk.keyWaits), or they would all be read at once.
+// still wait in the terminal (promptDesk.keyWaits), or they would all be read at once. The ones a person's keys or the time
+// let through all the same are counted, and each call is answered so.
 //
 // The developer's own key wins over both: a call that comes once they pressed Ctrl+G is theirs, during a request too, and a
-// control key typed since an expired key may be an editor key they chose. What stays open: a restart of wavesrv between the
-// key and the call, and an agent that stalls for longer than a request while a person types a control key that is no editor
-// key. The developer's editor then opens on their prompt, and nothing is lost.
+// control key typed since an expired key may be an editor key they chose. What stays open: an agent that stalls for longer
+// than a request while a person types a control key that is no editor key. The developer's editor then opens on their prompt,
+// once, and nothing is lost.
 
 const (
 	// The results.
@@ -111,8 +111,9 @@ func (a PromptAnswer) String() string {
 	return a.Result + " (" + a.Reason + ")"
 }
 
-// ReadPrompt reads the whole text in the prompt of the terminal's agent, and changes nothing. PromptText: Text is the prompt.
-// PromptNotNow: try again later. PromptUnreadable: this run's prompt cannot be read.
+// ReadPrompt reads the whole text in the prompt of the terminal's agent, and changes nothing but a final line break that is the
+// only one, which Claude Code drops (heldBack). PromptText: Text is what the prompt holds then. PromptNotNow: try again later.
+// PromptUnreadable: this run's prompt cannot be read.
 //
 // The key waits up to typingWait for a person who types to stop. Once it is pressed the reading goes to its end, whatever
 // becomes of ctx: about a quarter of a second, and no longer than promptWaits. Nothing else types in the terminal meanwhile.
@@ -124,8 +125,9 @@ func ReadPrompt(ctx context.Context, blockId string) PromptAnswer {
 	return u.ReadPrompt(ctx, blockId)
 }
 
-// RewritePrompt puts text in the place of expected, the text last read, in one call. PromptWritten: the prompt holds text.
-// PromptRefused: nothing changed (a text that is not expected any more, an image mark the prompt does not hold).
+// RewritePrompt puts text in the place of expected, the text last read, in one call. PromptWritten: the prompt holds text, less
+// a final line break that is the only one, which is no difference between expected and the prompt either. PromptRefused: nothing
+// changed (a text that is not expected any more, an image mark the prompt does not hold).
 func RewritePrompt(ctx context.Context, blockId string, expected string, text string) PromptAnswer {
 	u := getRunningUpdater()
 	if u == nil {
@@ -142,7 +144,7 @@ func (u *Updater) RewritePrompt(ctx context.Context, blockId string, expected st
 	if reason := rewriteRefusal(expected, text); reason != "" {
 		return PromptAnswer{Result: PromptRefused, Reason: reason}
 	}
-	return u.askPrompt(ctx, blockId, &promptChange{expected: expected, text: text})
+	return u.askPrompt(ctx, blockId, &promptChange{expected: expected, text: heldBack(text)})
 }
 
 // askPrompt tries again while a person types, without the terminal's turn meanwhile: their own commands go on.
@@ -178,13 +180,14 @@ func (u *Updater) askPromptOnce(ctx context.Context, blockId string, change *pro
 	if reason := u.promptHelper(blockId, st); reason != "" {
 		return PromptAnswer{Result: PromptUnreadable, Reason: reason}
 	}
+	u.loadPrompt(blockId, st.job)
+	defer u.keepPrompt(blockId)
 	if reason := u.promptHeld(blockId, st); reason != "" {
 		return PromptAnswer{Result: PromptNotNow, Reason: reason}
 	}
 	shell := u.inputState(blockId).Shell
 	var r *promptRequest
 	held := ""
-	var busy heldError
 	before := func() bool {
 		if held = u.promptHeld(blockId, st); held != "" {
 			return false
@@ -200,7 +203,7 @@ func (u *Updater) askPromptOnce(ctx context.Context, blockId string, change *pro
 				held = refusedNotTaken(err).Reason
 			}
 		}
-		if r == nil || errors.As(err, &busy) {
+		if r == nil || !IsInputUnsure(err) {
 			u.prompts.drop(blockId)
 			return PromptAnswer{Result: PromptNotNow, Reason: held}
 		}
@@ -283,24 +286,33 @@ func (u *Updater) promptHeld(blockId string, st shellState) string {
 	if u.typing(blockId) {
 		return PromptReasonTyping
 	}
-	if u.prompts.keyWaits(blockId, st.agent, u.promptKeys(blockId), u.env.Now().UnixMilli()) {
+	if u.prompts.keyWaits(blockId, st.agent, u.promptKeys(blockId), tookAt(run), u.env.Now().UnixMilli()) {
 		return PromptReasonNoAnswer
 	}
 	return ""
 }
 
-// editorOpen tells whether the developer's editor is open on the prompt. A graphical one shows nothing in the terminal: its
-// process is the helper's, known from the call, or from the terminal's job when wavesrv started since.
+// tookAt is when the agent last showed, by its own hooks, that it goes on: it took a line, or ended its turn.
+func tookAt(run molten.AgentRunInfo) int64 {
+	if state, since := run.OwnState(); run.StateByHook && state == molten.AgentStateWorking {
+		return max(since, run.EndedAt)
+	}
+	return run.EndedAt
+}
+
+// editorOpen tells whether the developer's editor is open on the prompt of this very agent: one that an earlier agent left
+// holds nothing. A graphical editor shows nothing in the terminal: its process is the helper's, known from the call.
 func (u *Updater) editorOpen(blockId string, st shellState) bool {
 	editor := u.prompts.editor(blockId)
-	if editor.pid == 0 {
-		kept := keptPromptEditor(st.job)
-		return kept.pid != 0 && !u.processEnded(kept)
-	}
-	if !u.processEnded(editor) {
+	switch {
+	case editor.process.pid == 0:
+	case !sameAgent(editor.agent, st.agent):
+		u.prompts.forgetEditor(blockId, editor)
+	case u.processEnded(editor.process):
+		u.editorEnded(blockId, editor)
+	default:
 		return true
 	}
-	u.prompts.editorEnded(blockId, u.env.Now().UnixMilli())
 	return false
 }
 
@@ -314,12 +326,12 @@ func (u *Updater) promptKeys(blockId string) PromptKeys {
 // awaitPrompt waits for the helper's answer, then for its end: until then the agent does not read its keys, and the next one
 // MoltenTerm types would be read before the prompt is back.
 func (u *Updater) awaitPrompt(blockId string, r *promptRequest) PromptAnswer {
-	defer u.prompts.finish(blockId, r)
+	defer func() { u.prompts.finish(blockId, r, u.env.Now().UnixMilli()) }()
 	called, answered := u.env.Now().Add(u.waits.call), u.env.Now().Add(u.waits.call+u.waits.text)
 	for {
 		state, answer, helper := u.prompts.look(r)
 		if state == promptDone {
-			u.awaitHelperEnd(blockId, helper)
+			u.awaitHelperEnd(blockId, r.agent, helper)
 			return answer
 		}
 		deadline := answered
@@ -329,7 +341,7 @@ func (u *Updater) awaitPrompt(blockId string, r *promptRequest) PromptAnswer {
 		// A helper that ended without its answer (Ctrl+C typed in the terminal) gives none any more.
 		if !u.env.Now().Before(deadline) || (helper.pid != 0 && u.processEnded(helper)) {
 			if answer, gone := u.prompts.giveUp(blockId, r, state); gone {
-				u.awaitHelperEnd(blockId, helper)
+				u.awaitHelperEnd(blockId, r.agent, helper)
 				return answer
 			}
 			continue
@@ -344,7 +356,7 @@ func (u *Updater) processEnded(p helperProcess) bool {
 	return err == nil && table != nil && !table.Same(p.pid, p.startMs)
 }
 
-func (u *Updater) awaitHelperEnd(blockId string, helper helperProcess) {
+func (u *Updater) awaitHelperEnd(blockId string, agent molten.AgentProcess, helper helperProcess) {
 	if helper.pid == 0 {
 		return
 	}
@@ -352,7 +364,9 @@ func (u *Updater) awaitHelperEnd(blockId string, helper helperProcess) {
 	for !u.processEnded(helper) {
 		if !u.env.Now().Before(deadline) {
 			// It holds the prompt as an editor does.
-			u.prompts.keepEditor(blockId, helper)
+			editor := promptEditor{agent: agent, process: helper}
+			u.prompts.keepEditor(blockId, editor)
+			u.watchEditor(blockId, editor)
 			return
 		}
 		u.env.Sleep(promptPoll)

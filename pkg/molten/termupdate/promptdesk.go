@@ -28,10 +28,19 @@ const (
 	promptWriting = "writing"
 	promptDone    = "done"
 
-	// A key nothing answered waits in the terminal until the agent reads it. Once the agent printed something more than
-	// lateKeyLife after the key, it reads its keys again, and the call comes within readSignQuiet or never.
+	// A key nothing answered waits in the terminal until the agent reads it. Once something shows that the agent reads its keys
+	// (keyFate), the call comes within readSignQuiet or never. What it printed less than lateKeyLife after the key may be from
+	// before it stalled.
 	lateKeyLife   = time.Minute
 	readSignQuiet = 5 * time.Second
+	// keyRetry: an agent at rest may never show it. So one more key goes this long after the last one, counted as the others
+	// are: an agent that stalled all along opens nothing for any of them.
+	keyRetry = 10 * time.Minute
+
+	// What became of a key nothing answered: nothing shows that it was read, it was, or it is time for another one.
+	keyUnread = "unread"
+	keyRead   = "read"
+	keyAgain  = "again"
 	// The prompt's file is made after the key. Its time may be a little older than the clock's, and a whole second on a file
 	// system that keeps no more.
 	fileTimeSlackMs      = 50
@@ -55,6 +64,9 @@ type promptRequest struct {
 	state  string
 	answer PromptAnswer
 	helper helperProcess
+	// What open changed, for drop.
+	settledBefore int64
+	sinceBefore   int64
 }
 
 type helperProcess struct {
@@ -68,20 +80,27 @@ func sameAgent(a molten.AgentProcess, b molten.AgentProcess) bool {
 	return a.Pid == b.Pid && diff > -1000 && diff < 1000
 }
 
-// lateKeys are MoltenTerm's keys that no call answered in time.
+// promptEditor is a developer's editor open on the prompt of agent: the helper that took the call, whose process it keeps.
+type promptEditor struct {
+	agent   molten.AgentProcess
+	process helperProcess
+}
+
+// lateKeys are MoltenTerm's keys that no call answered in time. The agent reads them all at once, one call each.
 type lateKeys struct {
 	agent molten.AgentProcess
 	count int
-	// pressedAt: the last one. since: what a person types from then on tells whose the next call is: any control key, which
-	// may be an editor key of theirs, or once it took a call that came for one of these (spare), an editor key alone, since
-	// they type in their editor then.
+	// pressedAt: the last one. readAt: when the agent was seen to read them, 0 before: it called, or the editor it opened for
+	// the first one ended. The other calls come right behind (readSignQuiet).
 	pressedAt int64
-	since     int64
-	spare     bool
+	readAt    int64
+	// since: what a person types from then on tells whose the next call is. Before readAt it is any control key, which may be an
+	// editor key of theirs, and their editor opens; after it, an editor key alone, so that no second one does.
+	since int64
 }
 
 func (l lateKeys) theirs(keys PromptKeys) bool {
-	if l.spare {
+	if l.readAt != 0 {
 		return keys.Editor > l.since
 	}
 	return keys.Control >= l.since
@@ -92,19 +111,24 @@ func (l lateKeys) theirs(keys PromptKeys) bool {
 type promptPane struct {
 	request *promptRequest
 	late    lateKeys
-	// editor: the helper that took the agent's own call to the developer's editor. The editor keeps the process.
-	editor helperProcess
-	// calledAt: when the agent last called. settledAt: the developer's own editor keys typed up to then wait for no call.
+	editor  promptEditor
+	// calledAt: when the agent last called, or its editor ended. settledAt: the developer's own editor keys typed up to then
+	// wait for no call.
 	calledAt  int64
 	settledAt int64
-	// signAt: when the agent printed something again after the key pressed at signOf (unread).
+	// signAt: when the agent was seen to read the key pressed at signOf (keyFate).
 	signOf int64
 	signAt int64
+	// loaded: what an earlier wavesrv kept was read; kept: what the terminal's job holds (promptkept.go).
+	loaded bool
+	kept   keptPrompt
 }
 
 type promptDesk struct {
 	lock  sync.Mutex
 	panes map[string]*promptPane
+	// keeping: one writer at a time, so that the job holds the last state.
+	keeping sync.Mutex
 }
 
 func makePromptDesk() *promptDesk {
@@ -123,12 +147,12 @@ func (d *promptDesk) paneLocked(blockId string) *promptPane {
 // open registers the request right before its key is pressed. What the developer typed before it was read (keyWaits), or is
 // not an editor key.
 func (d *promptDesk) open(blockId string, agent molten.AgentProcess, change *promptChange, at int64) *promptRequest {
-	r := &promptRequest{id: uuid.NewString(), agent: agent, change: change, state: promptPressed, pressedAt: at}
 	d.lock.Lock()
 	defer d.lock.Unlock()
 	p := d.paneLocked(blockId)
-	p.request, p.settledAt = r, at
-	p.late.pressedAt, p.late.since, p.late.spare = at, at, false
+	r := &promptRequest{id: uuid.NewString(), agent: agent, change: change, state: promptPressed, pressedAt: at,
+		settledBefore: p.settledAt, sinceBefore: p.late.since}
+	p.request, p.settledAt, p.late.since = r, at, at
 	return r
 }
 
@@ -136,7 +160,10 @@ func (d *promptDesk) open(blockId string, agent molten.AgentProcess, change *pro
 func (d *promptDesk) drop(blockId string) {
 	d.lock.Lock()
 	defer d.lock.Unlock()
-	d.paneLocked(blockId).request = nil
+	p := d.paneLocked(blockId)
+	if r := p.request; r != nil {
+		p.request, p.settledAt, p.late.since = nil, r.settledBefore, r.sinceBefore
+	}
 }
 
 func (d *promptDesk) look(r *promptRequest) (string, PromptAnswer, helperProcess) {
@@ -173,81 +200,139 @@ func (p *promptPane) addLate(r *promptRequest) {
 	p.late = lateKeys{agent: r.agent, count: count, pressedAt: r.pressedAt, since: r.pressedAt}
 }
 
-func (d *promptDesk) finish(blockId string, r *promptRequest) {
+// finish: its helper, if any, just ended, and the agent goes on with its keys.
+func (d *promptDesk) finish(blockId string, r *promptRequest, now int64) {
 	d.lock.Lock()
 	defer d.lock.Unlock()
-	if p := d.paneLocked(blockId); p.request == r {
+	p := d.paneLocked(blockId)
+	if p.request == r {
 		p.request = nil
+	}
+	if r.helper.pid != 0 && p.late.readAt != 0 {
+		p.late.readAt = now
 	}
 }
 
-func (d *promptDesk) keepEditor(blockId string, editor helperProcess) {
+func (d *promptDesk) keepEditor(blockId string, editor promptEditor) {
 	d.lock.Lock()
 	defer d.lock.Unlock()
 	d.paneLocked(blockId).editor = editor
 }
 
-func (d *promptDesk) editor(blockId string) helperProcess {
+func (d *promptDesk) editor(blockId string) promptEditor {
 	d.lock.Lock()
 	defer d.lock.Unlock()
 	return d.paneLocked(blockId).editor
 }
 
 // editorEnded: the agent goes on with its keys, a second editor key among them, just now.
-func (d *promptDesk) editorEnded(blockId string, now int64) {
+func (d *promptDesk) editorEnded(blockId string, editor promptEditor, now int64) {
 	d.lock.Lock()
 	defer d.lock.Unlock()
 	p := d.paneLocked(blockId)
-	p.editor, p.calledAt = helperProcess{}, now
+	if p.editor != editor {
+		return
+	}
+	p.editor, p.calledAt = promptEditor{}, now
+	if p.late.readAt != 0 {
+		p.late.readAt, p.late.since = now, now
+	}
+}
+
+// forgetEditor: the agent that waited for it is gone.
+func (d *promptDesk) forgetEditor(blockId string, editor promptEditor) {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	if p := d.paneLocked(blockId); p.editor == editor {
+		p.editor = promptEditor{}
+	}
 }
 
 // keyWaits tells whether an editor key may still wait in the terminal for the agent to read it: one of MoltenTerm's that
-// nothing answered, or the developer's own. Another one behind it would open an editor nobody asked for, or take the call of
-// theirs.
-func (d *promptDesk) keyWaits(blockId string, agent molten.AgentProcess, keys PromptKeys, now int64) bool {
+// nothing answered, or the developer's own. Another one behind it would be answered late too, or take the call of theirs.
+// tookAt: when the agent last took a line, or ended its turn.
+func (d *promptDesk) keyWaits(blockId string, agent molten.AgentProcess, keys PromptKeys, tookAt int64, now int64) bool {
 	d.lock.Lock()
 	defer d.lock.Unlock()
 	p := d.paneLocked(blockId)
-	switch {
-	case p.late.count == 0:
-	case !sameAgent(p.late.agent, agent):
-		p.late = lateKeys{}
-	case p.calledAt > p.late.pressedAt:
-		// The agent reads its keys, so none waits behind the call for long.
-		if now >= p.calledAt+readSignQuiet.Milliseconds() {
+	p.forgetLate(agent, now)
+	if p.late.count > 0 && p.late.readAt == 0 && !p.late.theirs(keys) {
+		switch p.keyFate(p.late.pressedAt, keys, tookAt, now) {
+		case keyUnread:
+			return true
+		case keyRead:
 			p.late = lateKeys{}
 		}
-	case p.late.theirs(keys):
-	case p.unread(p.late.pressedAt, keys.Drawn, now):
-		return true
-	default:
-		p.late = lateKeys{}
 	}
 	if keys.Editor <= p.settledAt || keys.Editor < agent.StartMs {
 		return false
 	}
-	if p.unread(keys.Editor, keys.Drawn, now) {
-		return true
+	switch {
+	case keys.Control > keys.Editor:
+		// They went on: the editor key was typed in their editor, or on a menu they then closed.
+	case p.calledAt >= keys.Editor:
+		if now < p.calledAt+readSignQuiet.Milliseconds() {
+			return true
+		}
+	default:
+		if fate := p.keyFate(keys.Editor, keys, tookAt, now); fate != keyRead {
+			return fate == keyUnread
+		}
 	}
 	p.settledAt = keys.Editor
 	return false
 }
 
-// unread tells whether a key pressed at may still wait. An agent that is stopped, or starved by the computer, prints nothing.
-func (p *promptPane) unread(at int64, drawnAt int64, now int64) bool {
+// keyFate tells what became of a key pressed at, that no call followed. An agent that is stopped, or starved by the computer,
+// prints nothing, answers no key a person types, and takes no line.
+func (p *promptPane) keyFate(at int64, keys PromptKeys, tookAt int64, now int64) string {
 	if p.signOf != at {
 		p.signOf, p.signAt = at, 0
 	}
-	if p.signAt == 0 && drawnAt >= at+lateKeyLife.Milliseconds() {
-		p.signAt = drawnAt
+	if p.signAt == 0 {
+		p.signAt = readSign(at, keys, tookAt)
 	}
-	return p.signAt == 0 || now < p.signAt+readSignQuiet.Milliseconds()
+	switch {
+	case p.signAt != 0 && now >= p.signAt+readSignQuiet.Milliseconds():
+		return keyRead
+	case p.signAt == 0 && now >= at+keyRetry.Milliseconds():
+		return keyAgain
+	}
+	return keyUnread
 }
 
-// promptCaller is who started a helper: isAgent, the agent the terminal's report names; same: that very agent process.
+// readSign is when something showed that the agent reads its keys again after the one pressed at, 0 when nothing did.
+func readSign(at int64, keys PromptKeys, tookAt int64) int64 {
+	drawn := keys.Drawn >= at+lateKeyLife.Milliseconds() || (keys.Typed > at && keys.Drawn > keys.Typed)
+	took := tookAt > at
+	switch {
+	case drawn && took:
+		return min(keys.Drawn, tookAt)
+	case drawn:
+		return keys.Drawn
+	case took:
+		return tookAt
+	}
+	return 0
+}
+
+// forgetLate drops the late keys of an agent that is gone, and those that were read and made no call.
+func (p *promptPane) forgetLate(agent molten.AgentProcess, now int64) {
+	held := p.editor.process.pid != 0 || p.request != nil
+	over := p.late.readAt != 0 && !held && now >= p.late.readAt+readSignQuiet.Milliseconds()
+	if over || !sameAgent(p.late.agent, agent) {
+		p.late = lateKeys{}
+	}
+}
+
+// promptCaller is who started a helper. isAgent: it is the agent the terminal's report names.
 type promptCaller struct {
+	agent   molten.AgentProcess
 	isAgent bool
-	same    func(agent molten.AgentProcess) bool
+}
+
+func (c promptCaller) same(agent molten.AgentProcess) bool {
+	return sameAgent(c.agent, agent)
 }
 
 // call answers a helper that was started.
@@ -263,15 +348,18 @@ func (d *promptDesk) call(blockId string, helper helperProcess, caller promptCal
 		return req.FileAt+slack >= pressedAt
 	}
 	leave := agenteditor.CallAnswer{Do: agenteditor.DoLeave}
+	if caller.isAgent {
+		p.forgetLate(caller.agent, now)
+	}
 	if r := p.request; r != nil && r.state == promptPressed && caller.same(r.agent) {
 		p.calledAt = now
 		switch {
-		case keys.Editor >= r.pressedAt:
-			// The developer pressed their own key meanwhile: the call is theirs, whichever of the two keys it came for, and
-			// the other one opens nothing.
+		case keys.Editor >= r.pressedAt, !ofKey(r.pressedAt) && keys.Control >= r.pressedAt:
+			// The developer pressed their own key meanwhile, or opened an older file (/memory, a plan): the call is theirs,
+			// whichever of the two keys it came for, and the other one opens nothing.
 			r.state, r.answer = promptDone, PromptAnswer{Result: PromptNotNow, Reason: PromptReasonEditorOpen}
 			p.addLate(r)
-			return p.handOver(helper, now)
+			return p.handOver(helper, caller, now)
 		case !ofKey(r.pressedAt):
 			// The key opened something else than the prompt: a plan the agent asks to approve is a file of its own.
 			r.state, r.answer = promptDone, PromptAnswer{Result: PromptNotNow, Reason: PromptReasonOtherFile}
@@ -283,29 +371,33 @@ func (d *promptDesk) call(blockId string, helper helperProcess, caller promptCal
 			return leave
 		}
 		r.state, r.helper = promptClaimed, helper
+		if p.late.readAt == 0 {
+			p.late.readAt = now
+		}
 		return agenteditor.CallAnswer{Do: agenteditor.DoText, Id: r.id}
 	}
 	if p.late.count > 0 && caller.same(p.late.agent) && ofKey(p.late.pressedAt) {
-		if !p.late.theirs(keys) {
+		theirs := p.late.theirs(keys)
+		if !theirs || keys.Editor < p.late.since {
+			// It came for one of the late keys. With an editor key of theirs, as many calls as late keys are still to come.
 			p.late.count--
-			p.calledAt = now
-			return leave
 		}
-		if keys.Editor < p.late.since {
-			// An editor key the agent's settings chose, which leaves Ctrl+G without effect.
-			p.late = lateKeys{}
+		if !theirs {
+			p.late.readAt, p.calledAt = now, now
+			return leave
 		}
 	}
 	if !caller.isAgent {
 		return agenteditor.CallAnswer{Do: agenteditor.DoEditor}
 	}
-	return p.handOver(helper, now)
+	return p.handOver(helper, caller, now)
 }
 
-// handOver gives a call of the agent to the developer's editor.
-func (p *promptPane) handOver(helper helperProcess, now int64) agenteditor.CallAnswer {
-	p.editor, p.calledAt, p.settledAt = helper, now, now
-	p.late.since, p.late.spare = now, true
+// handOver gives a call of the agent to the developer's editor. One is enough: the calls of the late keys behind it open
+// nothing (lateKeys.theirs).
+func (p *promptPane) handOver(helper helperProcess, caller promptCaller, now int64) agenteditor.CallAnswer {
+	p.editor, p.calledAt, p.settledAt = promptEditor{agent: caller.agent, process: helper}, now, now
+	p.late.readAt, p.late.since = now, now
 	return agenteditor.CallAnswer{Do: agenteditor.DoEditor}
 }
 
@@ -323,13 +415,14 @@ func (d *promptDesk) text(blockId string, pid int32, req agenteditor.TextRequest
 	head, text, ok := "", "", false
 	if !req.Unread {
 		head, text, ok = splitPromptFile(req.Text)
+		text = heldBack(text)
 	}
 	switch {
 	case !ok:
 		r.answer = PromptAnswer{Result: PromptUnreadable, Reason: PromptReasonNoText}
 	case r.change == nil:
 		r.answer = PromptAnswer{Result: PromptText, Text: text}
-	case text != r.change.expected:
+	case text != heldBack(r.change.expected):
 		r.answer = PromptAnswer{Result: PromptRefused, Reason: PromptReasonChanged, Text: text}
 	case text == r.change.text:
 		r.answer = PromptAnswer{Result: PromptWritten}
@@ -378,17 +471,18 @@ func (u *Updater) promptCall(blockId string, pid int32, req agenteditor.CallRequ
 		return nothing
 	}
 	report, ok := u.promptReport(blockId)
-	caller := promptCaller{
-		isAgent: ok && int32(report.Pid) == by.Pid,
-		same: func(agent molten.AgentProcess) bool {
-			return by.Pid == agent.Pid && table.Same(agent.Pid, agent.StartMs)
-		},
+	caller := promptCaller{agent: molten.AgentProcess{Pid: by.Pid, StartMs: by.StartMs}, isAgent: ok && int32(report.Pid) == by.Pid}
+	u.loadPromptOf(blockId)
+	// The agent waited for its editor until just now.
+	if editor := u.prompts.editor(blockId); caller.isAgent && caller.same(editor.agent) && !table.Same(editor.process.pid, editor.process.startMs) {
+		u.editorEnded(blockId, editor)
 	}
 	process := helperProcess{pid: helper.Pid, startMs: helper.StartMs}
 	answer := u.prompts.call(blockId, process, caller, req, u.env.Now().UnixMilli(), u.promptKeys(blockId))
-	if answer.Do == agenteditor.DoEditor && caller.isAgent && u.env.KeepPromptEditor != nil {
-		u.env.KeepPromptEditor(blockId, process.pid, process.startMs)
+	if answer.Do == agenteditor.DoEditor && caller.isAgent {
+		u.watchEditor(blockId, promptEditor{agent: caller.agent, process: process})
 	}
+	u.keepPrompt(blockId)
 	return answer
 }
 

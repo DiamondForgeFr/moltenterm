@@ -24,6 +24,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
+	"github.com/wavetermdev/waveterm/pkg/util/unixutil"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -41,6 +42,7 @@ const (
 	// started or ended.
 	publishInterval = 15 * time.Second
 	storeTimeout    = 5 * time.Second
+	endedPoll       = 500 * time.Millisecond
 	// An update waits for an agent to exit and a new shell to start.
 	runTimeout       = time.Minute
 	reportsQueueSize = 64
@@ -219,7 +221,8 @@ func makeService() *service {
 		PromptKeys:        s.inputs.promptKeys,
 		PromptBecame:      s.inputs.promptBecame,
 		IsPromptHelper:    isPromptHelper,
-		KeepPromptEditor:  keepPromptEditor,
+		KeepPrompt:        storePrompt,
+		WhenEnded:         whenEnded,
 	})
 	return s
 }
@@ -236,25 +239,27 @@ func isPromptHelper(pid int32) bool {
 	return agenteditor.RunsHelper(filepath.Join(wavebase.GetWaveDataDir(), shellutil.WaveHomeBinDir), exe, argv)
 }
 
-func keepPromptEditor(blockId string, pid int32, startMs int64) {
+func storePrompt(blockId string, kept keptPrompt) error {
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 	defer cancel()
 	_, job, err := loadJob(ctx, blockId)
-	if err == nil && job != nil {
-		meta := waveobj.MetaMapType{PromptEditorMetaKey: int64(pid), PromptEditorAtMetaKey: startMs}
-		err = wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Job, job.OID), meta, false)
+	if err != nil || job == nil {
+		return err
 	}
-	if err != nil {
-		log.Printf("molten: recording the editor open in block %s: %v\n", blockId, err)
-	}
+	return wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Job, job.OID), kept.meta(), false)
 }
 
-// keptPromptEditor is the process keepPromptEditor recorded.
-func keptPromptEditor(job *waveobj.Job) helperProcess {
-	if job == nil {
-		return helperProcess{}
-	}
-	return helperProcess{pid: int32(metaInt(job.Meta, PromptEditorMetaKey)), startMs: int64(metaInt(job.Meta, PromptEditorAtMetaKey))}
+// whenEnded looks at one process, not at them all: a graphical editor may stay open for hours.
+func whenEnded(pid int32, ended func()) {
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:termupdate:whenEnded", recover())
+		}()
+		for unixutil.IsPidRunning(int(pid)) {
+			time.Sleep(endedPoll)
+		}
+		ended()
+	}()
 }
 
 func leftRunning(blockId string) (commands int, services []string) {

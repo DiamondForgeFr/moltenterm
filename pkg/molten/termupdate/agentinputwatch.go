@@ -607,6 +607,8 @@ type paneInput struct {
 	// within milliseconds; keys typed after Alt+], Alt+P, Alt+_, Alt+X or Alt+^ are a person's text until they end it (point 2
 	// of the third independent review of #3102).
 	strLater bool
+	// strAt: when the last byte of the open string came (Unix ms).
+	strAt int64
 }
 
 // The kinds of menu a submitted line may open (menuOpening).
@@ -1279,6 +1281,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	if content, esc, open := openString(data); open {
 		p.strOpen, p.strEsc, p.str, p.strLater = true, esc, content, false
 	}
+	if p.strOpen {
+		p.strAt = w.now().UnixMilli()
+	}
 	// Codex asks for the terminal's colours each time the focus comes back: read as text, the answer would refuse the
 	// next command, and the focus leaving for the command panel would drop the proof of a draft (#3152).
 	if !clipboard && (len(data) == 0 || codex && !p.inPaste && leavesPrompt(data)) {
@@ -1622,7 +1627,7 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 		Shell:           p.shell,
 		ShellKnown:      p.shellKnown && !mayAsk,
 		Holds:           p.holds && !mayAsk,
-		Pasting:         p.inPaste || p.strOpen,
+		Pasting:         p.inPaste || (p.strOpen && w.now().UnixMilli()-p.strAt < typingQuiet.Milliseconds()),
 		MayAsk:          mayAsk,
 		Menu:            p.menu.isOpen || p.menu.text,
 		MenuShown:       p.menu.text && !p.menu.isOpen,

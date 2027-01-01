@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wavetermdev/waveterm/pkg/blocklogger"
 	"github.com/wavetermdev/waveterm/pkg/filestore"
+	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/remote/conncontroller"
 	"github.com/wavetermdev/waveterm/pkg/streamclient"
@@ -1538,7 +1539,8 @@ func SendInput(ctx context.Context, data wshrpc.CommandJobInputData) error {
 	bareRpc := wshclient.GetBareRpcClient()
 	err = wshclient.JobInputCommand(bareRpc, data, rpcOpts)
 	if err != nil {
-		return fmt.Errorf("failed to send input to job: %w", err)
+		// MOLTENTERM-PATCH (#3197): the job may get the input all the same, unlike with the errors above
+		return termupdate.InputUnsure(fmt.Errorf("failed to send input to job: %w", err))
 	}
 
 	return nil
