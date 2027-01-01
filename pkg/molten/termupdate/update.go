@@ -164,12 +164,16 @@ type Env struct {
 	// the services, which do not. nil: none is known.
 	LeftRunning func(blockId string) (commands int, services []string)
 	// SettingsSetEditor tells whether the settings of a running agent, read again, give it an editor of their own in place of
-	// MoltenTerm's helper (prompteditor.go); nil: they do not. HumanControlAt: when a person last typed a control key in the
-	// terminal (Unix milliseconds), 0 when none was seen; nil: none. PromptBecame tells the input watch what a rewrite put in
-	// the prompt, its key pressed at since; since 0: what it may have put there.
+	// MoltenTerm's helper (prompteditor.go); nil: they do not. PromptKeys: what was last typed in the terminal and drawn there;
+	// nil: nothing was seen. PromptBecame tells the input watch what a rewrite put in the prompt, its key pressed at since;
+	// since 0: what it may have put there.
 	SettingsSetEditor func(report molten.AgentIntegrationReport, cwd string) bool
-	HumanControlAt    func(blockId string) int64
+	PromptKeys        func(blockId string) PromptKeys
 	PromptBecame      func(blockId string, text string, since int64)
+	// IsPromptHelper tells whether a process is the helper MoltenTerm installed; nil: none is. KeepPromptEditor records the
+	// process of an editor open on an agent's prompt in the terminal's job, where a later wavesrv finds it (keptPromptEditor).
+	IsPromptHelper   func(pid int32) bool
+	KeepPromptEditor func(blockId string, pid int32, startMs int64)
 	// Current is the app's shell generation (shellutil.MoltenShellGeneration when 0).
 	Current int
 	Sleep   func(d time.Duration)
@@ -182,6 +186,7 @@ type Updater struct {
 	lock    sync.Mutex
 	running map[string]bool
 	prompts *promptDesk
+	waits   promptWaits
 }
 
 func MakeUpdater(env Env) *Updater {
@@ -194,7 +199,7 @@ func MakeUpdater(env Env) *Updater {
 	if env.Current == 0 {
 		env.Current = shellutil.MoltenShellGeneration
 	}
-	return &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk()}
+	return &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk(), waits: defaultPromptWaits}
 }
 
 func (u *Updater) begin(blockId string) bool {

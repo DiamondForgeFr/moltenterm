@@ -50,9 +50,10 @@ func TestPromptCommandsAreTheTerminalsOwn(t *testing.T) {
 		ReadTable: func() (*proctree.Table, error) {
 			return proctree.MakeTable([]proctree.Proc{{Pid: 7, Ppid: 6, Pgid: 6, Tpgid: 6}, {Pid: 6, Ppid: 1, Pgid: 6, Tpgid: 6, Name: "claude"}}), nil
 		},
-		HumanControlAt: func(blockId string) int64 {
+		IsPromptHelper: func(pid int32) bool { return pid == 7 },
+		PromptKeys: func(blockId string) PromptKeys {
 			asked = blockId
-			return 0
+			return PromptKeys{}
 		},
 	})}
 	link, err := localroute.MakeLink(e.Router, s.route())
@@ -65,8 +66,13 @@ func TestPromptCommandsAreTheTerminalsOwn(t *testing.T) {
 		routetest.MustRefuse(t, link, others, command, req)
 	}
 	answer, errStr := routetest.Ask(t, link, e.Terminal(), agenteditor.CallCommand, req)
-	if data, _ := answer.(map[string]any); errStr != "" || data["do"] != agenteditor.DoEditor || asked != routetest.TerminalBlock {
+	// The link of the test is no socket, so the system names no process: the one the caller names changes nothing.
+	if data, _ := answer.(map[string]any); errStr != "" || data["do"] != agenteditor.DoEditor || asked != "" {
 		t.Fatalf("the terminal's call: %v %q, asked for %q", answer, errStr, asked)
+	}
+	caller := localroute.Caller{IsLocalTerminal: true, BlockId: routetest.TerminalBlock, Pid: 7}
+	if _, err := s.handlePrompt(agenteditor.CallCommand, caller, req); err != nil || asked != routetest.TerminalBlock {
+		t.Fatalf("the call of a known process: %v, asked for %q", err, asked)
 	}
 	// A request that cannot be read is refused without a word of what it held.
 	if _, errStr := routetest.Ask(t, link, e.Terminal(), agenteditor.TextCommand, map[string]any{"text": []string{"a draft"}}); errStr == "" || strings.Contains(errStr, "draft") {

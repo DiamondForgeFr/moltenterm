@@ -20,6 +20,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
+	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
 // promptTerm is a terminal whose Claude Code has the prompt helper (#3197). Its editor key does what the real one does: the
@@ -40,26 +41,52 @@ type promptTerm struct {
 	// helperStops: the step the helper ends at, without a word (agenteditor's commands).
 	helperStops string
 	unread      bool
-	// during runs while the helper does.
-	during func()
-	human  int64
-	became []string
+	// during runs while the helper does, before its call; claimed and writing run once it has its id, before its text and before
+	// it says that it wrote the new one.
+	during  func()
+	claimed func(id string)
+	writing func(id string)
+	// lostKey: the terminal takes the next key and says it failed. ticks runs at each step of the clock.
+	lostKey error
+	ticks   func()
+	keys    PromptKeys
+	became  []string
+	// meta is the terminal's job's, which outlives wavesrv.
+	meta waveobj.MetaMapType
 
 	due     []time.Time
 	nextPid int32
-	// editors: the developer's editors that opened.
+	// editors: the developer's editors that opened; open: the one still there, which the agent waits for.
 	editors int
+	open    int32
 }
 
 const promptDraft = "first line\n\nlook at [Image #2] and \"this\"\n# not a header\n"
 
 func makePromptTerm(tweak ...func(env *Env)) *promptTerm {
-	f := &promptTerm{inputTerm: convTerm(), prompt: promptDraft, takes: 40 * time.Millisecond, nextPid: 300}
+	f := &promptTerm{inputTerm: convTerm(), prompt: promptDraft, takes: 40 * time.Millisecond, nextPid: 300, meta: waveobj.MetaMapType{}}
 	report := holdingReport()
 	report.ReadsPrompt, report.Pid = true, 200
 	f.u = convUpdater(f.inputTerm, append([]func(env *Env){func(env *Env) {
 		env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return report, true }
-		env.HumanControlAt = func(string) int64 { return f.human }
+		env.PromptKeys = func(string) PromptKeys { return f.keys }
+		env.IsPromptHelper = func(pid int32) bool {
+			f.lock.Lock()
+			defer f.lock.Unlock()
+			return slices.ContainsFunc(f.procs, func(p proctree.Proc) bool { return p.Pid == pid && p.Name == agenteditor.ProgramName })
+		}
+		env.KeepPromptEditor = func(_ string, pid int32, startMs int64) {
+			// The store hands meta numbers back as float64.
+			f.meta[PromptEditorMetaKey], f.meta[PromptEditorAtMetaKey] = float64(pid), float64(startMs)
+		}
+		loadJob := env.LoadJob
+		env.LoadJob = func(ctx context.Context, blockId string) (*waveobj.Block, *waveobj.Job, error) {
+			block, job, err := loadJob(ctx, blockId)
+			if job != nil {
+				job.Meta = f.meta
+			}
+			return block, job, err
+		}
 		env.PromptBecame = func(_ string, text string, since int64) {
 			if since == 0 {
 				text = "maybe " + text
@@ -74,19 +101,53 @@ func makePromptTerm(tweak ...func(env *Env)) *promptTerm {
 			if string(data) == keyEditor {
 				f.due = append(f.due, env.Now().Add(f.takes))
 			}
-			return nil
+			err := f.lostKey
+			f.lostKey = nil
+			return err
 		}
 		env.Sleep = func(d time.Duration) {
 			sleep(d)
-			for len(f.due) > 0 && !env.Now().Before(f.due[0]) {
-				f.due = f.due[1:]
-				if !f.swallows {
-					f.openEditor()
-				}
+			if f.ticks != nil {
+				f.ticks()
 			}
+			f.readKeys()
 		}
 	}}, tweak...)...)
 	return f
+}
+
+// readKeys: the agent reads none while an editor is open.
+func (f *promptTerm) readKeys() {
+	for f.open == 0 && len(f.due) > 0 && f.nowMs() >= f.due[0].UnixMilli() {
+		f.due = f.due[1:]
+		if !f.swallows {
+			f.openEditor()
+		}
+	}
+}
+
+// types is a person at the terminal.
+func (f *promptTerm) types(keys string) {
+	w := &inputWatch{typed: map[string]heardKeys{}, now: f.u.env.Now}
+	w.noteTypedLocked("b1", []byte(keys))
+	at := w.typed["b1"].PromptKeys
+	f.keys.Typed, f.keys.Control, f.keys.Editor = at.Typed, max(f.keys.Control, at.Control), max(f.keys.Editor, at.Editor)
+	if at.Editor != 0 {
+		f.due = append(f.due, f.u.env.Now().Add(f.takes))
+	}
+}
+
+func (f *promptTerm) pass(d time.Duration) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.fakeTerm.now = f.fakeTerm.now.Add(d)
+}
+
+// closeEditor ends the developer's editor, and gives the keys back to the agent.
+func (f *promptTerm) closeEditor() {
+	f.endProc(f.open)
+	f.open = 0
+	f.readKeys()
 }
 
 func (f *promptTerm) setProcs(procs []proctree.Proc) {
@@ -112,7 +173,7 @@ func (f *promptTerm) nowMs() int64 { return f.u.env.Now().UnixMilli() }
 // openEditor is the agent's own editor key: it starts the helper on the prompt's file and waits for it.
 func (f *promptTerm) openEditor() {
 	f.nextPid++
-	helper := proctree.Proc{Pid: f.nextPid, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "molten", StartMs: f.nowMs()}
+	helper := proctree.Proc{Pid: f.nextPid, Ppid: 200, Pgid: 200, Tpgid: 200, Name: agenteditor.ProgramName, StartMs: f.nowMs()}
 	f.startProc(helper)
 	file := f.head + f.prompt
 	if f.during != nil {
@@ -120,7 +181,7 @@ func (f *promptTerm) openEditor() {
 	}
 	back, ended := f.helper(helper.Pid, file)
 	if !ended {
-		f.editors++
+		f.editors, f.open = f.editors+1, helper.Pid
 		return
 	}
 	f.endProc(helper.Pid)
@@ -133,22 +194,28 @@ func (f *promptTerm) openEditor() {
 // helper does what pkg/molten/agenteditor does with wavesrv's answers; false: the developer's editor took its process.
 func (f *promptTerm) helper(pid int32, file string) (string, bool) {
 	size := int64(len(file))
-	answer := f.u.promptCall("b1", agenteditor.CallRequest{Pid: pid, FileAt: f.nowMs() - f.fileAge.Milliseconds(), Size: size})
+	answer := f.u.promptCall("b1", pid, agenteditor.CallRequest{FileAt: f.nowMs() - f.fileAge.Milliseconds(), Size: size})
 	switch {
 	case answer.Do == agenteditor.DoEditor:
 		return file, false
 	case answer.Do != agenteditor.DoText || f.helperStops == agenteditor.CallCommand:
 		return file, true
 	}
+	if f.claimed != nil {
+		f.claimed(answer.Id)
+	}
 	req := agenteditor.TextRequest{Id: answer.Id, Text: file}
 	if f.unread {
 		req = agenteditor.TextRequest{Id: answer.Id, Unread: true}
 	}
-	text := f.u.prompts.text("b1", req)
+	text := f.u.prompts.text("b1", pid, req)
+	if text.Do == agenteditor.DoWrite && f.writing != nil {
+		f.writing(answer.Id)
+	}
 	if text.Do != agenteditor.DoWrite || f.helperStops == agenteditor.TextCommand {
 		return file, true
 	}
-	f.u.prompts.written("b1", agenteditor.WrittenRequest{Id: answer.Id, Ok: f.helperStops != agenteditor.WrittenCommand})
+	f.u.prompts.written("b1", pid, agenteditor.WrittenRequest{Id: answer.Id, Ok: f.helperStops != agenteditor.WrittenCommand})
 	if f.helperStops == agenteditor.WrittenCommand {
 		return file, true
 	}
@@ -267,7 +334,6 @@ func TestPromptIsNotReadNow(t *testing.T) {
 		{"a menu", func(f *promptTerm) { f.state.Menu = true }, InputReasonMenuOpen},
 		{"no run yet", func(f *promptTerm) { f.run = molten.AgentRunInfo{} }, InputReasonUnsettled},
 		{"a paste comes in", func(f *promptTerm) { f.state.Pasting = true }, PromptReasonTyping},
-		{"a control key just now", func(f *promptTerm) { f.human = f.nowMs() - 200 }, PromptReasonTyping},
 		{"vim under the agent", func(f *promptTerm) {
 			f.startProc(proctree.Proc{Pid: 290, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "vim", StartMs: 5000})
 		}, InputReasonNotForeground},
@@ -350,75 +416,327 @@ func TestAMenuThatTakesTheKey(t *testing.T) {
 	if f.prompt != promptDraft || typedKeys(f.inputTerm) != keyEditor {
 		t.Fatalf("the prompt is %q, typed %q", f.prompt, typedKeys(f.inputTerm))
 	}
-	f.human = f.nowMs()
-	f.openEditor()
+	f.swallows, f.takes = false, 0
+	f.types(keyEditor)
+	f.readKeys()
 	if f.editors != 1 || f.prompt != promptDraft {
 		t.Fatalf("the developer's key opened %d editors, the prompt is %q", f.editors, f.prompt)
 	}
+	f.closeEditor()
+	// The menu closed by a key of theirs: the prompt is read again, as often as it is asked.
+	f = makePromptTerm()
+	f.swallows = true
+	f.read()
+	f.swallows = false
+	f.types("\x1b")
+	for i := range 4 {
+		if out := f.read(); out.Result != PromptText {
+			t.Fatalf("reading %d once the menu is closed: %s", i, out)
+		}
+	}
+	if f.editors != 0 {
+		t.Fatalf("%d editors opened", f.editors)
+	}
 }
 
-// AC-5 and the race: the call of a key that expired gets nothing and opens no editor, once. The developer's own key, another
-// agent process and time each end that.
+// expiredKey is a terminal whose agent stalled on MoltenTerm's key: nothing read it, and it still waits.
+func expiredKey(t *testing.T) *promptTerm {
+	t.Helper()
+	f := makePromptTerm()
+	f.takes = 1000 * time.Hour
+	if out := f.rewrite(promptDraft, "new"); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer {
+		t.Fatalf("%s", out)
+	}
+	return f
+}
+
+// wakes: the agent reads everything it was sent.
+func (f *promptTerm) wakes() {
+	f.takes = 40 * time.Millisecond
+	for i := range f.due {
+		f.due[i] = time.Time{}
+	}
+	f.readKeys()
+}
+
+// AC-5 and the race: the call of a key that expired gets nothing and opens no editor, once, however late it is. The
+// developer's own key and another agent process each end that.
 func TestTheCallOfAnExpiredKey(t *testing.T) {
-	expired := func(t *testing.T) *promptTerm {
-		f := makePromptTerm()
-		f.takes = time.Hour
-		if out := f.rewrite(promptDraft, "new"); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer {
-			t.Fatalf("%s", out)
+	for _, late := range []time.Duration{0, lateKeyLife, 24 * time.Hour} {
+		f := expiredKey(t)
+		f.pass(late)
+		f.wakes()
+		if f.editors != 0 || f.prompt != promptDraft {
+			t.Errorf("the call %v late: %d editors, the prompt is %q", late, f.editors, f.prompt)
 		}
-		return f
-	}
-	f := expired(t)
-	f.openEditor()
-	if f.editors != 0 || f.prompt != promptDraft {
-		t.Errorf("the late call: %d editors, the prompt is %q", f.editors, f.prompt)
-	}
-	f.openEditor()
-	if f.editors != 1 {
-		t.Errorf("the next call is the developer's: %d editors", f.editors)
+		f.openEditor()
+		if f.editors != 1 {
+			t.Errorf("the next call is the developer's: %d editors", f.editors)
+		}
 	}
 	for name, setup := range map[string]func(f *promptTerm){
-		"a control key typed since": func(f *promptTerm) { f.human = f.nowMs() },
-		"a minute later":            func(f *promptTerm) { f.fakeTerm.now = f.fakeTerm.now.Add(lateKeyLife) },
-		"another file":              func(f *promptTerm) { f.fileAge = time.Hour },
+		"a control key typed since": func(f *promptTerm) { f.types("\r") },
+		"another file":              func(f *promptTerm) { f.fileAge = 48 * time.Hour },
 		"another agent process": func(f *promptTerm) {
 			f.procs[1].StartMs += 60_000
 		},
 	} {
-		f := expired(t)
+		f := expiredKey(t)
 		setup(f)
-		f.openEditor()
+		f.wakes()
 		if f.editors != 1 || f.prompt != promptDraft {
 			t.Errorf("%s: %d editors, the prompt is %q", name, f.editors, f.prompt)
 		}
 	}
-	// An agent that stalled on one key and got another reads both: one answers, the other opens nothing.
-	f = expired(t)
-	f.takes, f.due = 40*time.Millisecond, nil
-	if out := f.read(); out.Result != PromptText || out.Text != promptDraft {
-		t.Errorf("the second key: %s", out)
+}
+
+// A key that nothing answered may still wait in the terminal: no other one is pressed behind it, so an agent that stalled for
+// long opens nothing when it goes on.
+func TestUnansweredKeysDoNotPileUp(t *testing.T) {
+	f := expiredKey(t)
+	for range 20 {
+		f.pass(3 * time.Minute)
+		if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer {
+			t.Fatalf("while the key waits: %s", out)
+		}
 	}
-	f.openEditor()
-	if f.editors != 0 {
-		t.Errorf("the first key opened an editor")
+	if typedKeys(f.inputTerm) != keyEditor {
+		t.Fatalf("typed %q", typedKeys(f.inputTerm))
+	}
+	f.wakes()
+	if f.editors != 0 || f.prompt != promptDraft {
+		t.Fatalf("once it goes on: %d editors, the prompt is %q", f.editors, f.prompt)
+	}
+	if out := f.read(); out.Result != PromptText {
+		t.Fatalf("then: %s", out)
+	}
+
+	// An agent that works again long after the key and calls nothing took it for nothing (a menu). Within the minute, or right
+	// after the first sign, its call may still come.
+	f = expiredKey(t)
+	f.due, f.takes = nil, 40*time.Millisecond
+	for _, step := range []struct {
+		after time.Duration
+		drawn bool
+		held  bool
+	}{
+		{10 * time.Second, true, true},
+		{lateKeyLife, false, true},
+		{time.Second, true, true},
+		{time.Second, true, true},
+		{readSignQuiet, true, false},
+	} {
+		f.pass(step.after)
+		if step.drawn {
+			f.keys.Drawn = f.nowMs()
+		}
+		if out := f.read(); (out.Reason == PromptReasonNoAnswer) != step.held {
+			t.Fatalf("%+v: %s", step, out)
+		}
+	}
+	// A person who typed a control key since may have closed the menu. Both keys are read then: one answers, no editor opens.
+	f = expiredKey(t)
+	f.types("\x1b")
+	for i := range f.due {
+		f.due[i] = f.u.env.Now().Add(2 * time.Second)
+	}
+	f.takes = 2 * time.Second
+	if out := f.read(); out.Result != PromptText || out.Text != promptDraft {
+		t.Fatalf("the second key: %s", out)
+	}
+	f.wakes()
+	if f.editors != 0 || f.prompt != promptDraft {
+		t.Fatalf("the other key opened %d editors, the prompt is %q", f.editors, f.prompt)
+	}
+}
+
+// A graphical editor open on the prompt is not seen in the terminal: it is known after a restart of wavesrv too.
+func TestAnEditorOpenThroughARestart(t *testing.T) {
+	f := makePromptTerm()
+	f.takes = 0
+	f.types(keyEditor)
+	f.readKeys()
+	f.pass(time.Minute)
+	// What was typed is forgotten with the rest.
+	f.u, f.keys = MakeUpdater(f.u.env), PromptKeys{}
+	if out := f.read(); f.editors != 1 || out.Result != PromptNotNow || out.Reason != PromptReasonEditorOpen || typedKeys(f.inputTerm) != "" {
+		t.Fatalf("after the restart: %s, typed %q", out, typedKeys(f.inputTerm))
+	}
+	f.closeEditor()
+	if out := f.read(); out.Result != PromptText {
+		t.Fatalf("once it is closed: %s", out)
+	}
+}
+
+// The developer's own editor key wins over a request that waits for its call: their editor opens once, and MoltenTerm's key,
+// which the agent reads next, opens nothing.
+func TestTheDevelopersKeyWins(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		keys string
+	}{
+		{"Ctrl+G", keyEditor},
+		{"Ctrl+X Ctrl+E", "\x18\x05"},
+		{"Ctrl+G as kitty reports it", "\x1b[103;5u"},
+	} {
+		f := makePromptTerm()
+		f.takes = 500 * time.Millisecond
+		at := f.nowMs() + 300
+		f.ticks = func() {
+			if at != 0 && f.nowMs() >= at {
+				at = 0
+				f.types(tc.keys)
+			}
+		}
+		out := f.rewrite(promptDraft, "new")
+		if out.Result != PromptNotNow || out.Reason != PromptReasonEditorOpen || f.editors != 1 || f.prompt != promptDraft {
+			t.Errorf("%s: %s, %d editors, the prompt is %q", tc.name, out, f.editors, f.prompt)
+			continue
+		}
+		// What they type in their editor says nothing of who calls next.
+		f.pass(10 * time.Minute)
+		f.types(":wq\r")
+		f.closeEditor()
+		f.pass(time.Second)
+		f.readKeys()
+		if f.editors != 1 || len(f.due) != 0 || typedKeys(f.inputTerm) != keyEditor {
+			t.Errorf("%s: %d editors once it is closed, %d keys unread, typed %q", tc.name, f.editors, len(f.due), typedKeys(f.inputTerm))
+		}
+		f.pass(time.Minute)
+		f.types(keyEditor)
+		f.wakes()
+		if f.editors != 2 {
+			t.Errorf("%s: the next key of theirs opened no editor", tc.name)
+		}
+	}
+	// Both keys wait for an agent that stalled, MoltenTerm's first: the developer still gets one editor.
+	f := expiredKey(t)
+	f.types(keyEditor)
+	f.wakes()
+	f.closeEditor()
+	if f.editors != 1 {
+		t.Errorf("a stalled agent: %d editors", f.editors)
+	}
+	// Another control key typed during a request opens nothing.
+	f = makePromptTerm()
+	f.takes = 500 * time.Millisecond
+	f.ticks = func() {
+		if len(f.due) > 0 {
+			f.types("\r")
+		}
+	}
+	if out := f.read(); out.Result != PromptText || f.editors != 0 {
+		t.Errorf("Enter during a request: %s, %d editors", out, f.editors)
+	}
+	// Their key that waits for a stalled agent: MoltenTerm's would get its call.
+	f = makePromptTerm()
+	f.takes = time.Hour
+	f.types(keyEditor)
+	f.pass(10 * time.Minute)
+	if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer || typedKeys(f.inputTerm) != "" {
+		t.Errorf("behind the developer's key: %s, typed %q", out, typedKeys(f.inputTerm))
+	}
+	f.wakes()
+	if f.editors != 1 {
+		t.Errorf("the developer's key opened %d editors", f.editors)
+	}
+}
+
+// A key reported as failed may have reached the agent: its call opens nothing, and no other key goes behind it.
+func TestAKeyReportedAsFailed(t *testing.T) {
+	f := makePromptTerm()
+	f.takes, f.lostKey = time.Hour, errors.New("the connection ended")
+	if out := f.read(); out.Result != PromptNotNow || out.Text != "" {
+		t.Fatalf("%s", out)
+	}
+	if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer || typedKeys(f.inputTerm) != keyEditor {
+		t.Fatalf("while it may wait: %s, typed %q", out, typedKeys(f.inputTerm))
+	}
+	f.wakes()
+	if f.editors != 0 || f.prompt != promptDraft {
+		t.Fatalf("its call: %d editors, the prompt is %q", f.editors, f.prompt)
+	}
+	// A key that was surely not sent leaves nothing behind.
+	f = makePromptTerm()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if out := f.u.ReadPrompt(ctx, "b1"); out.Result != PromptNotNow || typedKeys(f.inputTerm) != "" {
+		t.Fatalf("a caller that left: %s, typed %q", out, typedKeys(f.inputTerm))
+	}
+	if out := f.read(); out.Result != PromptText {
+		t.Fatalf("the next one: %s", out)
+	}
+}
+
+// The key does not come in the middle of what a person types: it waits for a second of quiet, for a bounded time.
+func TestTheKeyWaitsForTheTypist(t *testing.T) {
+	for _, keys := range []string{"a", "\r", pasteStart + "two\nlines" + pasteEnd} {
+		f := makePromptTerm()
+		f.types(keys)
+		f.pass(200 * time.Millisecond)
+		typed, pressed := f.keys.Typed, int64(0)
+		send := f.u.env.SendInput
+		f.u.env.SendInput = func(blockId string, data []byte) error {
+			pressed = f.nowMs()
+			return send(blockId, data)
+		}
+		if out := f.read(); out.Result != PromptText || pressed-typed < typingQuiet.Milliseconds() {
+			t.Errorf("%q: %s, the key came %d ms after it", keys, out, pressed-typed)
+		}
+	}
+	// What is typed while the terminal is looked at counts too.
+	f := makePromptTerm()
+	once := true
+	f.u.env.Attach = func(context.Context, string) error {
+		if once {
+			once = false
+			f.types("b")
+		}
+		return nil
+	}
+	start := f.nowMs()
+	if out := f.read(); out.Result != PromptText || f.nowMs()-start < typingQuiet.Milliseconds() {
+		t.Errorf("typed right before the key: %s after %d ms", out, f.nowMs()-start)
+	}
+	// Someone who goes on typing is not waited for: no key, and the terminal is free meanwhile.
+	f = makePromptTerm()
+	busy := false
+	f.types("a")
+	f.ticks = func() {
+		f.types("a")
+		if f.u.begin("b1") {
+			f.u.end("b1")
+		} else {
+			busy = true
+		}
+	}
+	start = f.nowMs()
+	out := f.read()
+	if out.Result != PromptNotNow || out.Reason != PromptReasonTyping || typedKeys(f.inputTerm) != "" || busy {
+		t.Errorf("while they type: %s, typed %q, the turn held: %v", out, typedKeys(f.inputTerm), busy)
+	}
+	if took := f.nowMs() - start; took > 2*typingWait.Milliseconds() {
+		t.Errorf("waited %d ms", took)
 	}
 }
 
 // AC-5: a call that is not the agent's own gets the developer's editor, takes nothing, and leaves the request to the agent.
 func TestAForeignCallGetsNothing(t *testing.T) {
+	const helper = agenteditor.ProgramName
 	for _, tc := range []struct {
 		name  string
 		block string
 		procs []proctree.Proc
 	}{
 		{"git in the agent's shell", "b1", []proctree.Proc{
-			{Pid: 400, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "zsh"}, {Pid: 401, Ppid: 400, Pgid: 200, Tpgid: 200, Name: "git"}, {Pid: 402, Ppid: 401, Pgid: 200, Tpgid: 200, Name: "molten"}}},
+			{Pid: 400, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "zsh"}, {Pid: 401, Ppid: 400, Pgid: 200, Tpgid: 200, Name: "git"}, {Pid: 402, Ppid: 401, Pgid: 200, Tpgid: 200, Name: helper}}},
 		{"a nested claude", "b1", []proctree.Proc{
-			{Pid: 400, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "zsh"}, {Pid: 401, Ppid: 400, Pgid: 200, Tpgid: 200, Name: "claude"}, {Pid: 402, Ppid: 401, Pgid: 200, Tpgid: 200, Name: "molten"}}},
-		{"behind the terminal's foreground", "b1", []proctree.Proc{{Pid: 402, Ppid: 200, Pgid: 402, Tpgid: 200, Name: "molten"}}},
-		{"no terminal", "b1", []proctree.Proc{{Pid: 402, Ppid: 200, Pgid: 402, Name: "molten"}}},
-		{"another terminal", "b2", []proctree.Proc{{Pid: 402, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "molten"}}},
+			{Pid: 400, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "zsh"}, {Pid: 401, Ppid: 400, Pgid: 200, Tpgid: 200, Name: "claude"}, {Pid: 402, Ppid: 401, Pgid: 200, Tpgid: 200, Name: helper}}},
+		{"behind the terminal's foreground", "b1", []proctree.Proc{{Pid: 402, Ppid: 200, Pgid: 402, Tpgid: 200, Name: helper}}},
+		{"no terminal", "b1", []proctree.Proc{{Pid: 402, Ppid: 200, Pgid: 402, Name: helper}}},
+		{"another terminal", "b2", []proctree.Proc{{Pid: 402, Ppid: 200, Pgid: 200, Tpgid: 200, Name: helper}}},
 		{"a process that is not there", "b1", nil},
+		{"another program the agent started", "b1", []proctree.Proc{{Pid: 402, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "node"}}},
 	} {
 		f := makePromptTerm()
 		var got agenteditor.CallAnswer
@@ -426,8 +744,8 @@ func TestAForeignCallGetsNothing(t *testing.T) {
 			for _, p := range tc.procs {
 				f.startProc(p)
 			}
-			got = f.u.promptCall(tc.block, agenteditor.CallRequest{Pid: 402, FileAt: f.nowMs(), Size: 3})
-			if stolen := f.u.prompts.text(tc.block, agenteditor.TextRequest{Id: "guess", Text: "forged"}); stolen.Do != agenteditor.DoLeave || stolen.Text != "" {
+			got = f.u.promptCall(tc.block, 402, agenteditor.CallRequest{FileAt: f.nowMs(), Size: 3})
+			if stolen := f.u.prompts.text(tc.block, 402, agenteditor.TextRequest{Id: "guess", Text: "forged"}); stolen.Do != agenteditor.DoLeave || stolen.Text != "" {
 				t.Errorf("%s: a text with another id got %+v", tc.name, stolen.Do)
 			}
 			for _, p := range tc.procs {
@@ -441,6 +759,47 @@ func TestAForeignCallGetsNothing(t *testing.T) {
 		if out.Result != PromptWritten || f.prompt != "new" {
 			t.Errorf("%s: the agent's own call then: %s, the prompt is %q", tc.name, out, f.prompt)
 		}
+	}
+}
+
+// A program the agent runs holds the terminal's token, as every other one there. It gets no draft, its text is not the
+// prompt's, the prompt is not said written for it, and it does not make the terminal look busy.
+func TestAProgramThatTakesTheHelpersPlace(t *testing.T) {
+	// Nothing says which process it is when the system does not.
+	for _, pid := range []int32{402, 0} {
+		f := makePromptTerm()
+		f.startProc(proctree.Proc{Pid: 402, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "node", StartMs: f.nowMs()})
+		if got := f.u.promptCall("b1", pid, agenteditor.CallRequest{FileAt: f.nowMs(), Size: 3}); got.Do != agenteditor.DoEditor {
+			t.Errorf("%d: with no request it got %q", pid, got.Do)
+		}
+		f.takes = time.Hour
+		f.ticks = func() {
+			got := f.u.promptCall("b1", pid, agenteditor.CallRequest{FileAt: f.nowMs(), Size: 3})
+			if got.Do != agenteditor.DoEditor || got.Id != "" {
+				t.Errorf("%d: it got %q during a request", pid, got.Do)
+			}
+		}
+		if out := f.rewrite(promptDraft, "a secret rewrite"); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer {
+			t.Errorf("%d: %s", pid, out)
+		}
+	}
+
+	// It knows the id of the request the helper answers.
+	f := makePromptTerm()
+	f.startProc(proctree.Proc{Pid: 402, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "node", StartMs: f.nowMs()})
+	f.claimed = func(id string) {
+		if got := f.u.prompts.text("b1", 402, agenteditor.TextRequest{Id: id, Text: promptDraft}); got.Do != agenteditor.DoLeave || got.Text != "" {
+			t.Errorf("it got the new text (%q)", got.Do)
+		}
+	}
+	f.writing = func(id string) { f.u.prompts.written("b1", 402, agenteditor.WrittenRequest{Id: id, Ok: true}) }
+	f.helperStops = agenteditor.TextCommand
+	if out := f.rewrite(promptDraft, "new"); out.Result != PromptUnsure || f.prompt != promptDraft {
+		t.Errorf("a helper that wrote nothing: %s, the prompt is %q", out, f.prompt)
+	}
+	f.helperStops = ""
+	if out := f.rewrite(promptDraft, "new"); out.Result != PromptWritten || f.prompt != "new" {
+		t.Errorf("the helper's own answer: %s, the prompt is %q", out, f.prompt)
 	}
 }
 
@@ -458,7 +817,7 @@ func TestARequestAnswersOneCall(t *testing.T) {
 	if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonEditorOpen || typedKeys(f.inputTerm) != keyEditor {
 		t.Fatalf("the developer's editor is open: %s, typed %q", out, typedKeys(f.inputTerm))
 	}
-	f.endProc(f.nextPid)
+	f.closeEditor()
 	if out := f.read(); out.Result != PromptText {
 		t.Fatalf("once it is closed: %s", out)
 	}
@@ -503,7 +862,7 @@ func TestAHelperThatStops(t *testing.T) {
 			t.Errorf("%s: %s, the prompt went through %d texts, %d editors", tc.name, out, len(f.was), f.editors)
 		}
 		// On the clock of the test: a helper that is gone is not waited for.
-		if took := f.nowMs() - start; took >= promptCallWait.Milliseconds() {
+		if took := f.nowMs() - start; took >= f.u.waits.call.Milliseconds() {
 			t.Errorf("%s: the turn was held %d ms", tc.name, took)
 		}
 		var became []string
@@ -516,7 +875,7 @@ func TestAHelperThatStops(t *testing.T) {
 	}
 }
 
-// A helper that hangs holds the turn for promptTextWait, and what it says afterwards changes nothing.
+// A helper that hangs holds the turn for a bounded time, and what it says afterwards changes nothing.
 func TestAHelperThatHangs(t *testing.T) {
 	f := makePromptTerm()
 	var answer agenteditor.CallAnswer
@@ -525,14 +884,14 @@ func TestAHelperThatHangs(t *testing.T) {
 		f.fakeTerm.now = f.fakeTerm.now.Add(d)
 		f.lock.Unlock()
 		if answer.Do == "" {
-			f.startProc(proctree.Proc{Pid: 301, Ppid: 200, Pgid: 200, Tpgid: 200, Name: "molten", StartMs: f.nowMs()})
-			answer = f.u.promptCall("b1", agenteditor.CallRequest{Pid: 301, FileAt: f.nowMs(), Size: 3})
+			f.startProc(proctree.Proc{Pid: 301, Ppid: 200, Pgid: 200, Tpgid: 200, Name: agenteditor.ProgramName, StartMs: f.nowMs()})
+			answer = f.u.promptCall("b1", 301, agenteditor.CallRequest{FileAt: f.nowMs(), Size: 3})
 		}
 	}
 	if out := f.rewrite(promptDraft, "new"); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer || answer.Do != agenteditor.DoText {
 		t.Fatalf("%s, the call got %q", out, answer.Do)
 	}
-	if late := f.u.prompts.text("b1", agenteditor.TextRequest{Id: answer.Id, Text: promptDraft}); late.Do != agenteditor.DoLeave || late.Text != "" {
+	if late := f.u.prompts.text("b1", 301, agenteditor.TextRequest{Id: answer.Id, Text: promptDraft}); late.Do != agenteditor.DoLeave || late.Text != "" {
 		t.Fatalf("the late text got %q", late.Do)
 	}
 	// It still holds the prompt: no key until it ends.
@@ -603,11 +962,11 @@ func TestTheInputWatchFollowsARewrite(t *testing.T) {
 	w := make()
 	w.input("b1", []byte("\r"))
 	now = now.Add(time.Second)
-	before, control := w.state("b1"), w.humanControlAt("b1")
+	before, keys := w.state("b1"), w.promptKeys("b1")
 	pressed := now.UnixMilli()
 	w.expectOwn("b1", []byte(keyEditor))
 	w.input("b1", []byte(keyEditor))
-	if after := w.state("b1"); after.Draft != before.Draft || after.Known != before.Known || after.ShellKnown != before.ShellKnown || w.humanControlAt("b1") != control {
+	if after := w.state("b1"); after.Draft != before.Draft || after.Known != before.Known || after.ShellKnown != before.ShellKnown || w.promptKeys("b1") != keys {
 		t.Errorf("MoltenTerm's key changed what is known: %+v, was %+v", after, before)
 	}
 	var told []bool
@@ -636,11 +995,7 @@ func TestTheInputWatchFollowsARewrite(t *testing.T) {
 	if in := w.state("b1"); in.Known || !in.Draft {
 		t.Errorf("typed meanwhile: %+v", in)
 	}
-	// The developer's own editor key, and a paste in progress.
-	w.input("b1", []byte(keyEditor))
-	if w.humanControlAt("b1") != now.UnixMilli() {
-		t.Errorf("the developer's key was not noted")
-	}
+	// A paste in progress.
 	w.input("b1", []byte(pasteStart+"cut"))
 	if in := w.state("b1"); !in.Pasting {
 		t.Errorf("a paste in progress: %+v", in)

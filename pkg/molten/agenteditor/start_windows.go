@@ -26,6 +26,15 @@ func isProgram(path string) bool {
 	return false
 }
 
+// readProgram: the agents get no helper on Windows (shellutil's installMoltenEditor), so nobody asks.
+func readProgram(int) (program, bool) {
+	return program{}, false
+}
+
+func holdSignals() {
+	signal.Ignore(os.Interrupt)
+}
+
 // startEditor runs the editor as a child on the same console, since Windows has no exec, and returns its exit code. The value
 // is a command line of cmd's, as the agent and git read it.
 func startEditor(editor string, args []string, env []string) int {

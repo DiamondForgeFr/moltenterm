@@ -27,6 +27,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
+	"github.com/wavetermdev/waveterm/pkg/wshutil"
 	"golang.org/x/term"
 )
 
@@ -43,6 +44,7 @@ const (
 func init() {
 	testProcess = func() (int, bool) {
 		if agenteditor.IsHelper(os.Args[0]) {
+			agenteditor.CallWait, agenteditor.TextWait = processWait, processWait
 			return agenteditor.Run(os.Args[1:]), true
 		}
 		if dir := os.Getenv(fakeAgentDirVarName); dir != "" && filepath.Base(os.Args[0]) == "claude" {
@@ -143,9 +145,9 @@ func serveRoute(t *testing.T, route localroute.Route) (token string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	caller := localroute.Caller{Source: "proc:local", IsLocalTerminal: true, BlockId: "b1"}
 	serve := func(conn net.Conn) {
 		defer conn.Close()
+		caller := localroute.Caller{Source: "proc:local", IsLocalTerminal: true, BlockId: "b1", Pid: wshutil.PeerPid(conn)}
 		lines := bufio.NewScanner(conn)
 		lines.Buffer(nil, 8<<20)
 		for lines.Scan() {
@@ -230,10 +232,14 @@ func TestPromptWithTheRealHelper(t *testing.T) {
 			_, err := tty.Write(data)
 			return err
 		},
-		InputState:       s.inputs.state,
-		ExpectOwn:        s.inputs.expectOwn,
-		HumanControlAt:   s.inputs.humanControlAt,
-		PromptBecame:     s.inputs.promptBecame,
+		InputState:   s.inputs.state,
+		ExpectOwn:    s.inputs.expectOwn,
+		PromptKeys:   s.inputs.promptKeys,
+		PromptBecame: s.inputs.promptBecame,
+		IsPromptHelper: func(pid int32) bool {
+			exe, argv := readProcessArgs(pid)
+			return agenteditor.RunsHelper(dir, exe, argv)
+		},
 		Integration:      func(string) (molten.AgentIntegrationReport, bool) { return report, true },
 		RequestInFlight:  func(string) bool { return false },
 		RequestsFollowed: func() bool { return true },
@@ -241,6 +247,8 @@ func TestPromptWithTheRealHelper(t *testing.T) {
 		Sleep:            time.Sleep,
 		Now:              time.Now,
 	})
+	// However slow the processes are to start.
+	s.updater.waits = promptWaits{call: processWait, text: processWait, end: processWait}
 
 	// Interactive: the shell gives each command its own group, in front of its terminal.
 	cmd := exec.Command("/bin/sh", "-i")

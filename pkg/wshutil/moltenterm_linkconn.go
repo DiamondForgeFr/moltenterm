@@ -18,6 +18,7 @@ import (
 func ServeRpcLinkConn(router *WshRouter, conn net.Conn, peerInfo string, connName string, readCallback func()) baseds.LinkId {
 	proxy := MakeRpcProxy(peerInfo)
 	linkId := router.registerUntrustedConnLink(proxy, connName)
+	router.setLinkPeerPid(linkId, PeerPid(conn))
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("ServeRpcLinkConn:AdaptOutputChToStream", recover())

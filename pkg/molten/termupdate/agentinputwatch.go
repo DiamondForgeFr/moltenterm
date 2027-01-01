@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -782,9 +781,9 @@ type inputWatch struct {
 	// next, so that a run is known to have none since it began. Unlike touched, it is noted before the input is read, and a
 	// mouse report counts.
 	heard map[string]int64
-	// control: when a person last typed a control key in each terminal (Unix ms): it may be their own editor key
-	// (prompteditor.go).
-	control map[string]int64
+	// typed: when a person last typed in each terminal; drawn: when each last printed something, Unix ms (promptkeys.go).
+	typed map[string]heardKeys
+	drawn map[string]int64
 	// touched: when each terminal last took a key or a paste, whatever ran there (Unix ms), the terminal's own answers
 	// left out: Codex asks for them as it starts (followsCodexLocked).
 	touched map[string]int64
@@ -813,7 +812,8 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		line:     map[string][]byte{},
 		now:      time.Now,
 		heard:    map[string]int64{},
-		control:  map[string]int64{},
+		typed:    map[string]heardKeys{},
+		drawn:    map[string]int64{},
 		holders:  map[string]*placeholderHolder{},
 		tails:    map[string][]byte{},
 	}
@@ -1094,9 +1094,7 @@ func (w *inputWatch) noteInput(blockId string, data []byte) bool {
 	}
 	if !onlyTerminalReplies(data) {
 		w.human[blockId] = true
-		if !isTerminalChatter(data) && bytes.ContainsFunc(data, unicode.IsControl) {
-			w.control[blockId] = w.now().UnixMilli()
-		}
+		w.noteTypedLocked(blockId, data)
 	}
 	return false
 }
@@ -1105,12 +1103,6 @@ func (w *inputWatch) takeOwn(blockId string, data []byte) bool {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	return w.takeOwnLocked(blockId, data)
-}
-
-func (w *inputWatch) humanControlAt(blockId string) int64 {
-	w.lock.Lock()
-	defer w.lock.Unlock()
-	return w.control[blockId]
 }
 
 // promptBecame: MoltenTerm put text in the prompt through the agent's editor, with a key pressed at since (#3197). The text is
@@ -1531,6 +1523,7 @@ func (m *menuTrack) hooked(run molten.AgentRunInfo) {
 }
 
 func (w *inputWatch) output(blockId string, data []byte) {
+	w.noteDrawn(blockId)
 	w.notePlaceholders(blockId, data)
 	mode, modeAt, menuAt, strongAt := scanClaudeScreen(data)
 	shell := ShowsClaudeShellMode(data)

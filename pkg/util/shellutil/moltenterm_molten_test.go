@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
+	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 )
 
@@ -63,7 +64,9 @@ func TestInstallMoltenCommand(t *testing.T) {
 	}
 }
 
-// #3197: the agents' editor is a link to molten, whatever molten is, and its path holds no blank when the data folder's does.
+// #3197: the agents' editor is the same file as molten, whatever molten is, and its path holds no blank when the data
+// folder's does. An older MoltenTerm, which knows nothing of it, puts its own molten there and leaves the editor as it was:
+// the agents that still run have it as their VISUAL.
 func TestInstallMoltenEditor(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no prompt is read on Windows")
@@ -75,9 +78,11 @@ func TestInstallMoltenEditor(t *testing.T) {
 	if err := os.MkdirAll(binDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	wshPath := filepath.Join(binDir, "wsh")
-	if err := os.WriteFile(wshPath, []byte("wsh"), 0755); err != nil {
-		t.Fatal(err)
+	wshPath, wshSource := filepath.Join(binDir, "wsh"), filepath.Join(t.TempDir(), "wsh")
+	for _, path := range []string{wshPath, wshSource} {
+		if err := os.WriteFile(path, []byte("wsh"), 0755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	program := filepath.Join(t.TempDir(), "molten-program")
 	if err := os.WriteFile(program, []byte("molten program"), 0755); err != nil {
@@ -89,8 +94,8 @@ func TestInstallMoltenEditor(t *testing.T) {
 		if err := InstallMoltenCommand(binDir, wshPath); err != nil {
 			t.Fatal(err)
 		}
-		if target, err := os.Readlink(filepath.Join(binDir, agenteditor.ProgramName)); err != nil || target != "molten" {
-			t.Fatalf("the editor links to %q (%v), want molten", target, err)
+		if _, err := os.Lstat(filepath.Join(binDir, agenteditor.ProgramName+".new")); !os.IsNotExist(err) {
+			t.Fatalf("the install left its temporary file (%v)", err)
 		}
 		path := agenteditor.HelperPath(binDir)
 		if path != want {
@@ -98,6 +103,21 @@ func TestInstallMoltenEditor(t *testing.T) {
 		}
 		if data, err := os.ReadFile(path); err != nil || string(data) != step.holds {
 			t.Fatalf("the editor is %q (%v), want %q", data, err, step.holds)
+		}
+		older := filepath.Join(t.TempDir(), "older")
+		if err := os.WriteFile(older, []byte("an older program"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{MoltenCommandName, "wsh"} {
+			if err := utilfn.AtomicRenameCopy(filepath.Join(binDir, name), older, 0755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != step.holds {
+			t.Errorf("after an older version, the editor is %q (%v), want %q", data, err, step.holds)
+		}
+		if err := utilfn.AtomicRenameCopy(wshPath, wshSource, 0755); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

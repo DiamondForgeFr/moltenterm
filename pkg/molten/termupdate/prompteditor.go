@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -22,13 +23,16 @@ import (
 // question, request or menu is known to hold the screen. One that MoltenTerm does not know of swallows the key: nothing calls
 // the helper in time, and the answer is "not now".
 //
-// The race. The agent may read the key long after it was pressed (a busy computer, a long answer being drawn). Its call then
-// comes once the request has expired and been answered "not now", and must neither get the draft's new text nor open the
-// developer's editor, which they did not ask for. So an expired key stays known for lateKeyLife: the first call of that same
-// agent process is told to leave its file as it is, and the agent goes on with its prompt unchanged. The developer's own key
-// must win over that memory: a control key typed in the terminal since the key forgets it. What stays open: a restart of
-// wavesrv between the key and the call, and an agent that stalls past promptCallWait while a person types a control key. The
-// developer's editor then opens on their prompt, and nothing is lost.
+// The race. The agent may read the key long after it was pressed (a busy computer, a computer that slept). Its call then comes
+// once the request has expired and been answered "not now", and must neither get the draft's new text nor open the developer's
+// editor, which they did not ask for. So an expired key stays known: the first call of that same agent process is told to
+// leave its file as it is, and the agent goes on with its prompt unchanged. No other key is pressed behind it while it may
+// still wait in the terminal (promptDesk.keyWaits), or they would all be read at once.
+//
+// The developer's own key wins over both: a call that comes once they pressed Ctrl+G is theirs, during a request too, and a
+// control key typed since an expired key may be an editor key they chose. What stays open: a restart of wavesrv between the
+// key and the call, and an agent that stalls for longer than a request while a person types a control key that is no editor
+// key. The developer's editor then opens on their prompt, and nothing is lost.
 
 const (
 	// The results.
@@ -44,11 +48,11 @@ const (
 // The reasons, next to the InputReason* ones that say the same thing of a typed line.
 const (
 	// Not now. Nothing of the agent's answered the key in time: a menu or a question MoltenTerm did not know of, a remapped
-	// key.
+	// key, an agent that stalled. Or an editor key pressed earlier may still wait for the agent, and none was pressed.
 	PromptReasonNoAnswer = "noanswer"
 	// The developer's own editor is open on the prompt.
 	PromptReasonEditorOpen = "editoropen"
-	// A person is pasting, or typed a control key just now.
+	// A person is typing or pasting in the terminal.
 	PromptReasonTyping = "typing"
 	// The key opened another file than the prompt.
 	PromptReasonOtherFile = "otherfile"
@@ -72,16 +76,23 @@ const (
 
 const (
 	// keyEditor opens the prompt in the agent's editor.
-	keyEditor = "\x07"
-	// promptCallWait: how long the agent has to start the helper; promptTextWait: how long the helper then has to answer.
-	promptCallWait = 3 * time.Second
-	promptTextWait = 10 * time.Second
-	promptPoll     = 20 * time.Millisecond
-	// helperEndWait bounds the wait for the helper to end, which gives the prompt back to the agent.
-	helperEndWait = 3 * time.Second
-	// humanKeyQuiet: a control key typed this recently may be the developer's own editor key, whose editor is starting.
-	humanKeyQuiet = time.Second
+	keyEditor  = "\x07"
+	promptPoll = 20 * time.Millisecond
+	// typingQuiet: the key is not pressed this soon after something a person typed: it would come in the middle of their text,
+	// or their own editor is starting. typingWait: how long it waits for them to stop.
+	typingQuiet = time.Second
+	typingWait  = 3 * time.Second
 )
+
+// promptWaits bounds the steps of a request. call: how long the agent has to start the helper; text: how long the helper then
+// has to answer; end: how long it has to end, which gives the prompt back to the agent.
+type promptWaits struct {
+	call time.Duration
+	text time.Duration
+	end  time.Duration
+}
+
+var defaultPromptWaits = promptWaits{call: 3 * time.Second, text: 10 * time.Second, end: 3 * time.Second}
 
 // PromptAnswer is what a reading or a rewrite came to. Text: the prompt's text (PromptText, PromptReasonChanged); Shell: the
 // prompt is in the agent's shell mode, whose "!" is not in the text.
@@ -103,8 +114,8 @@ func (a PromptAnswer) String() string {
 // ReadPrompt reads the whole text in the prompt of the terminal's agent, and changes nothing. PromptText: Text is the prompt.
 // PromptNotNow: try again later. PromptUnreadable: this run's prompt cannot be read.
 //
-// Once the key is pressed the reading goes to its end, whatever becomes of ctx: about a quarter of a second, at most
-// promptCallWait and promptTextWait. Nothing else types in the terminal meanwhile.
+// The key waits up to typingWait for a person who types to stop. Once it is pressed the reading goes to its end, whatever
+// becomes of ctx: about a quarter of a second, and no longer than promptWaits. Nothing else types in the terminal meanwhile.
 func ReadPrompt(ctx context.Context, blockId string) PromptAnswer {
 	u := getRunningUpdater()
 	if u == nil {
@@ -134,7 +145,28 @@ func (u *Updater) RewritePrompt(ctx context.Context, blockId string, expected st
 	return u.askPrompt(ctx, blockId, &promptChange{expected: expected, text: text})
 }
 
+// askPrompt tries again while a person types, without the terminal's turn meanwhile: their own commands go on.
 func (u *Updater) askPrompt(ctx context.Context, blockId string, change *promptChange) PromptAnswer {
+	deadline := u.env.Now().Add(typingWait)
+	for {
+		answer := u.askPromptOnce(ctx, blockId, change)
+		if answer.Reason != PromptReasonTyping {
+			return answer
+		}
+		for u.typing(blockId) {
+			if ctx.Err() != nil || !u.env.Now().Before(deadline) {
+				return answer
+			}
+			u.env.Sleep(promptPoll)
+		}
+	}
+}
+
+func (u *Updater) typing(blockId string) bool {
+	return u.inputState(blockId).Pasting || u.env.Now().UnixMilli()-u.promptKeys(blockId).Typed < typingQuiet.Milliseconds()
+}
+
+func (u *Updater) askPromptOnce(ctx context.Context, blockId string, change *promptChange) PromptAnswer {
 	if !u.begin(blockId) {
 		return PromptAnswer{Result: PromptNotNow, Reason: InputReasonBusy}
 	}
@@ -152,6 +184,7 @@ func (u *Updater) askPrompt(ctx context.Context, blockId string, change *promptC
 	shell := u.inputState(blockId).Shell
 	var r *promptRequest
 	held := ""
+	var busy heldError
 	before := func() bool {
 		if held = u.promptHeld(blockId, st); held != "" {
 			return false
@@ -161,14 +194,20 @@ func (u *Updater) askPrompt(ctx context.Context, blockId string, change *promptC
 	}
 	sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{keyEditor}, sendOptions{own: true, atOnce: true, before: before})
 	if err != nil || !sent {
-		u.prompts.drop(blockId)
 		if held == "" {
 			held = InputReasonNotForeground
 			if err != nil {
 				held = refusedNotTaken(err).Reason
 			}
 		}
-		return PromptAnswer{Result: PromptNotNow, Reason: held}
+		if r == nil || errors.As(err, &busy) {
+			u.prompts.drop(blockId)
+			return PromptAnswer{Result: PromptNotNow, Reason: held}
+		}
+		// The terminal failed with the key in its hands: the agent may get it all the same.
+		if _, late := u.prompts.giveUp(blockId, r, promptPressed); late {
+			return PromptAnswer{Result: PromptNotNow, Reason: held}
+		}
 	}
 	answer := u.awaitPrompt(blockId, r)
 	if u.env.PromptBecame != nil {
@@ -219,7 +258,7 @@ func (u *Updater) promptHeld(blockId string, st shellState) string {
 	if u.foregroundBlocker(st.agent, st.shell.Pid) != "" {
 		return InputReasonNotForeground
 	}
-	if editor := u.prompts.editor(blockId); editor.pid != 0 && !u.processEnded(editor) {
+	if u.editorOpen(blockId, st) {
 		return PromptReasonEditorOpen
 	}
 	run, ok := u.agentRun(blockId)
@@ -241,24 +280,42 @@ func (u *Updater) promptHeld(blockId string, st shellState) string {
 	if in.Menu && !u.menuEndedByTranscript(blockId, in) {
 		return InputReasonMenuOpen
 	}
-	if in.Pasting || u.env.Now().UnixMilli()-u.humanControlAt(blockId) < humanKeyQuiet.Milliseconds() {
+	if u.typing(blockId) {
 		return PromptReasonTyping
+	}
+	if u.prompts.keyWaits(blockId, st.agent, u.promptKeys(blockId), u.env.Now().UnixMilli()) {
+		return PromptReasonNoAnswer
 	}
 	return ""
 }
 
-func (u *Updater) humanControlAt(blockId string) int64 {
-	if u.env.HumanControlAt == nil {
-		return 0
+// editorOpen tells whether the developer's editor is open on the prompt. A graphical one shows nothing in the terminal: its
+// process is the helper's, known from the call, or from the terminal's job when wavesrv started since.
+func (u *Updater) editorOpen(blockId string, st shellState) bool {
+	editor := u.prompts.editor(blockId)
+	if editor.pid == 0 {
+		kept := keptPromptEditor(st.job)
+		return kept.pid != 0 && !u.processEnded(kept)
 	}
-	return u.env.HumanControlAt(blockId)
+	if !u.processEnded(editor) {
+		return true
+	}
+	u.prompts.editorEnded(blockId, u.env.Now().UnixMilli())
+	return false
+}
+
+func (u *Updater) promptKeys(blockId string) PromptKeys {
+	if u.env.PromptKeys == nil {
+		return PromptKeys{}
+	}
+	return u.env.PromptKeys(blockId)
 }
 
 // awaitPrompt waits for the helper's answer, then for its end: until then the agent does not read its keys, and the next one
 // MoltenTerm types would be read before the prompt is back.
 func (u *Updater) awaitPrompt(blockId string, r *promptRequest) PromptAnswer {
 	defer u.prompts.finish(blockId, r)
-	called, answered := u.env.Now().Add(promptCallWait), u.env.Now().Add(promptCallWait+promptTextWait)
+	called, answered := u.env.Now().Add(u.waits.call), u.env.Now().Add(u.waits.call+u.waits.text)
 	for {
 		state, answer, helper := u.prompts.look(r)
 		if state == promptDone {
@@ -291,7 +348,7 @@ func (u *Updater) awaitHelperEnd(blockId string, helper helperProcess) {
 	if helper.pid == 0 {
 		return
 	}
-	deadline := u.env.Now().Add(helperEndWait)
+	deadline := u.env.Now().Add(u.waits.end)
 	for !u.processEnded(helper) {
 		if !u.env.Now().Before(deadline) {
 			// It holds the prompt as an editor does.

@@ -31,7 +31,8 @@ const (
 	varPrefix = "MOLTENTERM_EDITOR_"
 	// KeptVisualVarName: the developer's VISUAL, when they had one.
 	KeptVisualVarName = varPrefix + "VISUAL"
-	// agentPidVarName: the process the launcher replaced with the agent.
+	// agentPidVarName: the process the launcher replaced with the agent, which tells Claude Code without a look at the
+	// processes (calledByClaude).
 	agentPidVarName = varPrefix + "AGENTPID"
 	// runningVarName: the helper already handed over in this chain of processes.
 	runningVarName = varPrefix + "RUNNING"
@@ -61,19 +62,17 @@ const (
 	MaxTextBytes = 512 << 10
 )
 
-// CallRequest: Pid is the helper's process, FileAt and Size the time (Unix milliseconds) and the length of its file.
+// CallRequest: FileAt and Size are the time (Unix milliseconds) and the length of the helper's file. It does not say which
+// process calls: wavesrv asks the system.
 type CallRequest struct {
-	Pid    int32 `json:"pid"`
 	FileAt int64 `json:"fileat"`
 	Size   int64 `json:"size"`
 }
 
-// CallAnswer: Id names the request that TextCommand answers (DoText). Agent: the agent itself called, not a program of its
-// shell, so the developer's editor is started as the agent would (DoEditor).
+// CallAnswer: Id names the request that TextCommand answers (DoText).
 type CallAnswer struct {
-	Do    string `json:"do"`
-	Id    string `json:"id,omitempty"`
-	Agent bool   `json:"agent,omitempty"`
+	Do string `json:"do"`
+	Id string `json:"id,omitempty"`
 }
 
 // TextRequest: Unread is set, with no text, when the file could not be read as text.
@@ -97,6 +96,20 @@ type WrittenRequest struct {
 func IsHelper(arg0 string) bool {
 	base := arg0[strings.LastIndexAny(arg0, `/\`)+1:]
 	return strings.TrimSuffix(base, ".exe") == ProgramName
+}
+
+// RunsHelper tells whether a process, by its program and its arguments, is the helper installed in binDir. Any program may
+// take the name: only MoltenTerm's own gives the prompt it is asked for and says truly that it wrote one.
+func RunsHelper(binDir string, exe string, argv []string) bool {
+	if exe == "" || len(argv) == 0 || !IsHelper(argv[0]) {
+		return false
+	}
+	installed, err := os.Stat(filepath.Join(binDir, ProgramName))
+	if err != nil {
+		return false
+	}
+	running, err := os.Stat(exe)
+	return err == nil && os.SameFile(installed, running)
 }
 
 // namesHelper tells whether an editor value runs the helper: handing over to it would come back here.
