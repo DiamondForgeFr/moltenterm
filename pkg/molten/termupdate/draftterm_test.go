@@ -49,6 +49,10 @@ type draftTerm struct {
 	transcript []draftRecord
 	recordsIn  time.Duration
 	records    func(text string) string
+	// pasted: the texts of several lines, or long ones, that were pasted in the prompt, which the agent records between tags.
+	// untagged: an older version, that records none.
+	pasted   []string
+	untagged bool
 	// readAt: when the agent read its last key, which may be in the middle of a wait that began at sleptAt.
 	readAt, sleptAt time.Time
 	// spawned: what runs in the background, for a test to run.
@@ -217,6 +221,8 @@ func imageLabel(n int) string { return fmt.Sprintf("[Image #%d]", n) }
 func (f *draftTerm) reads(data string) {
 	switch {
 	case data == keyEditor:
+		// What an editor gives back is no paste.
+		f.pasted = nil
 		f.openEditor()
 	case strings.HasPrefix(data, pasteStart):
 		text := strings.TrimSuffix(strings.TrimPrefix(data, pasteStart), pasteEnd)
@@ -227,7 +233,11 @@ func (f *draftTerm) reads(data string) {
 			}
 			f.watch.output("b1", []byte(text))
 		}
-		f.prompt += strings.ReplaceAll(text, "\r", "\n")
+		text = strings.ReplaceAll(text, "\r", "\n")
+		if strings.Contains(text, "\n") || len(text) > pastedLong {
+			f.pasted = append(f.pasted, text)
+		}
+		f.prompt += text
 	case strings.HasPrefix(data, "\x16"):
 		f.attaches(data[1:])
 	case data == "\r":
@@ -293,7 +303,7 @@ func (f *draftTerm) holds() string {
 // sends: the prompt leaves, and a turn starts.
 func (f *draftTerm) sends() {
 	f.sent = append(f.sent, strings.TrimSpace(f.holds()))
-	text := strings.TrimSpace(f.prompt)
+	text := companion.WithoutPasteTags(f.recorded358())
 	if f.records != nil {
 		text = f.records(text)
 	}
@@ -304,8 +314,27 @@ func (f *draftTerm) sends() {
 	for n := range f.live {
 		f.recorded = max(f.recorded, n)
 	}
-	f.prompt, f.shell = "", false
+	f.prompt, f.shell, f.pasted = "", false, nil
 	f.works()
+}
+
+const pastedLong = 800
+
+// recorded358 is the prompt as Claude Code 2.1.358 writes it in its transcript (the trial of #3197).
+func (f *draftTerm) recorded358() string {
+	if f.untagged {
+		return strings.TrimSpace(f.prompt)
+	}
+	text, rest := "", f.prompt
+	for _, paste := range f.pasted {
+		before, after, ok := strings.Cut(rest, paste)
+		if !ok {
+			continue
+		}
+		block := "\n\n<pasted_content id=\"8cef\">\n" + strings.ReplaceAll(paste, "\t", "    ") + "\n</pasted_content id=\"8cef\">\n"
+		text, rest = text+before+block, after
+	}
+	return text + rest
 }
 
 func (f *draftTerm) works() {

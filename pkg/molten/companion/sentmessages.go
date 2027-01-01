@@ -222,5 +222,5 @@ func claudeSentText(rec map[string]any) (string, bool) {
 	if _, only := taskNotifications(text); only {
 		return "", false
 	}
-	return text, true
+	return WithoutPasteTags(text), true
 }

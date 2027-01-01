@@ -6,6 +6,7 @@ package termupdate
 import (
 	"fmt"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -136,7 +137,7 @@ func (d draftText) hasNumberOf(image DraftImage, text draftText) bool {
 func (d draftText) recordedAs(sent draftText) bool {
 	switch {
 	case len(d.Images) == 0 && len(sent.Images) == 0:
-		return strings.TrimSpace(sent.Text) == strings.TrimSpace(d.Text)
+		return sameText(sent.Text, d.Text)
 	case len(d.words()) == 0:
 		return len(sent.words()) == 0 && slices.ContainsFunc(d.Images, func(i DraftImage) bool { return sent.hasNumberOf(i, d) })
 	}
@@ -349,10 +350,20 @@ func differsLine(written string, recorded []companion.SentMessage) string {
 		slices.Equal(fromPrompt(written, false, nil, nil).words(), fromPrompt(text, false, nil, nil).words()))
 }
 
+var lineBlanks = regexp.MustCompile(`[ \t]+`)
+
+// sameText: the same text, but for the blanks at both ends, and the spaces that Claude Code records for a tab.
+func sameText(a string, b string) bool {
+	if strings.Contains(a+b, "\t") {
+		a, b = lineBlanks.ReplaceAllString(a, " "), lineBlanks.ReplaceAllString(b, " ")
+	}
+	return strings.TrimSpace(a) == strings.TrimSpace(b)
+}
+
 // sameMessage: the same text, but for the blanks at both ends. Where images are, Claude Code adds blanks of its own beside them.
 func sameMessage(written string, recorded string) bool {
 	if !promptImage.MatchString(written) {
-		return strings.TrimSpace(written) == strings.TrimSpace(plainText(recorded))
+		return sameText(written, plainText(recorded))
 	}
 	words := func(text string) []string { return strings.Fields(promptImage.ReplaceAllString(text, " $0 ")) }
 	return slices.Equal(words(written), words(recorded))
