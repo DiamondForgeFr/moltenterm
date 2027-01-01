@@ -64,8 +64,8 @@ func TestInstallMoltenCommand(t *testing.T) {
 	}
 }
 
-// #3197: the agents' editor is the same file as molten, whatever molten is, and its path holds no blank when the data
-// folder's does. An older MoltenTerm, which knows nothing of it, puts its own molten there and leaves the editor as it was:
+// #3197: the agents' editor is a copy of molten, whatever molten is, and its path holds no blank when the data folder's
+// does. It is never a second name of molten's file (installMoltenEditor). An older MoltenTerm, which knows nothing of it, puts its own molten there and leaves the editor as it was:
 // the agents that still run have it as their VISUAL.
 func TestInstallMoltenEditor(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -96,6 +96,13 @@ func TestInstallMoltenEditor(t *testing.T) {
 		}
 		if _, err := os.Lstat(filepath.Join(binDir, agenteditor.ProgramName+".new")); !os.IsNotExist(err) {
 			t.Fatalf("the install left its temporary file (%v)", err)
+		}
+		editor, err := os.Lstat(filepath.Join(binDir, agenteditor.ProgramName))
+		if err != nil || !editor.Mode().IsRegular() || editor.Mode().Perm() != 0755 {
+			t.Fatalf("the editor is %v (%v), want an executable file", editor, err)
+		}
+		if molten, err := os.Stat(filepath.Join(binDir, MoltenCommandName)); err != nil || os.SameFile(editor, molten) {
+			t.Fatalf("the editor is molten's own file (%v), want a copy", err)
 		}
 		path := agenteditor.HelperPath(binDir)
 		if path != want {
