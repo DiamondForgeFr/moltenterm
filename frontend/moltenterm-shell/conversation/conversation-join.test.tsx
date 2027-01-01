@@ -29,12 +29,15 @@ import { draftOf, forgetKept, keep, keptOf } from "./conversation-kept";
 import { ConversationState, ConvItem, EarlierHeld, emptyConversation, NoEarlier } from "./conversation-model";
 import { sentPicture } from "./sent-pictures";
 
-vi.mock("@/app/store/global", () => ({
-    getBlockMetaKeyAtom: vi.fn(),
-    getSettingsKeyAtom: vi.fn(),
-    getBlockComponentModel: vi.fn(),
-    openLink: vi.fn(),
-}));
+vi.mock("@/app/store/global", async () => {
+    const unset = (await import("jotai")).atom(null);
+    return {
+        getBlockMetaKeyAtom: vi.fn(),
+        getSettingsKeyAtom: () => unset,
+        getBlockComponentModel: vi.fn(),
+        openLink: vi.fn(),
+    };
+});
 vi.mock("@/app/store/wos", () => ({ makeORef: (type: string, id: string) => `${type}:${id}` }));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: vi.fn() }));
 vi.mock("@/app/store/wshclientapi", () => ({ RpcApi: { SetMetaCommand: vi.fn() } }));

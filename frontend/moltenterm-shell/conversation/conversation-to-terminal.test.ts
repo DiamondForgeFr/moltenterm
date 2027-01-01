@@ -21,12 +21,15 @@ import "./look-switch";
 
 vi.mock("react", async (original) => (await import("../component-fixture")).withHooks(await original<object>()));
 vi.mock("jotai", async (original) => (await import("../component-fixture")).withAtoms(await original<object>()));
-vi.mock("@/app/store/global", () => ({
-    getBlockMetaKeyAtom: vi.fn(),
-    getSettingsKeyAtom: vi.fn(),
-    getBlockComponentModel: () => null,
-    openLink: vi.fn(),
-}));
+vi.mock("@/app/store/global", async () => {
+    const unset = (await import("jotai")).atom(null);
+    return {
+        getBlockMetaKeyAtom: vi.fn(),
+        getSettingsKeyAtom: () => unset,
+        getBlockComponentModel: () => null,
+        openLink: vi.fn(),
+    };
+});
 vi.mock("@/layout/index", () => ({ getLayoutModelForStaticTab: () => null }));
 vi.mock("@/app/store/wos", () => ({ makeORef: (type: string, id: string) => `${type}:${id}` }));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: vi.fn() }));
