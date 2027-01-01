@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,7 +182,12 @@ func TestTheDevelopersEditorRuns(t *testing.T) {
 	spaced := b.editor("with blank/ed", 5)
 	wrapper := filepath.Join(b.dir, "wrapper")
 	b.writeFile(wrapper, fmt.Sprintf("#!/bin/sh\nexec %s \"$@\"\n", b.helper), 0755)
-	b.editor("bin/vi", 9)
+	// The system's default: a name that is not in the bench would start the real editor of the computer, and wait for a person.
+	fallback := "vi"
+	if runtime.GOOS == "linux" {
+		fallback = "editor"
+	}
+	b.editor("bin/"+fallback, 9)
 	for _, tc := range []struct {
 		name   string
 		vars   []string
@@ -198,8 +204,8 @@ func TestTheDevelopersEditorRuns(t *testing.T) {
 		{"a quoted path with a blank", []string{"EDITOR='" + spaced + "' -x"}, false, []string{"ed", "-x", "+3", b.file, "visual=unset"}, 5},
 		{"a bare path with a blank", []string{"EDITOR=" + spaced}, false, []string{"ed", "+3", b.file, "visual=unset"}, 5},
 		{"the helper remembered as VISUAL", []string{"VISUAL=" + b.helper, "EDITOR=" + other}, false, []string{"other", "+3", b.file, "visual=unset"}, 3},
-		{"the helper as EDITOR", []string{"EDITOR=" + b.helper}, false, []string{"vi", "+3", b.file, "visual=unset"}, 9},
-		{"an editor that leads back to the helper", []string{"EDITOR=" + wrapper}, false, []string{"vi", "+3", b.file, "visual=unset"}, 9},
+		{"the helper as EDITOR", []string{"EDITOR=" + b.helper}, false, []string{fallback, "+3", b.file, "visual=unset"}, 9},
+		{"an editor that leads back to the helper", []string{"EDITOR=" + wrapper}, false, []string{fallback, "+3", b.file, "visual=unset"}, 9},
 	} {
 		os.Remove(b.seen)
 		code, out := b.run(b.env(tc.parent, tc.vars...), "+3", b.file)
