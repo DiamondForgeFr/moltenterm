@@ -9,6 +9,7 @@
 
 import { parse } from "tldts";
 import { copyText, isHiddenCodePoint } from "./conversation-copy";
+import { type GithubPage, githubPageOf } from "./conversation-github";
 import { linkUrl } from "./conversation-model";
 
 export type ThingKind = "pr" | "ticket";
@@ -40,8 +41,8 @@ export type LinkProject = {
 
 export type FileTarget = { path: string; line?: number; col?: number };
 
-// The words of the link around a mark that stands for a part of them.
-type Around = { before: string; after: string };
+// The words of the link around a mark that stands for a part of them, or that follows them.
+export type Around = { before: string; after: string };
 
 export type LinkForm =
     // Never opened. address: what the link would have been, "" when the text already says it.
@@ -49,6 +50,8 @@ export type LinkForm =
     | ({ form: "thing"; thing: ProjectThing } & Around)
     | ({ form: "file"; target: FileTarget; name: string; folder: boolean } & Around)
     | ({ form: "page"; url: string; name: string } & Around)
+    // A GitHub page of any repository (#3208). named: the mark says which one.
+    | ({ form: "github"; page: GithubPage; url: string; named: boolean } & Around)
     // site: the site that opens, "" when the text is that address.
     | { form: "site"; url: string; site: string }
     // The text says another place than the one that opens.
@@ -367,9 +370,9 @@ function repoOf(url: URL): string {
     return url.pathname.replace(/^\/|\/$/g, "").toLowerCase();
 }
 
-function isProjectPage(page: ForgePage, url: URL, project: LinkProject): boolean {
+function isProjectRepo(repo: string, url: URL, project: LinkProject): boolean {
     const home = parseUrl(project?.url);
-    return page != null && page.whole && home != null && home.origin === url.origin && repoOf(home) === page.repo;
+    return home != null && home.origin === url.origin && repoOf(home) === repo.toLowerCase();
 }
 
 export function shownAddress(url: string): string {
@@ -453,6 +456,36 @@ function endsForgePath(text: string, url: URL): boolean {
     );
 }
 
+// The text says no more than the page's mark: the repository, the branch, the tag, the commit or the file the address ends
+// with. A run's mark does not show its number, so a text that says it stays.
+function saysPage(text: string, page: GithubPage, url: URL): boolean {
+    if (page == null || page.kind === "run" || page.kind === "job") {
+        return false;
+    }
+    const path = readable(url.pathname);
+    if (page.kind === "commit") {
+        const sha = /^(?:commit\s+)?([\da-f]{7,40})$/i.exec(text)?.[1];
+        return sha != null && path.toLowerCase().includes(`/commit/${sha.toLowerCase()}`);
+    }
+    // ":42" is said by "total.ts:42" and by "total.ts:42-50", ":4" by neither.
+    const bare = text.replace(/:\d+(?:-\d+)?$/, (line) => (`${page.name}-`.includes(`${line}-`) ? "" : line));
+    return bare !== "" && path.endsWith(`/${bare}`);
+}
+
+// Where the number of a pull request is on its mark, the one of a run is not: a text that says another one is told here. The
+// numbers GitHub gives to runs and jobs, which no count, date or line looks like.
+function runsDisagree(prose: string, page: GithubPage, url: URL): boolean {
+    if (page?.kind !== "run" && page?.kind !== "job") {
+        return false;
+    }
+    const said = prose.match(/(?<![\p{L}\p{N}_])\d{9,11}(?![\p{L}\p{N}_])/gu) ?? [];
+    const opens = url.pathname.split("/");
+    return said.length > 0 && !said.some((number) => opens.includes(number));
+}
+
+// Words that name no repository: beside the open project's mark, which says none, "acme/other" would pass for its own.
+const PlainWordsRegex = /^[\p{Script=Latin}\p{N}\s.,;:!?'’"“”«»()&+#_-]*$/u;
+
 function decideAddress(label: string, address: string, project: LinkProject): LinkForm {
     const url = new URL(address);
     // https://github.com@evil.example opens evil.example: a name before the @ is only ever there to be misread.
@@ -493,17 +526,26 @@ function decideAddress(label: string, address: string, project: LinkProject): Li
         named[0].host === url.hostname &&
         (named[0].scheme === "" || named[0].scheme === schemeOf(url)) &&
         (url.port === "" || named[0].port === url.port);
-    if (isProjectPage(page, url, project)) {
-        const around = isAddress ? Whole : numbers.length > 0 ? aroundNumber(label, page) : null;
-        if (around != null) {
-            const known = project.things.get(page.number);
-            const thing: ProjectThing = known ?? { kind: page.kind, number: page.number, url: opens };
-            return { form: "thing", thing: { ...thing, url: opens }, ...around };
-        }
+    const beside: Around = { before: `${label.trim()} `, after: "" };
+    const github = githubPageOf(url);
+    if (runsDisagree(prose, github, url)) {
+        return warning;
+    }
+    const says = isAddress || saysPage(label.trim(), github, url);
+    const byNumber = page != null && numbers.length > 0;
+    const around = says ? Whole : byNumber ? aroundNumber(label, page) : beside;
+    const plain = says || PlainWordsRegex.test(prose);
+    if (around != null && (plain || byNumber) && page?.whole && isProjectRepo(page.repo, url, project)) {
+        const known = project.things.get(page.number);
+        const thing: ProjectThing = known ?? { kind: page.kind, number: page.number, url: opens };
+        return { form: "thing", thing: { ...thing, url: opens }, ...around };
+    }
+    if (around != null && github != null) {
+        const named = !plain || !isProjectRepo(github.repo, url, project);
+        return { form: "github", page: github, url: opens, named, ...around };
     }
     if (isLocalHost(url.hostname)) {
-        const around = isAddress ? Whole : { before: `${label.trim()} `, after: "" };
-        return { form: "page", url: opens, name: localPageName(url), ...around };
+        return { form: "page", url: opens, name: localPageName(url), ...(isAddress ? Whole : beside) };
     }
     return { form: "site", url: opens, site: isAddress ? "" : siteOf(url, project) };
 }

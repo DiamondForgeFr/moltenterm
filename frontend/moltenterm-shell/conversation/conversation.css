@@ -236,6 +236,11 @@
     white-space: nowrap;
 }
 
+/* Room for the comma or the full stop after a mark that fills its line. */
+.mt-conv-ai :is(p, li) > .df-link-mark {
+    max-width: calc(100% - 8px);
+}
+
 .mt-conv-md-link[data-clickable]:focus-visible {
     outline: 2px solid var(--mt-focus-ring);
     outline-offset: 2px;
@@ -264,6 +269,12 @@
     padding: 4px 10px;
     border: 1px solid var(--mt-line-2);
     text-align: left;
+}
+
+/* A mark does not wrap, and would squeeze the words of the other columns to a letter a line: they stay whole, and a table that
+   is too wide scrolls. */
+.mt-conv-md-table:has(.df-link-mark) :is(th, td):not(:has(.mt-conv-md-link)) {
+    overflow-wrap: break-word;
 }
 
 .mt-conv-md-table th {

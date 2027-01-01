@@ -7,9 +7,9 @@
 @layer theme, base, components, utilities;
 
 /* Unlayered, as the colours of button.css: an app's own unlayered rule on every link would win over a layer, and the marks
-   that are links would not have the colour of the others. */
+   that are links would not have the colour of the others. Quiet, for what is cut of a long one: its name has its own. */
 .df-link-mark {
-    color: var(--df-text);
+    color: var(--df-text-muted);
 }
 
 @layer components {
@@ -27,7 +27,7 @@
         border-radius: var(--df-radius-lg);
         background: color-mix(in srgb, var(--df-veil) 6%, transparent);
         font-size: var(--df-text-desc);
-        font-weight: var(--df-weight-medium);
+        font-weight: var(--df-weight-regular);
         line-height: 19px;
         text-decoration: none;
         vertical-align: -6px;
@@ -35,6 +35,16 @@
         direction: ltr;
         unicode-bidi: isolate;
         user-select: none;
+    }
+
+    .df-link-mark-label {
+        color: var(--df-text);
+        font-weight: var(--df-weight-medium);
+    }
+
+    /* After a space, which keeps the two words apart for a screen reader. */
+    .df-link-mark-where {
+        margin-left: 3px;
     }
 
     .df-link-mark[data-clickable] {

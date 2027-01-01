@@ -48,6 +48,15 @@ function siteIs(label: string, href: string, site: string) {
     expect(decide(label, href), `${label} -> ${href}`).toMatchObject({ form: "site", site });
 }
 
+// A GitHub page MoltenTerm recognises: no warning, and a mark of the repository that opens (conversation-github.test.ts).
+function githubIs(label: string, href: string, repo: string) {
+    expect(decide(label, href), `${label} -> ${href}`).toMatchObject({
+        form: "github",
+        page: { repo },
+        named: repo !== "acme/shop",
+    });
+}
+
 describe("a link to another site", () => {
     it("says the site that opens, from the address", () => {
         siteIs("the discount guide", "https://docs.example.org/discounts", "docs.example.org");
@@ -79,13 +88,15 @@ describe("a link to another site", () => {
     });
 
     it("says whose repository it is on a forge", () => {
-        siteIs("the library", "https://github.com/other/repo/blob/main/x.ts", "github.com/other/repo");
-        siteIs("PR #12", "https://github.com/other/repo/pull/12", "github.com/other/repo");
+        siteIs("the library", "https://gitlab.com/other/repo/blob/main/x.ts", "gitlab.com/other/repo");
+        siteIs("PR #12", "https://gitlab.com/other/repo/pull/12", "gitlab.com/other/repo");
         siteIs("PR #412", `${Shop}/commit/abc`, "github.com/acme/shop");
+        githubIs("the library", "https://github.com/other/repo/blob/main/x.ts", "other/repo");
+        githubIs("PR #12", "https://github.com/other/repo/pull/12", "other/repo");
     });
 
     it("does not take a file's name, a version or a sentence for a site", () => {
-        const blob = "https://github.com/other/repo/blob/main";
+        const blob = "https://gitlab.com/other/repo/blob/main";
         for (const [label, path] of [
             ["src/main.rs", "/src/main.rs"],
             ["the entry (./src/main.rs)", "/src/main.rs"],
@@ -95,7 +106,13 @@ describe("a link to another site", () => {
             ["total.ts", "/src/total.ts"],
             ["src/cart/total.ts:42", "/src/cart/total.ts#L42"],
         ]) {
-            siteIs(label, blob + path, "github.com/other/repo");
+            siteIs(label, blob + path, "gitlab.com/other/repo");
+            const onGithub = (blob + path).replace("gitlab.com", "github.com");
+            if (path.endsWith("#install")) {
+                siteIs(label, onGithub, "github.com/other/repo");
+            } else {
+                githubIs(label, onGithub, "other/repo");
+            }
         }
         siteIs("and/or, CI/CD, Node.js/Next.js", "https://docs.example.org/", "docs.example.org");
         siteIs("version 1.2.3, e.g. Node.js", "https://docs.example.org/", "docs.example.org");
@@ -210,11 +227,13 @@ describe("a text that names another place than the one that opens", () => {
     });
 
     it("lets the end of a forge's path be named, on the forge itself only", () => {
-        siteIs("README.md", `${Shop}/blob/main/README.md`, "github.com/acme/shop");
-        siteIs("docs/README.md", `${Shop}/blob/main/docs/README.md`, "github.com/acme/shop");
-        siteIs("socketio/socket.io", "https://github.com/socketio/socket.io", "github.com/socketio/socket.io");
+        githubIs("README.md", `${Shop}/blob/main/README.md`, "acme/shop");
+        githubIs("docs/README.md", `${Shop}/blob/main/docs/README.md`, "acme/shop");
+        githubIs("socketio/socket.io", "https://github.com/socketio/socket.io", "socketio/socket.io");
+        siteIs("README.md", "https://gitlab.com/acme/shop/blob/main/README.md", "gitlab.com/acme/shop");
+        siteIs("docs/README.md", "https://gitlab.com/acme/shop/blob/main/docs/README.md", "gitlab.com/acme/shop");
         siteIs("socketio/socket.io", "https://gitlab.com/socketio/socket.io/", "gitlab.com/socketio/socket.io");
-        siteIs("acme/notion.so", "https://github.com/acme/notion.so", "github.com/acme/notion.so");
+        githubIs("acme/notion.so", "https://github.com/acme/notion.so", "acme/notion.so");
         warns("notion.so", "https://github.com/acme/notion.so", "github.com/acme/notion.so");
         const release = "github.com/evil/x/releases/download/v1/cash.app";
         warns("cash.app", `https://${release}`, release);
@@ -291,7 +310,8 @@ describe("a text that names another place than the one that opens", () => {
             expect(decide(repo, `https://github.com/${repo}`).form, repo).toBe("warning");
         }
         for (const label of ["src/main", "docs/v1.2/README.md", ".github/workflows/ci.yml", "a-b/c_d.ts"]) {
-            siteIs(label, `${Shop}/tree/main/${label}`, "github.com/acme/shop");
+            githubIs(label, `${Shop}/tree/main/${label}`, "acme/shop");
+            siteIs(label, `https://gitlab.com/acme/shop/tree/main/${label}`, "gitlab.com/acme/shop");
         }
     });
 
@@ -413,18 +433,28 @@ describe("a pull request or a ticket of the project", () => {
             "https://github.com.evil.example.net/acme/shop/pull/412",
             "http://github.com/acme/shop/pull/412",
             "https://github.com:8443/acme/shop/pull/412",
-            "https://github.com/evil/shop/pull/412",
             "https://github.com/acme/shop/pull/412/files",
             "https://github.com/acme/shop/pull/412?x=1",
             "https://github.com/acme/shop/pull/412#discussion",
         ]) {
             expect(decide("PR #412", href).form, href).toBe("site");
         }
-        expect(decideLink("PR #412", `${Shop}/pull/412`).form).toBe("site");
+        // Another repository's is a page of that repository, which its mark names, without the project's title nor state.
+        githubIs("PR #412", "https://github.com/evil/shop/pull/412", "evil/shop");
+        expect(decideLink("PR #412", `${Shop}/pull/412`)).toMatchObject({
+            form: "github",
+            page: { repo: "acme/shop" },
+            named: true,
+        });
     });
 
-    it("stays a link to the site when the text names no number", () => {
-        siteIs("the fix", `${Shop}/pull/412`, "github.com/acme/shop");
+    it("follows the words of a text that names no number", () => {
+        expect(decide("the fix", `${Shop}/pull/412`)).toEqual({
+            form: "thing",
+            thing: pr412,
+            before: "the fix ",
+            after: "",
+        });
     });
 });
 
