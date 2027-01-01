@@ -2763,7 +2763,7 @@
                 "always": "Toujours valider automatiquement",
                 "alwaysSub": "Pour cette session de {name}",
                 "foot": "Les commandes sensibles (poussée forcée, suppression, hors du bac à sable…) demandent toujours.",
-                "footCodex": "Les commandes sensibles (poussée forcée, suppression, hors du bac à sable quand Codex le dit…) demandent toujours.",
+                "footSaid": "Les commandes sensibles (poussée forcée, suppression, hors du bac à sable quand l'agent le dit…) demandent toujours.",
                 "dialog": "Autorisations de {name}",
                 "unavailable": "Indisponible ici : {reason}",
                 "unavailablePlain": "Indisponible pour cette session d'agent.",

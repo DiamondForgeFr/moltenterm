@@ -327,7 +327,7 @@ export function PermissionsMenu({
             </button>
             {/* Codex does not say of every command that it leaves its sandbox (pkg/molten/keepawake/sandbox.go). */}
             <p className="mt-perm-foot" data-testid="companion-permit-foot">
-                {t(permit.agent === "claude" ? "companion.permit.menu.foot" : "companion.permit.menu.footCodex")}
+                {t(permit.agent === "claude" ? "companion.permit.menu.foot" : "companion.permit.menu.footSaid")}
             </p>
             {off && permit.reason ? (
                 <p className="mt-perm-foot" data-testid="companion-permit-unavailable">

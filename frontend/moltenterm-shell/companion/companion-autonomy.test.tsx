@@ -108,7 +108,7 @@ describe("the Permissions menu (#2474)", () => {
         expect(html).toContain("Sensitive commands (force push, deletion, outside the sandbox…) always ask.");
         // Codex does not say of every command that it leaves its sandbox, so the sentence promises no more than that.
         expect(renderToStaticMarkup(<PermissionsMenu {...menu({ agent: "codex" })} />)).toContain(
-            "Sensitive commands (force push, deletion, outside the sandbox when Codex says so…) always ask."
+            "Sensitive commands (force push, deletion, outside the sandbox when the agent says so…) always ask."
         );
         expect(html).toContain('aria-labelledby="title"');
     });
