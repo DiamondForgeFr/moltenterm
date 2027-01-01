@@ -21,9 +21,9 @@ export type AgentScreenProfile = {
     exitMarks: string[];
     // What stands before the choice the keyboard is on.
     choiceMark: string;
-    // The list of its background agents, under the footer of its prompt: what the footer says of it while the keyboard is in the
-    // prompt, the first row, what starts each other one, and the row that counts the rest.
-    agentList: { hint: string; first: string; row: string; more: RegExp };
+    // The list of its background agents, an empty row under the footer of its prompt: what the footer says of it while the
+    // keyboard is in the prompt, the first row, what starts each other one, and the row that counts the rest.
+    agentList: { hints: string[]; first: string; row: string; more: RegExp };
     // The screens known for certain: a line that starts with one of these, in lower case.
     subjects: { subject: Exclude<AgentScreenSubject, "">; lines: string[] }[];
 };
@@ -48,7 +48,12 @@ export const AgentScreenProfiles: AgentScreenProfile[] = [
         closeMarks: ["esc to cancel", "esc to close", "esc to go back"],
         exitMarks: ["esc to exit"],
         choiceMark: "❯",
-        agentList: { hint: "↓ to manage", first: "⏺ main", row: "◯ ", more: /^↓ \d+ more$/ },
+        agentList: {
+            hints: ["↓ to manage", "/tasks to see subagents"],
+            first: "⏺ main",
+            row: "◯ ",
+            more: /^↓ \d+ more$/,
+        },
         subjects: [
             { subject: "signin", lines: ["select login method", "paste code here"] },
             { subject: "trust", lines: ["quick safety check", "do you trust the files in this folder"] },
@@ -183,14 +188,12 @@ function screenTop(rows: string[], first: number, bottom: number, cols: number):
     return -1;
 }
 
-// A row cut by a narrow terminal ends with "…": what is left of the words is enough.
-function endsWith(row: string, words: string): boolean {
-    const line = row.trim();
-    if (line.endsWith(words)) {
-        return true;
-    }
-    const at = line.lastIndexOf(words[0]);
-    return at >= 0 && line.endsWith("…") && words.startsWith(line.slice(at, -1).trimEnd());
+// Whether one of the parts of a footer is one of these hints. A narrow terminal cuts the last part, and ends it with "…".
+function saysOne(footer: string, hints: string[]): boolean {
+    return footer.split(" · ").some((part) => {
+        const start = part.endsWith("…") ? part.slice(0, -1).trimEnd() : "";
+        return hints.some((hint) => part === hint || (start !== "" && hint.startsWith(start)));
+    });
 }
 
 // Where the list of the agent's background agents starts among the rows under its prompt, -1 for none. sure: it is that list
@@ -206,8 +209,9 @@ function agentListAt(under: string[], list: AgentScreenProfile["agentList"]): { 
         rows.pop();
     }
     const sure =
-        at > 0 &&
-        endsWith(under[at - 1], list.hint) &&
+        at > 1 &&
+        lines[at - 1] === "" &&
+        saysOne(lines[at - 2], list.hints) &&
         lines[at] === list.first &&
         rows.length > 0 &&
         rows.every((line) => line.startsWith(list.row));
@@ -242,7 +246,7 @@ export function readAgentScreen(
     const { start, end: prompt } = promptAt(rows, bottom, cols, profile.promptMarks);
     const below = rows.slice(Math.max(0, prompt), bottom);
     const agents = prompt >= 0 ? agentListAt(below, profile.agentList) : { at: -1, sure: false };
-    const under = agents.sure ? below.slice(0, agents.at) : below;
+    const under = agents.sure ? below.slice(0, agents.at - 1) : below;
     const footer: string[] = [];
     let said = 0;
     // The names of the background agents are anybody's words.

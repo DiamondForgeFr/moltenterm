@@ -4,6 +4,7 @@
 // What a terminal's rows say of its agent (FR-CONV-011, #3221), on invented screens drawn as the agent draws its own.
 
 import { describe, expect, it } from "vitest";
+import AgentListScreens from "./agent-list-screens.json";
 import { agentScreenProfile, AgentScreenProfiles, readAgentScreen } from "./agent-screen";
 
 const Cols = 60;
@@ -61,56 +62,79 @@ describe("the agent's prompt", () => {
         }
     });
 
-    // The screen Claude Code 2.1.358 drew at rest in a terminal of 61 columns, with agents at work in the background.
-    const Names = ["un : …", "deux …", "trois…", "quatr…", "cinq …", "six  …", "sept …"];
-    const withAgents = (count: number, patch: { hint?: string; main?: string; row?: string } = {}) => [
-        ...Past,
-        "─".repeat(61),
-        "❯",
-        "─".repeat(61),
-        "  no-git • …/p/project • Haiku 5.5 • S: $0.0 56k ⣶⣀⣀⣀⣀…",
-        `  ⏸ manual mode on${patch.hint ?? " · ↓ to manage"}`,
-        patch.main ?? "  ⏺ main",
-        ...Names.slice(0, Math.min(count, 5)).map(
-            (name, i) => patch.row ?? `  ◯ general-purpose  Sous-agent ${name} ${22 - i}s · ↓ 32.2k tokens`
-        ),
-        ...(count > 5 ? [`  ↓ ${count - 5} more`] : []),
-    ];
+    // The rows Claude Code 2.1.358 drew in a terminal of 61 columns with agents at work in the background, the empty ones kept.
+    const { about: _, ...Screens } = AgentListScreens;
+    const AtRest = Screens["seven at rest, keyboard in the prompt, after /config left by Escape"];
     const at61 = (rows: string[]) => readAgentScreen([...rows, "", ""], 61, false, claude);
+    const changed = (from: string, to: string) => {
+        const rows = AtRest.map((row) => row.replace(from, to));
+        expect(rows).not.toEqual(AtRest);
+        return rows;
+    };
 
-    it.each([1, 3, 7])("is the agent's with the list of %i background agents under it", (count) => {
-        expect(at61(withAgents(count))).toMatchObject({ kind: "prompt", atPrompt: true, promptEmpty: true });
-        // No status line of the developer's, one of three rows, and a footer cut by a narrow terminal.
-        const rows = withAgents(count);
-        const line = rows.findIndex((row) => row.includes("no-git"));
-        expect(at61([...rows.slice(0, line), ...rows.slice(line + 1)]).atPrompt).toBe(true);
-        expect(at61([...rows.slice(0, line), "  a", "  b", ...rows.slice(line)]).atPrompt).toBe(true);
-        for (const hint of [" · ↓ to man…", " · ↓…"]) {
-            expect(at61(withAgents(count, { hint })).atPrompt).toBe(true);
+    it.each([
+        ["seven at rest, keyboard in the prompt, after /config left by Escape", true],
+        ["two, the main turn works, keyboard in the prompt", true],
+        ["one, a text of four rows in the prompt, the main turn works", false],
+        ["one, the history was recalled with the up arrow", false],
+    ] as [keyof typeof Screens, boolean][])(
+        "is the agent's over the list of its background agents: %s",
+        (name, empty) => {
+            expect(at61(Screens[name])).toMatchObject({ kind: "prompt", atPrompt: true, promptEmpty: empty });
+        }
+    );
+
+    it.each([
+        "keyboard in the list, first row: a letter is for the list",
+        "keyboard in the list, second row: x stops that agent",
+    ] as (keyof typeof Screens)[])("is not said to be back: %s", (name) => {
+        expect(at61(Screens[name])).toMatchObject({ kind: "prompt", atPrompt: false });
+    });
+
+    it("is the agent's over that list under a footer cut by a narrow terminal, and under no status line", () => {
+        expect(at61(changed("↓ to manage", "↓ to man…")).atPrompt).toBe(true);
+        expect(at61(changed("↓ to manage", "/tasks to s…")).atPrompt).toBe(true);
+        expect(at61(AtRest.filter((row) => !row.includes("no-git"))).atPrompt).toBe(true);
+    });
+
+    it("is not said to be back over a list that is not quite that one", () => {
+        for (const rows of [
+            changed(" · ↓ to manage", ""),
+            changed("↓ to manage", "…"),
+            changed("manual mode on · ↓ to manage", "↑/↓ to select"),
+            changed("manual mode on · ↓ to manage", "enter to view · x to stop"),
+            changed("⏺ main", "◯ main"),
+            changed("  ⏺ main", "❯ ⏺ main"),
+            changed("  ◯ ", "❯ ◯ "),
+            changed("◯ ", "Something else "),
+            [...AtRest, "  Something else"],
+            AtRest.map((row, y) => (row === "" && y > 9 ? "  Something else" : row)),
+            Screens["two, the main turn works, keyboard in the prompt"].filter((row, y) => row !== "" || y < 7),
+        ]) {
+            expect(at61(rows).atPrompt, rows.slice(8).join("\n")).toBe(false);
         }
     });
 
-    it("is not said to be back while the keyboard is in that list, nor over one that is not it", () => {
-        for (const count of [1, 3, 7]) {
-            for (const patch of [
-                { hint: "" },
-                { hint: " · Enter to view" },
-                { main: "  ◯ main" },
-                { main: "❯ ⏺ main" },
-                { row: "❯ ◯ general-purpose  One" },
-                { row: "  Something else" },
-            ]) {
-                expect(at61(withAgents(count, patch)).atPrompt, JSON.stringify(patch)).toBe(false);
+    // What the agent may draw under a prompt that was left above it, with the list of its agents or without.
+    it("is not one that stands above a dialog, whatever the dialog's words", () => {
+        const dialogs = [
+            [" Bash command", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"],
+            [" Bash command", " Do you want to proceed?", "   1. Yes", "   2. No"],
+            [" Which ones?", "   ◯ first", "   ◯ second", " Space to toggle"],
+            [" Pick the model", " ❯ 1. One", "   2. Two", " Esc to skip"],
+        ];
+        for (const above of [AtRest, AtRest.slice(0, 10)]) {
+            for (const between of [["─".repeat(61)], [""]]) {
+                for (const dialog of dialogs) {
+                    expect(at61([...above, ...between, ...dialog]).atPrompt, dialog.join("\n")).toBe(false);
+                }
             }
-            expect(at61([...withAgents(count), "  Something else"]).atPrompt).toBe(false);
         }
     });
 
     it("is not taken for a menu by the name of a background agent", () => {
-        expect(at61(withAgents(3, { row: "  ◯ general-purpose  Esc to cancel, arrows to navigate" }))).toMatchObject({
-            kind: "prompt",
-            atPrompt: true,
-        });
+        const rows = changed("general-purpose  Pausing 75 secon… 43s", "Esc to cancel, arrows to navigate 43s");
+        expect(at61(rows)).toMatchObject({ kind: "prompt", atPrompt: true });
     });
 
     it("says when it holds nothing", () => {
