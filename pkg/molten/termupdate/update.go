@@ -175,6 +175,10 @@ type Env struct {
 	IsPromptHelper func(pid int32) bool
 	KeepPrompt     func(blockId string, kept keptPrompt) error
 	WhenEnded      func(pid int32, ended func())
+	// DraftDir is the private folder the drafts of the terminals are kept in (draftdesk.go, #3197), "" for none: a restart then
+	// loses them. DraftChanged tells the windows of a change, without its text; nil: nobody is told.
+	DraftDir     string
+	DraftChanged func(DraftChange)
 	// Current is the app's shell generation (shellutil.MoltenShellGeneration when 0).
 	Current int
 	Sleep   func(d time.Duration)
@@ -188,6 +192,9 @@ type Updater struct {
 	running map[string]bool
 	prompts *promptDesk
 	waits   promptWaits
+	drafts  *draftDesk
+	// spawn runs the worker of a draft; a test runs its steps itself.
+	spawn func(worker func())
 }
 
 func MakeUpdater(env Env) *Updater {
@@ -200,7 +207,8 @@ func MakeUpdater(env Env) *Updater {
 	if env.Current == 0 {
 		env.Current = shellutil.MoltenShellGeneration
 	}
-	return &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk(), waits: defaultPromptWaits}
+	return &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk(), waits: defaultPromptWaits,
+		drafts: makeDraftDesk(env.DraftDir, env.Now, env.DraftChanged), spawn: func(worker func()) { go worker() }}
 }
 
 func (u *Updater) begin(blockId string) bool {

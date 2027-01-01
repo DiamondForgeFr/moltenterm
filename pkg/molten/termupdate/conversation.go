@@ -98,8 +98,10 @@ type ConversationRequest struct {
 	// ClearConfirmed: the writer chose "clear the terminal's prompt and send" for this message.
 	ClearConfirmed bool `json:"clearconfirmed,omitempty"`
 	// Images: the ids wavesrv gave the images of the draft (convimage), in the order of their places in Text, each held by an
-	// imageMark there; never a path, which wavesrv builds itself.
+	// imageMark there; never a path, which wavesrv builds itself. "#N" is one that only the agent's prompt holds (#3197).
 	Images []string `json:"images,omitempty"`
+	// Draft: the message is the whole draft of the terminal, as the window changed it last (draftsend.go). nil: it is not one.
+	Draft *DraftEdit `json:"draft,omitempty"`
 }
 
 // ConversationResult is the answer to a ConversationRequest. Submitted: Enter was pressed; the message counts as sent
@@ -117,6 +119,8 @@ type ConversationResult struct {
 	// ImageNumbers: the "[Image #N]" numbers counted for the images of a message that was sent, in their order. The window
 	// checks them against the session's record of the message (#3194).
 	ImageNumbers []int `json:"imagenumbers,omitempty"`
+	// Brought: the agent's prompt held a text that the message does not, which is in the draft now (#3197).
+	Brought bool `json:"brought,omitempty"`
 }
 
 // The commands of Claude Code that the view knows, which come from the agent's documentation and were never run against a
@@ -244,7 +248,12 @@ func convRefusal(r AgentInputResult, typed bool) ConversationResult {
 func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest) ConversationResult {
 	began := u.env.Now()
 	trace := makeSendTrace(req)
+	if req.Draft != nil {
+		u.drafts.edit(req.BlockId, *req.Draft)
+	}
 	res := u.typeMessage(ctx, req, trace)
+	res.Brought = trace.brought
+	u.draftWent(req.BlockId, res, trace.step)
 	if res.Result != InputSent {
 		u.logRefused(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
 	}
@@ -264,7 +273,12 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	if u.env.RequestInFlight == nil {
 		return convRefusal(refusedCannotType(), false)
 	}
-	paths, refusal := u.imageRefusal(blockId, req.Images)
+	message, drafted := messageOf(req)
+	copies, held := splitImages(req.Images)
+	paths, refusal := u.imageRefusal(blockId, copies)
+	if refusal == nil && len(held) > 0 && (!drafted || len(message.Images) != len(req.Images)) {
+		refusal = imageGone()
+	}
 	if refusal != nil {
 		return convRefusal(*refusal, false)
 	}
@@ -313,7 +327,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			return convRefusal(base(refused(InputReasonSlashStart, uimsg.Make("termupdate.conversation.slashstart", "agent", name),
 				fmt.Sprintf("A message that starts with / is read by %s as a command: write one of its commands alone on one line, or start the message with a word. Nothing was typed.", name))), false)
 		}
-		if len(paths) > 0 {
+		if len(req.Images) > 0 {
 			return convRefusal(base(refused(InputReasonImageCommand, uimsg.Make("termupdate.conversation.image.command", "agent", name),
 				fmt.Sprintf("An image goes with a message, not with a command of %s: send the command alone. Nothing was typed.", name))), false)
 		}
@@ -335,7 +349,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	// Only a message is queued by the agent while it works; a command typed then would run at once or be taken for text. An
 	// image is never typed then: its placeholder is awaited with the agent at rest, so that nothing else draws one meanwhile.
 	queues := func() bool {
-		return kind == KindMessage && len(paths) == 0 && queuing && u.holdsApprovals(blockId, agent)
+		return kind == KindMessage && len(req.Images) == 0 && queuing && u.holdsApprovals(blockId, agent)
 	}
 
 	// gate reads checks 1 to 6 again; typed: the text is already in the prompt, which a refusal never empties.
@@ -413,6 +427,21 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		return *r
 	}
 	trace.step = stepPrompt
+	// Where the prompt can be read, what it holds never refuses a message (#3197). A text that comes there from now on is being
+	// typed by a person.
+	reads := u.promptHelper(blockId, st) == ""
+	if reads {
+		brought, r := u.takePrompt(ctx, blockId, st, message, len(held) > 0)
+		trace.brought = brought
+		if r != nil {
+			return convRefusal(base(*r), false)
+		}
+		if len(held) > 0 {
+			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: laidText(text, lead), kind: kind, gate: gate, wrap: base, trace: trace})
+		}
+	} else if len(held) > 0 {
+		return convRefusal(base(*imageGone()), false)
+	}
 	unsettled := u.settleImages(ctx, blockId, trace)
 	working := u.agentWorking(blockId)
 	in := u.inputState(blockId)
@@ -435,6 +464,8 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		return convRefusal(base(r), false)
 	}
 	switch {
+	case reads && !u.promptKnownEmpty(blockId):
+		return convRefusal(base(*promptRefusal(name, PromptAnswer{Reason: PromptReasonTyping})), false)
 	case !clearable && !(working && in.Foreign):
 		// Refused at once, and with no clear offered, as for every other caller: the clear could only be refused. It comes
 		// before "clear it there", which would have a person press the Ctrl+C that closes Codex on an empty prompt (#3152).
@@ -557,6 +588,9 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		if r := key(false, k); r != nil {
 			return *r
 		}
+	}
+	if drafted {
+		u.typesMessage(blockId, message)
 	}
 	// The images go after the keys that leave the shell mode, so none of them is pasted in it.
 	inPrompt := false

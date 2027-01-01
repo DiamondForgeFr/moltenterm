@@ -29,6 +29,7 @@ const (
 	// must match frontend/moltenterm-shell/conversation/composer/composer-wire.ts
 	ConversationImageStageCommand = "moltenconvimagestage"
 	ConversationImageDropCommand  = "moltenconvimagedrop"
+	ConversationImageReadCommand  = "moltenconvimageread"
 	ConversationFilesCommand      = "moltenconvfiles"
 	ConversationSlashCommand      = "moltenconvslash"
 
@@ -82,11 +83,18 @@ func getFileSearch() FileSearcher {
 	return fileSearcher
 }
 
-// ConversationImageRequest: the bytes of an image of a draft (Data), or the ids of copies to delete (Ids).
+// ConversationImageRequest: the bytes of an image of a draft (Data), the ids of copies to delete (Ids), or the one to read (Id).
 type ConversationImageRequest struct {
 	BlockId string   `json:"blockid"`
 	Data    []byte   `json:"data,omitempty"`
 	Ids     []string `json:"ids,omitempty"`
+	Id      string   `json:"id,omitempty"`
+}
+
+// ConversationImage is a copy of an image of a draft, for a window that did not add it (#3197). No Data: it is gone.
+type ConversationImage struct {
+	Mime string `json:"mime,omitempty"`
+	Data []byte `json:"data,omitempty"`
 }
 
 // ConversationFilesRequest asks for the entries of the agent's folder whose name holds Query (its own entries when empty).

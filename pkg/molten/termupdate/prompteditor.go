@@ -177,6 +177,11 @@ func (u *Updater) askPromptOnce(ctx context.Context, blockId string, change *pro
 	if out != nil {
 		return PromptAnswer{Result: PromptUnreadable, Reason: refusedUnreadable(out).Reason}
 	}
+	return u.askInTurn(ctx, blockId, st, change)
+}
+
+// askInTurn is askPromptOnce for a caller that has the terminal's turn and looked at it already (drafthand.go).
+func (u *Updater) askInTurn(ctx context.Context, blockId string, st shellState, change *promptChange) PromptAnswer {
 	if reason := u.promptHelper(blockId, st); reason != "" {
 		return PromptAnswer{Result: PromptUnreadable, Reason: reason}
 	}
