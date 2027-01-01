@@ -164,6 +164,7 @@ describe("a name that would be drawn as something it is not", () => {
             "%D0%B0cme",
             "a%CC%B8b",
             "ma%C4%B1n",
+            "%C5%BFhop",
             "%EF%BD%81cme",
             "a%E2%88%95b",
             "a%E2%86%92b",
