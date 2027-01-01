@@ -11,6 +11,7 @@ import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { goToAgent } from "../agent-info/agent-info-hooks";
 import type { AgentStateInfo } from "../agent-state-model";
+import { shownRequest } from "../conversation/composer/composer-ask";
 import { useFresh } from "../conversation/composer/composer-fresh";
 import { useT } from "../i18n/i18n";
 import { CompanionBlock } from "./companion-block";
@@ -100,7 +101,7 @@ export function PermissionBlock({
                         />
                     ) : (
                         <PermitRequestCard
-                            request={held}
+                            request={shownRequest(held)}
                             t={t}
                             agent={lead}
                             now={now}

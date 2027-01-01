@@ -66,6 +66,8 @@ type PermissionRequest struct {
 	// Flight: the number the request was given when it began to be followed as one that may be on the agent's screen
 	// (flight.go). Set by wavesrv.
 	Flight int64 `json:"-"`
+	// Coffee: a coffee covered the session when the request came, and left it to the developer (#3205). Set by wavesrv.
+	Coffee bool `json:"-"`
 }
 
 // PermissionAnswer: Decision is PermissionAllow, PermissionDeny (Brokk's own session, #2257), or empty to leave the
@@ -345,19 +347,31 @@ func approvalDetail(req PermissionRequest) string {
 	return detail
 }
 
-// DecidePermission is the coffee approvals' rule: no answer outside a coffee; the deny list and the questions stay
-// with the person; everything else is approved. logged is false when nothing is to be recorded (no coffee).
+// AskReason says why no coffee and no autonomous mode may approve a request, "" when one may: the deny list's reason, or the
+// sandbox the request asks to leave (#3205).
+func AskReason(check PermissionCheck) string {
+	if deny := DenyReason(check); deny != "" {
+		return deny
+	}
+	if LeavesSandbox(check.Input) {
+		return reasonSandbox
+	}
+	return ""
+}
+
+// DecidePermission is the coffee approvals' rule: no answer outside a coffee; the deny list, the questions and what leaves
+// the sandbox stay with the person; everything else is approved. logged is false when nothing is to be recorded (no coffee).
 func DecidePermission(hasCoffee bool, check PermissionCheck) (answer PermissionAnswer, outcome string, logged bool) {
 	if !hasCoffee {
 		return PermissionAnswer{}, "", false
 	}
-	return decideCovered(DenyReason(check))
+	return decideCovered(AskReason(check))
 }
 
-// decideCovered is DecidePermission's answer for a request a coffee covers, given the deny list's reason for it.
-func decideCovered(deny string) (answer PermissionAnswer, outcome string, logged bool) {
-	if deny != "" {
-		return PermissionAnswer{Reason: deny}, ApprovalAsked, true
+// decideCovered is DecidePermission's answer for a request a coffee covers, given AskReason's reason for it.
+func decideCovered(ask string) (answer PermissionAnswer, outcome string, logged bool) {
+	if ask != "" {
+		return PermissionAnswer{Reason: ask}, ApprovalAsked, true
 	}
 	return PermissionAnswer{Decision: PermissionAllow}, ApprovalApproved, true
 }

@@ -53,9 +53,10 @@ func gitBranch(dir string) string {
 // request for the developer (gate.go); naming the tab and writing the log follow off that path. In this order: Brokk's
 // own session asks in his layer; a request the deny list keeps for the developer goes to the terminal, whatever
 // approves around it, and the companion shows why; a coffee, then a session the developer set to approve its own
-// requests, approve the rest; what is left is held for the developer, when a window shows the terminal or when the agent's
-// dialog stays there while its hook waits (the answer then says so, and the hook awaits it: Gate.Open, Gate.Wait), and otherwise asked in the agent's own prompt. Everything but Brokk's
-// own session's wait is done within the store's time, however long the hook may be willing to wait.
+// requests, approve the rest, but never what asks to leave the agent's sandbox (sandbox.go); what is left is held for
+// the developer, when a window shows the terminal or when the agent's dialog stays there while its hook waits (the answer
+// then says so, and the hook awaits it: Gate.Open, Gate.Wait), and otherwise asked in the agent's own prompt. Everything
+// but Brokk's own session's wait is done within the store's time, however long the hook may be willing to wait.
 func (s *service) permission(ctx context.Context, req PermissionRequest) PermissionAnswer {
 	if req.BlockId == "" || req.ToolName == "" || s.gate == nil {
 		return s.answerPermission(ctx, req)
@@ -107,7 +108,12 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	check := PermissionCheck{
 		Tool: req.ToolName, Input: req.ToolInput, Cwd: req.Cwd, Home: home, TempDirs: tempDirs(), Branch: gitBranch,
 	}
-	deny := DenyReason(check)
+	ask := AskReason(check)
+	outside := ask == reasonSandbox
+	deny := ask
+	if outside {
+		deny = ""
+	}
 	if deny != "" && s.gate != nil {
 		note := deny
 		if req.ToolName == agentquestion.Tool {
@@ -125,14 +131,21 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	}
 	var answer PermissionAnswer
 	if s.keeper.HasCoffee(info.WorkspaceId) {
-		answer, outcome, _ := decideCovered(deny)
+		answer, outcome, _ := decideCovered(ask)
 		s.recordApproval(info, req, answer, outcome, "")
+		if !outside || s.gate == nil {
+			return answer
+		}
+		req.Coffee = true
+		if held := s.hold(req); held.Wait != "" {
+			return held
+		}
 		return answer
 	}
 	if s.gate == nil || deny != "" {
 		return answer
 	}
-	if s.autonomous(req) {
+	if !outside && s.autonomous(req) {
 		answer = PermissionAnswer{Decision: PermissionAllow}
 		s.gate.NoteApproved(req.BlockId, req.SessionId)
 		s.recordApproval(info, req, answer, ApprovalApproved, ApprovalSourceAutonomous)

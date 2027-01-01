@@ -22,6 +22,7 @@ import {
     modeOf,
     periodOf,
     PermitAutonomy,
+    permitFacts,
     permitKind,
     PermitRequest,
     PermitState,
@@ -276,5 +277,55 @@ describe("the session's autonomous mode", () => {
         expect(autonomousApprovals(keep, autonomy()).map((a) => a.id)).toEqual(["p1", "p2"]);
         expect(autonomousApprovals(keep, null)).toEqual([]);
         expect(autonomousApprovals(null, autonomy())).toEqual([]);
+    });
+});
+
+describe("what a command's options change (#3205)", () => {
+    const facts = (toolinput: Record<string, unknown>, tool = "Bash") =>
+        permitFacts({ id: "r", blockid: "b", tool, toolinput, at: 1, state: "held" } as PermitRequest);
+
+    it("reads the sandbox option as wavesrv does: anything but false asks (must match sandbox_test.go)", () => {
+        for (const value of [true, "true", "false", "", 1, 0, [], {}]) {
+            expect(facts({ command: "ls", dangerouslyDisableSandbox: value }).outside, JSON.stringify(value)).toBe(
+                true
+            );
+        }
+        for (const value of [false, null, undefined]) {
+            expect(facts({ command: "ls", dangerouslyDisableSandbox: value })).toEqual({
+                outside: false,
+                background: false,
+                unknown: [],
+            });
+        }
+        for (const name of [
+            "DangerouslyDisableSandbox",
+            "dangerously_disable_sandbox",
+            "dangerouslyDisable<U+200B>Sandbox",
+        ]) {
+            expect(facts({ command: "ls", [name]: true }).outside, name).toBe(true);
+        }
+        expect(facts({ command: "echo dangerouslyDisableSandbox" }).outside).toBe(false);
+        expect(facts({ query: "x", dangerouslyDisableSandbox: true }, "mcp__shop__run").outside).toBe(true);
+    });
+
+    it("keeps a known option's strange value as it is", () => {
+        expect(facts({ command: "ls", dangerouslyDisableSandbox: "no", run_in_background: 1 })).toEqual({
+            outside: true,
+            background: false,
+            unknown: ['dangerouslyDisableSandbox: "no"', "run_in_background: 1"],
+        });
+    });
+
+    it("never drops an option, and a name cannot read as another one", () => {
+        expect(facts({ command: "ls", a: null, b: { c: [1] }, "d: 1\ne": 2 }).unknown).toEqual([
+            "a: null",
+            'b: {"c":[1]}',
+            '"d: 1\\ne": 2',
+        ]);
+    });
+
+    it("lists nothing when the card shows the whole input already", () => {
+        expect(facts({ cmd: "ls", scope: "all" }).unknown).toEqual([]);
+        expect(facts({ file_path: "/w/a.ts" }, "Edit").unknown).toEqual([]);
     });
 });

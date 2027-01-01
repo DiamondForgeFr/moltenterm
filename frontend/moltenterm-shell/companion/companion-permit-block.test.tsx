@@ -53,6 +53,7 @@ function open() {
             }
         },
         answer,
+        shown: () => block.one((e) => typeof e.props.onAnswer === "function").props.request as PermitRequest,
         redraw: () => block.tree(),
     };
 }
@@ -76,6 +77,18 @@ describe("a click on the companion's permission card", () => {
     it("answers the request it was made on", async () => {
         show(request("one"));
         const card = open();
+        clock += SettleMs;
+        card.press();
+        clock += 50;
+        await card.click("allow");
+        expect(answers()).toEqual([expect.objectContaining({ id: "one", decision: "allow" })]);
+    });
+
+    it("shows hidden characters as marks, in the command and in an option's value, and answers the request itself (#3205)", async () => {
+        show(request("one", { toolinput: { command: "cat a\u202Etxt.exe", scope: "all\u200B" } }));
+        const card = open();
+        const shown = card.shown();
+        expect(shown.toolinput).toEqual({ command: "cat a<U+202E>txt.exe", scope: "all<U+200B>" });
         clock += SettleMs;
         card.press();
         clock += 50;
