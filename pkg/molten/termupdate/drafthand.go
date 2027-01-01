@@ -298,7 +298,12 @@ func (u *Updater) lookAtPrompt(ctx context.Context, blockId string, st shellStat
 
 func (u *Updater) askWhenQuiet(ctx context.Context, blockId string, st shellState, change *promptChange, wait time.Duration) PromptAnswer {
 	deadline := u.env.Now().Add(wait)
+	u.loadPrompt(blockId, st.job)
 	for {
+		run, _ := u.agentRun(blockId)
+		if u.promptHeld(blockId, st) == "" && u.prompts.earlierWaits(blockId, st.agent, u.promptKeys(blockId), tookAt(run), u.env.Now().UnixMilli()) {
+			return PromptAnswer{Result: PromptNotNow, Reason: PromptReasonNoAnswer}
+		}
 		answer := u.askInTurn(ctx, blockId, st, change)
 		if answer.Reason != PromptReasonTyping {
 			return answer
@@ -321,7 +326,9 @@ func (u *Updater) promptSeen(blockId string, answer PromptAnswer, promptFirst bo
 	u.drafts.change(blockId, func(p *draftPane) {
 		s := &p.state
 		quiet := typed <= s.LookedAt
-		s.promptIs(s.read(answer.Text, answer.Shell, quiet, paths), answer.Text, !quiet, promptFirst, at)
+		// Before a restart, a person may have pasted an image that nothing tells from MoltenTerm's own. Shown twice, it is not lost.
+		ours := quiet && s.LookedAt >= u.drafts.since
+		s.promptIs(s.read(answer.Text, answer.Shell, ours, paths), answer.Text, !quiet, promptFirst, at)
 		s.Litter = litter
 		if p.behind != DraftBehindUnsent {
 			p.behind = ""
