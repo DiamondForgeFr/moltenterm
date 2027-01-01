@@ -357,17 +357,20 @@ func TestReadFromTheMiddleOfTheOnlyTurnShowsItUntilTheNextOne(t *testing.T) {
 	}
 }
 
-// The scan of a transcript for a picture holds imageScanLock while a hover over a picture waits on it: a page of earlier
-// turns, which parses megabytes, is not made to wait for that scan, nor does it make a hover wait.
+// The reading of a picture holds the index of its transcript for a step, and a line of it: a page of earlier
+// turns, which parses megabytes, is not made to wait for it, nor does it make a picture wait.
 func TestConversationEarlierTurnsDoNotHoldThePictureScan(t *testing.T) {
 	f := makeConversationFixture(t, "claude-turns.jsonl")
 	v := waitConversation(t, f.m, "b1", "conv", 0, ready(2))
-	imageScanLock.Lock()
+	index := sessionImages.file(f.path)
+	index.lock.Lock()
+	imageLineLock.Lock()
 	held := true
 	release := func() {
 		if held {
 			held = false
-			imageScanLock.Unlock()
+			imageLineLock.Unlock()
+			index.lock.Unlock()
 		}
 	}
 	defer release()
