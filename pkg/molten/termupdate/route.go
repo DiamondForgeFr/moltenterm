@@ -206,6 +206,7 @@ func makeService() *service {
 		ImagePath:         s.images.PathOf,
 		ImageNumbers:      companion.ConversationImageNumbers,
 		ImageProgress:     companion.ConversationImageProgress,
+		SentMessages:      companion.ConversationSent,
 		Placeholders: Placeholders{Base: s.inputs.placeholderBase, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown,
 			Held: s.inputs.placeholdersHeld, Drawn: s.inputs.drawnPlaceholders},
 		SessionCommands: sessionCommands,

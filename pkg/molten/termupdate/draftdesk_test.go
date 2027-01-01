@@ -64,7 +64,7 @@ func TestDraftDeskFileOfAMessageOnItsWay(t *testing.T) {
 	dir := t.TempDir()
 	d := draftDeskIn(dir)
 	d.edit("b1", deskEdit("w1", 1, 0, "", "go {a}"))
-	d.update("b1", func(s *draftState) { s.leaving(s.Draft) })
+	d.update("b1", func(s *draftState) { s.leaving(s.Draft, 1) })
 	if !d.images.has("b1", wireId("a")) {
 		t.Errorf("the image of a message on its way may be swept")
 	}

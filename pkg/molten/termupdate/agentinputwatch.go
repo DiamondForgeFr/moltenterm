@@ -561,9 +561,10 @@ type paneInput struct {
 	// known: the watch saw this prompt emptied; sentAt: when Enter or Ctrl+C last did (Unix ms).
 	known  bool
 	sentAt int64
-	// emptied: a key emptied the prompt, and nobody was told yet (onEmptied). byHand: it was a person's.
+	// emptied: a key emptied the prompt, and nobody was told yet (onEmptied). byHand: it was a person's. byEnter: it was Enter.
 	emptied bool
 	byHand  bool
+	byEnter bool
 	// line follows the first characters of the line being typed, and menu what is known of the agent's menus
 	// (conversation.go).
 	line lineTracker
@@ -803,7 +804,7 @@ type inputWatch struct {
 	tails map[string][]byte
 	// onEmptied is told when a key emptied an agent's prompt. A person's (byHand) takes the draft that the windows show with it,
 	// and MoltenTerm's own does not (draftdesk.go, #3197). Set before the watch hears anything; nil: nobody is told.
-	onEmptied func(blockId string, byHand bool)
+	onEmptied func(blockId string, byHand bool, byEnter bool)
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -1092,20 +1093,20 @@ func (w *inputWatch) input(blockId string, data []byte) {
 	if w.onEmptied == nil {
 		return
 	}
-	if emptied, byHand := w.takeEmptied(blockId); emptied {
-		w.onEmptied(blockId, byHand)
+	if emptied, byHand, byEnter := w.takeEmptied(blockId); emptied {
+		w.onEmptied(blockId, byHand, byEnter)
 	}
 }
 
-func (w *inputWatch) takeEmptied(blockId string) (emptied bool, byHand bool) {
+func (w *inputWatch) takeEmptied(blockId string) (emptied bool, byHand bool, byEnter bool) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.panes[blockId]
 	if p == nil || !p.emptied {
-		return false, false
+		return false, false, false
 	}
 	p.emptied = false
-	return true, p.byHand
+	return true, p.byHand, p.byEnter
 }
 
 // noteInput consumes the chunk when MoltenTerm said it would type it, and otherwise records that someone else wrote to
@@ -1439,7 +1440,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 			// The Enter that chose an earlier message puts it back in the prompt, with its images: it emptied nothing.
 			p.known = !rewound
 			p.imageDoubt = 0
-			emptied, p.emptied, p.byHand = true, true, !own
+			emptied, p.emptied, p.byHand, p.byEnter = true, true, !own, !bytes.ContainsAny(data, "\x03\x15")
 			if !stopping {
 				p.restored, p.restoredForeign = false, false
 			}

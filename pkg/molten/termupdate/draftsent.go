@@ -1,0 +1,259 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package termupdate
+
+import (
+	"fmt"
+	"log"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
+	"github.com/wavetermdev/waveterm/pkg/panichandler"
+)
+
+// What the agent recorded of the messages (#3197). A message whose Enter was refused stays in the prompt and in the draft. When a
+// person then presses Enter in the terminal, or when the app stopped right after it pressed it, no key says that this very message
+// left: the agent's own transcript does, and it takes the message out of the draft. The same record, after a send that went well,
+// tells whether the agent was given what was written.
+
+const (
+	// provesWait: how long a hand-over or a send waits for the record of an Enter pressed just before it.
+	provesWait = 2 * time.Second
+	// recordWait: how long the record of a message is looked for in the background.
+	recordWait    = 30 * time.Second
+	recordPollMin = 250 * time.Millisecond
+	recordPollMax = 4 * time.Second
+)
+
+// draftDoubt is a text that is in the draft and may be in the agent's prompt, whence it may still leave: a message whose Enter was
+// refused, or what a hand-over was putting there when it lost sight of it.
+type draftDoubt struct {
+	// Texts: those that may have been in the prompt, one of them. At: since when (Unix milliseconds).
+	// Whole: the one text there is was typed there to its end.
+	Texts []doubtText `json:"texts"`
+	At    int64       `json:"at"`
+	Whole bool        `json:"whole,omitempty"`
+	// Entered: when a person pressed Enter on it. Cut: they emptied the prompt otherwise first.
+	Entered int64 `json:"entered,omitempty"`
+	Cut     bool  `json:"cut,omitempty"`
+}
+
+// doubtText: Rest is what the draft still has of Text.
+type doubtText struct {
+	Text draftText `json:"text"`
+	Rest draftText `json:"rest"`
+}
+
+// left gives what the agent recorded of it that the draft still has, and when: one of the texts to the letter, but for what Claude
+// Code changes (the marks of the images, the blanks at both ends). The first message after a person pressed Enter on it is what the
+// prompt held then: the text with what they typed after it, or less what they took out at its end. An image left only if the record
+// has its very number: another one may be a person's.
+func (d draftDoubt) left(recorded []companion.SentMessage) (rest draftText, at int64, ok bool) {
+	entered := false
+	for _, m := range recorded {
+		sent := fromPrompt(m.Text, false, nil, nil)
+		numbered := func(t doubtText) draftText {
+			return t.Rest.without(func(i DraftImage) bool { return !sent.hasNumberOf(i, t.Text) })
+		}
+		for _, t := range d.Texts {
+			if t.Text.recordedAs(sent) {
+				return numbered(t), m.At, true
+			}
+		}
+		if entered || d.Entered == 0 || m.At < d.Entered {
+			continue
+		}
+		entered = true
+		most := 0
+		for _, t := range d.Texts {
+			if words := len(t.Text.words()); words > most && sent.goesOn(t.Text.wordsAlone()) {
+				rest, at, ok, most = numbered(t), m.At, true, words
+			}
+		}
+		if ok {
+			return rest, at, true
+		}
+		if start := d.startIn(sent); start != "" {
+			rest = numbered(d.Texts[0])
+			_, out := splitText(rest.wordsAlone(), draftText{Text: start})
+			_, rest = splitText(rest, out)
+			return rest, m.At, true
+		}
+		// The number says by itself that an image left, with whatever words.
+		for _, t := range d.Texts {
+			if images := numbered(t).Images; len(images) > 0 {
+				return makeDraftText(strings.Repeat(imageMark+" ", len(images)), images), m.At, true
+			}
+		}
+	}
+	return draftText{}, 0, false
+}
+
+// startIn is the start of the text that sent opens with, when a person changed its end before they sent it: all that sent has, or
+// half of the text at least. Less than that may be another message.
+func (d draftDoubt) startIn(sent draftText) string {
+	words := sent.words()
+	if !d.Whole || len(words) == 0 {
+		return ""
+	}
+	if d.Texts[0].Text.wordsAlone().goesOn(sent.wordsAlone()) {
+		return sent.wordsAlone().Text
+	}
+	text, same := d.Texts[0].Text.words(), 0
+	for same < min(len(text), len(words)) && text[same] == words[same] {
+		same++
+	}
+	if 2*same < len(text) {
+		return ""
+	}
+	return strings.Join(words[:same], " ")
+}
+
+func (d draftText) wordsAlone() draftText { return draftText{Text: d.Text} }
+
+// hasNumberOf: image, whose number text knows, is in d.
+func (d draftText) hasNumberOf(image DraftImage, text draftText) bool {
+	at := slices.IndexFunc(text.Images, func(i DraftImage) bool { return sameImage(i, image) && i.N > 0 })
+	return at >= 0 && slices.ContainsFunc(d.Images, func(i DraftImage) bool { return i.N == text.Images[at].N })
+}
+
+func (d draftText) recordedAs(sent draftText) bool {
+	switch {
+	case len(d.Images) == 0 && len(sent.Images) == 0:
+		return strings.TrimSpace(sent.Text) == strings.TrimSpace(d.Text)
+	case len(d.words()) == 0:
+		return len(sent.words()) == 0 && slices.ContainsFunc(d.Images, func(i DraftImage) bool { return sent.hasNumberOf(i, d) })
+	}
+	return slices.Equal(sent.words(), d.words())
+}
+
+// withNumbers gives its images the numbers of those MoltenTerm pasted.
+func (d draftText) withNumbers(pasted []DraftImage) draftText {
+	d.Images = slices.Clone(d.Images)
+	for i := range d.Images {
+		if at := slices.IndexFunc(pasted, func(p DraftImage) bool { return sameImage(p, d.Images[i]) && p.N > 0 }); at >= 0 {
+			d.Images[i].N = pasted[at].N
+		}
+	}
+	return d
+}
+
+// wasSent: the agent recorded the text at. A draft that has it no more as it was is another text.
+func (s *draftState) wasSent(sent draftText, at int64) {
+	if _, missing := splitText(sent, s.Draft); missing.empty() {
+		s.Draft = lessDraft(s.Draft, sent)
+	}
+	s.Doubt = nil
+	if s.LookedAt <= at {
+		s.promptGone()
+	}
+}
+
+// provesSent takes out of the draft the message that the agent recorded since. open: nothing tells of it yet.
+func (u *Updater) provesSent(blockId string) (open bool) {
+	doubt := u.drafts.state(blockId).Doubt
+	if doubt == nil || u.env.SentMessages == nil {
+		return false
+	}
+	recorded, _ := u.env.SentMessages(blockId, doubt.At)
+	sent, at, ok := doubt.left(recorded)
+	if !ok {
+		return true
+	}
+	u.drafts.update(blockId, func(s *draftState) {
+		if s.Doubt == doubt {
+			s.wasSent(sent, at)
+		}
+	})
+	return false
+}
+
+// awaitsProof is provesSent for an Enter pressed a moment ago, whose record may be on its way. read: when the agent had read its keys
+// for sure, which may be long after the Enter.
+func (u *Updater) awaitsProof(blockId string, read int64) {
+	for u.provesSent(blockId) {
+		doubt := u.drafts.state(blockId).Doubt
+		if doubt == nil || doubt.Entered == 0 || u.env.Now().UnixMilli()-max(doubt.Entered, read) >= provesWait.Milliseconds() {
+			return
+		}
+		u.env.Sleep(recordPollMin)
+	}
+}
+
+// followsDoubt looks for the proof in the background, so that the windows hear of it with no one asking.
+func (u *Updater) followsDoubt(blockId string) {
+	if u.env.SentMessages == nil || u.drafts.state(blockId).Doubt == nil || !u.drafts.proves(blockId, true) {
+		return
+	}
+	u.background("provesSent", func() {
+		defer u.drafts.proves(blockId, false)
+		u.pollsRecord(func() bool { return !u.provesSent(blockId) })
+	})
+}
+
+func (u *Updater) background(name string, does func()) {
+	run := func() {
+		defer func() { panichandler.PanicHandler("molten:termupdate:"+name, recover()) }()
+		does()
+	}
+	if u.spawn != nil {
+		u.spawn(run)
+		return
+	}
+	go run()
+}
+
+func (u *Updater) pollsRecord(found func() bool) bool {
+	end, wait := u.env.Now().Add(recordWait), recordPollMin
+	for !found() {
+		if !u.env.Now().Before(end) {
+			return false
+		}
+		u.env.Sleep(wait)
+		wait = min(2*wait, recordPollMax)
+	}
+	return true
+}
+
+// comparesSent looks at what the agent recorded of a message that was sent, and logs that it is not what was written, in numbers
+// only. written: the message as its reader should find it, each image named once at its place.
+func (u *Updater) comparesSent(blockId string, written string, at int64) {
+	var recorded []companion.SentMessage
+	same := func() bool {
+		recorded, _ = u.env.SentMessages(blockId, at)
+		return slices.ContainsFunc(recorded, func(m companion.SentMessage) bool { return sameMessage(written, m.Text) })
+	}
+	if u.pollsRecord(same) || len(recorded) == 0 {
+		return
+	}
+	u.logLine(differsLine(written, recorded))
+}
+
+func differsLine(written string, recorded []companion.SentMessage) string {
+	marks := func(text string) int { return len(promptImage.FindAllString(text, -1)) }
+	text := recorded[0].Text
+	return fmt.Sprintf("molten: conversation message recorded otherwise than written: messages=%d chars=%d recorded=%d images=%d marks=%d samewords=%t",
+		len(recorded), utf8.RuneCountInString(written), utf8.RuneCountInString(text), marks(written), marks(text),
+		slices.Equal(fromPrompt(written, false, nil, nil).words(), fromPrompt(text, false, nil, nil).words()))
+}
+
+// sameMessage: the same text, but for the blanks at both ends. Where images are, Claude Code adds blanks of its own beside them.
+func sameMessage(written string, recorded string) bool {
+	if !promptImage.MatchString(written) {
+		return strings.TrimSpace(written) == strings.TrimSpace(plainText(recorded))
+	}
+	words := func(text string) []string { return strings.Fields(promptImage.ReplaceAllString(text, " $0 ")) }
+	return slices.Equal(words(written), words(recorded))
+}
+
+func (u *Updater) logLine(line string) {
+	if u.env.Logf != nil {
+		u.env.Logf("%s\n", line)
+		return
+	}
+	log.Printf("%s\n", line)
+}

@@ -42,7 +42,10 @@ type draftState struct {
 	// Pasted: the images MoltenTerm pasted in the prompt since LookedAt. N is 0 for one whose number was not seen.
 	Pasted []DraftImage `json:"pasted,omitempty"`
 	// Out: the message that is leaving. It is in Draft no more, and comes back unless it is known to have left.
-	Out *draftText `json:"out,omitempty"`
+	// OutAt: since when, in Unix milliseconds. Doubt: one that came back, and may leave from the prompt yet (draftsent.go).
+	Out   *draftText  `json:"out,omitempty"`
+	OutAt int64       `json:"outat,omitempty"`
+	Doubt *draftDoubt `json:"doubt,omitempty"`
 	// Agent: the process whose prompt Prompt, Next and Pasted are about. Numbered: the highest number it is known to have given to
 	// an image. An image that was in the prompt and never sent is in no message, so after a restart nothing else tells of it.
 	Agent    draftAgent `json:"agent"`
@@ -69,7 +72,7 @@ func (s *draftState) agentIs(agent draftAgent) {
 	if s.Agent == agent {
 		return
 	}
-	s.Agent, s.Numbered = agent, 0
+	s.Agent, s.Numbered, s.Doubt = agent, 0, nil
 	s.promptHolds(draftText{}, "", 0)
 	s.promptImagesAre(nil)
 }
@@ -160,19 +163,28 @@ func (s *draftState) startOf(now draftText) (rtn draftText) {
 			continue
 		}
 		words, added := before.words(), false
-		start := textOf(slices.DeleteFunc(tokensOf(now), func(t draftToken) bool {
-			if t.image != nil {
-				return !before.holds(*t.image) && !slices.ContainsFunc(s.Pasted, func(p DraftImage) bool { return sameImage(p, *t.image) })
-			}
-			if t.blank() {
-				return false
-			}
-			added = added || len(words) == 0 || words[0] != t.text
-			if !added {
+		var kept []draftToken
+		for _, t := range tokensOf(now) {
+			switch {
+			case t.image != nil:
+				if !before.holds(*t.image) && !slices.ContainsFunc(s.Pasted, func(p DraftImage) bool { return sameImage(p, *t.image) }) {
+					continue
+				}
+			case t.blank():
+			case added || len(words) == 0:
+				continue
+			case words[0] == t.text:
 				words = words[1:]
+			case strings.HasPrefix(t.text, words[0]):
+				// Somebody went on with that word, which is there once.
+				t.text, added = words[0], true
+			default:
+				added = true
+				continue
 			}
-			return added
-		}))
+			kept = append(kept, t)
+		}
+		start := textOf(kept)
 		if rtn.empty() || len(start.words()) > len(rtn.words()) {
 			rtn = start
 		}
@@ -219,42 +231,119 @@ func (s *draftState) promptEmptied() {
 // promptCleared: MoltenTerm emptied the prompt, for something else than the draft. Nobody took its words out: they stay in Draft,
 // and the next key of a person takes none of them along. The prompt holds them still if the key did something else.
 func (s *draftState) promptCleared() {
-	if s.Next == nil {
-		was := s.Prompt
-		s.Next = &was
+	was := s.Prompt
+	if s.Next != nil {
+		// The numbers of its images tell whether the agent recorded them (draftsent.go).
+		was = s.Next.withNumbers(s.Pasted)
 	}
-	s.Pasted = nil
+	s.Next, s.Pasted = &was, nil
 	s.promptGone()
 }
 
 // edited: a window changed was, the text it showed, into text.
 func (s *draftState) edited(was draftText, text draftText) {
 	s.Draft = mergeDrafts(was, s.Draft, text)
+	if s.Doubt == nil {
+		return
+	}
+	// What the developer took out meanwhile is not looked for in the draft any more.
+	doubt := *s.Doubt
+	doubt.Texts = slices.Clone(doubt.Texts)
+	for i := range doubt.Texts {
+		doubt.Texts[i].Rest, _ = splitText(doubt.Texts[i].Rest, s.Draft)
+	}
+	s.Doubt = &doubt
 }
 
 // leaving: message is on its way to the prompt. What is typed of it there is Next. It gives this very Out, by which its send
 // knows it again.
-func (s *draftState) leaving(message draftText) *draftText {
+func (s *draftState) leaving(message draftText, at int64) *draftText {
 	s.Draft = lessDraft(s.Draft, message)
-	s.Out = &message
+	s.Out, s.OutAt = &message, at
+	if s.Doubt != nil {
+		// The same words leave now: the record of this send says nothing of the one before.
+		left := slices.ContainsFunc(s.Doubt.Texts, func(t doubtText) bool {
+			_, rest := splitText(t.Rest, message)
+			return !t.Rest.empty() && rest.empty()
+		})
+		if left {
+			s.Doubt = nil
+		}
+	}
 	return s.Out
+}
+
+// promptKeyed is promptEmptied for a key pressed at. After an Enter that may have sent what MoltenTerm was putting there, the
+// agent's record tells: only the first key says anything of it.
+func (s *draftState) promptKeyed(enter bool, at int64) {
+	next, prompt, before, doubt := s.Next, s.Prompt, s.Draft, s.Doubt
+	numbered := slices.Concat(s.Pasted, s.Prompt.Images)
+	s.promptEmptied()
+	keyed := doubt != nil && (doubt.Entered > 0 || doubt.Cut)
+	if keyed && next != nil && s.LookedAt > max(doubt.Entered, doubt.At) {
+		// The prompt was read since: this key is the first on what it held then.
+		doubt, keyed = nil, false
+	}
+	switch {
+	case keyed:
+	case enter && next != nil:
+		kept := draftDoubt{At: at, Entered: at}
+		if doubt != nil {
+			kept.At, kept.Whole = doubt.At, doubt.Whole && doubt.Texts[0].Text.alike(*next) && prompt.empty()
+		}
+		// What was there for sure left the draft already, and so did what the developer took out of it meanwhile.
+		_, gone := splitText(before, s.Draft)
+		whole := s.Draft
+		if s.Out != nil {
+			whole = joinDrafts(*s.Out, whole)
+		}
+		for _, text := range []draftText{*next, prompt} {
+			if !text.empty() {
+				_, rest := splitText(text, gone)
+				rest, _ = splitText(rest, whole)
+				kept.Texts = append(kept.Texts, doubtText{Text: text.withNumbers(numbered), Rest: rest})
+			}
+		}
+		if next.empty() && len(kept.Texts) > 0 {
+			// It was being emptied: the prompt held that one text, or nothing.
+			kept.Whole = true
+		}
+		s.Doubt = &kept
+	case doubt != nil:
+		kept := *doubt
+		if kept.Cut = !enter; enter {
+			kept.Entered = at
+		}
+		s.Doubt = &kept
+	}
 }
 
 // left: the agent took the message, and its prompt with it.
 func (s *draftState) left(at int64) {
-	s.Out = nil
+	s.Out, s.OutAt = nil, 0
 	s.promptHolds(draftText{}, "", at)
 }
 
-// cameBack: the message did not leave. touched: some of it may be in the prompt.
-func (s *draftState) cameBack(touched bool) {
+// cameBack: nothing says that the message left. touched: some of it may be in the prompt; whole: all of it is.
+func (s *draftState) cameBack(touched bool, whole bool) {
 	if s.Out == nil {
 		return
 	}
-	s.Draft, s.Out = joinDrafts(*s.Out, s.Draft), nil
-	if !touched {
+	if touched {
+		numbered := slices.Concat(s.Pasted, s.Prompt.Images)
+		if s.Next != nil {
+			numbered = append(numbered, s.Next.Images...)
+		}
+		doubt := draftDoubt{Texts: []doubtText{{Text: s.Out.withNumbers(numbered), Rest: *s.Out}}, At: s.OutAt, Whole: whole}
+		if s.Doubt != nil && s.Doubt.At >= s.OutAt {
+			// A person pressed their key while it was being typed.
+			doubt.Entered, doubt.Cut = s.Doubt.Entered, s.Doubt.Cut
+		}
+		s.Doubt = &doubt
+	} else {
 		s.Next, s.Emptied, s.Pasted = nil, false, nil
 	}
+	s.Draft, s.Out, s.OutAt = joinDrafts(*s.Out, s.Draft), nil, 0
 }
 
 // wanted is the draft as the prompt can hold it: less the final line break it drops, less the images of missing, which are
