@@ -212,6 +212,21 @@ func TestDraftWorkerGoesOnUntilThePromptIsBack(t *testing.T) {
 	}
 }
 
+// A worker that broke keeps the draft where it was, and the next switch hands it over.
+func TestDraftAfterAWorkerThatBroke(t *testing.T) {
+	f := makeDraftTerm(t, "")
+	f.u.spawn = func(fn func()) { fn() }
+	w := f.window("w1")
+	w.writes("do it")
+	load := f.u.env.LoadJob
+	f.u.env.LoadJob = func(context.Context, string) (*waveobj.Block, *waveobj.Job, error) { panic("broken") }
+	w.syncs(DraftToPrompt)
+	expectDraft(t, f, "the worker broke", "", "do it")
+	f.u.env.LoadJob = load
+	w.syncs(DraftToPrompt)
+	expectDraft(t, f, "the next switch", "do it", "do it")
+}
+
 // An agent that changes its state wakes the workers that wait, and no other.
 func TestDraftPokesOnlyTheWorkersThatWait(t *testing.T) {
 	d := draftDeskIn("")

@@ -346,6 +346,11 @@ func (d *draftDesk) arrived(blockId string, turn int, behind string) (done bool)
 	return done
 }
 
+// dropped: the worker ended before the draft arrived. The next switch starts another one.
+func (d *draftDesk) dropped(blockId string) {
+	d.change(blockId, func(p *draftPane) { p.handing = false })
+}
+
 func (d *draftDesk) poked(blockId string) <-chan struct{} {
 	d.lock.Lock()
 	defer d.lock.Unlock()

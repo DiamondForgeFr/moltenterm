@@ -193,7 +193,7 @@ type Updater struct {
 	prompts *promptDesk
 	waits   promptWaits
 	drafts  *draftDesk
-	// spawn runs the worker of a draft; a test runs its steps itself.
+	// spawn: a test that runs the worker of a draft itself.
 	spawn func(worker func())
 }
 
@@ -208,7 +208,7 @@ func MakeUpdater(env Env) *Updater {
 		env.Current = shellutil.MoltenShellGeneration
 	}
 	return &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk(), waits: defaultPromptWaits,
-		drafts: makeDraftDesk(env.DraftDir, env.Now, env.DraftChanged), spawn: func(worker func()) { go worker() }}
+		drafts: makeDraftDesk(env.DraftDir, env.Now, env.DraftChanged)}
 }
 
 func (u *Updater) begin(blockId string) bool {
