@@ -11,7 +11,7 @@ import { registerBlockComponentModel, unregisterBlockComponentModel } from "@/ap
 import { globalStore } from "@/app/store/jotaiStore";
 import { Terminal } from "@xterm/xterm";
 import { atom, type PrimitiveAtom, Provider, useAtomValue } from "jotai";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "../../app/block/block.scss";
 import "../../app/view/term/term.scss";
 import "../../app/view/term/xterm.css";
@@ -174,6 +174,18 @@ const Conversation: ConversationState = {
     ],
 };
 
+// The conversation after the agent wrote n lines more.
+function written(n: number): ConversationState {
+    if (n === 0) {
+        return Conversation;
+    }
+    const line = say("One more line of the answer, as it is written.", "Une ligne de plus dans la réponse, à mesure.");
+    const [turn] = Conversation.turns;
+    const text = Array.from({ length: n }, () => line).join("\n\n");
+    const items = [...turn.items, { ...turn.items[1], key: "o3", rev: 2 + n, text }];
+    return { ...Conversation, rev: 1 + n, turns: [{ ...turn, rev: 2 + n, items }] };
+}
+
 const TermBackground = { bg: LightGround ? "var(--mt-surface-1)" : "var(--mt-surface-term)" } as MetaType;
 const typedAtom = atom("") as PrimitiveAtom<string>;
 
@@ -186,6 +198,8 @@ export function ConversationLivePreview() {
     const element = useRef<HTMLDivElement>(null);
     const term = useRef<Terminal>(null);
     const [size, setSize] = useState("");
+    const [lines, setLines] = useState(0);
+    const conversation = useMemo(() => written(lines), [lines]);
     const live = useAtomValue(liveShownAtom(BlockId), { store: globalStore });
     const typed = useAtomValue(typedAtom, { store: globalStore });
     useEffect(() => {
@@ -249,7 +263,7 @@ export function ConversationLivePreview() {
                                         onRetry={() => {}}
                                         onDismiss={() => {}}
                                     >
-                                        <ConversationHostView blockId={BlockId} state={Conversation} />
+                                        <ConversationHostView blockId={BlockId} state={conversation} />
                                     </ConversationLayerView>
                                 </TermStageView>
                             </div>
@@ -271,6 +285,15 @@ export function ConversationLivePreview() {
                             {name}
                         </MoltenButton>
                     ))}
+                    <MoltenButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setLines((n) => n + 1)}
+                        data-testid="write-line"
+                    >
+                        write a line
+                    </MoltenButton>
                     <span data-testid="live-size">{size}</span>
                     <span data-testid="live-typed">{typed}</span>
                 </div>

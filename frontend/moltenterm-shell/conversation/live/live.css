@@ -64,15 +64,3 @@
     outline: none;
     cursor: text;
 }
-
-/* A conversation shorter than the panel stands on the frame, not at the far end of it. */
-.mt-conv-layer:has(.mt-live) .mt-conv-scroll {
-    display: flex;
-    flex-direction: column;
-    padding-bottom: 0;
-}
-
-.mt-conv-layer:has(.mt-live) .mt-conv-col {
-    flex: none;
-    margin-top: auto;
-}

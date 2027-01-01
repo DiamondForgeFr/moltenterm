@@ -131,6 +131,10 @@ function ConversationList({
     rowsRef.current = rows;
     const reading = useRef<Pin>(null);
     const pinned = useRef<Pin>(null);
+    // A list shorter than the view stands on what is under it: .mt-conv-lead takes the free space above it. While the reader
+    // does not follow the end, that space keeps the height it had: what they unfold, and what arrives, then grows downwards.
+    const leadRef = useRef<HTMLDivElement>(null);
+    const lead = useRef(0);
     // Computed once: the list opens where it was left, so that its first frame is the right one.
     const startAt = useRef<number>(undefined);
     if (startAt.current === undefined) {
@@ -151,6 +155,7 @@ function ConversationList({
         overscan: OverscanRows,
         getItemKey: (index) => rows[index].key,
         initialOffset: startAt.current ?? 0,
+        scrollMargin: lead.current,
     });
     const total = virtualizer.getTotalSize();
     // The step that stays where it is while its list grows or shrinks above it (conversation-steps-hold.tsx), until the
@@ -225,11 +230,27 @@ function ConversationList({
         }),
         []
     );
+    const holdLead = (followed: boolean) => {
+        const el = scrollRef.current;
+        const space = leadRef.current;
+        if (el == null || space == null) {
+            return;
+        }
+        const was = space.offsetHeight;
+        const scrolled = el.scrollTop;
+        lead.current = followed ? 0 : was;
+        space.style.flexBasis = `${lead.current}px`;
+        const gone = was - space.offsetHeight;
+        if (gone > 0) {
+            el.scrollTop = scrolled - gone;
+        }
+    };
     const setFollowing = (next: boolean) => {
         if (following.current === next) {
             return;
         }
         following.current = next;
+        holdLead(next);
         if (next) {
             pinned.current = null;
             letGo();
@@ -305,7 +326,13 @@ function ConversationList({
     useLayoutEffect(() => {
         const el = scrollRef.current;
         holdStep();
-        if (el != null && folding.current && held.current != null && isAtEnd(el)) {
+        if (el == null || !folding.current || held.current == null) {
+            return;
+        }
+        // A short list folded back overflows by what the control that goes back to the end took from its height, and no more: the
+        // space kept above it makes up for that.
+        const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (isAtEnd(el) || (left <= lead.current && isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight))) {
             setFollowing(true);
         }
     });
@@ -324,7 +351,7 @@ function ConversationList({
         const column = node?.parentElement;
         const start =
             node != null && column != null
-                ? node.getBoundingClientRect().top - column.getBoundingClientRect().top
+                ? node.getBoundingClientRect().top - column.getBoundingClientRect().top + lead.current
                 : virtualizer.measurementsCache[index]?.start;
         if (start == null) {
             return;
@@ -417,6 +444,7 @@ function ConversationList({
             data-testid="conversation-list"
         >
             <ListHoldContext.Provider value={listHold}>
+                <div ref={leadRef} className="mt-conv-lead" />
                 <div className="mt-conv-col" style={{ height: total }}>
                     {virtualizer.getVirtualItems().map((virtual) => {
                         const row = rows[virtual.index];
@@ -432,7 +460,7 @@ function ConversationList({
                                     top: 0,
                                     left: 0,
                                     width: "100%",
-                                    transform: `translateY(${virtual.start}px)`,
+                                    transform: `translateY(${virtual.start - virtualizer.options.scrollMargin}px)`,
                                 }}
                             >
                                 {row.kind === "turn" ? (
