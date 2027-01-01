@@ -60,8 +60,12 @@ func (u *Updater) ConversationDraft(req DraftRequest) (DraftView, error) {
 }
 
 func (u *Updater) headDraft(blockId string, dir string) {
-	if u.drafts.heads(blockId, dir) {
-		u.spawn(func() { u.handOver(blockId) })
+	switch {
+	case !u.drafts.heads(blockId, dir):
+	case u.spawn != nil:
+		u.spawn(func() { u.handDraft(blockId) })
+	default:
+		go u.handDraft(blockId)
 	}
 }
 
@@ -79,9 +83,12 @@ func (u *Updater) ResumeDrafts(gone func(blockId string) bool) {
 	}
 }
 
-func (u *Updater) handOver(blockId string) {
+func (u *Updater) handDraft(blockId string) {
 	defer func() {
-		panichandler.PanicHandler("molten:termupdate:handOver", recover())
+		if panicked := recover(); panicked != nil {
+			panichandler.PanicHandler("molten:termupdate:handDraft", panicked)
+			u.drafts.dropped(blockId)
+		}
 	}()
 	for try := 0; ; try++ {
 		done, again, wait := u.handStep(blockId, try)
