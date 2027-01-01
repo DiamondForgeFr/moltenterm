@@ -115,15 +115,14 @@ func promptRefusal(name string, answer PromptAnswer) *AgentInputResult {
 	return &r
 }
 
-// layMessage makes the prompt hold message, and gives the numbers of its images in their order. text: its words as they are
-// typed. Enter is not pressed here.
-func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState, message draftText, text string) ([]int, *AgentInputResult) {
-	prompt := u.drafts.state(blockId).Prompt
+// layMessage makes the prompt hold the message, and gives the numbers of its images in their order. Enter is not pressed here.
+func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState, m laidMessage) ([]int, *AgentInputResult) {
+	message, prompt := m.message, u.drafts.state(blockId).Prompt
 	if slices.ContainsFunc(message.Images, func(i DraftImage) bool { return i.Id == "" && !prompt.holds(i) }) {
 		return nil, imageGone()
 	}
-	u.drafts.update(blockId, func(s *draftState) { s.leaving(message) })
-	target := makeDraftText(text, message.Images)
+	u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leaving(message) })
+	target := makeDraftText(m.text, message.Images)
 	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, typingWait)
 	if answer.Result != PromptWritten {
 		return nil, promptRefusal(st.adapter.Name(), answer)
@@ -158,9 +157,9 @@ func laidText(text string, lead int) string {
 func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m laidMessage) ConversationResult {
 	name := st.adapter.Name()
 	m.trace.step = stepLay
-	numbers, r := u.layMessage(ctx, blockId, st, m.message, m.text)
+	numbers, r := u.layMessage(ctx, blockId, st, m)
 	if r != nil {
-		return convRefusal(m.wrap(*r), u.drafts.state(blockId).Out != nil)
+		return convRefusal(m.wrap(*r), m.trace.out != nil)
 	}
 	laidAt := u.drafts.state(blockId).LookedAt
 	m.trace.step = stepEnter
@@ -188,9 +187,9 @@ func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m
 }
 
 // typesMessage: the message is typed from here on, in a prompt that holds nothing.
-func (u *Updater) typesMessage(blockId string, message draftText) {
+func (u *Updater) typesMessage(blockId string, message draftText, trace *sendTrace) {
 	u.drafts.update(blockId, func(s *draftState) {
-		s.leaving(message)
+		trace.out = s.leaving(message)
 		s.Next, s.Pasted = &message, slices.Clone(message.Images)
 		for i := range s.Pasted {
 			s.Pasted[i].N = 0
@@ -198,16 +197,19 @@ func (u *Updater) typesMessage(blockId string, message draftText) {
 	})
 }
 
-// draftWent settles the draft once a message left, or did not.
-func (u *Updater) draftWent(blockId string, res ConversationResult, step string) {
-	if u.drafts.state(blockId).Out == nil {
+// draftWent settles the draft once the message of this send left, or did not. It runs in the terminal's turn, and a send that took
+// nothing out of the draft settles nothing: what is on its way then is another one's, which may be typed right now.
+func (u *Updater) draftWent(blockId string, res ConversationResult, trace *sendTrace) {
+	if trace.out == nil {
 		return
 	}
 	u.drafts.update(blockId, func(s *draftState) {
-		if res.Submitted {
+		switch {
+		case s.Out != trace.out:
+		case res.Submitted:
 			s.left(res.SentAt - 1)
-			return
+		default:
+			s.cameBack(trace.step == stepImage || trace.step == stepText || trace.step == stepEnter || trace.step == stepLay)
 		}
-		s.cameBack(step == stepImage || step == stepText || step == stepEnter || step == stepLay)
 	})
 }

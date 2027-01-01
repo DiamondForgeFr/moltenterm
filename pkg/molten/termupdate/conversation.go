@@ -257,14 +257,13 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		// The next message reads the prompt, whatever was left in it: nothing of it waits for the writer's gesture.
 		res.Pasted = false
 	}
-	u.draftWent(req.BlockId, res, trace.step)
 	if res.Result != InputSent {
 		u.logRefused(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
 	}
 	return res
 }
 
-func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trace *sendTrace) ConversationResult {
+func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trace *sendTrace) (went ConversationResult) {
 	blockId := req.BlockId
 	text, lead := placeImages(cleanMessage(req.Text), len(req.Images))
 	if text == "" && len(req.Images) == 0 {
@@ -290,6 +289,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		return convRefusal(refusedBusy(), false)
 	}
 	defer u.end(blockId)
+	defer func() { u.draftWent(blockId, went, trace) }()
 	if drafted {
 		if r := u.draftLost(blockId, message); r != nil {
 			return convRefusal(*r, false)
@@ -599,7 +599,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		}
 	}
 	if drafted {
-		u.typesMessage(blockId, message)
+		u.typesMessage(blockId, message, trace)
 	}
 	// The images go after the keys that leave the shell mode, so none of them is pasted in it.
 	inPrompt := false
