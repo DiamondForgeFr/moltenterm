@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#3227 Des tableaux faciles à lire</title>
+<style>
+:root{
+  --s0:#141210;--s1:#1a1815;--t1:#f2ede6;--t2:#c3bbb1;--t3:#a0968b;--l1:rgba(242,237,230,.08);--l2:rgba(242,237,230,.14);
+  --action:#ff7c0d;--run:#ffb547;--ok:#4cc38a;--wait:#a796ff;--draft:#8e8780;--bad:#ff8a9a;--veil:#fff;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+html[data-theme=light]{
+  --s0:#efeae3;--s1:#f8f5f0;--t1:#1f1a15;--t2:#4d453d;--t3:#6b6158;--l1:rgba(31,26,21,.1);--l2:rgba(31,26,21,.16);
+  --run:#b86e00;--ok:#1e7f52;--wait:#5b45d6;--draft:#77706a;--bad:#b42e4a;--veil:#1f1a15;
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--s0);color:var(--t1);font:13px/1.55 "IBM Plex Sans",Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:left}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--action) 65%,transparent);outline-offset:2px}
+
+/* Outils de la maquette, hors de l'app */
+.lab{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 16px;border-bottom:1px dashed var(--l2);font-size:12px;color:var(--t3)}
+.lab div{display:flex;flex-wrap:wrap;gap:2px;align-items:center}
+.lab b{color:var(--t2);font-weight:500;margin-right:4px}
+.lab button{padding:3px 8px;border-radius:4px}
+.lab button[aria-pressed=true]{background:color-mix(in srgb,var(--veil) 10%,transparent);color:var(--t1)}
+.why{margin:0;padding:8px 16px;font-size:12px;color:var(--t3);border-bottom:1px dashed var(--l2)}
+
+.pane{flex:1;width:100%;margin:0 auto;padding:28px 20px 60px;background:var(--s1)}
+.pane.narrow{max-width:430px;border-inline:1px solid var(--l2)}
+.ai{max-width:720px;margin:0 auto;font-size:15px;line-height:1.65}
+.ai p{margin:0 0 10px}
+.ref{display:inline-flex;align-items:center;gap:6px;padding:0 7px;border:1px solid var(--l2);border-radius:4px;background:color-mix(in srgb,var(--veil) 5%,transparent);color:var(--t1);font-weight:600;font-size:12px;line-height:20px;white-space:nowrap}
+.ref:hover{background:color-mix(in srgb,var(--veil) 10%,transparent)}
+.ref svg{width:12px;height:12px;fill:none;stroke:var(--t3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Aujourd'hui */
+.now{overflow-x:auto;margin:0 0 14px}
+.now table{border-collapse:collapse;font-size:13px}
+.now th,.now td{padding:4px 10px;border:1px solid var(--l2);text-align:left}
+.now th{font-weight:600}
+
+/* Proposé */
+.new{container-type:inline-size;margin:4px 0 18px}
+.new table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
+.new th{padding:0 20px 8px 0;text-align:left;vertical-align:bottom;color:var(--t3);font-size:12px;font-weight:500}
+.new td{padding:11px 20px 11px 0;border-top:1px solid var(--l1);vertical-align:top;color:var(--t2);transition:background-color .12s}
+.new tr>:first-child{padding-left:10px}
+.new tr>:last-child{padding-right:10px}
+.new tbody tr:first-child td{border-top-color:var(--l2)}
+.new td:first-child{color:var(--t1);font-weight:500}
+.new tbody tr:hover td{background:color-mix(in srgb,var(--veil) 5%,transparent)}
+.new .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new .short{white-space:nowrap}
+.refs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.state{display:inline-flex;align-items:baseline;gap:9px}
+.state>i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
+.state.todo>i{background:none;border:2px solid var(--draft)}
+.ok{--c:var(--ok)}.bad{--c:var(--bad)}.wait{--c:var(--wait)}
+.dom{flex:none;display:inline-flex;gap:2px;align-items:flex-end;width:9px;height:10px}
+.dom b{width:2px;height:10px;border-radius:1px;background:var(--run);transform-origin:bottom;animation:fall 1.2s infinite}
+.dom b:nth-child(2){animation-delay:.15s}.dom b:nth-child(3){animation-delay:.3s}
+@keyframes fall{0%,50%,100%{transform:rotate(0)}25%{transform:rotate(28deg)}}
+.arrive tbody tr{animation:in .26s cubic-bezier(.2,.7,.3,1) both;animation-delay:calc(var(--i)*.16s)}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@container (max-width:460px){
+  .new table,.new tbody,.new tr,.new td{display:block}
+  .new thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .new tr{padding:11px 10px;border-top:1px solid var(--l1)}
+  .new tbody tr:first-child{border-top-color:var(--l2)}
+  .new tbody tr:hover{background:color-mix(in srgb,var(--veil) 5%,transparent)}
+  .new td,.new tr>:first-child,.new tr>:last-child{padding:0;border:0}
+  .new tbody tr:hover td{background:none}
+  .new td+td{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;margin-top:5px;text-align:left;white-space:normal}
+  .new td+td::before{content:attr(data-h);color:var(--t3);font-size:12px;line-height:21px}
+  .new td:nth-child(2):last-child{display:block}
+  .new td:nth-child(2):last-child::before{content:none}
+}
+@media (prefers-reduced-motion:reduce){.dom b,.arrive tbody tr{animation:none}.new td{transition:none}}
+</style>
+</head>
+<body>
+<div class="lab">
+  <div id="cases"><b>Cas</b><button data-case="state">Avancement</button><button data-case="plain">Le tien, mot pour mot</button><button data-case="num">Des chiffres</button><button data-case="text">Une comparaison</button></div>
+  <div id="modes"><b>Affichage</b><button data-mode="now">Aujourd'hui</button><button data-mode="new">Proposé</button></div>
+  <div id="views"><b>Vue</b><button data-narrow="0">Large</button><button data-narrow="1">Étroite</button><button id="theme">Clair / sombre</button><button id="again">Rejouer l'arrivée</button></div>
+</div>
+<p class="why" id="why"></p>
+<main class="pane" id="pane"><div class="ai" id="ai"></div></main>
+<script>
+const icon = {
+  PR: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/>',
+  Ticket: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2ZM13 5v2M13 17v2M13 11v2"/>',
+};
+const ref = (r) => `<button class="ref"><svg viewBox="0 0 24 24" aria-hidden="true">${icon[r.split(" ")[0]]}</svg>${r}</button>`;
+const Marks = { ok: "✅", run: "⏳", wait: "👉", todo: "⬜", bad: "❌" };
+const Rows = [
+  ["Message refusé à tort", ["PR #41"], "run", "Vérifications complètes en cours"],
+  ["Brouillon partagé entre terminal et conversation", ["PR #42"], "bad", "Deux défauts à corriger après la relecture"],
+  ["Demandes d'autorisation", ["PR #43"], "ok", "Relecture terminée, rien de bloquant"],
+  ["Réponses visibles et nombre d'agents", ["Ticket #44", "Ticket #45"], "run", "En construction"],
+  ["Tableaux faciles à lire", ["Ticket #46"], "wait", "Attend ton avis sur la maquette"],
+  ["Essais réels", [], "todo", "Après les corrections"],
+];
+const Cases = {
+  state: {
+    before: "Voici où en est chaque chantier :", after: "Rien à fusionner pour l'instant.",
+    head: ["Sujet", "Où ça en est"],
+    rows: Rows.map(([t, refs, s, w]) => [{ t, refs }, { t: w, s }]),
+    why: "Une ligne par sujet, sans quadrillage. Les liens passent sous le sujet, sans parenthèse orpheline. Les marques de l'agent (✅ ⏳ 👉 ❌ ⬜) deviennent celles de MoltenTerm. « En cours » ne bouge que dans la dernière réponse : plus haut, la marque est fixe.",
+  },
+  plain: {
+    before: "Quatre chantiers avancent en même temps :",
+    head: ["Sujet", "Où ça en est"],
+    rows: [
+      [{ t: "Message refusé à tort", refs: ["PR #41"] }, { t: "Vérifications complètes en cours" }],
+      [{ t: "Brouillon partagé entre terminal et conversation", refs: ["PR #42"] }, { t: "Relecture en cours, puis essai avec un vrai Claude Code" }],
+      [{ t: "Demandes d'autorisation", refs: ["PR #43"] }, { t: "Dernière relecture en cours" }],
+      [{ t: "Réponses visibles et nombre d'agents", refs: ["Ticket #44", "Ticket #45"] }, { t: "En construction" }],
+    ],
+    why: "Le tableau de ta capture. L'agent n'a mis aucune marque, donc MoltenTerm n'en invente pas.",
+  },
+  num: {
+    before: "Le temps de chaque suite de tests, avant et après :", after: "Le gain vient surtout de l'interface.",
+    head: ["Suite", "Tests", "Avant", "Après"], num: [1, 2, 3],
+    rows: [["Interface", "21 896", "6 min 10 s", "2 min 05 s"], ["Serveur", "4 312", "3 min 02 s", "58 s"], ["Types", "1", "41 s", "39 s"]].map((r) => r.map((t) => ({ t }))),
+    why: "Une colonne de nombres ou de durées s'aligne à droite : les valeurs se comparent d'un coup d'œil.",
+  },
+  text: {
+    before: "Trois façons de garder les brouillons :",
+    head: ["Solution", "Ce que ça apporte", "Ce que ça coûte"],
+    rows: [
+      ["Dans la fenêtre", "Rien à construire : le texte reste là où on l'écrit.", "Perdu si la fenêtre se ferme, et différent d'une fenêtre à l'autre."],
+      ["Dans l'application", "Le même texte partout, même après un redémarrage.", "Il faut joindre les deux versions quand on écrit des deux côtés."],
+      ["Chez l'agent", "Toujours exact, puisque c'est son propre champ.", "Illisible pendant qu'il travaille ou pose une question."],
+    ].map((r) => r.map((t) => ({ t }))),
+    why: "Le texte long a de l'air et se lit par ligne. En vue étroite, chaque ligne devient une fiche : rien n'est coupé, rien ne défile de côté.",
+  },
+};
+let view = "state", mode = "new";
+function cellNow(c) {
+  return (c.s ? Marks[c.s] + " " : "") + c.t + (c.refs?.length ? ` (${c.refs.map(ref).join(", ")})` : "");
+}
+function cellNew(c) {
+  if (c.s) {
+    const mark = c.s === "run" ? '<span class="dom" role="img" aria-label="En cours"><b></b><b></b><b></b></span>' : "<i></i>";
+    return `<span class="state ${c.s}">${mark}<span>${c.t}</span></span>`;
+  }
+  return `<div>${c.t}${c.refs?.length ? `<div class="refs">${c.refs.map(ref).join("")}</div>` : ""}</div>`;
+}
+function draw() {
+  const c = Cases[view], isNew = mode === "new", cls = (i) => (isNew && c.num?.includes(i) ? ' class="num"' : "");
+  const head = c.head.map((h, i) => `<th scope="col"${cls(i)}>${h}</th>`).join("");
+  const body = c.rows.map((r, n) => `<tr style="--i:${n}">${r.map((x, i) => `<td${cls(i)} data-h="${c.head[i]}">${isNew ? cellNew(x) : cellNow(x)}</td>`).join("")}</tr>`).join("");
+  ai.innerHTML = `<p>${c.before}</p><div class="${isNew ? "new arrive" : "now"}"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${c.after ? `<p>${c.after}</p>` : ""}`;
+  why.textContent = isNew ? c.why : "Aujourd'hui : un quadrillage serré, un titre de même poids que les lignes, des liens qui cassent la phrase.";
+  const press = (id, on) => document.querySelectorAll(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", String(on(b))));
+  press("cases", (b) => b.dataset.case === view);
+  press("modes", (b) => b.dataset.mode === mode);
+  press("views", (b) => b.dataset.narrow != null && (b.dataset.narrow === "1") === pane.classList.contains("narrow"));
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset, root = document.documentElement;
+  if (d.case) view = d.case;
+  else if (d.mode) mode = d.mode;
+  else if (d.narrow) pane.classList.toggle("narrow", d.narrow === "1");
+  else if (b.id === "theme") { root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light"; return; }
+  else if (b.id !== "again") return;
+  draw();
+});
+const asked = new URLSearchParams(location.search);
+view = Cases[asked.get("cas")] ? asked.get("cas") : view;
+mode = asked.get("mode") === "now" ? "now" : mode;
+if (asked.get("vue") === "etroite") pane.classList.add("narrow");
+if (asked.get("theme") === "clair") document.documentElement.dataset.theme = "light";
+draw();
+</script>
+</body>
+</html>

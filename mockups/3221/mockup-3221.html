@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#3221 Tout faire depuis la conversation</title>
+<style>
+:root{
+  --s0:#141210;--s1:#1a1815;--s2:#211e1a;--t1:#f2ede6;--t2:#c3bbb1;--t3:#a0968b;--l2:rgba(242,237,230,.14);
+  --action:#ff7c0d;--on:#1a0e02;--run:#ffb547;--wait:#a99bff;--ok:#4cc38a;--bad:#ff8a9a;--veil:#fff;--sink:#000;
+  --term:#0f0d0b;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+html[data-theme=light]{
+  --s0:#efeae3;--s1:#f8f5f0;--s2:#fffdf9;--t1:#1f1a15;--t2:#4d453d;--t3:#6b6158;--l2:rgba(31,26,21,.16);
+  --run:#b86e00;--wait:#5b49c9;--ok:#1e7f52;--bad:#b42e4a;--veil:#1f1a15;--sink:#b5aca2;
+}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--s0);color:var(--t1);font:13px/1.55 "IBM Plex Sans",Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:left}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--action) 65%,transparent);outline-offset:2px}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Outils de la maquette, hors de l'app */
+.lab{flex:none;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 16px;border-bottom:1px dashed var(--l2);font-size:12px;color:var(--t3)}
+.lab div{display:flex;flex-wrap:wrap;gap:2px;align-items:center}
+.lab b{color:var(--t2);font-weight:500;margin-right:4px}
+.lab button{padding:3px 8px;border-radius:4px}
+.lab button[aria-pressed=true]{background:color-mix(in srgb,var(--veil) 10%,transparent);color:var(--t1)}
+.why{flex:none;margin:0;padding:8px 16px;font-size:12px;color:var(--t3);border-bottom:1px dashed var(--l2)}
+
+/* La conversation */
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;margin:0 auto;background:var(--s1)}
+.pane.narrow{max-width:430px;border-inline:1px solid var(--l2)}
+.talk{flex:1;min-height:0;overflow:auto;padding:28px 20px 20px;display:flex;flex-direction:column}
+.talk>.col{width:100%;margin-top:auto}
+.foot{flex:none;padding:0 20px 20px}
+.col{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.me{margin-left:auto;max-width:82%;padding:9px 14px;border-radius:8px;background:color-mix(in srgb,var(--veil) 8%,transparent);font-size:15px;line-height:1.6}
+.me.waits{background:none;border:1px dashed var(--l2)}
+.under{display:flex;justify-content:flex-end;gap:12px;margin-top:-8px;font-size:12px;color:var(--t3)}
+.under button{color:var(--t2)}.under button:hover{color:var(--t1)}
+.ai{font-size:15px;line-height:1.65}.ai p{margin:0}
+.now{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:4px;background:color-mix(in srgb,var(--run) 9%,transparent);font-weight:500}
+.now span:last-child{margin-left:auto;color:var(--t3);font-weight:400;font-size:12px}
+.now code{font:12px var(--mono);color:var(--t3);font-weight:400}
+.now.wait{background:color-mix(in srgb,var(--wait) 11%,transparent)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--wait);flex:none}
+.dom{display:inline-flex;gap:2px;align-items:flex-end;height:11px}
+.dom i{width:2px;height:10px;background:var(--run);border-radius:1px;transform-origin:bottom;animation:fall 1.2s infinite}
+.dom i:nth-child(2){animation-delay:.15s}.dom i:nth-child(3){animation-delay:.3s}
+@keyframes fall{0%,50%,100%{transform:rotate(0)}25%{transform:rotate(28deg)}}
+@media (prefers-reduced-motion:reduce){.dom i{animation:none}}
+
+/* Le pied : champ, demande, écran de l'agent ou agent arrêté, toujours dans le même cadre */
+.box{border:1px solid var(--l2);border-radius:10px;background:var(--s2);overflow:hidden}
+.field{padding:12px 14px 10px}
+.field p{margin:0 0 14px;font-size:15px;color:var(--t3)}
+.bar{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--t3)}
+.bar .send{margin-left:auto}
+.send{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--action);color:var(--on)}
+.top{display:flex;align-items:flex-start;gap:12px;padding:12px 14px}
+.top .dot{margin-top:6px}
+.top .age{margin-left:auto;color:var(--t3);font-size:12px;line-height:22px;white-space:nowrap}
+.top .age+.x{margin-left:0}
+.top h2{margin:0;font-size:15px;font-weight:600;line-height:1.4}
+.top p{margin:2px 0 0;color:var(--t2)}
+.top .x{margin-left:auto;color:var(--t3);padding:4px;border-radius:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px}
+.row .more{margin-left:auto;color:var(--t3);font-size:12px}
+.btn{min-height:30px;padding:0 12px;border-radius:6px;border:1px solid var(--l2);font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:color-mix(in srgb,var(--veil) 6%,transparent)}
+.btn.go{background:var(--action);border-color:transparent;color:var(--on)}
+.btn:disabled{opacity:.45;cursor:default}
+.code{margin:0;padding:10px 14px;background:color-mix(in srgb,var(--sink) 25%,transparent);font:12px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:190px;overflow:auto}
+.risk{display:flex;gap:10px;padding:10px 14px 10px 11px;border-left:3px solid var(--bad);color:var(--t1)}
+.risk svg{color:var(--bad);margin-top:3px}
+.screen{background:var(--term);color:#e9e3da;font:13px/1.6 var(--mono);padding:12px 14px;white-space:pre-wrap;overflow:auto;max-height:300px;outline:none}
+.screen .line{display:block;width:100%;color:inherit;font:inherit;padding:0 4px;border-radius:3px}
+.screen .line.on{color:#ffb547}
+.screen .dim{color:#a0968b}
+</style>
+</head>
+<body>
+<div class="lab">
+  <div id="cases"><b>Cas</b>
+    <button data-case="screen">Un menu de l'agent</button><button data-case="login">Connexion expirée</button><button data-case="risk">Commande sensible</button><button data-case="long">Demande très longue</button><button data-case="stopped">Agent arrêté</button>
+  </div>
+  <div id="views"><b>Vue</b>
+    <button data-narrow="0">Large</button><button data-narrow="1">Étroite</button><button id="theme">Clair / sombre</button>
+  </div>
+</div>
+<p class="why" id="why"></p>
+<main class="pane" id="pane"><div class="talk"><div class="col" id="talk"></div></div><div class="foot"><div class="col"><div class="box" id="foot"></div></div></div></main>
+<script>
+const Why = {
+  screen: "L'agent affiche quelque chose que la conversation ne sait pas dessiner : son écran s'ouvre ici, à la place du champ. Clavier et souris marchent. Dès que l'agent a fini, le champ revient tout seul. Cliquez sur un choix.",
+  login: "Même principe quand l'agent demande de se reconnecter, d'approuver un dossier ou de se mettre à jour. Votre message attend et part après.",
+  risk: "Une commande toujours demandée s'approuve ici, en deux temps : « Autoriser… », puis une confirmation qui dit le risque. Aucun mode automatique ne le fait à votre place.",
+  long: "Une demande très longue s'affiche en entier. « Autoriser » s'active une fois la fin atteinte.",
+  stopped: "L'agent s'est arrêté : la conversation le dit et le relance. Ce que vous écrivez entre-temps attend, puis part tout seul. Cliquez sur « Reprendre ».",
+};
+const Cross = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const Alert = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17v.5"/></svg>';
+const Arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+const Domino = '<span class="dom"><i></i><i></i><i></i></span>';
+const field = (text = "Écrivez à Jules. @ pour un agent ou un fichier, / pour une commande") =>
+  `<div class="field"><p>${text}</p><div class="bar"><span>Contexte 42 %</span><button class="send" aria-label="Envoyer">${Arrow}</button></div></div>`;
+const me = (text, under) => `<div class="me${under ? " waits" : ""}">${text}</div>${under ? `<div class="under"><span>${under}</span><button>Annuler</button></div>` : ""}`;
+const ai = (text) => `<div class="ai"><p>${text}</p></div>`;
+const LongText = Array.from({ length: 34 }, (_, i) => `cp config/exemple-${String(i + 1).padStart(2, "0")}.json sauvegarde/`).join("\n");
+const Menu = ["Par défaut (conseillé)", "Opus, pour le travail complexe", "Sonnet, pour tous les jours", "Haiku, le plus rapide"];
+let view = "screen", step = 0, chosen = 0, narrowed = false;
+
+const Cases = {
+  screen() {
+    const done = step === 1;
+    return [
+      me("/model") + (done ? ai(`Modèle choisi : ${Menu[chosen].split(",")[0]}.`) : ``),
+      done ? field() : `<div class="top"><span class="dot"></span><div><h2>Jules attend votre choix</h2><p>Répondez dans son écran, ci-dessous.</p></div><span class="age">12 s</span><button class="x" data-do="1" aria-label="Fermer ce menu">${Cross}</button></div>
+        <div class="screen" tabindex="0" role="group" aria-label="Écran de Jules">Choisir un modèle\n\n${Menu.map((m, i) => `<button class="line${i === chosen ? " on" : ""}" data-pick="${i}">${i === chosen ? "❯" : " "} ${i + 1}. ${m}</button>`).join("")}\n<span class="dim">Entrée pour valider · Échap pour annuler</span></div>`,
+    ];
+  },
+  login() {
+    const done = step === 1;
+    return [
+      me("Corrige le total du panier quand il y a une remise.", done ? "" : "Part dès que Jules est reconnecté") + (done ? `<div class="now">${Domino}Lecture <code>src/cart/total.ts</code><span>2 s</span></div>` : ""),
+      done ? field("Ajoutez une précision, Jules la lira") : `<div class="top"><span class="dot"></span><div><h2>Jules doit se reconnecter</h2><p>Sa connexion a expiré. Terminez ici, dans son écran.</p></div><span class="age">6 s</span></div>
+        <div class="screen" tabindex="0" role="group" aria-label="Écran de Jules">Votre session a expiré.\n\n<button class="line on" data-do="1">❯ 1. Se connecter avec le navigateur</button><button class="line" data-do="1">  2. Utiliser une clé</button>\n<span class="dim">Entrée pour valider</span></div>`,
+    ];
+  },
+  risk() {
+    const talk = me("Nettoie les anciennes branches et publie.") + (step === 2 ? `<div class="now">${Domino}Commande <code>git push --force origin main</code><span>1 s</span></div>` : ``);
+    if (step === 3) return [me("Nettoie les anciennes branches et publie.") + ai("Vous avez refusé la commande. Je ne publie rien."), field()];
+    if (step === 2) return [talk, field("Ajoutez une précision, Jules la lira")];
+    const head = `<div class="top"><span class="dot"></span><div><h2>Jules veut lancer une commande sensible</h2></div><span class="age">8 s</span></div><pre class="code">git push --force origin main</pre>`;
+    return [talk, step === 0
+      ? `${head}<div class="row"><button class="btn go" data-do="1">Autoriser…</button><button class="btn" data-do="3">Refuser</button><span class="more">Toujours demandée</span></div>`
+      : `${head}<div class="risk">${Alert}<div>Cette commande remplace l'historique de <b>main</b> sur le serveur. Le travail des autres peut être perdu.</div></div><div class="row"><button class="btn go" data-do="2">Oui, lancer cette commande</button><button class="btn" data-do="0">Retour</button></div>`];
+  },
+  long() {
+    const talk = me("Fais une sauvegarde des exemples.") + (step === 2 ? `<div class="now">${Domino}Commande <code>cp config/exemple-01.json…</code><span>1 s</span></div>` : ``);
+    if (step === 3) return [me("Fais une sauvegarde des exemples.") + ai("Vous avez refusé la commande. Rien n'a été copié."), field()];
+    return [talk, step === 2 ? field("Ajoutez une précision, Jules la lira") : `<div class="top"><span class="dot"></span><div><h2>Jules veut lancer une commande</h2><p>34 lignes, affichées en entier.</p></div><span class="age">5 s</span></div>
+      <pre class="code" id="long" tabindex="0">${LongText}</pre><div class="row"><button class="btn go" data-do="2" id="allow" ${step === 1 ? "" : "disabled"}>Autoriser</button><button class="btn" data-do="3">Refuser</button><span class="more" id="hint">${step === 1 ? "" : "Allez à la fin pour autoriser"}</span></div>`];
+  },
+  stopped() {
+    const wait = me("Ajoute aussi un test pour les remises cumulées.", step === 0 ? "Part dès que Jules est relancé" : "");
+    return [
+      me("Corrige le total du panier.") + ai("C'est corrigé, et les tests passent.") + wait + (step === 0 ? "" : `<div class="now">${Domino}Modification <code>src/cart/total.test.ts</code><span>3 s</span></div>`),
+      (step === 0 ? `<div class="top"><div><h2>Jules s'est arrêté</h2><p>La conversation est gardée : il reprend où il en était.</p></div></div><div class="row" style="padding-top:0"><button class="btn go" data-do="1">Reprendre</button><button class="btn">Nouvelle conversation</button></div>` : field("Ajoutez une précision, Jules la lira")),
+    ];
+  },
+};
+function draw() {
+  const [talk, foot] = Cases[view]();
+  document.getElementById("talk").innerHTML = talk;
+  document.getElementById("foot").innerHTML = foot;
+  why.textContent = Why[view];
+  const press = (id, on) => document.querySelectorAll(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", String(on(b))));
+  press("cases", (b) => b.dataset.case === view);
+  press("views", (b) => b.dataset.narrow != null && (b.dataset.narrow === "1") === pane.classList.contains("narrow"));
+  const long = document.getElementById("long");
+  long?.addEventListener("scroll", () => {
+    if (step !== 0 || long.scrollTop + long.clientHeight < long.scrollHeight - 4) return;
+    step = 1;
+    document.getElementById("allow").disabled = false;
+    document.getElementById("hint").textContent = "";
+  });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.case) { view = d.case; step = 0; chosen = 0; return draw(); }
+  if (d.narrow) { pane.classList.toggle("narrow", d.narrow === "1"); return draw(); }
+  if (b.id === "theme") { const r = document.documentElement; r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light"; return; }
+  if (d.pick) { chosen = Number(d.pick); step = 1; return draw(); }
+  if (d.do) { step = Number(d.do); draw(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (view !== "screen" || step !== 0 || !e.target.closest(".screen")) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); chosen = (chosen + (e.key === "ArrowDown" ? 1 : 3)) % 4; draw(); document.querySelector(".screen").focus(); }
+  if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); step = 1; draw(); }
+});
+const asked = new URLSearchParams(location.search);
+view = Cases[asked.get("cas")] ? asked.get("cas") : view;
+step = Number(asked.get("etape") ?? 0);
+if (asked.get("vue") === "etroite") pane.classList.add("narrow");
+if (asked.get("theme") === "clair") document.documentElement.dataset.theme = "light";
+draw();
+</script>
+</body>
+</html>
