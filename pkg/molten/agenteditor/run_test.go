@@ -248,6 +248,25 @@ func TestTheAgentsFormOfAnEditor(t *testing.T) {
 	}
 }
 
+func copyProgram(t *testing.T, from string, to string) {
+	t.Helper()
+	src, err := os.Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY, 0700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The developer's `code` waits for the file to close whatever became of the process the launcher started: an agent that
 // started itself again, one behind a script, one started from another agent's shell. A program of its shell gets it as it is.
 // wavesrv is closed in half of them: it has no part in this.
@@ -256,6 +275,10 @@ func TestTheEditorWaitsForEveryClaude(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// One copy, moved to the place of each caller in turn. Never a second hard link of the test binary: macOS may look for one
+	// name in the folder of the other, find no file to check there, and kill the program as it starts.
+	caller := filepath.Join(t.TempDir(), "caller")
+	copyProgram(t, exe, caller)
 	s := startWavesrv(t, func(string, json.RawMessage) any { return CallAnswer{Do: DoEditor} })
 	for _, tc := range []struct {
 		name string
@@ -282,9 +305,10 @@ func TestTheEditorWaitsForEveryClaude(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(program), 0755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Link(exe, program); err != nil {
-				t.Skipf("no hard link here: %v", err)
+			if err := os.Rename(caller, program); err != nil {
+				t.Fatal(err)
 			}
+			caller = program
 			started := program
 			if tc.script != "" {
 				started = filepath.Join(b.dir, tc.script)

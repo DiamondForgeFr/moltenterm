@@ -26,6 +26,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
+	"github.com/wavetermdev/waveterm/pkg/util/syncbuf"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
 	"golang.org/x/term"
@@ -207,10 +208,9 @@ func TestPromptWithTheRealHelper(t *testing.T) {
 	if err := os.Symlink(exe, helper); err != nil {
 		t.Fatal(err)
 	}
-	// A file of its own, not a symbolic link: the agent is found by the name of its process.
-	if os.Link(exe, agent) != nil {
-		copyProgram(t, exe, agent)
-	}
+	// A file of its own. Not a symbolic link: the agent is found by the name of its process. Not a hard link: macOS may then look
+	// for that name in the folder of the test binary, find no file to check there, and kill the agent as it starts.
+	copyProgram(t, exe, agent)
 
 	run := molten.AgentRunInfo{BlockId: "b1", Agent: molten.AgentIdClaude, Running: true, State: molten.AgentStateIdle, StateByHook: true}
 	s := &service{inputs: makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, true }, func(string) bool { return true })}
@@ -258,12 +258,15 @@ func TestPromptWithTheRealHelper(t *testing.T) {
 	if tty, err = pty.Start(cmd); err != nil {
 		t.Fatal(err)
 	}
-	drained := make(chan struct{})
+	screen, drained := syncbuf.MakeSyncBuffer(), make(chan struct{})
 	go func() {
 		defer close(drained)
-		io.Copy(io.Discard, tty)
+		io.Copy(screen, tty)
 	}()
 	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the terminal showed %q", screen.String())
+		}
 		// The end of the shell hangs up on the agent, should it still be there.
 		tty.Write([]byte("q\nexit\n"))
 		cmd.Process.Kill()
