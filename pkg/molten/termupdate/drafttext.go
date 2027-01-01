@@ -83,11 +83,6 @@ func (d draftText) alike(o draftText) bool {
 	return slices.Equal(words(d), words(o)) && slices.Equal(keys(d), keys(o))
 }
 
-func (d draftText) trimmed() draftText {
-	d.Text = strings.TrimSpace(d.Text)
-	return d
-}
-
 // without takes out the images drop names, each with the blank that follows it where one is left before it.
 func (d draftText) without(drop func(DraftImage) bool) draftText {
 	var out []draftToken

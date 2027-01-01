@@ -1,0 +1,200 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package termupdate
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
+)
+
+// A message written in the conversation and the draft it comes from (#3197). A text in the agent's prompt refuses no message
+// where the prompt can be read: what the message does not hold of it joins the draft, which the message field shows, and the
+// prompt is emptied before the message is typed (conversation.go). A prompt that cannot be read keeps the refusals it had.
+//
+// A message that holds an image only the prompt has is the exception: an emptied prompt forgets its images, so the prompt is
+// made to hold the message, and Enter follows.
+
+const (
+	// InputReasonTyping: a person types in the terminal. InputReasonEditorOpen: their editor is open on the prompt.
+	// InputReasonPromptBusy: the prompt could not be read just now. Nothing was typed.
+	InputReasonTyping     = "typing"
+	InputReasonEditorOpen = "editoropen"
+	InputReasonPromptBusy = "promptbusy"
+	// InputReasonPromptImage: the prompt holds an image the writer had not seen, which is in the draft now.
+	InputReasonPromptImage = "promptimage"
+)
+
+// messageOf is the message as the draft holds it: what the field held, whole. No edit: the message comes from no draft.
+func messageOf(req ConversationRequest) (draftText, bool) {
+	if req.Draft == nil {
+		return draftText{}, false
+	}
+	message, ok := req.Draft.Now.cleaned()
+	return message, ok && !message.empty()
+}
+
+// splitImages parts the images MoltenTerm has a copy of from those that only the prompt holds (DraftImage.key).
+func splitImages(ids []string) (copies []string, held []string) {
+	for _, id := range ids {
+		if strings.HasPrefix(id, "#") {
+			held = append(held, id)
+		} else {
+			copies = append(copies, id)
+		}
+	}
+	return copies, held
+}
+
+// takePrompt brings what the prompt holds into the draft, then empties it, unless the message is to be laid in it (lays).
+// brought: the draft has words it had not.
+func (u *Updater) takePrompt(ctx context.Context, blockId string, st shellState, message draftText, lays bool) (brought bool, rtn *AgentInputResult) {
+	name := st.adapter.Name()
+	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgentOf(st.agent)) })
+	for range layRounds {
+		was := u.drafts.state(blockId)
+		if answer := u.lookAtPrompt(ctx, blockId, st, true, typingWait); answer.Result != PromptText {
+			return brought, promptRefusal(name, answer)
+		}
+		s := u.drafts.state(blockId)
+		brought = brought || !s.Draft.same(was.Draft)
+		unseen := func(i DraftImage) bool { return i.inPromptOnly() && s.Draft.holds(i) && !message.holds(i) }
+		if slices.ContainsFunc(s.Prompt.Images, unseen) {
+			r := refused(InputReasonPromptImage, uimsg.Make("termupdate.conversation.promptimage", "agent", name),
+				fmt.Sprintf("An image pasted in %s's terminal is now in your message: look at it, then send again. Nothing was typed.", name))
+			return brought, &r
+		}
+		if lays || inPrompt(s.Prompt, s.Prompt.Images, u.inputState(blockId).Shell) == "" {
+			return brought, nil
+		}
+		answer := u.rewritePrompt(ctx, blockId, st, draftText{}, typingWait)
+		if answer.Result == PromptWritten {
+			return brought, nil
+		}
+		if answer.Result != PromptUnsure && answer.Reason != PromptReasonChanged {
+			return brought, promptRefusal(name, answer)
+		}
+	}
+	return brought, promptRefusal(name, PromptAnswer{Result: PromptNotNow, Reason: handReasonRounds})
+}
+
+// promptRefusal says why the prompt could not be taken.
+func promptRefusal(name string, answer PromptAnswer) *AgentInputResult {
+	r := refused(InputReasonPromptBusy, uimsg.Make("termupdate.conversation.promptbusy", "agent", name),
+		fmt.Sprintf("%s did not answer in its terminal just now: send again in a moment. Nothing was typed.", name))
+	switch {
+	case answer.Reason == PromptReasonTyping || answer.Reason == PromptReasonChanged:
+		r = refused(InputReasonTyping, uimsg.Make("termupdate.conversation.typing", "agent", name),
+			fmt.Sprintf("Someone is typing in %s's terminal: send again in a moment. Nothing was typed.", name))
+	case answer.Reason == PromptReasonEditorOpen:
+		r = refused(InputReasonEditorOpen, uimsg.Make("termupdate.conversation.editoropen", "agent", name),
+			fmt.Sprintf("The message of %s's terminal is open in an editor: close it there first. Nothing was typed.", name))
+		r.Offer = OfferGoto
+	case answer.Result == PromptUnreadable || answer.Result == PromptRefused:
+		r = refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
+			fmt.Sprintf("Text is waiting in %s's terminal prompt: send or clear it there. Nothing was typed.", name))
+		r.Offer = OfferGoto
+	}
+	return &r
+}
+
+// layMessage makes the prompt hold message, and gives the numbers of its images in their order. text: its words as they are
+// typed. Enter is not pressed here.
+func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState, message draftText, text string) ([]int, *AgentInputResult) {
+	prompt := u.drafts.state(blockId).Prompt
+	if slices.ContainsFunc(message.Images, func(i DraftImage) bool { return i.Id == "" && !prompt.holds(i) }) {
+		return nil, imageGone()
+	}
+	u.drafts.update(blockId, func(s *draftState) { s.leaving(message) })
+	target := makeDraftText(text, message.Images)
+	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, typingWait)
+	if answer.Result != PromptWritten {
+		return nil, promptRefusal(st.adapter.Name(), answer)
+	}
+	held := u.drafts.state(blockId).Prompt.Images
+	if len(left) > 0 || len(held) != len(message.Images) {
+		return nil, imageGone()
+	}
+	var numbers []int
+	for _, image := range held {
+		numbers = append(numbers, image.N)
+	}
+	return numbers, nil
+}
+
+// laidMessage is what sendLaid needs of a message (typeMessage's own names).
+type laidMessage struct {
+	message draftText
+	text    string
+	kind    string
+	gate    func(typed bool) *ConversationResult
+	wrap    func(AgentInputResult) AgentInputResult
+	trace   *sendTrace
+}
+
+// laidText puts back the marks that open a message, which placeImages took off: nothing is pasted before the text here.
+func laidText(text string, lead int) string {
+	return strings.TrimRight(strings.Repeat(imageMark+" ", lead)+text, "\n")
+}
+
+// sendLaid puts the message in the prompt whole, and presses Enter on it unless a person typed there since.
+func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m laidMessage) ConversationResult {
+	name := st.adapter.Name()
+	m.trace.step = stepLay
+	numbers, r := u.layMessage(ctx, blockId, st, m.message, m.text)
+	if r != nil {
+		return convRefusal(m.wrap(*r), u.drafts.state(blockId).Out != nil)
+	}
+	laidAt := u.drafts.state(blockId).LookedAt
+	m.trace.step = stepEnter
+	enterAt := u.env.Now().UnixMilli()
+	var late *ConversationResult
+	before := func() bool {
+		if late = m.gate(true); late == nil && (u.typing(blockId) || u.promptKeys(blockId).Typed > laidAt) {
+			res := convRefusal(m.wrap(*promptRefusal(name, PromptAnswer{Reason: PromptReasonTyping})), true)
+			late = &res
+		}
+		return late == nil
+	}
+	sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{"\r"}, sendOptions{own: true, before: before})
+	switch {
+	case late != nil:
+		return *late
+	case err != nil:
+		return convRefusal(m.wrap(refusedNotTaken(err)), true)
+	case !sent:
+		return convRefusal(m.wrap(refusedGone(name)), true)
+	}
+	rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
+	rtn.Submitted = true
+	return ConversationResult{AgentInputResult: m.wrap(rtn), Kind: m.kind, SentAt: enterAt, ImageNumbers: numbers}
+}
+
+// typesMessage: the message is typed from here on, in a prompt that holds nothing.
+func (u *Updater) typesMessage(blockId string, message draftText) {
+	u.drafts.update(blockId, func(s *draftState) {
+		s.leaving(message)
+		s.Next, s.Pasted = &message, slices.Clone(message.Images)
+		for i := range s.Pasted {
+			s.Pasted[i].N = 0
+		}
+	})
+}
+
+// draftWent settles the draft once a message left, or did not.
+func (u *Updater) draftWent(blockId string, res ConversationResult, step string) {
+	if u.drafts.state(blockId).Out == nil {
+		return
+	}
+	u.drafts.update(blockId, func(s *draftState) {
+		if res.Submitted {
+			s.left(res.SentAt - 1)
+			return
+		}
+		s.cameBack(step == stepImage || step == stepText || step == stepEnter || step == stepLay)
+	})
+}

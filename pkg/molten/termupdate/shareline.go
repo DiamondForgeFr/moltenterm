@@ -96,16 +96,21 @@ func CleanMessage(line string) string {
 // (#2899). A tab is text like the rest: inside a bracketed paste the prompt receives a character, and presses no Tab
 // (the input watch reads it so too, TestControlKeysTheWatchDoesNotFollowMarkADraft).
 func cleanMessage(text string) string {
+	return strings.TrimSpace(plainText(text))
+}
+
+// plainText is cleanMessage with the blanks around the text: a draft keeps them while it is written (#3197).
+func plainText(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 	text = strings.ReplaceAll(text, "\u2028", "\n")
 	text = strings.ReplaceAll(text, "\u2029", "\n")
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
+	return strings.Map(func(r rune) rune {
 		if r != '\n' && r != '\t' && unicode.IsControl(r) {
 			return -1
 		}
 		return r
-	}, text))
+	}, text)
 }
 
 // AgentTakesLine tells, without typing, whether the agent in blockId would take a typed line with Enter now: it runs,

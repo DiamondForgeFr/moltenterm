@@ -1,0 +1,434 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package termupdate
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/panichandler"
+)
+
+// How a terminal's draft goes from the agent's prompt to the message field, and back, when the display switches (#3197). The
+// switch never waits: it only says where the draft goes, and a worker of the terminal brings it there, at once when the prompt
+// can take it, otherwise as soon as it can. It never presses Enter.
+//
+// To the field: the prompt is read, and keeps its text. To the prompt: one rewrite puts the draft there, after the images only
+// the conversation has were pasted by their paths; while the agent works they wait for its rest.
+
+const (
+	// layRounds bounds the keys of one hand-over: each round starts from what the prompt is known to hold.
+	layRounds = 8
+	// lateQuiet: a hand-over that had to wait changes the prompt only this long after a person last typed there.
+	lateQuiet = 3 * time.Second
+	// The waits between two tries: the agent's states wake the worker too. handSeldom is the one after a key that nothing
+	// answered, and while no agent is there.
+	handWaitMin = 250 * time.Millisecond
+	handWaitMax = 5 * time.Second
+	handSeldom  = 30 * time.Second
+	handTimeout = time.Minute
+
+	// Why a hand-over waits, next to the reasons of a PromptAnswer.
+	handReasonNoAgent = "noagent"
+	handReasonImages  = "images"
+	handReasonRounds  = "rounds"
+)
+
+// ConversationDraft makes the change of a window, follows a switch, and gives the draft.
+func (u *Updater) ConversationDraft(req DraftRequest) (DraftView, error) {
+	if !draftBlockPattern.MatchString(req.BlockId) {
+		return DraftView{}, fmt.Errorf("no terminal given")
+	}
+	if req.Edit != nil {
+		if _, ok := u.drafts.edit(req.BlockId, *req.Edit); !ok {
+			return DraftView{}, fmt.Errorf("this is no draft")
+		}
+	}
+	switch req.Shows {
+	case "":
+	case DraftToPrompt, DraftToField:
+		u.headDraft(req.BlockId, req.Shows)
+	default:
+		return DraftView{}, fmt.Errorf("unknown display %q", req.Shows)
+	}
+	return u.drafts.view(req.BlockId), nil
+}
+
+func (u *Updater) headDraft(blockId string, dir string) {
+	if u.drafts.heads(blockId, dir) {
+		u.spawn(func() { u.handOver(blockId) })
+	}
+}
+
+// ResumeDrafts goes on with the hand-overs that waited when MoltenTerm stopped, and forgets the drafts of the terminals that
+// are gone.
+func (u *Updater) ResumeDrafts(gone func(blockId string) bool) {
+	for _, blockId := range u.drafts.kept() {
+		if gone(blockId) {
+			u.drafts.forget(blockId)
+			continue
+		}
+		if dir := u.drafts.state(blockId).Dir; dir != "" {
+			u.headDraft(blockId, dir)
+		}
+	}
+}
+
+func (u *Updater) handOver(blockId string) {
+	defer func() {
+		panichandler.PanicHandler("molten:termupdate:handOver", recover())
+	}()
+	for try := 0; ; try++ {
+		done, again, wait := u.handStep(blockId, try)
+		if done {
+			return
+		}
+		if again {
+			try = -1
+			continue
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-u.drafts.poked(blockId):
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+}
+
+// handStep is one try. done: the draft goes nowhere any more; again: a switch came meanwhile, which is not to wait.
+func (u *Updater) handStep(blockId string, try int) (done bool, again bool, wait time.Duration) {
+	dir, turn := u.drafts.goal(blockId)
+	ctx, cancel := context.WithTimeout(context.Background(), handTimeout)
+	defer cancel()
+	r := handed{arrived: true}
+	if dir != "" {
+		r = u.hand(ctx, blockId, dir, try > 0)
+	}
+	if r.arrived {
+		done = u.drafts.arrived(blockId, turn, r.behind)
+		return done, !done, 0
+	}
+	if dir == DraftToField && r.reason != PromptReasonTyping && r.reason != InputReasonBusy && !u.promptKnownEmpty(blockId) {
+		u.drafts.setBehind(blockId, DraftBehindWaiting)
+	}
+	wait = min(handWaitMin<<min(try, 8), handWaitMax)
+	switch r.reason {
+	case PromptReasonNoAnswer, PromptReasonWriteFailed, handReasonNoAgent:
+		wait = handSeldom
+	}
+	return false, u.drafts.turned(blockId, turn), wait
+}
+
+// handed is what one try came to. behind: what stays on its side (DraftBehind*); reason: why it is to be tried again.
+type handed struct {
+	arrived bool
+	behind  string
+	reason  string
+}
+
+func handLater(reason string) handed {
+	return handed{reason: reason}
+}
+
+// handOf reads an answer that is not the one hoped for.
+func handOf(answer PromptAnswer, behind string) handed {
+	if answer.Result == PromptNotNow || answer.Result == PromptUnsure || answer.Reason == PromptReasonWriteFailed {
+		return handLater(answer.Reason)
+	}
+	return handed{arrived: true, behind: behind}
+}
+
+func (u *Updater) hand(ctx context.Context, blockId string, dir string, late bool) handed {
+	if late && dir == DraftToPrompt && u.env.Now().UnixMilli()-u.promptKeys(blockId).Typed < lateQuiet.Milliseconds() {
+		return handLater(PromptReasonTyping)
+	}
+	if !u.begin(blockId) {
+		return handLater(InputReasonBusy)
+	}
+	defer u.end(blockId)
+	st, out := u.inspect(ctx, blockId)
+	switch {
+	case out != nil:
+		return handed{arrived: true}
+	case st.adapter == nil && st.busy != "":
+		return handLater(InputReasonNotForeground)
+	case st.adapter == nil && dir == DraftToPrompt:
+		return handLater(handReasonNoAgent)
+	case st.adapter == nil:
+		return handed{arrived: true}
+	}
+	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgentOf(st.agent)) })
+	if u.promptHelper(blockId, st) != "" {
+		return handed{arrived: true, behind: u.behindUnread(blockId, dir)}
+	}
+	if dir == DraftToField {
+		if answer := u.lookAtPrompt(ctx, blockId, st, true, 0); answer.Result != PromptText {
+			return handOf(answer, DraftBehindUnread)
+		}
+		return handed{arrived: true}
+	}
+	answer, left := u.lay(ctx, blockId, st, func(s draftState) draftText { return s.Draft }, 0)
+	switch {
+	case answer.Result != PromptWritten:
+		return handOf(answer, DraftBehindUnsent)
+	case len(left) == 0:
+		return handed{arrived: true}
+	case !u.takesImages(blockId):
+		return handLater(handReasonImages)
+	}
+	return handed{arrived: true, behind: DraftBehindUnsent}
+}
+
+// behindUnread is what stays on its side where the prompt cannot be read: nothing, when there is nothing.
+func (u *Updater) behindUnread(blockId string, dir string) string {
+	switch {
+	case dir == DraftToField && !u.promptKnownEmpty(blockId):
+		return DraftBehindUnread
+	case dir == DraftToPrompt && !u.drafts.state(blockId).Draft.empty():
+		return DraftBehindUnsent
+	}
+	return ""
+}
+
+// takesImages: the agent rests, so an image pasted now gets its number before anything else draws one.
+func (u *Updater) takesImages(blockId string) bool {
+	run, ok := u.agentRun(blockId)
+	return ok && run.Running && run.State != molten.AgentStateWorking && run.State != molten.AgentStateWaiting && u.env.ImagePath != nil
+}
+
+// promptKnownEmpty tells whether the prompt holds nothing for sure, so that no key is pressed to read it. What a person typed
+// there since the last reading is never told from their keys alone: an Enter may have chosen a file of a list.
+func (u *Updater) promptKnownEmpty(blockId string) bool {
+	in, s := u.inputState(blockId), u.drafts.state(blockId)
+	// A run counts as fresh until a key is heard, and MoltenTerm may have put the draft in its prompt already.
+	if in.Foreign || in.Own || in.Pasting || s.Next != nil || !s.Prompt.empty() {
+		return false
+	}
+	if u.freshRun(blockId, in) {
+		return true
+	}
+	restored, _ := u.restoredText(blockId, in)
+	return in.Known && !restored && u.promptKeys(blockId).Typed <= s.LookedAt
+}
+
+// lookAtPrompt brings what the prompt holds into the draft. The caller has the terminal's turn. wait: how long it waits for a
+// person who types.
+func (u *Updater) lookAtPrompt(ctx context.Context, blockId string, st shellState, promptFirst bool, wait time.Duration) PromptAnswer {
+	at := u.env.Now().UnixMilli() - 1
+	answer := PromptAnswer{Result: PromptText}
+	if !u.promptKnownEmpty(blockId) {
+		answer = u.askWhenQuiet(ctx, blockId, st, nil, wait)
+	}
+	if answer.Result == PromptText {
+		u.promptSeen(blockId, answer, promptFirst, at)
+	}
+	return answer
+}
+
+func (u *Updater) askWhenQuiet(ctx context.Context, blockId string, st shellState, change *promptChange, wait time.Duration) PromptAnswer {
+	deadline := u.env.Now().Add(wait)
+	for {
+		answer := u.askInTurn(ctx, blockId, st, change)
+		if answer.Reason != PromptReasonTyping {
+			return answer
+		}
+		for u.typing(blockId) {
+			if ctx.Err() != nil || !u.env.Now().Before(deadline) {
+				return answer
+			}
+			u.env.Sleep(promptPoll)
+		}
+	}
+}
+
+// promptSeen: the prompt holds the text of answer, asked for at.
+func (u *Updater) promptSeen(blockId string, answer PromptAnswer, promptFirst bool, at int64) {
+	typed := u.promptKeys(blockId).Typed
+	paths := u.pastedForms(blockId, u.drafts.state(blockId).Pasted)
+	u.drafts.change(blockId, func(p *draftPane) {
+		s := &p.state
+		quiet := typed <= s.LookedAt
+		s.promptIs(s.read(answer.Text, answer.Shell, quiet, paths), !quiet, promptFirst, at)
+		if p.behind != DraftBehindUnsent {
+			p.behind = ""
+		}
+	})
+	// The watch follows keys, and may be wrong of what they did.
+	in := u.inputState(blockId)
+	empty := in.Known && !in.Foreign && !in.Own && !in.Restored
+	if u.env.PromptBecame != nil && empty != (answer.Text == "") {
+		u.env.PromptBecame(blockId, answer.Text, at)
+	}
+}
+
+func (u *Updater) pastedForms(blockId string, images []DraftImage) []string {
+	var rtn []string
+	for _, image := range images {
+		if forms, refusal := u.imageRefusal(blockId, []string{image.Id}); refusal == nil {
+			rtn = append(rtn, forms...)
+		}
+	}
+	return rtn
+}
+
+// inPrompt is a text of the draft as the prompt's editor gives it: the numbers of its images, and no "!" in the shell mode.
+func inPrompt(d draftText, held []DraftImage, shell bool) string {
+	text := toPrompt(d, held)
+	if shell {
+		text = strings.TrimPrefix(text, shellPrefix)
+	}
+	return text
+}
+
+// rewritePrompt puts want in the place of what the prompt held last, and keeps what came of it. Every image of want is in the
+// prompt.
+func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellState, want draftText, wait time.Duration) PromptAnswer {
+	held, shell := u.drafts.state(blockId).Prompt, u.inputState(blockId).Shell
+	expected, text := inPrompt(held, held.Images, shell), inPrompt(want, held.Images, shell)
+	if reason := rewriteRefusal(expected, text); reason != "" {
+		return PromptAnswer{Result: PromptRefused, Reason: reason}
+	}
+	want.Images = slices.Clone(want.Images)
+	for i, image := range want.Images {
+		at := slices.IndexFunc(held.Images, func(h DraftImage) bool { return sameImage(h, image) })
+		if at < 0 {
+			// The prompt was emptied just now.
+			return PromptAnswer{Result: PromptNotNow, Reason: PromptReasonTyping}
+		}
+		want.Images[i].N = held.Images[at].N
+	}
+	at := u.env.Now().UnixMilli() - 1
+	u.drafts.update(blockId, func(s *draftState) { s.Next = &want })
+	answer := u.askWhenQuiet(ctx, blockId, st, &promptChange{expected: expected, text: heldBack(text)}, wait)
+	if answer.Result == PromptUnsure {
+		return answer
+	}
+	u.drafts.update(blockId, func(s *draftState) {
+		if answer.Result == PromptWritten {
+			s.written(want, at)
+		} else {
+			s.Next, s.Emptied = nil, false
+		}
+	})
+	if answer.Reason == PromptReasonChanged {
+		u.promptSeen(blockId, answer, false, at)
+	}
+	return answer
+}
+
+// lay brings the prompt to hold target, which is told from the draft as it is at each round: what the prompt holds and nobody
+// knew of joins the draft first. PromptWritten: it does, but for the images of left.
+func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target func(s draftState) draftText, wait time.Duration) (answer PromptAnswer, left []DraftImage) {
+	began := u.env.Now().UnixMilli()
+	pasted := false
+	for range layRounds {
+		s, in := u.drafts.state(blockId), u.inputState(blockId)
+		if s.Next != nil || (in.Shell && s.LookedAt < began-1) {
+			if answer = u.lookAtPrompt(ctx, blockId, st, false, wait); answer.Result != PromptText {
+				return answer, nil
+			}
+			continue
+		}
+		want, missing := s.wanted(target(s))
+		switch {
+		case in.Shell && !strings.HasPrefix(want.Text, shellPrefix) && !(want.empty() && len(missing) == 0):
+			answer = u.leaveShell(ctx, blockId, st, s, wait)
+		case len(missing) > 0 && !pasted && u.takesImages(blockId):
+			pasted = true
+			u.pasteForDraft(ctx, blockId, st, missing)
+			continue
+		case want.same(s.Prompt):
+			return PromptAnswer{Result: PromptWritten}, missing
+		default:
+			answer = u.rewritePrompt(ctx, blockId, st, want, wait)
+		}
+		if answer.Result != PromptWritten && answer.Result != PromptUnsure && answer.Reason != PromptReasonChanged {
+			return answer, nil
+		}
+	}
+	return PromptAnswer{Result: PromptNotNow, Reason: handReasonRounds}, nil
+}
+
+// leaveShell takes the prompt out of the agent's shell mode, in which a message of the draft would run as a command: the text goes
+// first, then the Backspace that leaves the mode (shellmode.go).
+func (u *Updater) leaveShell(ctx context.Context, blockId string, st shellState, s draftState, wait time.Duration) PromptAnswer {
+	if inPrompt(s.Prompt, s.Prompt.Images, true) != "" {
+		return u.rewritePrompt(ctx, blockId, st, draftText{}, wait)
+	}
+	if r := u.draftKey(ctx, blockId, st)(false, keyBackspace); r != nil || u.inputState(blockId).Shell {
+		return PromptAnswer{Result: PromptNotNow, Reason: InputReasonShellMode}
+	}
+	return PromptAnswer{Result: PromptWritten}
+}
+
+// draftKey types one key of a hand-over, only while nothing holds the prompt.
+func (u *Updater) draftKey(ctx context.Context, blockId string, st shellState) func(typed bool, data string) *ConversationResult {
+	return func(typed bool, data string) *ConversationResult {
+		before := func() bool { return u.promptHeld(blockId, st) == "" }
+		sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{data}, sendOptions{own: true, before: before})
+		if err == nil && sent {
+			return nil
+		}
+		res := convRefusal(refusedBusy(), typed)
+		return &res
+	}
+}
+
+// pasteForDraft pastes the images the prompt does not hold by their paths, at the end of it. Whatever came of it is read from
+// the prompt after.
+func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellState, images []DraftImage) {
+	var paths []string
+	var pasting []DraftImage
+	for _, image := range images {
+		if forms, refusal := u.imageRefusal(blockId, []string{image.Id}); refusal == nil && len(pasting) < MaxConversationImages {
+			image.N = 0
+			paths, pasting = append(paths, forms...), append(pasting, image)
+		}
+	}
+	if len(paths) == 0 {
+		return
+	}
+	u.drafts.update(blockId, func(s *draftState) {
+		next := tokensOf(s.Prompt)
+		for i := range pasting {
+			next = append(next, draftToken{text: imageMark, image: &pasting[i]})
+		}
+		text := textOf(next)
+		s.Next, s.Pasted = &text, pasting
+	})
+	numbers, r := u.typeImages(imageTyping{
+		ctx: ctx, blockId: blockId, name: st.adapter.Name(), agent: st.agent.Agent, paths: paths,
+		key: u.draftKey(ctx, blockId, st),
+		stillClear: func(typed bool) *ConversationResult {
+			if u.promptHeld(blockId, st) == "" && u.takesImages(blockId) {
+				return nil
+			}
+			res := convRefusal(refusedBusy(), typed)
+			return &res
+		},
+		wrap:  func(r AgentInputResult) AgentInputResult { return r },
+		trace: &sendTrace{},
+	})
+	if r != nil {
+		return
+	}
+	u.drafts.update(blockId, func(s *draftState) {
+		s.Pasted = slices.Clone(s.Pasted)
+		for i := range min(len(s.Pasted), len(numbers)) {
+			s.Pasted[i].N = numbers[i]
+		}
+	})
+}
+
+// draftEmptied: the watch saw a person empty the prompt (Enter, Ctrl+C). In an editor of theirs, these keys are no such thing.
+func (u *Updater) draftEmptied(blockId string) {
+	if u.prompts.editor(blockId).process.pid == 0 {
+		u.drafts.emptied(blockId)
+	}
+}

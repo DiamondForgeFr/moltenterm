@@ -561,6 +561,8 @@ type paneInput struct {
 	// known: the watch saw this prompt emptied; sentAt: when Enter or Ctrl+C last did (Unix ms).
 	known  bool
 	sentAt int64
+	// byHand: the last key that emptied the prompt was a person's, and nobody was told yet (onEmptied).
+	byHand bool
 	// line follows the first characters of the line being typed, and menu what is known of the agent's menus
 	// (conversation.go).
 	line lineTracker
@@ -798,6 +800,9 @@ type inputWatch struct {
 	holders map[string]*placeholderHolder
 	// tails: per terminal, the end of what the agent drew that may be the start of a placeholder the next chunk finishes.
 	tails map[string][]byte
+	// onEmptied is told when a person emptied an agent's prompt: the draft that the windows show went with it (draftdesk.go,
+	// #3197). Set before the watch hears anything; nil: nobody is told.
+	onEmptied func(blockId string)
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -1083,6 +1088,20 @@ func (w *inputWatch) input(blockId string, data []byte) {
 	if tell != nil {
 		tell(foreign)
 	}
+	if !own && w.onEmptied != nil && w.takeByHand(blockId) {
+		w.onEmptied(blockId)
+	}
+}
+
+func (w *inputWatch) takeByHand(blockId string) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	p := w.panes[blockId]
+	if p == nil || !p.byHand {
+		return false
+	}
+	p.byHand = false
+	return true
 }
 
 // noteInput consumes the chunk when MoltenTerm said it would type it, and otherwise records that someone else wrote to
@@ -1410,7 +1429,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 			// The Enter that chose an earlier message puts it back in the prompt, with its images: it emptied nothing.
 			p.known = !rewound
 			p.imageDoubt = 0
-			emptied = true
+			emptied, p.byHand = true, !own
 			if !stopping {
 				p.restored, p.restoredForeign = false, false
 			}

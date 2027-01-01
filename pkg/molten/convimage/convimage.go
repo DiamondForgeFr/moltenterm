@@ -25,11 +25,13 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -102,6 +104,20 @@ type Store struct {
 	lock sync.Mutex
 	// sent: when the message that holds a copy was typed, by the copy's path.
 	sent map[string]time.Time
+	// inDraft tells whether a terminal's draft names a copy: it is then kept, whatever its age (#3197).
+	inDraft func(blockId string, id string) bool
+}
+
+// KeepDrafts gives what tells the copies that the drafts name. It is called with the store locked. Call it before the first
+// sweep.
+func (s *Store) KeepDrafts(inDraft func(blockId string, id string) bool) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	s.inDraft = inDraft
+}
+
+func (s *Store) keptLocked(blockId string, id string) bool {
+	return s.inDraft != nil && s.inDraft(blockId, id)
 }
 
 // MakeStore keeps the copies under root/DirName. root is MoltenTerm's cache folder.
@@ -227,13 +243,38 @@ func (s *Store) PathOf(blockId string, id string) (string, bool) {
 	return "", false
 }
 
-// Drop deletes the copy id of blockId, if it is there.
+// Read gives the copy id of blockId back to a window that shows its draft, with its type; nil when it is not there.
+func (s *Store) Read(blockId string, id string) ([]byte, string) {
+	path, ok := s.PathOf(blockId, id)
+	if !ok {
+		return nil, ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, ""
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxBytes+1))
+	if err != nil || len(data) > MaxBytes {
+		return nil, ""
+	}
+	mime, _, _, reason := inspect(data)
+	if reason != "" {
+		return nil, ""
+	}
+	return data, mime
+}
+
+// Drop deletes the copy id of blockId, if it is there, unless the terminal's draft names it still: another window may show it.
 func (s *Store) Drop(blockId string, id string) {
 	if !ValidBlock(blockId) || !ValidId(id) {
 		return
 	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
+	if s.keptLocked(blockId, id) {
+		return
+	}
 	dir := s.dirOf(blockId)
 	for _, ext := range extensions {
 		os.Remove(filepath.Join(dir, id+ext))
@@ -313,6 +354,9 @@ func (s *Store) sweepLocked() int {
 			fi, err := e.Info()
 			if err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
 				os.Remove(filepath.Join(dir, e.Name()))
+				continue
+			}
+			if s.keptLocked(b.Name(), strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))) {
 				continue
 			}
 			path := filepath.Join(dir, e.Name())

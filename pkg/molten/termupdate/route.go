@@ -223,8 +223,25 @@ func makeService() *service {
 		IsPromptHelper:    isPromptHelper,
 		KeepPrompt:        storePrompt,
 		WhenEnded:         whenEnded,
+		DraftDir:          filepath.Join(wavebase.GetWaveDataDir(), "molten", draftDirName),
+		DraftChanged:      publishDraft,
 	})
+	s.inputs.onEmptied = s.updater.draftEmptied
+	s.images.KeepDrafts(s.updater.drafts.images.has)
 	return s
+}
+
+// publishDraft tells the windows that a draft changed. It says nothing of its text: any program of a terminal may hear it.
+func publishDraft(change DraftChange) {
+	scope := waveobj.MakeORef(waveobj.OType_Block, change.BlockId).String()
+	wps.Broker.Publish(wps.WaveEvent{Event: ConversationDraftEvent, Scopes: []string{scope}, Data: change})
+}
+
+func terminalGone(blockId string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	block, err := wstore.DBGet[*waveobj.Block](ctx, blockId)
+	return err == nil && block == nil
 }
 
 // readProcessArgs reads a process's executable and its arguments, blanks included: they tell a program that wrote over its
@@ -542,6 +559,19 @@ func (s *service) handle(_ context.Context, command string, caller localroute.Ca
 			s.images.Drop(req.BlockId, id)
 		}
 		return nil, nil
+	case ConversationImageReadCommand:
+		var req ConversationImageRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		image, mime := s.images.Read(req.BlockId, req.Id)
+		return ConversationImage{Mime: mime, Data: image}, nil
+	case ConversationDraftCommand:
+		var req DraftRequest
+		if utilfn.ReUnmarshal(&req, data) != nil {
+			return nil, fmt.Errorf("the request could not be read")
+		}
+		return s.updater.ConversationDraft(req)
 	case ConversationFilesCommand:
 		var req ConversationFilesRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -602,16 +632,22 @@ func Start() {
 		defer func() {
 			panichandler.PanicHandler("molten:termupdate:imagesweep", recover())
 		}()
+		// The drafts come first: they name the copies to keep.
+		s.updater.ResumeDrafts(terminalGone)
 		s.images.Sweep()
 		s.images.SweepLoop(nil, convimage.SweepEvery)
 	}()
 	rpcClient := wshclient.GetBareRpcClient()
 	rpcClient.EventListener.On(wps.Event_BlockClose, func(event *wps.WaveEvent) {
 		if blockId, ok := event.Data.(string); ok && blockId != "" {
+			s.updater.drafts.forget(blockId)
 			s.images.DropBlock(blockId)
 		}
 	})
-	rpcClient.EventListener.On(molten.AgentStateEvent, func(*wps.WaveEvent) { s.trigger() })
+	rpcClient.EventListener.On(molten.AgentStateEvent, func(*wps.WaveEvent) {
+		s.trigger()
+		s.updater.drafts.pokeAll()
+	})
 	rpcClient.EventListener.On(wps.Event_BlockJobStatus, func(*wps.WaveEvent) { s.trigger() })
 	for _, event := range []string{molten.AgentStateEvent, wps.Event_BlockJobStatus, wps.Event_BlockClose} {
 		wshclient.EventSubCommand(rpcClient, wps.SubscriptionRequest{Event: event, AllScopes: true}, nil)

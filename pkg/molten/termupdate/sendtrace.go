@@ -30,6 +30,8 @@ const (
 	stepImage    = "image"
 	stepText     = "text"
 	stepEnter    = "enter"
+	// stepLay: the message is put in the prompt whole, through the agent's editor (draftsend.go).
+	stepLay = "lay"
 
 	baseUnread  = "unread"
 	baseKnown   = "known"
@@ -59,6 +61,8 @@ type sendTrace struct {
 	watch             func() PasteLook
 	images, text      int
 	clear             bool
+	// brought: see ConversationResult.
+	brought bool
 }
 
 func makeSendTrace(req ConversationRequest) *sendTrace {

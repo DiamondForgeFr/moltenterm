@@ -94,19 +94,14 @@ func (u *Updater) imageRefusal(blockId string, ids []string) ([]string, *AgentIn
 			fmt.Sprintf("A message holds at most %d images. Nothing was typed.", MaxConversationImages))
 		return nil, &r
 	}
-	gone := func() *AgentInputResult {
-		r := refused(InputReasonImageGone, uimsg.Make("termupdate.conversation.image.gone"),
-			"An image of this message is no longer available: add it again. Nothing was typed.")
-		return &r
-	}
 	sorted := slices.Clone(ids)
 	slices.Sort(sorted)
 	if len(slices.Compact(sorted)) != len(ids) {
-		return nil, gone()
+		return nil, imageGone()
 	}
 	raw, ok := u.imagePaths(blockId, ids)
 	if !ok {
-		return nil, gone()
+		return nil, imageGone()
 	}
 	typed := make([]string, 0, len(raw))
 	for _, path := range raw {
@@ -119,6 +114,12 @@ func (u *Updater) imageRefusal(blockId string, ids []string) ([]string, *AgentIn
 		typed = append(typed, form)
 	}
 	return typed, nil
+}
+
+func imageGone() *AgentInputResult {
+	r := refused(InputReasonImageGone, uimsg.Make("termupdate.conversation.image.gone"),
+		"An image of this message is no longer available: add it again. Nothing was typed.")
+	return &r
 }
 
 // placeholderBase is what the placeholder of a new image is told from (PlaceholderBase): the numbers the agent's process knows
