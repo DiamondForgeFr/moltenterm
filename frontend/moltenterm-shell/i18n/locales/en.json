@@ -2763,7 +2763,7 @@
                 "always": "Always approve automatically",
                 "alwaysSub": "For this {name} session",
                 "foot": "Sensitive commands (force push, deletion, outside the sandbox…) always ask.",
-                "footCodex": "Sensitive commands (force push, deletion, outside the sandbox when Codex says so…) always ask.",
+                "footSaid": "Sensitive commands (force push, deletion, outside the sandbox when the agent says so…) always ask.",
                 "dialog": "Permissions of {name}",
                 "unavailable": "Not available here: {reason}",
                 "unavailablePlain": "Not available for this agent session.",
