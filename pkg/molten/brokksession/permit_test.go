@@ -353,8 +353,12 @@ func TestAutoApproveReadsTheSandboxOfTheRecordedAgent(t *testing.T) {
 		"a strange value":  {"command": "npm test", "sandbox_permissions": 1.0, "description": "Needs Docker"},
 		"a strange reason": {"command": "npm test", "description": []any{"Needs Docker"}},
 	} {
-		if answer, handled := b.Ask(context.Background(), codexBash(input)); !handled || answer.Decision != "" {
-			t.Errorf("%s: %+v %v", name, answer, handled)
+		done, p := ask(t, b, context.Background(), codexBash(input))
+		if p != nil {
+			t.Fatalf("%s: shown on his card, which cannot say it: %+v", name, p)
+		}
+		if got := waitAsked(t, done); !got.handled || got.answer.Decision != "" {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }
