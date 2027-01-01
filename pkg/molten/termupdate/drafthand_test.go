@@ -232,9 +232,27 @@ func TestDraftImagesWaitForTheAgentsRest(t *testing.T) {
 		t.Errorf("the image was given up on")
 	}
 	expectDraft(t, f, "while the agent works", "look at here", "look at {a} here")
+	if view := w.syncs(""); view.Behind != DraftBehindUnsent {
+		t.Errorf("nothing says that the image is still to come (%q)", view.Behind)
+	}
 	f.rests()
 	f.settles()
 	expectDraft(t, f, "at rest", "look at {a} here", "look at {a} here")
+	if view := w.syncs(""); view.Behind != "" {
+		t.Errorf("the image is there, and %q is said", view.Behind)
+	}
+
+	// Enter pressed between the two: the text leaves, and the image stays in the field.
+	f = makeDraftTerm(t, "")
+	f.works()
+	w = f.window("w1")
+	w.writes("look at {a} here").syncs(DraftToPrompt)
+	f.step(0)
+	f.types("\r")
+	f.readAll()
+	if w.syncs(""); strings.TrimSpace(w.shows()) != "{a}" || !slices.Equal(f.sent, []string{"look at here"}) {
+		t.Errorf("after Enter the field shows %q, sent %q", w.shows(), f.sent)
+	}
 }
 
 // An image whose copy is gone stays in the field, which says that something did not follow.
@@ -582,7 +600,7 @@ func TestDraftOfAPromptThatIsNotRebuilt(t *testing.T) {
 		shows string
 		with  string
 	}{
-		{"an image named twice", func(f *draftTerm) { f.pastes("shot"); pasted(" and [Image #5]")(f) }, "{#5} and ", "{shot} and more"},
+		{"an image named twice", func(f *draftTerm) { f.pastes("shot"); pasted(" and [Image #5]")(f) }, "{#5} and {#5}", "{shot} and {shot}more"},
 		{"an object character", pasted("hello \uFFFC world"), "hello  world", "hello  worldmore"},
 		{"a control character", pasted("a\x01b"), "ab", "abmore"},
 		{"a mark that is no image's", pasted("see [Image #05] there"), "see [Image #05] there", "see [Image #05] theremore"},
@@ -681,6 +699,82 @@ func TestDraftWorkerStopsPressing(t *testing.T) {
 		}
 		if view := w.syncs(""); view.Behind != "" || !strings.Contains(w.shows(), "written") {
 			t.Errorf("%s: then the field shows %q (%s)", c.name, w.shows(), view.Behind)
+		}
+	}
+}
+
+// Each turn of an agent that answers no key gives a few more tries, and no more than 6 in all.
+func TestDraftWorkerOfAnAgentThatNeverAnswers(t *testing.T) {
+	for _, dir := range []string{DraftToPrompt, DraftToField} {
+		f := makeDraftTerm(t, "")
+		w := f.window("w1")
+		f.types("typed")
+		f.quiet()
+		f.helperStops = agenteditor.CallCommand
+		w.writes("written").syncs(dir)
+		for range 30 {
+			f.works()
+			for range 3 {
+				f.step(1)
+				f.u.env.Sleep(time.Minute)
+			}
+			f.rests()
+			for range 3 {
+				f.step(1)
+				f.u.env.Sleep(time.Minute)
+			}
+		}
+		if pressed := editorKeys(f); pressed > 6 {
+			t.Errorf("%s: %d keys in 30 turns, want %d at most", dir, pressed, 6)
+		}
+		if view := w.syncs(""); view.Behind == "" {
+			t.Errorf("%s: nothing says that the draft stays behind", dir)
+		}
+		// A new switch is a new request of the developer.
+		f.helperStops = ""
+		w.syncs(map[string]string{DraftToPrompt: DraftToField, DraftToField: DraftToPrompt}[dir])
+		if !f.settles() {
+			t.Errorf("%s: the next switch does not arrive", dir)
+		}
+	}
+}
+
+// A process whose run never becomes known: the worker looks a while, then says that the draft stays behind, and goes on once the
+// run is there.
+func TestDraftWorkerWithNoRun(t *testing.T) {
+	for _, dir := range []string{DraftToPrompt, DraftToField} {
+		f := makeDraftTerm(t, "")
+		w := f.window("w1")
+		f.types("typed")
+		f.quiet()
+		run := f.run
+		f.run.Running = false
+		w.writes("written").syncs(dir)
+		if f.step(0) {
+			t.Errorf("%s: the draft arrived with no run", dir)
+		}
+		if view := w.syncs(""); dir == DraftToPrompt && view.Behind != "" {
+			t.Errorf("%s: %q is behind at once", dir, view.Behind)
+		}
+		waits := time.Duration(0)
+		for try := range 2 * handTriesNoRun {
+			_, _, wait := f.u.handStep("b1", try+1)
+			waits = wait
+			f.u.env.Sleep(wait)
+		}
+		if view := w.syncs(""); view.Behind == "" || waits != 0 {
+			t.Errorf("%s: %q is behind, and the worker looks again after %s", dir, view.Behind, waits)
+		}
+		if editorKeys(f) != 0 {
+			t.Errorf("%s: a key was pressed", dir)
+		}
+		f.run = run
+		f.quiet()
+		if !f.settles() {
+			t.Errorf("%s: the draft does not arrive once the run is known", dir)
+		}
+		if view := w.syncs(""); view.Behind != "" {
+			t.Errorf("%s: %q is still behind", dir, view.Behind)
 		}
 	}
 }

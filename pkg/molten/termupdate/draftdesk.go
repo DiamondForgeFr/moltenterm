@@ -135,10 +135,12 @@ type draftPane struct {
 	turn    int
 	handing bool
 	poke    chan struct{}
-	// edits counts the changes the windows made. vain: how many tries of the worker pressed keys to no end since sign was seen.
-	edits int
-	vain  int
-	sign  handSign
+	// edits counts the changes the windows made. vain: how many tries of the worker pressed keys to no end since sign was seen;
+	// vainInAll: since its cause was, whatever the agent's states.
+	edits     int
+	vain      int
+	vainInAll int
+	sign      handSign
 	// proving: the record of a message in doubt is looked for (draftsent.go).
 	proving bool
 }
@@ -386,11 +388,18 @@ func (d *draftDesk) counts(blockId string) (turn int, edits int) {
 // triedInVain adds more to the tries that pressed keys to no end, which start again once sign is another one.
 func (d *draftDesk) triedInVain(blockId string, sign handSign, more int) (vain int) {
 	d.with(blockId, func(p *draftPane) {
+		if p.sign.handCause != sign.handCause {
+			p.vainInAll = 0
+		}
 		if p.sign != sign {
 			p.sign, p.vain = sign, 0
 		}
 		p.vain += more
+		p.vainInAll += more
 		vain = p.vain
+		if p.vainInAll >= handTriesInAll {
+			vain = handTries
+		}
 	})
 	return vain
 }
