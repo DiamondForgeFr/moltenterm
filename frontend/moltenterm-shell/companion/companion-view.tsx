@@ -39,7 +39,7 @@ import {
     StartOption,
     tabAttachCandidates,
 } from "./companion-attach";
-import { contextRequestAtom } from "./companion-context-request";
+import { blockRequestAtom } from "./companion-block-request";
 import { PlanUsageSection, ProviderUsageNote } from "./companion-gauges";
 import { IntegratedBadge, IntegrationDetails } from "./companion-integration";
 import {
@@ -252,15 +252,16 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
             answerSessionPicker(pickRequest);
         }
     }, [pickRequest, target, view?.agent, view == null]);
-    // #3041: the Context block is on the dashboard, so what stands in its place gives way. The block answers the request.
-    const contextRequest = useAtomValue(contextRequestAtom);
+    // #3041, #3211: the block asked for is on the dashboard, so what stands in its place gives way. The block answers the
+    // request.
+    const blockRequest = useAtomValue(blockRequestAtom);
     useEffect(() => {
-        if (contextRequest != null && target && contextRequest.blockid === target) {
+        if (blockRequest != null && target && blockRequest.blockid === target) {
             setHistory(false);
             setIntegrationOpen(false);
             setArranging(false);
         }
-    }, [contextRequest, target]);
+    }, [blockRequest, target]);
     useEffect(() => {
         if (target && view?.agent) {
             fireAndForget(() => AgentHookOffers.getInstance().refresh(target));

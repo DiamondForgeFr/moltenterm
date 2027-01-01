@@ -932,10 +932,8 @@ button.mt-conv-step-line:focus-visible {
     gap: 2px;
     width: 100%;
     max-width: calc(var(--mt-conv-column) + 2 * var(--mt-conv-gutter));
-    max-height: 40%;
     margin: 0 auto;
     padding: 4px var(--mt-conv-gutter) 10px;
-    overflow-y: auto;
 }
 
 .mt-conv-state {
@@ -967,35 +965,6 @@ button.mt-conv-step-line:focus-visible {
     align-self: flex-start;
     max-width: 100%;
     gap: 6px;
-}
-
-.mt-conv-subs {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-.mt-conv-sub {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 26px;
-    padding: 0 4px;
-    color: var(--mt-text-2);
-    font-size: var(--mt-text-12);
-}
-
-.mt-conv-sub-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.mt-conv-sub-state {
-    flex: none;
-    color: var(--mt-text-3);
 }
 
 /* What an empty session offers (AC-8) */

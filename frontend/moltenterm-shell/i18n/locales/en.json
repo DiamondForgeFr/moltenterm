@@ -2537,16 +2537,6 @@
             "done": "Done",
             "idle": "Idle"
         },
-        "subagent": {
-            "list": "Sub-agents",
-            "unnamed": "Sub-agent",
-            "running": "Working",
-            "waiting": "Waiting for its background work",
-            "done": "Done",
-            "failed": "Failed",
-            "stopped": "Stopped",
-            "quiet": "Quiet"
-        },
         "changes": {
             "review": "Review the changes",
             "title": "Changes of this answer",
@@ -2686,6 +2676,20 @@
             "commandScopeUser": "Yours",
             "contextLabel": "Context used: {percent} %. See what fills it.",
             "contextOpen": "How much of its context the agent uses. See what fills it.",
+            "agentsWord": "Agents",
+            "agentsLabel": "{facts}. See the agents.",
+            "agentsWorking": {
+                "one": "{count} agent at work",
+                "other": "{count} agents at work"
+            },
+            "agentsAsking": {
+                "one": "{count} waits for you",
+                "other": "{count} wait for you"
+            },
+            "agentsFailed": {
+                "one": "{count} failed",
+                "other": "{count} failed"
+            },
             "contextWord": "Context",
             "contextFigure": "{percent} %"
         },
@@ -3253,10 +3257,22 @@
             "subagent": "Sub-agent",
             "subagents": "Sub-agents",
             "running": "running",
-            "finished": "{count} finished",
+            "asks": "waits for you",
+            "finished": {
+                "one": "{count} finished",
+                "other": "{count} finished"
+            },
+            "stopped": {
+                "one": "{count} stopped",
+                "other": "{count} stopped"
+            },
             "failed": "{count} failed",
             "finishedOne": "finished",
+            "finishedIn": "finished in {time}",
+            "stoppedOne": "stopped",
+            "stoppedAfter": "stopped after {time}",
             "failedOne": "failed",
+            "failedAfter": "failed after {time}",
             "seeFinished": "see",
             "hideFinished": "hide"
         },

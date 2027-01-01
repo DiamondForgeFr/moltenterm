@@ -13,11 +13,12 @@ import {
     agentStateMessage,
     stateWithSubagents,
 } from "../agent-state-model";
-import { t } from "../i18n/i18n";
+import { t, tCount } from "../i18n/i18n";
 import { ticketOfBranch } from "../ticket-ref";
 import { ago } from "../time-format";
 import { CompanionSubagent, CompanionTopic, CompanionView } from "./companion-model";
 import { modelDisplayName, ProportionHint, proportionHint } from "./companion-proportion";
+import { asksDeveloper, isAtWork, isEndedSubagent } from "./subagents-at-work";
 
 const MaxWorkLines = 3;
 
@@ -174,22 +175,9 @@ export function mainAgentRow(view: CompanionView, agentState: AgentStateInfo): A
     };
 }
 
-// A foreground sub-agent lives within its parent's turn: once the main agent stops working, or exits, one still
-// marked running lost its end (an interrupted run) and is not shown as at work. Nothing outlives an exited agent.
-function stillRunning(sub: CompanionSubagent, view: CompanionView, agentState: AgentStateInfo): boolean {
-    if (sub.state !== "running" || view?.ended) {
-        return false;
-    }
-    // One that waits on its own tests or build lives on its own work, whatever its lead's turn does (#2498).
-    if (sub.background || sub.waiting) {
-        return true;
-    }
-    const state = agentState?.state;
-    return state === "working" || state === "waiting";
-}
-
-// A sub-agent's model and effort: its own, else its parent's, marked inherited (#601).
-export function subagentRow(sub: CompanionSubagent, now: number, parent?: ModelEffort): AgentRow {
+// A sub-agent's model and effort: its own, else its parent's, marked inherited (#601). asks: it waits for the developer's
+// answer (#3211), which says more than the work it waits for.
+export function subagentRow(sub: CompanionSubagent, now: number, parent?: ModelEffort, asks = false): AgentRow {
     const started = ago(sub.started, now, "compact");
     const what = [
         sub.kind,
@@ -212,20 +200,20 @@ export function subagentRow(sub: CompanionSubagent, now: number, parent?: ModelE
         id: sub.id,
         main: false,
         name: sub.description || sub.kind || t("companion.agents.subagent"),
-        state: "running",
-        stateLabel: t("companion.agents.running"),
+        state: asks ? "waiting" : "running",
+        stateLabel: t(asks ? "companion.agents.asks" : "companion.agents.running"),
         config: configLabel(modelName, effort, inheritedEffort),
         configTitle: titleParts.join("\n"),
         lines: what.length > 0 ? [what.join(" · ")] : [],
         background: sub.background,
-        waiting: sub.waiting === true,
+        waiting: sub.waiting === true && !asks,
         job: jobsView(t, sub.jobs) ?? undefined,
         branch: sub.branch || undefined,
         ...ticketFacts(sub.ticket, sub.complexity, model, effort),
     };
 }
 
-export type AgentsView = { rows: AgentRow[]; finished: number; failed: number };
+export type AgentsView = { rows: AgentRow[]; finished: number; stopped: number; failed: number };
 
 // The most levels of sub-agents' sub-agents drawn under each other (pkg/molten/companion/topics.go maxSubagentDepth).
 const MaxNestDepth = 8;
@@ -274,23 +262,45 @@ export function nestRows(subs: CompanionSubagent[], rows: AgentRow[]): AgentRow[
     return out;
 }
 
-// The agents at work: the main session first, then the sub-agents it started that still run, the ones that wait on
-// their own work first (#2502), then the newest first, each with its own sub-agents under it (#2587); those that ended
-// are counted.
+// The sub-agents that wait for the developer, and the ones they stand under: those come first in the block (#3211).
+function askingAndParents(subs: CompanionSubagent[], asks: Set<string>): Set<string> {
+    const byAgent = new Map(subs.filter((s) => s.agentid).map((s) => [s.agentid, s]));
+    const out = new Set<string>();
+    for (const sub of subs) {
+        let s = asks.has(sub.id) ? sub : null;
+        while (s != null && !out.has(s.id)) {
+            out.add(s.id);
+            s = byAgent.get(s.parentid);
+        }
+    }
+    return out;
+}
+
+// The agents at work: the main session first, then the sub-agents it started that still run, the ones that wait for the
+// developer first (#3211), then the ones that wait on their own work (#2502), then the newest first, each with its own
+// sub-agents under it (#2587); those that ended are counted.
 export function agentsView(view: CompanionView, agentState: AgentStateInfo, now: number): AgentsView {
     const subs = view?.subagents ?? [];
+    const ended = view?.ended === true;
     const parent = mainModelEffort(view, agentState);
-    const sorted = subs
-        .filter((s) => stillRunning(s, view, agentState))
-        .sort((a, b) => Number(b.waiting === true) - Number(a.waiting === true) || (b.started ?? 0) - (a.started ?? 0));
+    const atWork = subs.filter((s) => isAtWork(s, ended, agentState));
+    const asks = new Set(atWork.filter((s) => asksDeveloper(s, ended, agentState)).map((s) => s.id));
+    const first = askingAndParents(atWork, asks);
+    const sorted = atWork.sort(
+        (a, b) =>
+            Number(first.has(b.id)) - Number(first.has(a.id)) ||
+            Number(b.waiting === true) - Number(a.waiting === true) ||
+            (b.started ?? 0) - (a.started ?? 0)
+    );
     const running = nestRows(
         sorted,
-        sorted.map((s) => subagentRow(s, now, parent))
+        sorted.map((s) => subagentRow(s, now, parent, asks.has(s.id)))
     );
     // The main session reads as working in the background while its sub-agents work, not as finished above them (#2294).
     return {
         rows: [mainAgentRow(view, stateWithSubagents(agentState, running.length)), ...running],
         finished: subs.filter((s) => s.state === "done").length,
+        stopped: subs.filter((s) => s.state === "stopped").length,
         failed: subs.filter((s) => s.state === "failed").length,
     };
 }
@@ -298,17 +308,21 @@ export function agentsView(view: CompanionView, agentState: AgentStateInfo, now:
 // The most finished sub-agents the quiet line lists when it is opened.
 export const MaxFinishedRows = 12;
 
-// The sub-agents that finished or failed, the last to end first: what "N finished · see" opens (#2502).
+// The sub-agents that finished, were stopped or failed, the last to end first: what "N finished · see" opens (#2502). One that
+// failed is always among them, however many ended since: the message field's element opens the list on it (#3211).
 export function finishedSubagents(view: CompanionView): CompanionSubagent[] {
-    return (view?.subagents ?? [])
-        .filter((s) => s.state === "done" || s.state === "failed")
-        .sort((a, b) => (b.ended ?? b.started ?? 0) - (a.ended ?? a.started ?? 0))
-        .slice(0, MaxFinishedRows);
+    const ended = (view?.subagents ?? [])
+        .filter(isEndedSubagent)
+        .sort((a, b) => (b.ended ?? b.started ?? 0) - (a.ended ?? a.started ?? 0));
+    const byWeight = [...ended.filter((s) => s.state === "failed"), ...ended.filter((s) => s.state !== "failed")];
+    const kept = new Set(byWeight.slice(0, MaxFinishedRows));
+    return ended.filter((s) => kept.has(s));
 }
 
-export function finishedLabel(finished: number, failed: number): string {
+export function finishedLabel({ finished, stopped, failed }: Omit<AgentsView, "rows">): string {
     return [
-        finished > 0 ? t("companion.agents.finished", { count: finished }) : "",
+        finished > 0 ? tCount("companion.agents.finished", finished) : "",
+        stopped > 0 ? tCount("companion.agents.stopped", stopped) : "",
         failed > 0 ? t("companion.agents.failed", { count: failed }) : "",
     ]
         .filter((s) => !!s)

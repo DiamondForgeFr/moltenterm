@@ -815,11 +815,10 @@ describe("what the view leaves to the terminal (AC-4)", () => {
 
 describe("the state of the agent (AC-3, AC-10)", () => {
     const agent = (extra: Partial<AgentStateInfo>): AgentStateInfo => ({ blockid: "b1", version: 1, ...extra });
-    const strip = (info: AgentStateInfo, extra: { subs?: ConvSubagent[]; up?: boolean; step?: string } = {}) =>
+    const strip = (info: AgentStateInfo, extra: { up?: boolean; step?: string } = {}) =>
         renderToStaticMarkup(
             <LiveStrip
                 agent={info}
-                subagents={extra.subs}
                 step={extra.step}
                 scrolledUp={extra.up === true}
                 onEnd={() => {}}
@@ -866,11 +865,12 @@ describe("the state of the agent (AC-3, AC-10)", () => {
                 en: "2 background commands running",
                 fr: "2 commandes en arrière-plan en cours",
             },
+            // #3211: the agents element of the message field counts the sub-agents, and the line does not count them again.
             {
                 name: "one sub-agent",
                 info: { subagents: 1, message: "1 sub-agent at work", messagetext: text("subagent") },
-                en: "1 sub-agent at work",
-                fr: "1 sous-agent au travail",
+                en: "Working in the background",
+                fr: "Travail en arrière-plan",
             },
             {
                 name: "several sub-agents",
@@ -879,8 +879,8 @@ describe("the state of the agent (AC-3, AC-10)", () => {
                     message: "3 sub-agents at work",
                     messagetext: text("subagents", { count: "3" }),
                 },
-                en: "3 sub-agents at work",
-                fr: "3 sous-agents au travail",
+                en: "Working in the background",
+                fr: "Travail en arrière-plan",
             },
             {
                 name: "sub-agents and commands",
@@ -889,8 +889,8 @@ describe("the state of the agent (AC-3, AC-10)", () => {
                     message: "3 background tasks running",
                     messagetext: text("backgroundTasks", { count: "3" }),
                 },
-                en: "3 background tasks running",
-                fr: "3 tâches en arrière-plan en cours",
+                en: "Working in the background",
+                fr: "Travail en arrière-plan",
             },
             {
                 name: "no words from wavesrv",
@@ -955,14 +955,12 @@ describe("the state of the agent (AC-3, AC-10)", () => {
         expect(questionWaiting(turnOf([]), false)).toBe(false);
     });
 
-    it("leaves the line to the card that holds the question or the request, and keeps the sub-agents (point 7)", () => {
+    it("leaves the line to the card that holds the question or the request (point 7)", () => {
         const own = agent({ state: "waiting", message: "Allow rm -rf build?", since: 1000 });
-        const subs: ConvSubagent[] = [{ id: "s1", description: "Review the diff", state: "running", started: 1000 }];
-        const strip = (props: { asking?: boolean; up?: boolean; subs?: ConvSubagent[]; answer?: boolean }) =>
+        const strip = (props: { asking?: boolean; up?: boolean; answer?: boolean }) =>
             renderToStaticMarkup(
                 <LiveStrip
                     agent={own}
-                    subagents={props.subs}
                     asking={props.asking}
                     answer={props.answer}
                     step="Deleting the build"
@@ -972,11 +970,6 @@ describe("the state of the agent (AC-3, AC-10)", () => {
             );
         expect(strip({})).toContain("Allow rm -rf build?");
         expect(strip({ asking: true })).toBe("");
-        const withSubs = strip({ asking: true, subs });
-        expect(withSubs).not.toContain('data-testid="conversation-state"');
-        expect(withSubs).not.toContain("Allow rm -rf build?");
-        expect(withSubs).not.toContain("Waiting for you");
-        expect(withSubs).toContain('data-testid="conversation-subagent"');
         const up = strip({ asking: true, up: true });
         expect(up).toContain('data-testid="conversation-pill"');
         expect(up).toContain("Deleting the build");
@@ -984,26 +977,9 @@ describe("the state of the agent (AC-3, AC-10)", () => {
         expect(strip({ asking: true, answer: true, up: true })).toContain("Waiting for your answer");
     });
 
-    it("draws nothing when the agent's state is not known and no sub-agent runs", () => {
+    it("draws nothing when the agent's state is not known", () => {
         expect(strip(agent({}))).toBe("");
         expect(renderToStaticMarkup(<LiveStrip scrolledUp={false} onEnd={() => {}} />)).toBe("");
-    });
-
-    it("lists the sub-agents one line each with their state", () => {
-        const subs: ConvSubagent[] = [
-            { id: "s1", description: "Review the diff", state: "running", started: 1000 },
-            { id: "s2", description: "Run the suite", state: "running", waiting: true, started: 1000 },
-            { id: "s3", description: "Search the logs", state: "done", started: 1000, ended: 43000 },
-            { id: "s4", kind: "general-purpose", state: "failed" },
-        ];
-        const html = strip(agent({ state: "working", since: 1000 }), { subs });
-        expect(html.match(/data-testid="conversation-subagent"/g)).toHaveLength(4);
-        expect(html).toContain("Review the diff");
-        expect(html).toContain("Waiting for its background work");
-        expect(html).toContain("Search the logs");
-        expect(html).toContain("42 s");
-        expect(html).toContain("general-purpose");
-        expect(html).toContain("Failed");
     });
 
     it("keeps the state in view as a control that goes back to the end, with the step, once scrolled up", () => {
@@ -1018,32 +994,21 @@ describe("the state of the agent (AC-3, AC-10)", () => {
         expect(there).not.toContain("Now I change the code");
     });
 
-    it("lists no sub-agent that finished before the turn on screen began, and keeps the others", () => {
+    it("lists no sub-agent: the agents element of the message field stands for them (#3211)", () => {
         const subs: ConvSubagent[] = [
-            { id: "old", description: "Finished long ago", state: "done", started: 1000, ended: 5000 },
-            { id: "now", description: "Finished in this turn", state: "done", started: 9000, ended: 12000 },
-            { id: "run", description: "Still at work", state: "running", started: 1000 },
+            { id: "run", description: "Still at work", state: "running", started: 1000, background: true },
             { id: "bad", description: "Failed earlier", state: "failed", started: 1000, ended: 2000 },
-            { id: "quiet", description: "Gone quiet", state: "quiet", started: 1000 },
         ];
         const html = renderToStaticMarkup(
             <ConversationView
-                state={ready([turnOf([item("o0", "user", { text: "go" })], { start: 8000 })], { subagents: subs })}
-                agent={agent({ state: "working", since: 8000 })}
+                state={ready([turnOf([item("o0", "user", { text: "go" })], { ended: true })], { subagents: subs })}
+                agent={agent({ state: "working", background: true, subagents: 1, since: 8000 })}
             />
         );
-        expect(html).not.toContain("Finished long ago");
-        for (const name of ["Finished in this turn", "Still at work", "Failed earlier", "Gone quiet"]) {
-            expect(html, name).toContain(name);
-        }
-        // Where the turn does not say when it began, all of them stay.
-        const unknown = renderToStaticMarkup(
-            <ConversationView
-                state={ready([turnOf([item("o0", "user", { text: "go" })], { start: undefined })], { subagents: subs })}
-                agent={agent({ state: "working", since: 8000 })}
-            />
-        );
-        expect(unknown).toContain("Finished long ago");
+        expect(html).toContain('data-testid="conversation-state"');
+        expect(html).toContain("Working in the background");
+        expect(html).not.toContain("Still at work");
+        expect(html).not.toContain("Failed earlier");
     });
 
     it("sits under the list of a conversation, whose last turn goes on only while the agent works", () => {
@@ -1117,7 +1082,6 @@ describe("the languages", () => {
         const strip = renderToStaticMarkup(
             <LiveStrip
                 agent={{ blockid: "b", version: 1, state: "waiting", since: 1 }}
-                subagents={[{ id: "s", description: "Revue", state: "running", waiting: true }]}
                 step="Étape"
                 scrolledUp
                 onEnd={() => {}}
@@ -1140,7 +1104,6 @@ describe("the languages", () => {
             "Conversation effacée ici",
             "Conversation compactée ici",
             "En attente de vous",
-            "Attend ses tâches en arrière-plan",
             "Revenir à la fin",
             "L&#x27;image 1 n&#x27;a pas pu être lue",
         ]) {

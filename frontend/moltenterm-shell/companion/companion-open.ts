@@ -13,7 +13,7 @@ import { getWaveObjectAtom, makeORef } from "@/app/store/wos";
 import { getLayoutModelForStaticTab } from "@/layout/index";
 import { fireAndForget } from "@/util/util";
 import { openFileInPreview } from "../term-copy/term-copy";
-import { forgetContextRequest, requestContextBlock } from "./companion-context-request";
+import { AskedBlock, forgetBlockRequest, requestBlock } from "./companion-block-request";
 import { CompanionTargetMetaKey, MoltentermCompanionView } from "./companion-model";
 import { forgetSessionPicker } from "./companion-pick-request";
 
@@ -48,15 +48,15 @@ function focusBlock(blockId: string) {
     }
 }
 
-// ownRequest: the opening is the one a request asked for, to pick the session (companion-pick-request.ts) or to show the Context
-// block (companion-context-request.ts), which any other opening forgets.
+// ownRequest: the opening is the one a request asked for, to pick the session (companion-pick-request.ts) or to show one of the
+// blocks (companion-block-request.ts), which any other opening forgets.
 export async function toggleCompanion(terminalBlockId: string, ownRequest = false): Promise<void> {
     if (!terminalBlockId) {
         return;
     }
     if (!ownRequest) {
         forgetSessionPicker();
-        forgetContextRequest();
+        forgetBlockRequest();
     }
     const existing = findCompanionBlock(terminalBlockId);
     if (existing) {
@@ -80,15 +80,23 @@ export async function showCompanion(terminalBlockId: string, ownRequest = false)
     await toggleCompanion(terminalBlockId, ownRequest);
 }
 
-// The Context block of the companion in front of the developer (#3041): the figure of the message field shows it, wherever
-// the companion is.
-export async function showContext(terminalBlockId: string): Promise<void> {
+// One block of the companion in front of the developer, wherever the companion is.
+async function showBlock(terminalBlockId: string, section: AskedBlock): Promise<void> {
     if (!terminalBlockId) {
         return;
     }
     forgetSessionPicker();
-    requestContextBlock(terminalBlockId);
+    requestBlock(terminalBlockId, section);
     await showCompanion(terminalBlockId, true);
+}
+
+// What the message field's context figure shows (#3041), and what its agents show (#3211).
+export function showContext(terminalBlockId: string): Promise<void> {
+    return showBlock(terminalBlockId, "context");
+}
+
+export function showAgents(terminalBlockId: string): Promise<void> {
+    return showBlock(terminalBlockId, "agents");
 }
 
 // The shortcut works from the terminal and from its companion.

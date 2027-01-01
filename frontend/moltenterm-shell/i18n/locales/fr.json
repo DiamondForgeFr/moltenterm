@@ -2537,16 +2537,6 @@
             "done": "Terminé",
             "idle": "Au repos"
         },
-        "subagent": {
-            "list": "Sous-agents",
-            "unnamed": "Sous-agent",
-            "running": "Travaille",
-            "waiting": "Attend ses tâches en arrière-plan",
-            "done": "Terminé",
-            "failed": "Échec",
-            "stopped": "Arrêté",
-            "quiet": "Silencieux"
-        },
         "changes": {
             "review": "Examiner les modifications",
             "title": "Modifications de cette réponse",
@@ -2686,6 +2676,20 @@
             "commandScopeUser": "Les vôtres",
             "contextLabel": "Contexte utilisé : {percent} %. Voir ce qui le remplit.",
             "contextOpen": "Part de son contexte que l'agent utilise. Voir ce qui le remplit.",
+            "agentsWord": "Agents",
+            "agentsLabel": "{facts}. Voir les agents.",
+            "agentsWorking": {
+                "one": "{count} agent au travail",
+                "other": "{count} agents au travail"
+            },
+            "agentsAsking": {
+                "one": "{count} vous attend",
+                "other": "{count} vous attendent"
+            },
+            "agentsFailed": {
+                "one": "{count} en échec",
+                "other": "{count} en échec"
+            },
             "contextWord": "Contexte",
             "contextFigure": "{percent} %"
         },
@@ -3253,10 +3257,22 @@
             "subagent": "Sous-agent",
             "subagents": "Sous-agents",
             "running": "en cours",
-            "finished": "{count} terminé(s)",
+            "asks": "vous attend",
+            "finished": {
+                "one": "{count} terminé",
+                "other": "{count} terminés"
+            },
+            "stopped": {
+                "one": "{count} arrêté",
+                "other": "{count} arrêtés"
+            },
             "failed": "{count} en échec",
             "finishedOne": "terminé",
+            "finishedIn": "terminé en {time}",
+            "stoppedOne": "arrêté",
+            "stoppedAfter": "arrêté après {time}",
             "failedOne": "en échec",
+            "failedAfter": "échec après {time}",
             "seeFinished": "voir",
             "hideFinished": "masquer"
         },

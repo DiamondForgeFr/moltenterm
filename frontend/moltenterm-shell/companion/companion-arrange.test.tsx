@@ -17,7 +17,7 @@ import {
     setUsageMinimal,
 } from "./companion-arrange-model";
 import { SettingsBody } from "./companion-block-settings";
-import { forgetContextRequest, requestContextBlock } from "./companion-context-request";
+import { forgetBlockRequest, requestBlock } from "./companion-block-request";
 import { CompanionDashboard, CompanionDashboardProps } from "./companion-dashboard";
 import type { CompanionPrefs } from "./companion-files-model";
 import { CompanionUsageInfo, gaugesView } from "./companion-gauges-model";
@@ -441,13 +441,24 @@ describe("the Context block asked for by the message field's figure (#3041)", ()
     const hidden = setSectionHidden(DefaultCompanionLayout, "context", true);
     const drawn = () => flowOrder(markup(hidden, { arranging: false }));
 
-    afterEach(() => forgetContextRequest());
+    afterEach(() => forgetBlockRequest());
+
+    it("shows the Agents block the same way, and the Context block is not it (#3211)", () => {
+        const noAgents = setSectionHidden(hidden, "agents", true);
+        const ids = () => flowOrder(markup(noAgents, { arranging: false }));
+        expect(ids()).not.toContain("agents");
+        requestBlock("t1", "context");
+        expect(ids()).not.toContain("agents");
+        requestBlock("t1", "agents");
+        expect(ids()).toContain("agents");
+        expect(ids()).not.toContain("context");
+    });
 
     it("shows for the terminal it was asked for, though the developer hid it, and stays hidden in the layout saved", () => {
         expect(drawn()).not.toContain("context");
-        requestContextBlock("another");
+        requestBlock("another", "context");
         expect(drawn()).not.toContain("context");
-        requestContextBlock("t1");
+        requestBlock("t1", "context");
         expect(drawn()).toEqual(["agents", "resources", "context", "topics", "answer", "files"]);
         expect(hidden.find((p) => p.id === "context").hidden).toBe(true);
         // The arranging mode draws the layout as it was saved.

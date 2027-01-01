@@ -40,8 +40,8 @@ import {
     setUsageAttached,
     setUsageMinimal,
 } from "../../moltenterm-shell/companion/companion-arrange-model";
+import { requestBlock } from "../../moltenterm-shell/companion/companion-block-request";
 import type { ContextRowKey } from "../../moltenterm-shell/companion/companion-context-model";
-import { requestContextBlock } from "../../moltenterm-shell/companion/companion-context-request";
 import { CompanionDashboard } from "../../moltenterm-shell/companion/companion-dashboard";
 import { CompanionUsageInfo, gaugesView } from "../../moltenterm-shell/companion/companion-gauges-model";
 import {
@@ -888,12 +888,14 @@ function DashboardPreview() {
         }, 150);
         return () => clearInterval(timer);
     }, []);
-    // ?reveal=1: the figure of the message field is pressed once the dashboard is drawn.
+    // ?reveal=1|agents: the context's figure, or the agents, of the message field is pressed once the dashboard is drawn.
     useEffect(() => {
-        if (query.get("reveal") !== "1") {
+        const reveal = query.get("reveal");
+        if (reveal !== "1" && reveal !== "agents") {
             return;
         }
-        const timer = setTimeout(() => requestContextBlock("preview-terminal"), 500);
+        const section = reveal === "agents" ? "agents" : "context";
+        const timer = setTimeout(() => requestBlock("preview-terminal", section), 500);
         return () => clearTimeout(timer);
     }, []);
     // ?tip=<test id>: the pointer rests on the element once the blocks are placed, as a screenshot needs it.

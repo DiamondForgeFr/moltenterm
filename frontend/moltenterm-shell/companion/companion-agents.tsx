@@ -3,16 +3,17 @@
 
 // The agents at work as the dashboard draws them (FR-SHELL-018, #2418, #2441, #2502): the main agent's sub-agents (the
 // main agent is the hero), each with the ticket it works on, a short title, its tier, model, effort and duration and
-// its first name, eight at a time, then one quiet line for the finished and failed ones. A sub-agent that waits on its
-// own tests or build stays at the top and says what for: the job in plain words, how long it runs and its tier as a
-// chip. Each row is an end of the lines the milestone draws to it.
+// its first name, eight at a time, then one quiet line for the finished, stopped and failed ones. One that waits for the
+// developer's answer comes first and says so (#3211). A sub-agent that waits on its own tests or build stays at the top and
+// says what for: the job in plain words, how long it runs and its tier as a chip. Each row is an end of the lines the
+// milestone draws to it.
 
 import { CSSProperties, useState } from "react";
 import { jobLine, subagentTaskTitle, waitingWords } from "../activity/job-words";
 import { useT, useTCount } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
 import { EmptyLine } from "../suite/empty-line";
-import { duration } from "../time-format";
+import { ago, duration } from "../time-format";
 import { useBlockMore } from "./companion-block";
 import { capList } from "./companion-flow-model";
 import { agentEnd, certainTicket, heatOf, subagentTicket, subagentTickets } from "./companion-milestone-model";
@@ -122,13 +123,24 @@ function SubAgent({
     );
 }
 
-// A finished or failed sub-agent, on one line, when the quiet line is opened.
+const EndedWords: Partial<Record<CompanionSubagent["state"], { one: string; after: string }>> = {
+    done: { one: "companion.agents.finishedOne", after: "companion.agents.finishedIn" },
+    stopped: { one: "companion.agents.stoppedOne", after: "companion.agents.stoppedAfter" },
+    failed: { one: "companion.agents.failedOne", after: "companion.agents.failedAfter" },
+};
+
+// A finished, stopped or failed sub-agent, on one line, when the quiet line is opened: how long it ran, and when it ended.
 function FinishedAgent({ sub, now, ticket }: { sub: CompanionSubagent; now: number; ticket: number }) {
     const t = useT();
     const title = shortTask(sub.description ?? "") || sub.kind || t("companion.agents.subagent");
-    const when = sub.ended ? duration(now - sub.ended, "coarse") : "";
+    const words = EndedWords[sub.state] ?? EndedWords.done;
+    const ran = sub.started > 0 && sub.ended >= sub.started ? duration(sub.ended - sub.started, "coarse") : "";
     return (
-        <li className="mt-cwork-sub-row mt-cwork-sub-finished" data-testid="companion-subagent-finished">
+        <li
+            className="mt-cwork-sub-row mt-cwork-sub-finished"
+            data-testid="companion-subagent-finished"
+            data-ended={sub.state}
+        >
             <span className="mt-cwork-sub-body">
                 <span className="mt-cwork-sub-title truncate" data-tip={sub.description || title}>
                     {ticket > 0 ? <span className="mt-cwork-sub-id">{`#${ticket}`}</span> : null}
@@ -136,7 +148,7 @@ function FinishedAgent({ sub, now, ticket }: { sub: CompanionSubagent; now: numb
                 </span>
             </span>
             <span className="mt-cwork-sub-state">
-                {[sub.state === "failed" ? t("companion.agents.failedOne") : t("companion.agents.finishedOne"), when]
+                {[ran ? t(words.after, { time: ran }) : t(words.one), ago(sub.ended, now, "compact")]
                     .filter((s) => !!s)
                     .join(" · ")}
             </span>
@@ -150,6 +162,8 @@ export function AgentsBlockBody({
     marks,
     ended,
     now,
+    seeFinished = false,
+    onSeeFinished,
     lead,
     placed,
 }: {
@@ -158,6 +172,9 @@ export function AgentsBlockBody({
     marks: AgentLinkMarks;
     ended: string;
     now: number;
+    // The list of the ones that ended is unfolded, and the quiet line's control folds or unfolds it.
+    seeFinished?: boolean;
+    onSeeFinished?: () => void;
     // The main agent's first name, for the empty line.
     lead?: string;
     // The tickets the Integration panel placed the sub-agents on (placedTickets), shared with the milestone's rows.
@@ -166,7 +183,6 @@ export function AgentsBlockBody({
     const t = useT();
     const tCount = useTCount();
     const [open, setOpen] = useState(false);
-    const [seeFinished, setSeeFinished] = useState(false);
     const subs = new Map((view?.subagents ?? []).map((s) => [s.id, s]));
     const tickets = subagentTickets(view?.subagents, placed);
     const others = rows.filter((r) => !r.main);
@@ -217,7 +233,7 @@ export function AgentsBlockBody({
                                 className="mt-cwork-slim-see"
                                 aria-expanded={seeFinished}
                                 data-testid="companion-subagents-see"
-                                onClick={() => setSeeFinished(!seeFinished)}
+                                onClick={onSeeFinished}
                             >
                                 {t(seeFinished ? "companion.agents.hideFinished" : "companion.agents.seeFinished")}
                             </button>

@@ -56,8 +56,10 @@ import {
 import { CompanionView } from "./companion-model";
 import { useCompanionPref, useMilestoneChoice, useTakenOpen } from "./companion-prefs";
 import { AgentRow, agentsView, finishedLabel } from "./companion-recap-model";
+import { useReveal } from "./companion-reveal";
 import { SummariesOffer, TasksBlock } from "./companion-tasks";
 import "./companion-work.css";
+import { hasUnseenFailures, markFailuresSeen } from "./failures-seen";
 
 const RpcTimeoutMs = 5000;
 // While it shows, the block asks again on this beat; wavesrv reads the forge at most once a minute anyway.
@@ -194,6 +196,38 @@ function turnSummariesOn() {
     });
 }
 
+// What the message field's agents bring into view in the block (companion-reveal.ts): one that failed, then, over it, one that
+// waits for the developer.
+const AgentsToSee = ['[data-ended="failed"]', '.mt-cwork-sub-state[data-state="waiting"]'];
+
+// The block's list of the sub-agents that ended, and how the block answers the message field (#3211). Asked for while a failure
+// was not seen yet, it opens that list and shows the block whole, since the failure would be past the cap. The developer has
+// seen the failures once the list is open by their own act, here or from the field.
+function useAgentsSeen(view: CompanionView, drawn: boolean) {
+    const ref = useRef<HTMLElement>(null);
+    const [finished, setFinished] = useState(false);
+    const [whole, setWhole] = useState(false);
+    const terminal = view?.blockid ?? "";
+    const lit = useReveal("agents", terminal, ref, drawn, {
+        within: AgentsToSee,
+        onReveal: () => {
+            if (hasUnseenFailures(terminal, view?.subagents)) {
+                setFinished(true);
+                setWhole(true);
+                markFailuresSeen(terminal, view?.subagents);
+            }
+        },
+    });
+    const toggle = () => {
+        if (!finished) {
+            markFailuresSeen(terminal, view?.subagents);
+        }
+        setFinished(!finished);
+        setWhole(false);
+    };
+    return { ref, lit, finished, whole, toggle };
+}
+
 export type CompanionWorkProps = {
     view: CompanionView;
     agentState: AgentStateInfo;
@@ -281,7 +315,8 @@ export function CompanionWork(props: CompanionWorkProps) {
     const ends = new Set(links.flatMap((l) => [l.from, l.to]));
     const loading = milestones?.state === "loading";
     const hasTasks = showsTasks && (loading || m != null);
-    const ended = finishedLabel(agents.finished, agents.failed);
+    const ended = finishedLabel(agents);
+    const seen = useAgentsSeen(view, showsAgents);
     const agentHeat = (row: AgentRow) => (ends.has(agentEnd(row.id)) ? heatOf(row.state) : undefined);
     // The lines need the two blocks side by side; the "→ name" chips always say who works on what.
     const sideBySide = props.paired === true && hasTasks && showsAgents;
@@ -326,12 +361,16 @@ export function CompanionWork(props: CompanionWorkProps) {
             ) : null}
             {showsAgents ? (
                 <CompanionBlock
+                    ref={seen.ref}
                     flowId="agents"
                     label={t("companion.agents.title")}
                     icon={<Bot strokeWidth={2} aria-hidden />}
                     chips={running > 0 ? <BlockCount>{running}</BlockCount> : null}
                     rows=".mt-cwork-sub-row"
-                    className="mt-cwork-block"
+                    uncapped={seen.whole}
+                    className="mt-cwork-block mt-creveal"
+                    tabIndex={-1}
+                    data-lit={seen.lit ? "" : undefined}
                     data-testid="companion-agents"
                     {...pointer}
                 >
@@ -340,6 +379,8 @@ export function CompanionWork(props: CompanionWorkProps) {
                         view={view}
                         marks={{ ends, hot: lit, heat: agentHeat, chips: true }}
                         ended={ended}
+                        seeFinished={seen.finished}
+                        onSeeFinished={seen.toggle}
                         now={now}
                         lead={props.lead}
                         placed={placed}

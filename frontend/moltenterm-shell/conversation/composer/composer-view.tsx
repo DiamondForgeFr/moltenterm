@@ -24,6 +24,7 @@ import { ImageMark } from "../image-mark";
 import { AgentMark } from "./agent-mark";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
 import { visibleOf, type Chosen } from "./composer-attach";
+import { AgentsButton } from "./composer-at-work";
 import { ContextButton } from "./composer-chips";
 import { editorOf, FieldText, imageName, MarkedText } from "./composer-field";
 import { useKeyClock } from "./composer-fresh";
@@ -383,11 +384,13 @@ function ReadonlyBox({
     name,
     percent,
     onContext,
+    agents,
     onGoToTerminal,
 }: {
     name: string;
     percent: number;
     onContext: () => void;
+    agents: React.ReactNode;
     onGoToTerminal: () => void;
 }) {
     const t = useT();
@@ -399,6 +402,7 @@ function ReadonlyBox({
             </span>
             <div className="mt-composer-tools">
                 <ContextButton percent={percent} onClick={onContext} />
+                {agents}
                 <span className="mt-composer-spacer" />
                 <MoltenButton
                     type="button"
@@ -694,6 +698,9 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     };
     const onPointOption = (index: number) => model.attach.pointPicker(index);
     const onContextClick = () => model.showContext();
+    const agentsAtWork = (
+        <AgentsButton deps={model.deps.atWork} subagents={state?.subagents} ended={state?.ended === true} />
+    );
     const onOpenImage = (mark: string) => model.attach.openViewer(mark);
     const onPlaceCaret = (at: number) => {
         field.current?.focus();
@@ -832,6 +839,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         name={name}
                         percent={state?.context?.percent}
                         onContext={onContextClick}
+                        agents={agentsAtWork}
                         onGoToTerminal={onGoToTerminalClick}
                     />
                 ) : slot !== "" ? (
@@ -904,6 +912,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                                 data-testid="composer-image-input"
                             />
                             <ContextButton percent={state?.context?.percent} onClick={onContextClick} />
+                            {agentsAtWork}
                             <span className="mt-composer-spacer" />
                             {control.stop != null ? (
                                 <MoltenButton

@@ -33,6 +33,7 @@ import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
 import { holdSentPicture, tellSentPictures } from "../sent-pictures";
 import type { Mention, MentionFate } from "./composer-agents";
+import type { AtWorkDeps } from "./composer-at-work";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
 import { echoText, findEchoes, imagesInRecord } from "./composer-echo";
@@ -125,6 +126,8 @@ export type ComposerDeps = {
     watch: () => () => void;
     // Brings the terminal's companion into view, which shows what fills the context. It is never closed by it.
     showContext?: () => void;
+    // The agents at work beside it (composer-at-work.tsx); none without it.
+    atWork?: AtWorkDeps;
     // What reads wavesrv for the images, the files and the commands of a message (composer-attach.ts); none without it.
     attach?: AttachDeps;
 };
