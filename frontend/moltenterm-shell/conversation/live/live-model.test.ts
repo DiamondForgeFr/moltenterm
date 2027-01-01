@@ -198,6 +198,36 @@ describe("the live screen opens", () => {
         expect(t.state()).toBe("reads");
     });
 
+    const Under = ["  ⏸ manual mode on"];
+    it.each([
+        ["a list of seven rows", [...Under, ...[1, 2, 3, 4, 5, 6].map((n) => `  ◯ agent ${n}`)]],
+        ["a status line with a line across", [`  ${"─".repeat(Cols - 6)}`, "  main · 42%", ...Under]],
+        ["a wide gauge", [`  ${"━".repeat(14)}${"─".repeat(14)} 50%`, ...Under]],
+        ["a status line with an empty row", ["  main · 42%", "", ...Under]],
+    ])("never at the agent's own prompt, with %s under it", (_, under) => {
+        const t = make(Prompt);
+        t.model.start();
+        t.term.draw([Rule, "❯ ", Rule, ...under]);
+        t.clock.pass(60_000);
+        expect(t.state()).toBe("reads");
+    });
+
+    it("for a long screen, or one under a line across, below a quoted prompt when one is expected", () => {
+        for (const under of [
+            Array.from({ length: 8 }, (_, i) => `  Setting ${i}`),
+            ["", Rule, "  Settings", "  Theme"],
+        ]) {
+            for (const waiting of [true, false]) {
+                const t = make(Prompt, { waiting });
+                t.model.start();
+                globalStore.set(t.menu, !waiting);
+                t.term.draw([Rule, "❯ ", Rule, ...under]);
+                t.clock.pass(OpenAfterMs + 150);
+                expect(t.state()).toBe("open");
+            }
+        }
+    });
+
     it("never while the agent works on a screen that asks nothing", () => {
         const t = make(Prompt, { working: true });
         t.model.start();

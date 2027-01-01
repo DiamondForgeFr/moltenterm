@@ -110,6 +110,9 @@ func (w *inputWatch) noteDrawn(blockId string) {
 	defer w.lock.Unlock()
 	w.drawn[blockId] = w.now().UnixMilli()
 	w.moveLocked(blockId)
+	if p := w.panes[blockId]; p != nil {
+		p.menu.drawnMove = w.moves[blockId]
+	}
 }
 
 func (w *inputWatch) promptKeys(blockId string) PromptKeys {

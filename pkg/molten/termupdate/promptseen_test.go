@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
@@ -97,6 +98,40 @@ func TestTheWindowsWordKeepsATextInThePrompt(t *testing.T) {
 	}
 }
 
+// A prompt read as empty before the agent drew the last key's letter is not: the menu waits for the next reading, and the text
+// stays a person's.
+func TestTheWindowsWordWaitsForTheEchoOfAKey(t *testing.T) {
+	left := func() (*inputTerm, *inputWatch, *Updater, *time.Time) {
+		f, w, u := menuTerm(t)
+		at := time.Now()
+		w.now = func() time.Time { return at }
+		convSend(u, "/model")
+		w.output("b1", []byte(menuFooter))
+		w.input("b1", []byte("s"))
+		w.output("b1", []byte(cutFooters["default"]))
+		w.input("b1", []byte("rm "))
+		if answer := seenPrompt(w, nil); !answer.Open || answer.Mark == "" {
+			t.Fatalf("a letter that is not drawn yet was taken for an empty prompt: %+v", answer)
+		}
+		return f, w, u, &at
+	}
+	f, w, u, _ := left()
+	w.output("b1", []byte("rm "))
+	f.input = nil
+	if out := convSend(u, "hello"); out.Result == InputSent {
+		t.Fatalf("the message left with a person's text")
+	}
+	f, w, u, at := left()
+	*at = at.Add(echoWaitMs * time.Millisecond)
+	if answer := seenPrompt(w, nil); answer.Open {
+		t.Fatalf("a key that shows nothing keeps the menu open: %+v", answer)
+	}
+	f.input = nil
+	if out := convSend(u, "hello"); out.Result != InputSent {
+		t.Fatalf("the message after the menu: %+v", out)
+	}
+}
+
 // Each case breaks one condition: the window's word then ends nothing, and the message is refused as before.
 func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 	left := func(w *inputWatch) {
@@ -170,6 +205,7 @@ func TestTheWordOfTwoWindows(t *testing.T) {
 	}
 	w.input("b1", []byte("/config\r"))
 	w.input("b1", []byte("\x1b"))
+	w.output("b1", []byte(cutFooters["nothing"]))
 	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: "0:0:0", Empty: true}); !answer.Open || answer.Mark == "" || !menuOf(w) {
 		t.Fatalf("a mark that was not given: %+v", answer)
 	}

@@ -56,7 +56,7 @@ describe("the agent's prompt", () => {
             [Rule, "❯ ", Rule, "  ? for shortcuts", "", Rule, ...Unknown],
             [Rule, "❯ ", Rule, ...Array.from({ length: 7 }, (_, i) => `  Setting ${i}`)],
         ]) {
-            expect(read(left)).toMatchObject({ kind: "other", atPrompt: false });
+            expect(read(left)).toMatchObject({ kind: "prompt", atPrompt: false });
         }
     });
 
