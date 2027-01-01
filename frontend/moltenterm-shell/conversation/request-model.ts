@@ -179,8 +179,8 @@ export function requestsByKey(earlier: ConvRequests[], live: ConvRequests[]): Ma
     return new Map([...(earlier ?? []), ...(live ?? [])].map((entry) => [entry.key, entry]));
 }
 
-// What the agent does now, for the entry of the turn that goes on.
-export type RequestStand = { state: "running" } | { state: "waiting"; reason: string };
+// What the agent does now, for the entry of the turn that goes on. worded: the reason is MoltenTerm's words, not the agent's.
+export type RequestStand = { state: "running" } | { state: "waiting"; reason: string; worded?: boolean };
 
 // When the developer last wrote to the agent themselves, 0 when the turns hold no message of theirs.
 export function lastOwnWords(turns: ConvTurn[], byKey: Map<string, ConvRequests>): number {
@@ -197,7 +197,11 @@ export function lastOwnWords(turns: ConvTurn[], byKey: Map<string, ConvRequests>
 
 // Where a request stands, as its entry says it. The agent's own line comes first; else, in the turn that goes on, what the
 // agent does now. null says nothing: nothing recorded tells.
-export type Standing = { state: "done" | "waiting"; text: string } | { state: "running"; since: number } | null;
+export type Standing =
+    | { state: "done"; text: string }
+    | { state: "waiting"; text: string; worded?: boolean }
+    | { state: "running"; since: number }
+    | null;
 
 // since: when the agent took the request. ownWords: when the developer last wrote to it. A line that says the agent needs
 // the developer holds until they write to it: what it needed was answered then, and the line says nothing of what followed.
@@ -218,5 +222,7 @@ export function standingOf(
     if (!open || stand == null) {
         return null;
     }
-    return stand.state === "waiting" ? { state: "waiting", text: stand.reason } : { state: "running", since };
+    return stand.state === "waiting"
+        ? { state: "waiting", text: stand.reason, worded: stand.worded }
+        : { state: "running", since };
 }

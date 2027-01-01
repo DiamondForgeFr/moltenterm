@@ -9,7 +9,7 @@
 import { MoltentermMarkPath, MoltentermMarkViewBox } from "@/util/moltenterm-identity";
 import { cn } from "@/util/util";
 import { ChevronRight, GitPullRequest, Globe, Image, ShieldCheck, SquareTerminal, Ticket } from "lucide-react";
-import { lazy, memo, Suspense, useId, useMemo } from "react";
+import { lazy, memo, type ReactNode, Suspense, useId, useMemo } from "react";
 import { imageSource } from "../companion/companion-tips-model";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { useNow } from "../project/use-now";
@@ -22,7 +22,7 @@ import { useFold } from "./conversation-env";
 import "./conversation-request.css";
 import { LiveTime } from "./conversation-step";
 import { useRequestPicture, useRequestsEnv } from "./request-context";
-import { ConvRequest, RequestMark, Standing, standingOf } from "./request-model";
+import { ConvRequest, requestKindOf, RequestMark, Standing, standingOf } from "./request-model";
 import { markTip, requestSentence, RequestWords, senderDetail } from "./request-text";
 
 const RequestDetail = lazy(() => import("./conversation-request-detail").then((m) => ({ default: m.RequestDetail })));
@@ -59,21 +59,35 @@ export function senderName(words: RequestWords, request: ConvRequest): string {
     return request.from.name || request.from.agentname || words.t("conversation.request.someAgent");
 }
 
-function Head({ request, name }: { request: ConvRequest; name: string }) {
-    const t = useT();
+// Whether a click asked for a request of MoltenTerm's own. Nobody knows it of a line no caller described.
+export function clickText({ t }: RequestWords, request: ConvRequest, onClick: string): string {
+    if (requestKindOf(request) === "plain") {
+        return "";
+    }
+    return t(request.click ? onClick : "conversation.request.noClick");
+}
+
+// Who asks, how, and how long ago.
+export function RequestHead({
+    at,
+    name,
+    detail,
+    logo,
+}: {
+    at: number;
+    name: string;
+    detail: string;
+    logo?: ReactNode;
+}) {
     const locale = useLocale();
     const now = useNow(true, AgeEveryMs);
-    const detail =
-        request.from != null
-            ? senderDetail(request)
-            : t(request.click ? "conversation.request.click" : "conversation.request.noClick");
     return (
         <div className="mt-conv-req-head">
-            <SenderLogo request={request} />
+            {logo}
             <b>{name}</b>
             <span className="mt-conv-req-how">{detail}</span>
-            <time className="mt-conv-req-age" data-tip={when(request.at, "full", { locale })}>
-                {ago(request.at, now, "compact", locale)}
+            <time className="mt-conv-req-age" data-tip={when(at, "full", { locale })}>
+                {ago(at, now, "compact", locale)}
             </time>
         </div>
     );
@@ -217,6 +231,17 @@ function StandingLine({ standing, to }: { standing: Standing; to: string }) {
     );
 }
 
+export function UnfoldedRequest({ id, request, message }: { id: string; request: ConvRequest; message: string }) {
+    const t = useT();
+    return (
+        <div className="mt-conv-req-detail" id={id} data-testid="request-detail">
+            <Suspense fallback={<DominoLoader label={t("conversation.request.loading")} />}>
+                <RequestDetail request={request} message={message} />
+            </Suspense>
+        </div>
+    );
+}
+
 // One request. message: the message's own text, which is the raw text of a request wavesrv kept no line of. open: the turn
 // goes on. since: when the agent took the message.
 export const RequestEntry = memo(function RequestEntry({
@@ -244,7 +269,16 @@ export const RequestEntry = memo(function RequestEntry({
             data-testid="conversation-request"
             data-kind={request.kind}
         >
-            <Head request={request} name={name} />
+            <RequestHead
+                at={request.at}
+                name={name}
+                detail={
+                    request.from != null
+                        ? senderDetail(request)
+                        : clickText(words, request, "conversation.request.click")
+                }
+                logo={<SenderLogo request={request} />}
+            />
             <p className={cn("mt-conv-req-says", !shown && "mt-conv-req-cut")} data-testid="request-sentence">
                 {requestSentence(words, request)}
             </p>
@@ -257,13 +291,7 @@ export const RequestEntry = memo(function RequestEntry({
                     {t("conversation.request.show")}
                 </FoldButton>
             </div>
-            {shown ? (
-                <div className="mt-conv-req-detail" id={detailId} data-testid="request-detail">
-                    <Suspense fallback={<DominoLoader label={t("conversation.request.loading")} />}>
-                        <RequestDetail request={request} message={message} />
-                    </Suspense>
-                </div>
-            ) : null}
+            {shown ? <UnfoldedRequest id={detailId} request={request} message={message} /> : null}
             <StandingLine standing={standingOf(request, open, stand, since, ownWords)} to={request.to ?? ""} />
         </section>
     );

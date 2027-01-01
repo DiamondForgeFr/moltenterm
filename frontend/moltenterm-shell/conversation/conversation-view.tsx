@@ -476,6 +476,7 @@ export function ConversationView({
     onShowTerminal,
     onLoadEarlier,
     requestReader,
+    brokk,
     onStart,
     toEndSignal = 0,
     asking = false,
@@ -500,6 +501,8 @@ export function ConversationView({
     onLoadEarlier?: () => void;
     // Reads a whole request of the conversation and its pictures (#3166).
     requestReader?: RequestReader;
+    // The name of the foreman who tells MoltenTerm's own requests (#2149); none while the developer hides him.
+    brokk?: string;
     // The message field exists and takes what a starting point says (conversation-draft.ts): without it, the empty
     // session offers none.
     onStart?: (text: string) => void;
@@ -592,6 +595,7 @@ export function ConversationView({
                         earlier={earlier}
                         agent={agent}
                         asking={asking}
+                        brokk={brokk}
                         reader={requestReader}
                     >
                         {body}

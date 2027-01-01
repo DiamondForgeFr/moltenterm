@@ -7,11 +7,13 @@
 
 import { useEffect, useId, useState } from "react";
 import { imageSource } from "../companion/companion-tips-model";
-import { useT } from "../i18n/i18n";
+import { useLocale, useT } from "../i18n/i18n";
 import { DominoLoader } from "../suite/suite";
+import { when } from "../time-format";
 import { useFold } from "./conversation-env";
 import { FoldButton, senderName, useRequestWords } from "./conversation-request";
-import { useRequestPicture, useRequestsEnv } from "./request-context";
+import { originText } from "./request-brokk";
+import { isBrokks, useRequestPicture, useRequestsEnv } from "./request-context";
 import { ConvRequest, RequestComment, RequestKeptDays, RequestWhole } from "./request-model";
 import { fileNote, leftText, requestAsk, requestHappened } from "./request-text";
 
@@ -80,9 +82,22 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
     );
 }
 
+// Where a request of MoltenTerm's own comes from (#2149): the short form says it, so it stands after the whole is no longer kept.
+function Origin({ request }: { request: ConvRequest }) {
+    const words = useRequestWords();
+    const locale = useLocale();
+    const time = { moment: when(request.at, "moment", { locale }), clock: when(request.at, "clock", { locale }) };
+    return (
+        <Part title={words.t("conversation.request.part.origin")}>
+            <p data-testid="request-origin">{originText(words, request, time)}</p>
+        </Part>
+    );
+}
+
 function Whole({ request, whole }: { request: ConvRequest; whole: RequestWhole }) {
     const words = useRequestWords();
     const { t, tCount } = words;
+    const { brokk } = useRequestsEnv();
     const comments = whole.comments ?? [];
     const left = whole.left ?? [];
     const files = whole.files ?? [];
@@ -112,7 +127,7 @@ function Whole({ request, whole }: { request: ConvRequest; whole: RequestWhole }
                 </Part>
             ) : null}
             {left.length > 0 ? (
-                <Part title={part("left")}>
+                <Part title={part(isBrokks(request, brokk) ? "then" : "left")}>
                     <ul>
                         {left.map((one, index) => (
                             <li key={index}>{leftText(words, one)}</li>
@@ -191,16 +206,22 @@ export function RequestDetail({ request, message }: { request: ConvRequest; mess
 // The detail once the question to wavesrv is answered, or while it is not.
 export function DetailOf({ request, message, read }: { request: ConvRequest; message: string; read: Read }) {
     const t = useT();
+    const { brokk } = useRequestsEnv();
+    const origin = isBrokks(request, brokk) ? <Origin request={request} /> : null;
     if (read.state === "loading") {
         return (
-            <p className="mt-conv-req-note" data-testid="request-loading">
-                <DominoLoader className="mt-dominos-icon" />
-                {t("conversation.request.loading")}
-            </p>
+            <>
+                {origin}
+                <p className="mt-conv-req-note" data-testid="request-loading">
+                    <DominoLoader className="mt-dominos-icon" />
+                    {t("conversation.request.loading")}
+                </p>
+            </>
         );
     }
     return (
         <>
+            {origin}
             {read.state === "ready" ? <Whole request={request} whole={read.whole} /> : null}
             {read.state === "gone" ? (
                 <p data-testid="request-gone">{t("conversation.request.gone", { days: RequestKeptDays })}</p>

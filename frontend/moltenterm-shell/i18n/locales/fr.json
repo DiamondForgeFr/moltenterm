@@ -2254,9 +2254,11 @@
                 "pageBranch": "La page que vous regardiez, sur la branche {branch}"
             },
             "part": {
+                "origin": "D'où vient cette demande",
                 "context": "Le contexte",
                 "happened": "Ce qui s'est passé",
                 "left": "Ce qui reste",
+                "then": "Au moment de la demande",
                 "asked": "Ce qui est demandé",
                 "files": {
                     "one": "Fichier joint",
@@ -2380,6 +2382,106 @@
                 "designgiveup": "Annuler les changements de ce mod seulement, et le dire.",
                 "translate": "Traduire le texte seulement : le code, les chemins et le sens restent tels quels.",
                 "brainstorm": "Lire le plan du projet et commencer par son premier pas."
+            },
+            "brokk": {
+                "from": "Message de {name}",
+                "click": "sur votre clic",
+                "details": "Détails",
+                "agent": "l'agent",
+                "agentStart": "L'agent",
+                "forTicket": ", pour le {ticket}",
+                "stand": {
+                    "justSent": "{name} vient de la recevoir.",
+                    "sent": "{name} l'a reçue.",
+                    "done": "C'est fait.",
+                    "says": "{name}\u00a0: «\u00a0{text}\u00a0»",
+                    "waiting": "{name} a besoin de vous.",
+                    "quote": "«\u00a0{text}\u00a0»",
+                    "stopped": "{name} n'a pas fini, le travail s'est arrêté.",
+                    "left": "Elle est partie.",
+                    "kept": "Elle n'est pas partie."
+                },
+                "origin": {
+                    "at": "à {time}",
+                    "on": "le {time}",
+                    "click": "MoltenTerm l'a écrite quand vous avez cliqué, {when}.",
+                    "noClick": "MoltenTerm l'a écrite sans clic de votre part, {when}.",
+                    "plain": "MoltenTerm l'a envoyée {when}."
+                },
+                "writer": {
+                    "none": "Aucun agent, aucune page et aucune IA ne l'a écrite.",
+                    "comments": "Les commentaires sont les vôtres. Aucun agent, aucune page et aucune IA n'a écrit le reste.",
+                    "review": "Les commentaires sont ceux de la revue. Aucun agent, aucune page et aucune IA n'a écrit le reste.",
+                    "yours": "Les mots entre guillemets sont les vôtres. Aucun agent, aucune page et aucune IA n'a écrit le reste.",
+                    "ticket": "Le travail qu'elle décrit est celui mis dans la file des agents.",
+                    "brainstorm": "Le plan vient du brainstorm que vous avez relu."
+                },
+                "kind": {
+                    "plain": "J'ai transmis une demande à {name}.",
+                    "pagecomments": {
+                        "one": "J'ai transmis à {name} votre commentaire sur «\u00a0{page}\u00a0».",
+                        "other": "J'ai transmis à {name} vos {count} commentaires sur «\u00a0{page}\u00a0»."
+                    },
+                    "pagecommentsUnnamed": {
+                        "one": "J'ai transmis à {name} votre commentaire sur une page.",
+                        "other": "J'ai transmis à {name} vos {count} commentaires sur une page."
+                    },
+                    "pagecommentslead": {
+                        "one": "J'ai demandé à {name} de confier votre commentaire sur «\u00a0{page}\u00a0» au bon agent.",
+                        "other": "J'ai demandé à {name} de confier vos {count} commentaires sur «\u00a0{page}\u00a0» aux bons agents."
+                    },
+                    "pagecommentsleadUnnamed": {
+                        "one": "J'ai demandé à {name} de confier votre commentaire sur une page au bon agent.",
+                        "other": "J'ai demandé à {name} de confier vos {count} commentaires sur une page aux bons agents."
+                    },
+                    "prresume": "J'ai demandé à {name} de reprendre la {pr} et de la finir{forTicket}.",
+                    "reviewround": "J'ai demandé à {name} d'appliquer la passe {round} de la revue de la {pr}{forTicket}.",
+                    "rebase": "J'ai demandé à {name} de remettre à jour la {pr}{forTicket}.",
+                    "rebaseMerged": "J'ai demandé à {name} de remettre à jour la {pr}{forTicket}\u00a0: la {merged} est fusionnée.",
+                    "rebasesecurity": "J'ai demandé à {name} de remettre à jour la {pr}{forTicket}\u00a0: le correctif de sécurité {fix} est fusionné.",
+                    "rebasebatch": "J'ai demandé à {name} de remettre la {pr} à jour avec {base}, pour qu'elle puisse être fusionnée.",
+                    "checks": "J'ai demandé à {name} de réparer les vérifications qui échouent sur la {pr}{forTicket}.",
+                    "unblock": "J'ai demandé à {name} de lever ce qui bloque la {pr}{forTicket}.",
+                    "subagent": "J'ai demandé à {name} de continuer le travail du sous-agent qui s'est arrêté sur {branch}.",
+                    "subagentUnnamed": "J'ai demandé à {name} de continuer le travail d'un sous-agent qui s'est arrêté.",
+                    "worktree": "J'ai demandé à {name} de ranger le dossier de travail de la {pr}.",
+                    "securityfix": {
+                        "one": "J'ai demandé à {name} de corriger {count} faille de sécurité.",
+                        "other": "J'ai demandé à {name} de corriger {count} failles de sécurité."
+                    },
+                    "securitymore": {
+                        "one": "J'ai transmis à {name} {count} faille de plus, pour le correctif de sécurité en cours.",
+                        "other": "J'ai transmis à {name} {count} failles de plus, pour le correctif de sécurité en cours."
+                    },
+                    "carry": "J'ai demandé à {name} de résoudre les conflits de la {pr}, reportée vers {target}{forTicket}.",
+                    "release": "J'ai demandé à {name} de résoudre ce qui arrête la release {version}.",
+                    "ticket": "J'ai demandé à {name} de réaliser le {ticket}.",
+                    "job": "J'ai demandé à {name} de décrire le job {job}.",
+                    "trustgiven": "J'ai dit à {name} que vous avez donné votre accord aux commandes de {project}.",
+                    "pipeline": "J'ai demandé à {name} de vous aider à mettre en place le pipeline de {project}.",
+                    "tab": "J'ai montré à {name} la page que vous partagez\u00a0: «\u00a0{page}\u00a0».",
+                    "tabUnnamed": "J'ai montré à {name} la page que vous partagez.",
+                    "designchoice": "J'ai dit à {name} que vous avez fait un choix pour le mod {mod}.",
+                    "designskip": "J'ai dit à {name} que vous avez passé une étape du mod {mod}.",
+                    "designagree": "J'ai dit à {name} que vous avez accepté le plan du mod {mod}.",
+                    "designvalidate": "J'ai dit à {name} que vous avez validé le mod {mod}.",
+                    "designgiveup": "J'ai dit à {name} que vous avez abandonné le mod {mod}.",
+                    "log": "J'ai demandé à {name} d'examiner un problème vu dans le journal de MoltenTerm.",
+                    "briefing": "J'ai demandé à {name} d'écrire un nouveau briefing de la {pr}{forTicket}.",
+                    "review": "J'ai demandé à {name} de relire la {pr} avec vous.",
+                    "question": "J'ai transmis à {name} votre question sur la {pr}.",
+                    "questionText": "J'ai transmis à {name} votre question sur la {pr}\u00a0: «\u00a0{text}\u00a0»",
+                    "discuss": "J'ai demandé à {name} de discuter avec vous d'un commentaire sur la {pr}.",
+                    "discussText": "J'ai demandé à {name} de discuter avec vous d'un commentaire sur la {pr}\u00a0: «\u00a0{text}\u00a0»",
+                    "translate": {
+                        "one": "J'ai demandé à {name} de traduire un commentaire de la revue de la {pr} avant sa publication.",
+                        "other": "J'ai demandé à {name} de traduire {count} commentaires de la revue de la {pr} avant leur publication."
+                    },
+                    "brainstorm": "J'ai transmis à {name} le premier pas du projet que vous avez préparé.",
+                    "sentallowed": "J'ai dit à {name} que vous avez autorisé sa demande à {to}.",
+                    "sentrefused": "J'ai dit à {name} que vous avez refusé sa demande à {to}.",
+                    "sentfailed": "J'ai dit à {name} que sa demande à {to} n'a pas pu partir."
+                }
             }
         },
         "edit": {

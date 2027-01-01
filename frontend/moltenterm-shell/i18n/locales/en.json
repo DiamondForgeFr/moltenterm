@@ -2254,9 +2254,11 @@
                 "pageBranch": "The page you were looking at, on the branch {branch}"
             },
             "part": {
+                "origin": "Where this request comes from",
                 "context": "The context",
                 "happened": "What happened",
                 "left": "What is left",
+                "then": "When it was asked",
                 "asked": "What is asked",
                 "files": {
                     "one": "File attached",
@@ -2380,6 +2382,106 @@
                 "designgiveup": "Undo the changes of this mod only, and say so.",
                 "translate": "Translate the text only: the code, the paths and the meaning stay as they are.",
                 "brainstorm": "Read the plan of the project and start with its first step."
+            },
+            "brokk": {
+                "from": "Message from {name}",
+                "click": "on your click",
+                "details": "Details",
+                "agent": "the agent",
+                "agentStart": "The agent",
+                "forTicket": ", for {ticket}",
+                "stand": {
+                    "justSent": "{name} just received it.",
+                    "sent": "{name} received it.",
+                    "done": "Done.",
+                    "says": "{name}: “{text}”",
+                    "waiting": "{name} needs you.",
+                    "quote": "“{text}”",
+                    "stopped": "{name} did not finish, the work stopped.",
+                    "left": "It is sent.",
+                    "kept": "It is not sent."
+                },
+                "origin": {
+                    "at": "at {time}",
+                    "on": "on {time}",
+                    "click": "MoltenTerm wrote it when you clicked, {when}.",
+                    "noClick": "MoltenTerm wrote it without a click from you, {when}.",
+                    "plain": "MoltenTerm sent it {when}."
+                },
+                "writer": {
+                    "none": "No agent, no page and no AI wrote it.",
+                    "comments": "The comments are yours. No agent, no page and no AI wrote the rest.",
+                    "review": "The comments are those of the review. No agent, no page and no AI wrote the rest.",
+                    "yours": "The words in quotes are yours. No agent, no page and no AI wrote the rest.",
+                    "ticket": "The work it describes is the one put in the agent queue.",
+                    "brainstorm": "The plan comes from the brainstorm you reviewed."
+                },
+                "kind": {
+                    "plain": "I sent a request to {name}.",
+                    "pagecomments": {
+                        "one": "I gave {name} your comment on “{page}”.",
+                        "other": "I gave {name} your {count} comments on “{page}”."
+                    },
+                    "pagecommentsUnnamed": {
+                        "one": "I gave {name} your comment on a page.",
+                        "other": "I gave {name} your {count} comments on a page."
+                    },
+                    "pagecommentslead": {
+                        "one": "I asked {name} to hand your comment on “{page}” to the right agent.",
+                        "other": "I asked {name} to hand your {count} comments on “{page}” to the right agents."
+                    },
+                    "pagecommentsleadUnnamed": {
+                        "one": "I asked {name} to hand your comment on a page to the right agent.",
+                        "other": "I asked {name} to hand your {count} comments on a page to the right agents."
+                    },
+                    "prresume": "I asked {name} to pick up {pr} and finish it{forTicket}.",
+                    "reviewround": "I asked {name} to apply round {round} of the review of {pr}{forTicket}.",
+                    "rebase": "I asked {name} to bring {pr} up to date{forTicket}.",
+                    "rebaseMerged": "I asked {name} to bring {pr} up to date{forTicket}: {merged} is merged.",
+                    "rebasesecurity": "I asked {name} to bring {pr} up to date{forTicket}: the security fix {fix} is merged.",
+                    "rebasebatch": "I asked {name} to bring {pr} up to date with {base}, so that it can be merged.",
+                    "checks": "I asked {name} to repair the failed checks of {pr}{forTicket}.",
+                    "unblock": "I asked {name} to lift what blocks {pr}{forTicket}.",
+                    "subagent": "I asked {name} to continue the work of the sub-agent that stopped on {branch}.",
+                    "subagentUnnamed": "I asked {name} to continue the work of a sub-agent that stopped.",
+                    "worktree": "I asked {name} to clean up the work folder of {pr}.",
+                    "securityfix": {
+                        "one": "I asked {name} to fix {count} security flaw.",
+                        "other": "I asked {name} to fix {count} security flaws."
+                    },
+                    "securitymore": {
+                        "one": "I gave {name} {count} more flaw, for the security fix in progress.",
+                        "other": "I gave {name} {count} more flaws, for the security fix in progress."
+                    },
+                    "carry": "I asked {name} to resolve the conflicts of {pr}, carried to {target}{forTicket}.",
+                    "release": "I asked {name} to resolve what stops the release {version}.",
+                    "ticket": "I asked {name} to build {ticket}.",
+                    "job": "I asked {name} to describe the job {job}.",
+                    "trustgiven": "I told {name} that you agreed to the commands of {project}.",
+                    "pipeline": "I asked {name} to help you set up the pipeline of {project}.",
+                    "tab": "I showed {name} the page you share: “{page}”.",
+                    "tabUnnamed": "I showed {name} the page you share.",
+                    "designchoice": "I told {name} that you made a choice for the mod {mod}.",
+                    "designskip": "I told {name} that you skipped a step of the mod {mod}.",
+                    "designagree": "I told {name} that you agreed to the plan of the mod {mod}.",
+                    "designvalidate": "I told {name} that you validated the mod {mod}.",
+                    "designgiveup": "I told {name} that you gave up the mod {mod}.",
+                    "log": "I asked {name} to look into a problem seen in MoltenTerm's own log.",
+                    "briefing": "I asked {name} to write a new briefing of {pr}{forTicket}.",
+                    "review": "I asked {name} to review {pr} with you.",
+                    "question": "I gave {name} your question on {pr}.",
+                    "questionText": "I gave {name} your question on {pr}: “{text}”",
+                    "discuss": "I asked {name} to discuss a comment on {pr} with you.",
+                    "discussText": "I asked {name} to discuss a comment on {pr} with you: “{text}”",
+                    "translate": {
+                        "one": "I asked {name} to translate a comment of the review of {pr} before it is published.",
+                        "other": "I asked {name} to translate {count} comments of the review of {pr} before they are published."
+                    },
+                    "brainstorm": "I gave {name} the first step of the project you thought through.",
+                    "sentallowed": "I told {name} that you allowed its request to {to}.",
+                    "sentrefused": "I told {name} that you refused its request to {to}.",
+                    "sentfailed": "I told {name} that its request to {to} could not be sent."
+                }
             }
         },
         "edit": {

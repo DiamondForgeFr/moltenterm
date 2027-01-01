@@ -50,20 +50,21 @@ const Needs: Partial<Record<RequestKind, string[]>> = {
     sentfailed: ["to"],
 };
 
-function kindOf(request: ConvRequest): RequestKind {
+// The kind whose sentence a request gets.
+export function sentenceKindOf(request: ConvRequest): RequestKind {
     const kind = requestKindOf(request);
     const lacks = (Needs[kind] ?? []).some((name) => !request.params?.[name]);
     return lacks ? "plain" : kind;
 }
 
-function countOf(request: ConvRequest): number {
+export function countOf(request: ConvRequest): number {
     const count = Number(request.params?.count);
     return Number.isFinite(count) && count > 0 ? count : 1;
 }
 
 // The request in one sentence.
 export function requestSentence({ t, tCount }: RequestWords, request: ConvRequest): string {
-    const kind = kindOf(request);
+    const kind = sentenceKindOf(request);
     const params = request.params ?? {};
     const say = (name: string) => t(`${Base}.kind.${name}`, params);
     const sayCount = (name: string) => tCount(`${Base}.kind.${name}`, countOf(request), params);
@@ -121,7 +122,7 @@ const Asks: ReadonlySet<RequestKind> = new Set<RequestKind>([
 
 // What MoltenTerm asks in its own words, "" when only the brief says it.
 export function requestAsk({ t }: RequestWords, request: ConvRequest): string {
-    const kind = kindOf(request);
+    const kind = sentenceKindOf(request);
     if (!Asks.has(kind)) {
         return "";
     }
@@ -137,7 +138,7 @@ export function requestAsk({ t }: RequestWords, request: ConvRequest): string {
 
 // What made MoltenTerm ask, for a request that follows something else, "" otherwise.
 export function requestHappened({ t }: RequestWords, request: ConvRequest): string {
-    const kind = kindOf(request);
+    const kind = sentenceKindOf(request);
     const params = request.params ?? {};
     if (kind === "rebasesecurity" || (kind === "rebase" && params.merged)) {
         return t(`${Base}.happened.${kind}`, params);
