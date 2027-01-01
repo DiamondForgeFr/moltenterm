@@ -179,7 +179,7 @@ var MoltenProgramPath = func() string {
 // InstallMoltenCommand makes `molten` and `molten-open` available wherever wsh is: a relative symlink to wsh, so that
 // they follow every wsh update, or a copy on Windows, where symlinks need extra rights. Where the small molten program
 // exists, molten is a copy of it instead: it runs the agents' hook commands without starting wsh and hands wsh, next to
-// it, every other command (FR-PERF-012). molten-editor, the editor of the Claude Code runs, is a link to molten. The agent
+// it, every other command (FR-PERF-012). molten-editor, the editor of the Claude Code runs, is the same file. The agent
 // launchers and the inhibitor shims go in their own folder (agents/claude -> ../wsh), which only local shells put on PATH;
 // the opener shims go there too, and in the openers folder for the panels that only get that one.
 func InstallMoltenCommand(binDir string, wshPath string) error {
@@ -222,15 +222,21 @@ func InstallMoltenCommand(binDir string, wshPath string) error {
 	return nil
 }
 
-// installMoltenEditor installs the editor of the Claude Code runs (pkg/molten/agenteditor, #3197): a link to molten, so it
-// follows every update, and a path to it with no blank, in MoltenTerm's own part of the configuration folder when the data
-// folder's has one. Windows has none: its processes cannot be read, so no prompt is read there.
+// installMoltenEditor installs the editor of the Claude Code runs (pkg/molten/agenteditor, #3197): a second name of the file
+// molten is, and a path to it with no blank, in MoltenTerm's own part of the configuration folder when the data folder's has
+// one. Windows has none: its processes cannot be read, so no prompt is read there.
+//
+// It is no symbolic link: an older MoltenTerm, started later on the same data, puts its own molten there, which does not know
+// this name, and the agents that still run have it as their VISUAL. Their key would then open no editor at all.
 func installMoltenEditor(binDir string, wshPath string) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
-	if err := installWshAlias(binDir, wshPath, agenteditor.ProgramName, MoltenCommandName); err != nil {
-		return err
+	if err := linkMoltenEditor(filepath.Join(binDir, agenteditor.ProgramName), filepath.Join(binDir, MoltenCommandName)); err != nil {
+		log.Printf("molten: %s is a symbolic link: %v\n", agenteditor.ProgramName, err)
+		if err := installWshAlias(binDir, wshPath, agenteditor.ProgramName, MoltenCommandName); err != nil {
+			return err
+		}
 	}
 	linkDir := ""
 	if configDir := wavebase.GetWaveConfigDir(); configDir != "" {
@@ -241,6 +247,24 @@ func installMoltenEditor(binDir string, wshPath string) error {
 		log.Printf("molten: linking %s: %v\n", agenteditor.ProgramName, err)
 	}
 	return nil
+}
+
+// linkMoltenEditor is replaced by a rename: an agent may start its editor at any moment.
+func linkMoltenEditor(editorPath string, moltenPath string) error {
+	program, err := filepath.EvalSymlinks(moltenPath)
+	if err != nil {
+		return err
+	}
+	tmp := editorPath + ".new"
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Link(program, tmp); err != nil {
+		return err
+	}
+	// Renaming one name of a file to another one it already has does nothing, and would leave tmp there.
+	defer os.Remove(tmp)
+	return os.Rename(tmp, editorPath)
 }
 
 func installWshAlias(binDir string, wshPath string, name string, target string) error {

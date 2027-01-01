@@ -189,6 +189,25 @@ func TestPlanMoltenAgentLaunchGivesThePromptEditor(t *testing.T) {
 	}
 }
 
+// #3197: an agent started from another one's shell inherits its environment. The launcher steps aside there, and its run gets
+// the developer's editor, not the other run's helper.
+func TestALaunchThatStepsAsideGivesTheDevelopersEditor(t *testing.T) {
+	env, data := launchEnv(t)
+	getenv := func(name string) string { return env[name] }
+	inherited := agenteditor.LaunchEnv([]string{"VISUAL=code", "EDITOR=vim"}, filepath.Join(data, "bin", agenteditor.ProgramName), 4242)
+	got := moltenLaunchStepAsideEnv(inherited, "claude", getenv)
+	for _, want := range []string{"VISUAL=code", "EDITOR=vim"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("the run has no %s: %q", want, got)
+		}
+	}
+	for _, kv := range got {
+		if strings.Contains(kv, agenteditor.ProgramName) || strings.HasPrefix(kv, "MOLTENTERM_EDITOR_") {
+			t.Errorf("the run keeps %s", kv)
+		}
+	}
+}
+
 // #3203: the report says how long the run's own settings let the permission hook wait, from the program really started.
 func TestPlanMoltenAgentLaunchReportsTheApprovalBudget(t *testing.T) {
 	env, _ := launchEnv(t)

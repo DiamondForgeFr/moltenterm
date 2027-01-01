@@ -20,18 +20,53 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/creack/pty"
 )
 
-// The helper is this test binary, started under its name as an agent starts it.
+// callerVarName: this test binary is a program that starts its editor on the last of its arguments, as it says.
+const (
+	callerVarName   = "FAKE_CALLER"
+	callerDirect    = "direct"
+	callerWithShell = "shell"
+)
+
+// The helper is this test binary, started under its name as an agent starts it. So are the programs that start it.
 func TestMain(m *testing.M) {
 	if IsHelper(os.Args[0]) {
 		os.Exit(Run(os.Args[1:]))
 	}
+	if how := os.Getenv(callerVarName); how != "" {
+		os.Exit(startsItsEditor(how, os.Args[len(os.Args)-1]))
+	}
 	os.Exit(m.Run())
+}
+
+func startsItsEditor(how string, file string) int {
+	cmd := exec.Command(os.Getenv("VISUAL"), file)
+	if how == callerWithShell {
+		// More than one command, so that the shell stays.
+		cmd = exec.Command("/bin/sh", "-c", `"$VISUAL" "$1"; exit $?`, "sh", file)
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, callerVarName+"=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	err := cmd.Run()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 120
+	}
+	return 0
 }
 
 const draft = "first line\n\nthird [Image #2] line, \"quoted\" <tag> & $HOME\n" + "a pasted line\n"
@@ -43,6 +78,8 @@ type bench struct {
 	file   string
 	// seen: what an editor of the bench wrote, one argument per line after its name.
 	seen string
+	// pid gets the process run started.
+	pid chan int
 }
 
 func makeBench(t *testing.T) *bench {
@@ -52,7 +89,7 @@ func makeBench(t *testing.T) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bench{t: t, dir: dir, helper: filepath.Join(dir, ProgramName), file: filepath.Join(dir, "prompt.md"), seen: filepath.Join(dir, "seen")}
+	b := &bench{t: t, dir: dir, helper: filepath.Join(dir, ProgramName), file: filepath.Join(dir, "prompt.md"), seen: filepath.Join(dir, "seen"), pid: make(chan int, 100)}
 	if err := os.Symlink(exe, b.helper); err != nil {
 		t.Fatal(err)
 	}
@@ -90,13 +127,19 @@ func (b *bench) env(parent bool, vars ...string) []string {
 // run starts the helper on a terminal of its own, as an agent does, and returns its exit code and what it wrote there.
 func (b *bench) run(env []string, args ...string) (int, string) {
 	b.t.Helper()
-	cmd := exec.Command(b.helper, args...)
+	return b.start(b.helper, env, args...)
+}
+
+func (b *bench) start(program string, env []string, args ...string) (int, string) {
+	b.t.Helper()
+	cmd := exec.Command(program, args...)
 	cmd.Env = env
 	tty, err := pty.Start(cmd)
 	if err != nil {
 		b.t.Fatal(err)
 	}
 	defer tty.Close()
+	b.pid <- cmd.Process.Pid
 	out, _ := io.ReadAll(tty)
 	return exitCode(b.t, cmd.Wait()), string(out)
 }
@@ -180,19 +223,82 @@ func TestTheAgentsFormOfAnEditor(t *testing.T) {
 		looped bool
 		has    []string
 		want   string
+		// asked: who calls makes a difference.
+		asked bool
 	}{
-		{[]string{"VISUAL=code"}, true, false, nil, "code -w"},
-		{[]string{"VISUAL=code"}, false, false, nil, "code"},
-		{[]string{"EDITOR=subl"}, true, false, nil, "subl --wait"},
-		{[]string{"VISUAL=code --new-window"}, true, false, nil, "code --new-window"},
-		{nil, true, false, []string{"code", "vi"}, "code -w"},
-		{nil, true, false, []string{"vi", "nano"}, "vi"},
-		{nil, false, false, []string{"code", "nano"}, "nano"},
-		{[]string{"EDITOR=mine"}, false, true, []string{"vi"}, "vi"},
-		{nil, false, false, nil, ""},
+		{[]string{"VISUAL=code"}, true, false, nil, "code -w", true},
+		{[]string{"VISUAL=code"}, false, false, nil, "code", true},
+		{[]string{"EDITOR=subl"}, true, false, nil, "subl --wait", true},
+		{[]string{"VISUAL=code --new-window"}, true, false, nil, "code --new-window", false},
+		{[]string{"VISUAL=vim"}, true, false, nil, "vim", false},
+		{nil, true, false, []string{"code", "vi"}, "code -w", true},
+		{nil, true, false, []string{"vi", "nano"}, "vi", true},
+		{nil, false, false, []string{"code", "nano"}, "nano", true},
+		{[]string{"EDITOR=mine"}, false, true, []string{"vi"}, "vi", true},
+		{nil, false, false, nil, "", true},
 	} {
-		if got := editorCommand(tc.env, tc.agent, tc.looped, has(tc.has...)); got != tc.want {
-			t.Errorf("%q agent=%v looped=%v has %q: %q, want %q", tc.env, tc.agent, tc.looped, tc.has, got, tc.want)
+		asked := false
+		agent := func() bool {
+			asked = true
+			return tc.agent
+		}
+		if got := editorCommand(tc.env, agent, tc.looped, has(tc.has...)); got != tc.want || asked != tc.asked {
+			t.Errorf("%q agent=%v looped=%v has %q: %q (asked %v), want %q", tc.env, tc.agent, tc.looped, tc.has, got, asked, tc.want)
+		}
+	}
+}
+
+// The developer's `code` waits for the file to close whatever became of the process the launcher started: an agent that
+// started itself again, one behind a script, one started from another agent's shell. A program of its shell gets it as it is.
+// wavesrv is closed in half of them: it has no part in this.
+func TestTheEditorWaitsForEveryClaude(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := startWavesrv(t, func(string, json.RawMessage) any { return CallAnswer{Do: DoEditor} })
+	for _, tc := range []struct {
+		name string
+		// program is where the caller is; how it starts its editor; script: what starts it; args come before the file.
+		program string
+		how     string
+		script  string
+		args    []string
+		waits   bool
+	}{
+		{name: "another process than the launcher's", program: "claude", how: callerDirect, waits: true},
+		{name: "through a shell", program: "claude", how: callerWithShell, waits: true},
+		{name: "a version's own file", program: "share/claude/versions/2.1.358", how: callerDirect, waits: true},
+		{name: "behind a script", program: "real/claude", how: callerDirect, script: "claude", waits: true},
+		{name: "npm's, in node", program: "node", how: callerDirect, args: []string{"/lib/node_modules/@anthropic-ai/claude-code/cli.js"}, waits: true},
+		{name: "another program", program: "crontab", how: callerDirect},
+		{name: "another program through a shell", program: "crontab", how: callerWithShell},
+		{name: "another program in node", program: "node", how: callerDirect, args: []string{"/lib/tool.js"}},
+	} {
+		for _, token := range []string{s.tokenVar(), "WAVETERM_JWT="} {
+			b := makeBench(t)
+			b.editor("bin/code", 4)
+			program := filepath.Join(b.dir, tc.program)
+			if err := os.MkdirAll(filepath.Dir(program), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(exe, program); err != nil {
+				t.Skipf("no hard link here: %v", err)
+			}
+			started := program
+			if tc.script != "" {
+				started = filepath.Join(b.dir, tc.script)
+				b.writeFile(started, fmt.Sprintf("#!/bin/sh\n%q \"$@\"\nexit $?\n", program), 0755)
+			}
+			env := append(b.env(false, "VISUAL=code"), callerVarName+"="+tc.how, token)
+			code, out := b.start(started, env, append(slices.Clone(tc.args), b.file)...)
+			want := []string{"code", b.file, "visual=code"}
+			if tc.waits {
+				want = []string{"code", "-w", b.file, "visual=code"}
+			}
+			if got := b.started(); code != 4 || !slices.Equal(got, want) {
+				t.Errorf("%s: exit %d, started %q (%s), want %q", tc.name, code, got, out, want)
+			}
 		}
 	}
 }
@@ -349,7 +455,7 @@ func TestAClaimedCallGivesAndWritesTheText(t *testing.T) {
 			if code != 0 || b.started() != nil {
 				t.Fatalf("exit %d, started %q, wrote %q", code, b.started(), out)
 			}
-			if call.Pid <= 0 || call.Size != int64(len(draft)) || call.FileAt != before.ModTime().UnixMilli() {
+			if call.Size != int64(len(draft)) || call.FileAt != before.ModTime().UnixMilli() {
 				t.Errorf("call %+v", call)
 			}
 			if text.Id != "r1" || text.Text != draft || text.Unread {
@@ -404,7 +510,7 @@ func TestNoEditorOpensBehindMoltenTermsKey(t *testing.T) {
 
 // AC-4, AC-8: wavesrv asks nothing, answers with an error (an older one), or is closed.
 func TestTheDevelopersEditorRunsWithoutARequest(t *testing.T) {
-	quiet := startWavesrv(t, func(string, json.RawMessage) any { return CallAnswer{Do: DoEditor, Agent: true} })
+	quiet := startWavesrv(t, func(string, json.RawMessage) any { return CallAnswer{Do: DoEditor} })
 	gone := startWavesrv(t, func(string, json.RawMessage) any { return nil })
 	closed := startWavesrv(t, func(string, json.RawMessage) any { return CallAnswer{Do: DoLeave} })
 	if err := os.Remove(closed.sock); err != nil {
@@ -413,23 +519,19 @@ func TestTheDevelopersEditorRunsWithoutARequest(t *testing.T) {
 	for name, s := range map[string]*wavesrv{"no request": quiet, "the link ends": gone, "closed": closed} {
 		b := makeBench(t)
 		b.editor("bin/code", 4)
-		code, out := b.run(b.env(false, "EDITOR=code", s.tokenVar()), b.file)
-		want := []string{"code", b.file, "visual=unset"}
-		if s == quiet {
-			// wavesrv says that the agent itself called.
-			want = []string{"code", "-w", b.file, "visual=unset"}
-		}
+		code, out := b.run(b.env(true, "EDITOR=code", s.tokenVar()), b.file)
+		want := []string{"code", "-w", b.file, "visual=unset"}
 		if got := b.started(); code != 4 || !slices.Equal(got, want) {
 			t.Errorf("%s: exit %d, started %q (%s), want %q", name, code, got, out, want)
 		}
 	}
 }
 
-// A wavesrv that takes the connection and never answers holds the developer's editor for callWait, no longer.
+// A wavesrv that takes the connection and never answers holds the developer's editor for CallWait, no longer.
 func TestASilentWavesrvIsNotWaitedForForever(t *testing.T) {
-	saved := callWait
-	callWait = 50 * time.Millisecond
-	t.Cleanup(func() { callWait = saved })
+	saved := CallWait
+	CallWait = 50 * time.Millisecond
+	t.Cleanup(func() { CallWait = saved })
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	s := startWavesrv(t, func(string, json.RawMessage) any {
@@ -465,6 +567,36 @@ func TestAFileThatIsNoTextIsLeft(t *testing.T) {
 		if calls := s.got(); len(calls) != 2 || code != 0 || !text.Unread || text.Text != "" || b.text() != content || b.started() != nil {
 			t.Errorf("%s: exit %d, calls %q, unread %v, started %q", name, code, calls, text.Unread, b.started())
 		}
+	}
+}
+
+// Ctrl+C, Ctrl+\ and Ctrl+Z typed while the helper answers do not end it: the agent would keep its old prompt, and wavesrv
+// was told that it holds the new one.
+func TestAKeyTypedDoesNotEndTheHelper(t *testing.T) {
+	b := makeBench(t)
+	signal := func() {
+		pid := <-b.pid
+		b.pid <- pid
+		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTSTP} {
+			if err := syscall.Kill(pid, sig); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	s := startWavesrv(t, func(command string, _ json.RawMessage) any {
+		switch command {
+		case CallCommand:
+			return CallAnswer{Do: DoText, Id: "r1"}
+		case TextCommand:
+			signal()
+			return TextAnswer{Do: DoWrite, Text: "new"}
+		}
+		signal()
+		return map[string]string{}
+	})
+	code, out := b.run(b.env(true, "VISUAL="+b.editor("mine", 7), s.tokenVar()), b.file)
+	if code != 0 || b.text() != "new" || b.started() != nil || len(s.got()) != 3 {
+		t.Errorf("exit %d (%s), file %q, started %q, calls %q", code, out, b.text(), b.started(), s.got())
 	}
 }
 

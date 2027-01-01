@@ -70,6 +70,8 @@ type linkMeta struct {
 	inProcess bool
 	// MOLTENTERM-PATCH (#1831): the remote connection the link's token named (moltenterm_remotelink.go).
 	connName string
+	// MOLTENTERM-PATCH (#3197): the process at the other end of this computer's own socket (moltenterm_peerpid.go).
+	peerPid int32
 }
 
 func (lm *linkMeta) Name() string {

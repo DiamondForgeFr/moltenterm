@@ -100,8 +100,7 @@ func runMoltenAgentLaunch(agent string, args []string, getenv func(string) strin
 		return moltenAgentLaunchMissingCode
 	}
 	if reason := agentlaunch.StepAsideReason(getenv, args, adapter); reason != "" {
-		// The identity is not part of the integration: a run that gets nothing added still learns which agent it is.
-		return execAgentBinary(real, args, moltenLaunchIdentityEnv(os.Environ(), adapter.Id(), getenv))
+		return execAgentBinary(real, args, moltenLaunchStepAsideEnv(os.Environ(), adapter.Id(), getenv))
 	}
 	start := time.Now()
 	connected := moltenLaunchConnect(getenv(wshutil.WaveJwtTokenVarName))
@@ -116,6 +115,13 @@ func runMoltenAgentLaunch(agent string, args []string, getenv func(string) strin
 		env = moltenSetEnv(env, "PWD", startDir)
 	}
 	return execAgentBinary(real, finalArgs, env)
+}
+
+// moltenLaunchStepAsideEnv is the environment of a run that gets nothing added. The identity is not part of the integration:
+// it still learns which agent it is. Started from another agent's shell, it has that one's editor helper: it gets the
+// developer's own editor back.
+func moltenLaunchStepAsideEnv(env []string, agentId string, getenv func(string) string) []string {
+	return moltenLaunchIdentityEnv(agenteditor.DeveloperEnv(env), agentId, getenv)
 }
 
 // findMoltenLaunchBinary finds the agent on PATH, else in another Node version's global folder (#1922), and says on

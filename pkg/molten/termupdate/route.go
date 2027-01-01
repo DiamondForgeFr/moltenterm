@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"sync"
@@ -215,8 +216,10 @@ func makeService() *service {
 		ClearEffort:       attention.ClearAgentEffort,
 		LeftRunning:       leftRunning,
 		SettingsSetEditor: settingsSetEditor,
-		HumanControlAt:    s.inputs.humanControlAt,
+		PromptKeys:        s.inputs.promptKeys,
 		PromptBecame:      s.inputs.promptBecame,
+		IsPromptHelper:    isPromptHelper,
+		KeepPromptEditor:  keepPromptEditor,
 	})
 	return s
 }
@@ -226,6 +229,32 @@ func makeService() *service {
 func readProcessArgs(pid int32) (string, []string) {
 	args, _ := proctree.ReadArgs(pid)
 	return proctree.Exe(pid), args.Argv
+}
+
+func isPromptHelper(pid int32) bool {
+	exe, argv := readProcessArgs(pid)
+	return agenteditor.RunsHelper(filepath.Join(wavebase.GetWaveDataDir(), shellutil.WaveHomeBinDir), exe, argv)
+}
+
+func keepPromptEditor(blockId string, pid int32, startMs int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	_, job, err := loadJob(ctx, blockId)
+	if err == nil && job != nil {
+		meta := waveobj.MetaMapType{PromptEditorMetaKey: int64(pid), PromptEditorAtMetaKey: startMs}
+		err = wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Job, job.OID), meta, false)
+	}
+	if err != nil {
+		log.Printf("molten: recording the editor open in block %s: %v\n", blockId, err)
+	}
+}
+
+// keptPromptEditor is the process keepPromptEditor recorded.
+func keptPromptEditor(job *waveobj.Job) helperProcess {
+	if job == nil {
+		return helperProcess{}
+	}
+	return helperProcess{pid: int32(metaInt(job.Meta, PromptEditorMetaKey)), startMs: int64(metaInt(job.Meta, PromptEditorAtMetaKey))}
 }
 
 func leftRunning(blockId string) (commands int, services []string) {
@@ -402,8 +431,8 @@ func (s *service) route() localroute.Route {
 	}, Handler: s.handle}
 }
 
-// handlePrompt answers the editor of the terminal's agent. The terminal is the one of the caller's own token, never one it
-// names, and no error repeats what it sent.
+// handlePrompt answers the editor of the terminal's agent. The terminal is the one of the caller's own token and the process
+// the one the system names, never what the caller says, and no error repeats what it sent.
 func (s *service) handlePrompt(command string, caller localroute.Caller, data any) (any, error) {
 	if caller.BlockId == "" {
 		return nil, fmt.Errorf("no terminal")
@@ -415,19 +444,19 @@ func (s *service) handlePrompt(command string, caller localroute.Caller, data an
 		if utilfn.ReUnmarshal(&req, data) != nil {
 			return nil, errBad
 		}
-		return s.updater.promptCall(caller.BlockId, req), nil
+		return s.updater.promptCall(caller.BlockId, caller.Pid, req), nil
 	case agenteditor.TextCommand:
 		var req agenteditor.TextRequest
 		if utilfn.ReUnmarshal(&req, data) != nil {
 			return nil, errBad
 		}
-		return s.updater.prompts.text(caller.BlockId, req), nil
+		return s.updater.prompts.text(caller.BlockId, caller.Pid, req), nil
 	}
 	var req agenteditor.WrittenRequest
 	if utilfn.ReUnmarshal(&req, data) != nil {
 		return nil, errBad
 	}
-	s.updater.prompts.written(caller.BlockId, req)
+	s.updater.prompts.written(caller.BlockId, caller.Pid, req)
 	return nil, nil
 }
 

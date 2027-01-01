@@ -8,6 +8,7 @@ package agenteditor
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
 	"syscall"
 )
@@ -17,6 +18,11 @@ const startFailedCode = 127
 func isProgram(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0
+}
+
+// holdSignals keeps the keys a person types meanwhile (Ctrl+C, Ctrl+\, Ctrl+Z) from ending or stopping the helper.
+func holdSignals() {
+	signal.Ignore(syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTSTP)
 }
 
 // startEditor replaces the helper with the editor: the same process, so the terminal, the signals and the exit code are the

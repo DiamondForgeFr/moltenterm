@@ -34,6 +34,9 @@ const (
 	// Job meta: the generation the shell's refresh hook last reported, and when it rose to it (Unix ms).
 	ShellGenMetaKey   = "molten:shellgen"
 	ShellGenAtMetaKey = "molten:shellgents"
+	// Job meta: the process of the editor last opened on its agent's prompt, and when it started (Unix ms), #3197.
+	PromptEditorMetaKey   = "molten:prompteditor"
+	PromptEditorAtMetaKey = "molten:prompteditorts"
 
 	// Why a terminal is outdated.
 	ReasonNoGeneration       = "nogeneration"

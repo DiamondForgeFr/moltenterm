@@ -54,6 +54,9 @@ type Caller struct {
 	TabId string
 	// BlockId is the block a local terminal's token was issued to ("" when its token named none).
 	BlockId string
+	// Pid is the process that opened a local terminal's connection, as the system tells it (0 when it does not): what the
+	// caller says of itself proves nothing, since every program of a terminal holds its token.
+	Pid int32
 }
 
 // IsUi: a window or Electron main, the user's own surfaces.
@@ -78,7 +81,7 @@ func Resolve(router *wshutil.WshRouter, source string, ingressLinkId baseds.Link
 		}
 	case strings.HasPrefix(source, wshutil.RoutePrefix_Proc):
 		if blockId, ok := router.LeafSourceBlockId(ingressLinkId, source); ok {
-			return Caller{Source: source, IsLocalTerminal: true, BlockId: blockId}
+			return Caller{Source: source, IsLocalTerminal: true, BlockId: blockId, Pid: router.LinkPeerPid(ingressLinkId)}
 		}
 	}
 	return Caller{}

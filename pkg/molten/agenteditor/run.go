@@ -27,17 +27,16 @@ const (
 
 // Replaced in tests.
 var (
-	// callWait bounds how long a call waits for wavesrv before the developer's editor starts. A closed MoltenTerm refuses the
+	// CallWait bounds how long a call waits for wavesrv before the developer's editor starts. A closed MoltenTerm refuses the
 	// connection at once; only one that hangs is waited for, and the terminal shows nothing then either.
-	callWait = 5 * time.Second
-	// textWait bounds the rest of the exchange, once wavesrv said that the call is the work of its key.
-	textWait = 10 * time.Second
+	CallWait = 5 * time.Second
+	// TextWait bounds the rest of the exchange, once wavesrv said that the call is the work of its key.
+	TextWait = 10 * time.Second
 )
 
-// verdict is what a call comes to: the developer's editor, or the end of the helper with code. agent: see CallAnswer.
+// verdict is what a call comes to: the developer's editor, or the end of the helper with code.
 type verdict struct {
 	editor bool
-	agent  bool
 	code   int
 }
 
@@ -45,18 +44,16 @@ type verdict struct {
 // developer's editor did not take over the process.
 func Run(args []string) int {
 	env := os.Environ()
-	v := verdict{editor: true}
-	if len(args) > 0 && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
-		v = ask(args[len(args)-1], os.Getenv)
+	onTerminal := isTerminal(os.Stdin) && isTerminal(os.Stdout)
+	if len(args) > 0 && onTerminal {
+		if v := ask(args[len(args)-1], os.Getenv); !v.editor {
+			return v.code
+		}
 	}
-	if !v.editor {
-		return v.code
-	}
-	agent := v.agent
-	if pid, ok := envValue(env, agentPidVarName); ok && pid == strconv.Itoa(os.Getppid()) {
-		agent = true
-	}
-	return handOver(env, args, agent)
+	pid, _ := envValue(env, agentPidVarName)
+	return handOver(env, args, func() bool {
+		return onTerminal && (pid == strconv.Itoa(os.Getppid()) || calledByClaude(os.Getppid(), readProgram))
+	})
 }
 
 // isTerminal: what an agent starts on its own terminal has one. The commands of its shell have a pipe or a file, and their
@@ -78,13 +75,13 @@ func ask(file string, getenv func(string) string) verdict {
 	if err != nil || !info.Mode().IsRegular() {
 		return own
 	}
-	deadline := time.Now().Add(callWait)
+	deadline := time.Now().Add(CallWait)
 	c, err := agenthook.Dial(token, deadline)
 	if err != nil {
 		return own
 	}
 	defer c.Close()
-	data, err := c.Call(CallCommand, Route, CallRequest{Pid: int32(os.Getpid()), FileAt: info.ModTime().UnixMilli(), Size: info.Size()}, deadline)
+	data, err := c.Call(CallCommand, Route, CallRequest{FileAt: info.ModTime().UnixMilli(), Size: info.Size()}, deadline)
 	if err != nil {
 		return own
 	}
@@ -98,13 +95,15 @@ func ask(file string, getenv func(string) string) verdict {
 	case DoText:
 		return verdict{code: exchange(c, answer.Id, file)}
 	}
-	return verdict{editor: true, agent: answer.Agent}
+	return own
 }
 
 // exchange gives the text of the file, and writes the one it gets. 0: the file holds what wavesrv decided; a file that could
-// not be written is put back and the helper fails, so that the agent keeps its prompt.
+// not be written is put back and the helper fails, so that the agent keeps its prompt. An agent does not read back the file of
+// an editor that was interrupted, and wavesrv would have been told that the prompt holds the new text.
 func exchange(c *agenthook.Client, id string, file string) int {
-	deadline := time.Now().Add(textWait)
+	holdSignals()
+	deadline := time.Now().Add(TextWait)
 	text, ok := readText(file)
 	data, err := c.Call(TextCommand, Route, TextRequest{Id: id, Text: text, Unread: !ok}, deadline)
 	if err != nil {
@@ -157,9 +156,9 @@ func writeWhole(f *os.File, text string) error {
 }
 
 // editorCommand is the editor that would have run without the helper: the developer's VISUAL, then EDITOR, then what the
-// program uses when neither is set. env is the developer's (DeveloperEnv); agent: Claude Code itself called; looped: this call
-// came from an editor the helper handed over to, so the variables lead back here.
-func editorCommand(env []string, agent bool, looped bool, has func(program string) bool) string {
+// program uses when neither is set. env is the developer's (DeveloperEnv); agent: whether Claude Code itself called, asked
+// only when it matters; looped: this call came from an editor the helper handed over to, so the variables lead back here.
+func editorCommand(env []string, agent func() bool, looped bool, has func(program string) bool) string {
 	if !looped {
 		for _, name := range []string{visualVarName, editorVarName} {
 			value, _ := envValue(env, name)
@@ -167,8 +166,8 @@ func editorCommand(env []string, agent bool, looped bool, has func(program strin
 			if value == "" || namesHelper(value) {
 				continue
 			}
-			if agent {
-				return agentForm(value)
+			if form := agentForm(value); form != value && agent() {
+				return form
 			}
 			return value
 		}
@@ -177,7 +176,7 @@ func editorCommand(env []string, agent bool, looped bool, has func(program strin
 	switch {
 	case runtime.GOOS == "windows":
 		return "notepad"
-	case agent:
+	case agent():
 		defaults = []string{"code", "vi", "nano"}
 	case runtime.GOOS == "linux":
 		// Debian builds git, crontab and the others with its "editor" alternative.
@@ -203,7 +202,7 @@ func agentForm(value string) string {
 }
 
 // handOver runs the developer's editor in the place of the helper, with the environment the developer would have had.
-func handOver(env []string, args []string, agent bool) int {
+func handOver(env []string, args []string, agent func() bool) int {
 	_, looped := envValue(env, runningVarName)
 	env = DeveloperEnv(env)
 	editor := editorCommand(env, agent, looped, func(program string) bool { return findProgram(env, program) })
