@@ -166,6 +166,10 @@ describe("the windows' own dependencies", () => {
         expect(first).toBe(NoFacts);
         expect(globalStore.get(deps.facts)).toBe(first);
     });
+
+    it("give every field the agents at work beside Context (#3211)", () => {
+        expect(windowComposerDeps("b1").atWork).toMatchObject({ show: expect.any(Function) });
+    });
 });
 
 describe("the calls the field makes for images, files and commands", () => {

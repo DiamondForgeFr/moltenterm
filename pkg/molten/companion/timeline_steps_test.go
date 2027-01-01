@@ -300,7 +300,7 @@ func TestConvSubagentsListsTheOnesAtWorkFirst(t *testing.T) {
 }
 
 // A background agent found quiet (or settled by its own files) changes no record of the transcript, so no turn changes:
-// the strip of sub-agents still has to reach the window, which is told by the key the ping is published on.
+// the list of sub-agents still has to reach the window, which is told by the key the ping is published on.
 func TestConversationKeyMovesWhenASubagentChangesWithNoNewRecord(t *testing.T) {
 	f := makeConversationFixture(t, "claude-turns.jsonl")
 	waitConversation(t, f.m, "b1", "conv", 0, ready(2))

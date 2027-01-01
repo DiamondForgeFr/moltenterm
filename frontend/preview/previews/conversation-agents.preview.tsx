@@ -253,7 +253,7 @@ function BlockOf({ frame }: { frame: Frame }) {
     } as CompanionView;
     return (
         <div
-            className="df-tile-room shrink-0 self-start overflow-y-auto rounded-6 border border-border bg-surface-1 py-6"
+            className="df-tile-room shrink-0 self-start overflow-y-auto rounded-6 border border-border py-6"
             style={{ width: 440, maxHeight: Height }}
             data-testid={`agents-block-${frame.name}`}
         >

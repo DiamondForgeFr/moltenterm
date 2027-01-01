@@ -199,8 +199,8 @@ func (w *watcher) syncConversation() {
 	}
 }
 
-// conversationKey changes with what a conversation view shows: the watcher's state, the timeline's revision and what the
-// strip of sub-agents holds. A sub-agent ends, is found quiet or starts waiting with no record in the transcript, so no
+// conversationKey changes with what a conversation view shows: the watcher's state, the timeline's revision and what its
+// agents element counts. A sub-agent ends, is found quiet or starts waiting with no record in the transcript, so no
 // turn changes: the session's version and the lead work's revision are the ones that move then.
 //
 // In the app only the loop calls it, after it wrote convWanted; a test calls it from its own goroutine while the loop runs,
