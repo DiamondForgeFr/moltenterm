@@ -595,7 +595,7 @@ type paneInput struct {
 	imagesHeld int
 	sessionAt  int64
 	// Other numbers the process may count on from (#3194). counter: the highest "[Pasted text #N]" drawn, which takes a number
-	// of the images'. stray: the last image number drawn after a paste of MoltenTerm's that was too far above to answer it; kept
+	// of the images', or the highest image the prompt was read to hold (#3197). stray: the last image number drawn after a paste of MoltenTerm's that was too far above to answer it; kept
 	// apart, since an agent may print any "[Pasted text #N]". carried: the highest number before the session that runs now.
 	counter int
 	stray   int
@@ -1145,6 +1145,12 @@ func (w *inputWatch) promptBecameLocked(blockId string, run molten.AgentRunInfo,
 	p := w.paneLocked(blockId, run)
 	was, typed, empty := p.foreign, w.heard[blockId] >= since, text == ""
 	p.counted, p.chars, p.lines = empty && !typed, 0, strings.Contains(text, "\n")
+	// The process gave the numbers of the images its prompt holds, though no message has them yet, and this watch may not have
+	// seen them drawn: it counts on from there.
+	for _, n := range placeholderNumbers(placeholderPattern, []byte(text)) {
+		p.counter = max(p.counter, n)
+		p.noteDrawn(n)
+	}
 	if typed {
 		p.known, p.holds = false, false
 		p.draft, p.foreign = p.draft || !empty, p.foreign || !empty

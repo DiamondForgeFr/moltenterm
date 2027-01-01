@@ -145,12 +145,16 @@ type draftRegion struct {
 const nearWords = 4
 
 func gathered(base []draftToken, changes []draftChange, first bool) []draftRegion {
-	var out []draftRegion
+	var words, blanks []draftRegion
 	for _, c := range changes {
-		if len(out) == 0 || wordsIn(base[out[len(out)-1].until:c.from]) >= nearWords {
-			out = append(out, draftRegion{from: c.from})
+		if wordsIn(base[c.from:c.until])+wordsIn(c.to) == 0 {
+			blanks = append(blanks, alone([]draftChange{c}, first)...)
+			continue
 		}
-		last := &out[len(out)-1]
+		if len(words) == 0 || wordsIn(base[words[len(words)-1].until:c.from]) >= nearWords {
+			words = append(words, draftRegion{from: c.from})
+		}
+		last := &words[len(words)-1]
 		last.until = c.until
 		if first {
 			last.first = append(last.first, c)
@@ -158,7 +162,7 @@ func gathered(base []draftToken, changes []draftChange, first bool) []draftRegio
 			last.second = append(last.second, c)
 		}
 	}
-	return out
+	return append(words, blanks...)
 }
 
 func wordsIn(tokens []draftToken) int {
@@ -192,6 +196,11 @@ func regionsOf(first []draftRegion, second []draftRegion) []draftRegion {
 			}
 		}
 		out = append(out, r)
+	}
+	inOrder := func(a, b draftChange) int { return a.from - b.from }
+	for i := range out {
+		slices.SortStableFunc(out[i].first, inOrder)
+		slices.SortStableFunc(out[i].second, inOrder)
 	}
 	return out
 }
@@ -238,17 +247,65 @@ func spaced(tokens []draftToken) []draftToken {
 	return out
 }
 
+// mergeRegion joins what both sides did in one place. Their changes are made one by one. Only from the first to the last words
+// over which both sides wrote something else are the two versions there whole, one after the other, to be read.
 func mergeRegion(base []draftToken, r draftRegion) []draftToken {
-	first, second := versionOf(base, r, r.first), versionOf(base, r, r.second)
-	switch {
-	case len(r.second) == 0, slices.EqualFunc(first, second, draftToken.same):
+	if len(r.first) == 0 || len(r.second) == 0 {
+		return versionOf(base, r, append(r.first, r.second...))
+	}
+	if slices.EqualFunc(versionOf(base, r, r.first), versionOf(base, r, r.second), draftToken.same) {
+		return versionOf(base, r, r.first)
+	}
+	var places []draftRegion
+	parted := -1
+	for _, p := range regionsOf(alone(r.first, true), alone(r.second, false)) {
+		places = append(places, p)
+		if !writes(p.first) || !writes(p.second) || !bothErased(base, p) {
+			continue
+		}
+		if parted < 0 {
+			parted = len(places) - 1
+			continue
+		}
+		whole := &places[parted]
+		for _, next := range places[parted+1:] {
+			whole.until = max(whole.until, next.until)
+			whole.first, whole.second = append(whole.first, next.first...), append(whole.second, next.second...)
+		}
+		places = places[:parted+1]
+	}
+	var out []draftToken
+	at := r.from
+	for _, p := range places {
+		out = append(out, base[at:p.from]...)
+		if writes(p.first) && writes(p.second) {
+			out = append(out, bothVersions(base, p)...)
+		} else if writes(p.second) {
+			out = append(out, keptBy(base, p, p.second, p.first)...)
+		} else {
+			out = append(out, keptBy(base, p, p.first, p.second)...)
+		}
+		at = p.until
+	}
+	return append(out, base[at:r.until]...)
+}
+
+func alone(changes []draftChange, first bool) []draftRegion {
+	var out []draftRegion
+	for _, c := range changes {
+		r := draftRegion{from: c.from, until: c.until, first: []draftChange{c}}
+		if !first {
+			r.first, r.second = nil, r.first
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func bothVersions(base []draftToken, r draftRegion) []draftToken {
+	first, second := keptBy(base, r, r.first, r.second), keptBy(base, r, r.second, r.first)
+	if slices.EqualFunc(first, second, draftToken.same) {
 		return first
-	case len(r.first) == 0:
-		return second
-	case !writes(r.second):
-		return keptBy(base, r, r.first, r.second)
-	case !writes(r.first):
-		return keptBy(base, r, r.second, r.first)
 	}
 	if last := len(first) - 1; last >= 0 && first[last].text != "\n" {
 		first = append(first, draftToken{text: "\n"})
@@ -271,14 +328,31 @@ func writes(changes []draftChange) bool {
 	return slices.ContainsFunc(changes, func(c draftChange) bool { return wordsIn(c.to) > 0 })
 }
 
-// keptBy is the version of writer without what eraser deleted of the base.
-func keptBy(base []draftToken, r draftRegion, writer []draftChange, eraser []draftChange) []draftToken {
+// erasedBy is the tokens of the base that the changes took out.
+func erasedBy(changes []draftChange) map[int]bool {
 	erased := map[int]bool{}
-	for _, c := range eraser {
+	for _, c := range changes {
 		for i := c.from; i < c.until; i++ {
 			erased[i] = true
 		}
 	}
+	return erased
+}
+
+// bothErased: a word of the base is gone from both sides.
+func bothErased(base []draftToken, r draftRegion) bool {
+	first, second := erasedBy(r.first), erasedBy(r.second)
+	for i := range first {
+		if second[i] && !base[i].blank() {
+			return true
+		}
+	}
+	return false
+}
+
+// keptBy is the version of writer without what eraser deleted of the base.
+func keptBy(base []draftToken, r draftRegion, writer []draftChange, eraser []draftChange) []draftToken {
+	erased := erasedBy(eraser)
 	var out []draftToken
 	at := r.from
 	keep := func(until int) {
@@ -297,14 +371,28 @@ func keptBy(base []draftToken, r draftRegion, writer []draftChange, eraser []dra
 	return out
 }
 
-// sharedText is what both texts hold, in order: a base from which neither deleted anything.
-func sharedText(a draftText, b draftText) draftText {
-	tokens := tokensOf(a)
-	var out []draftToken
-	at := 0
-	for _, c := range changesOf(tokens, tokensOf(b)) {
-		out = append(out, tokens[at:c.from]...)
-		at = c.until
+// splitText parts the text a. shared: the words that b holds too, in the same order, and the images b holds wherever they are;
+// it is a base of both from which neither deleted anything. rest: what only a holds. An image is told from every other one, so
+// it is no reason to pair one word rather than another.
+func splitText(a draftText, b draftText) (shared draftText, rest draftText) {
+	words := func(d draftText) []draftToken {
+		return slices.DeleteFunc(tokensOf(d), func(t draftToken) bool { return t.image != nil })
 	}
-	return textOf(append(out, tokens[at:]...))
+	onlyA := erasedBy(changesOf(words(a), words(b)))
+	var both, one []draftToken
+	at := 0
+	for _, t := range tokensOf(a) {
+		only := onlyA[at]
+		if t.image != nil {
+			only = !b.holds(*t.image)
+		} else {
+			at++
+		}
+		if only {
+			one = append(one, t)
+		} else {
+			both = append(both, t)
+		}
+	}
+	return textOf(spaced(both)), textOf(spaced(one))
 }

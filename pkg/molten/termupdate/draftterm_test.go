@@ -94,10 +94,10 @@ func makeDraftTerm(t *testing.T, dir string) *draftTerm {
 		}
 		env.Sleep = func(d time.Duration) {
 			f.pass(d)
+			f.readKeys()
 			if f.ticks != nil {
 				f.ticks()
 			}
-			f.readKeys()
 		}
 	})
 	f.prompt = ""
@@ -161,6 +161,16 @@ func (f *draftTerm) readKeys() {
 			f.reads(data)
 		}
 		maps.DeleteFunc(f.live, func(n int, _ string) bool { return !strings.Contains(f.prompt, imageLabel(n)) })
+	}
+}
+
+// readAll: the agent reads what waits.
+func (f *draftTerm) readAll() {
+	for range 20 {
+		if len(f.unread) == 0 || f.open != 0 {
+			return
+		}
+		f.u.env.Sleep(time.Second)
 	}
 }
 
@@ -237,9 +247,18 @@ func (f *draftTerm) holds() string {
 	return text
 }
 
-// sends: the prompt leaves, and a turn starts.
+var shownImage = regexp.MustCompile(`\{[^}]*\} ?`)
+
+// sends: the prompt leaves, and a turn starts. MoltenTerm pastes the images of a message before its text, and names them at their
+// place: each is counted once, there.
 func (f *draftTerm) sends() {
-	f.sent = append(f.sent, strings.TrimSpace(f.holds()))
+	message := strings.TrimSpace(f.holds())
+	for _, image := range shownImage.FindAllString(message, -1) {
+		if strings.Count(message, strings.TrimSpace(image)) > 1 {
+			message = strings.Replace(message, image, "", 1)
+		}
+	}
+	f.sent = append(f.sent, message)
 	for n := range f.live {
 		f.recorded = max(f.recorded, n)
 	}

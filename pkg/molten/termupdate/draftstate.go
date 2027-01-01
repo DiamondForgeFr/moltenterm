@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
@@ -110,15 +111,22 @@ func (s *draftState) read(raw string, shell bool, quiet bool, paths []string) dr
 // taken out by nobody. promptFirst: the prompt is the side being left, whose words come first.
 func (s *draftState) promptIs(now draftText, typed bool, promptFirst bool, at int64) {
 	base := s.Prompt
+	goesOn := !s.Prompt.empty() && now.goesOn(s.Prompt)
 	switch {
 	case s.Next != nil && now.alike(*s.Next), now.alike(s.Prompt):
 		base = now
-	case s.Next != nil || !typed:
+	case s.Next != nil || (!typed && !goesOn):
+		base = s.startOf(now)
+		if goesOn || (s.Next != nil && !s.Next.empty() && now.goesOn(*s.Next)) {
+			break
+		}
 		whole := s.Draft
 		if s.Out != nil {
 			whole = joinDrafts(*s.Out, whole)
 		}
-		base = commonDraft(now, whole)
+		if common := commonDraft(now, whole); len(common.words()) > len(base.words()) {
+			base = common
+		}
 	}
 	if promptFirst {
 		s.Draft = mergeDrafts(base, now, s.Draft)
@@ -127,6 +135,35 @@ func (s *draftState) promptIs(now draftText, typed bool, promptFirst bool, at in
 	}
 	s.promptImagesAre(now.Images)
 	s.promptHolds(now, at)
+}
+
+// startOf is now less what somebody added to the text the prompt held before: the one it was to take, or the one it had, the one
+// that now starts with more of. People type and take out at the end of a prompt. The images are those of that text, and those
+// MoltenTerm pasted.
+func (s *draftState) startOf(now draftText) (rtn draftText) {
+	for _, before := range []*draftText{s.Next, &s.Prompt} {
+		if before == nil || before.empty() {
+			continue
+		}
+		words, added := before.words(), false
+		start := textOf(slices.DeleteFunc(tokensOf(now), func(t draftToken) bool {
+			if t.image != nil {
+				return !before.holds(*t.image) && !slices.ContainsFunc(s.Pasted, func(p DraftImage) bool { return sameImage(p, *t.image) })
+			}
+			if t.blank() {
+				return false
+			}
+			added = added || len(words) == 0 || words[0] != t.text
+			if !added {
+				words = words[1:]
+			}
+			return added
+		}))
+		if rtn.empty() || len(start.words()) > len(rtn.words()) {
+			rtn = start
+		}
+	}
+	return rtn
 }
 
 // promptHolds: text is in the prompt, and Draft accounts for it already.
@@ -148,11 +185,14 @@ func (s *draftState) written(text draftText, at int64) {
 // finds it.
 func (s *draftState) promptEmptied() {
 	if s.Next != nil {
-		// What the prompt held is not known. The numbers of its images are no help any more.
-		s.Prompt, s.Pasted, s.Emptied = draftText{}, nil, true
+		// The prompt held Prompt or Next: what both hold left, and nobody knows of the rest. The numbers of its images are no help
+		// any more.
+		both, rest := splitText(*s.Next, s.Prompt)
+		s.Draft = lessDraft(s.Draft, both)
+		s.Next, s.Prompt, s.Pasted, s.Emptied = &rest, draftText{}, nil, true
 		return
 	}
-	s.Draft = mergeDrafts(s.Prompt, draftText{}, s.Draft)
+	s.Draft = lessDraft(s.Draft, s.Prompt)
 	s.Prompt = draftText{}
 }
 
@@ -163,10 +203,7 @@ func (s *draftState) edited(was draftText, text draftText) {
 
 // leaving: message is on its way to the prompt. What is typed of it there is Next.
 func (s *draftState) leaving(message draftText) {
-	s.Draft = mergeDrafts(message, draftText{}, s.Draft)
-	if s.Draft.empty() {
-		s.Draft = draftText{}
-	}
+	s.Draft = lessDraft(s.Draft, message)
 	s.Out = &message
 }
 
@@ -203,6 +240,19 @@ func (s *draftState) wanted(text draftText) (want draftText, missing []DraftImag
 	return want, missing
 }
 
+// lessDraft takes gone, which left, out of d, and the line breaks that parted the two.
+func lessDraft(d draftText, gone draftText) draftText {
+	if gone.empty() {
+		return d
+	}
+	_, rest := splitText(d, gone)
+	if rest.empty() {
+		return draftText{}
+	}
+	rest.Text = strings.Trim(rest.Text, "\n")
+	return rest
+}
+
 // joinDrafts puts second under first, whatever they share.
 func joinDrafts(first draftText, second draftText) draftText {
 	if first.empty() {
@@ -217,7 +267,7 @@ func joinDrafts(first draftText, second draftText) draftText {
 // commonDraft is what two texts hold both, when nobody knows where they come from: a base from which neither took anything out.
 // Two texts that share less than half of the shorter one's words are not versions of one another, and share only their images.
 func commonDraft(a draftText, b draftText) draftText {
-	common := sharedText(a, b)
+	common, _ := splitText(a, b)
 	words := func(d draftText) int { return wordsIn(tokensOf(d)) - len(d.Images) }
 	if 2*words(common) >= min(words(a), words(b)) {
 		return common

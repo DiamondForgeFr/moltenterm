@@ -14281,6 +14281,11 @@
                 "menuworking": "{agent} is working, and a dialog it showed may still be open in its terminal: answer it there if it is, or send your message once its turn has ended. Enter was not pressed.",
                 "humandraft": "Text is waiting in {agent}'s terminal prompt: send or clear it there. Nothing was typed.",
                 "leftover": "An earlier message of MoltenTerm is still in {agent}'s prompt: wait for {agent} to finish, then send again. Nothing was typed.",
+                "typing": "Someone is typing in {agent}'s terminal: send again in a moment. Nothing was typed.",
+                "editoropen": "The message of {agent}'s terminal is open in an editor: close it there first. Nothing was typed.",
+                "promptbusy": "{agent} did not answer in its terminal just now: send again in a moment. Nothing was typed.",
+                "promptimage": "An image pasted in {agent}'s terminal is now in your message: look at it, then send again. Nothing was typed.",
+                "draftchanged": "Your message was changed or sent from another window or from the terminal: look at it, then send again. Nothing was typed.",
                 "image": {
                     "unavailable": "This image cannot be kept for this terminal: it was not added.",
                     "empty": "This image is empty: it was not added.",

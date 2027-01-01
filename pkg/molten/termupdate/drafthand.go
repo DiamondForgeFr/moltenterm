@@ -30,7 +30,7 @@ const (
 	// answered, and while no agent is there.
 	handWaitMin = 250 * time.Millisecond
 	handWaitMax = 5 * time.Second
-	handSeldom  = 30 * time.Second
+	handSeldom  = 10 * time.Second
 	handTimeout = time.Minute
 
 	// Why a hand-over waits, next to the reasons of a PromptAnswer.
@@ -217,6 +217,15 @@ func (u *Updater) promptKnownEmpty(blockId string) bool {
 	return in.Known && !restored && u.promptKeys(blockId).Typed <= s.LookedAt
 }
 
+// promptAsLeft: the prompt holds what it did at the last look, as far as the watch can tell.
+func (u *Updater) promptAsLeft(blockId string) bool {
+	if u.promptKnownEmpty(blockId) {
+		return true
+	}
+	in, s := u.inputState(blockId), u.drafts.state(blockId)
+	return in.Known && (in.Foreign || in.Own) && !in.Pasting && !s.Prompt.empty() && u.promptKeys(blockId).Typed <= s.LookedAt
+}
+
 // lookAtPrompt brings what the prompt holds into the draft. The caller has the terminal's turn. wait: how long it waits for a
 // person who types.
 func (u *Updater) lookAtPrompt(ctx context.Context, blockId string, st shellState, promptFirst bool, wait time.Duration) PromptAnswer {
@@ -261,8 +270,8 @@ func (u *Updater) promptSeen(blockId string, answer PromptAnswer, promptFirst bo
 	})
 	// The watch follows keys, and may be wrong of what they did.
 	in := u.inputState(blockId)
-	empty := in.Known && !in.Foreign && !in.Own && !in.Restored
-	if u.env.PromptBecame != nil && empty != (answer.Text == "") {
+	empty := !in.Foreign && !in.Own && !in.Restored
+	if u.env.PromptBecame != nil && (!in.Known || empty != (answer.Text == "")) {
 		u.env.PromptBecame(blockId, answer.Text, at)
 	}
 }
@@ -325,22 +334,33 @@ func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellSta
 // lay brings the prompt to hold target, which is told from the draft as it is at each round: what the prompt holds and nobody
 // knew of joins the draft first. PromptWritten: it does, but for the images of left.
 func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target func(s draftState) draftText, wait time.Duration) (answer PromptAnswer, left []DraftImage) {
-	began := u.env.Now().UnixMilli()
-	pasted := false
+	// pasted: the images that were missing when MoltenTerm last pasted some. It goes on as long as the agent takes them, and
+	// tries once more when it takes none: a number too high to be told from an old one is known the next time (stray).
+	looked, pasted, stuck := false, 0, 0
 	for range layRounds {
 		s, in := u.drafts.state(blockId), u.inputState(blockId)
-		if s.Next != nil || (in.Shell && s.LookedAt < began-1) {
+		want, missing := s.wanted(target(s))
+		if s.Next == nil {
+			if pasted > 0 && len(missing) >= pasted {
+				stuck++
+			}
+			pasted = 0
+		}
+		// A rewrite says by itself that the prompt holds something else. An image pasted after a text nobody knew of would lose its
+		// place, and a shell command would be taken for a message.
+		pastes := len(missing) > 0 && stuck < 2 && u.takesImages(blockId)
+		if s.Next != nil || (!looked && (pastes || in.Shell) && !u.promptAsLeft(blockId)) {
 			if answer = u.lookAtPrompt(ctx, blockId, st, false, wait); answer.Result != PromptText {
 				return answer, nil
 			}
+			looked = true
 			continue
 		}
-		want, missing := s.wanted(target(s))
 		switch {
 		case in.Shell && !strings.HasPrefix(want.Text, shellPrefix) && !(want.empty() && len(missing) == 0):
 			answer = u.leaveShell(ctx, blockId, st, s, wait)
-		case len(missing) > 0 && !pasted && u.takesImages(blockId):
-			pasted = true
+		case pastes:
+			pasted = len(missing)
 			u.pasteForDraft(ctx, blockId, st, missing)
 			continue
 		case want.same(s.Prompt):
@@ -415,9 +435,13 @@ func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellSta
 		wrap:  func(r AgentInputResult) AgentInputResult { return r },
 		trace: &sendTrace{},
 	})
-	if r != nil {
-		return
+	if r == nil {
+		u.sawPasted(blockId, numbers)
 	}
+}
+
+// sawPasted: the numbers the agent drew for the images just pasted, in their order.
+func (u *Updater) sawPasted(blockId string, numbers []int) {
 	u.drafts.update(blockId, func(s *draftState) {
 		s.Pasted = slices.Clone(s.Pasted)
 		for i := range min(len(s.Pasted), len(numbers)) {

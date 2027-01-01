@@ -67,6 +67,8 @@ func TestMergeDrafts(t *testing.T) {
 		{"an image added on both sides is there once", "look", "look {a}", "{a} look", "{a} look "},
 		{"an image deleted", "look {a} here", "look here", "look {a} here", "look here"},
 		{"an image only the prompt holds", "look", "look {#2}", "look again", "look {#2}\n again"},
+		{"deleted on one side, in a place the other one wrote in", "{a} now", "one", "two {a} now", "two one"},
+		{"blanks, and a word on each end", "two\n\none \n\n ", " four two\n\none \n\n ", "two\n\none \n\n\nfive ", " four two\n\none \n\n\nfive "},
 		{"lines", "one\ntwo\nthree", "one\n2\nthree", "one\ntwo\nthree\nfour", "one\n2\nthree\nfour"},
 	} {
 		got := mergeDrafts(drafted(c.base), drafted(c.first), drafted(c.second))
@@ -82,9 +84,11 @@ func TestMergeFromWhatIsSharedDeletesNothing(t *testing.T) {
 		{"the prompt holds more", "look at this now", "look at this", "look at this now"},
 		{"nothing in common", "one", "two", "one\ntwo"},
 		{"each has words of its own", "fix the bug today", "please fix the bug", "please fix the bug today"},
+		{"words and images of both, apart", "w1\n {#5} w4 w5 {#6} w7  w11 ", "\n{c} \n {#5} \nw9 w4 w5 {#6}\n w7  w13 w11 w12", "w1\n \n{c} \n {#5} \nw9 w4 w5 {#6}\n w7  w13 w11 w12"},
 	} {
 		prompt, draft := drafted(c.prompt), drafted(c.draft)
-		got := mergeDrafts(sharedText(prompt, draft), prompt, draft)
+		shared, _ := splitText(prompt, draft)
+		got := mergeDrafts(shared, prompt, draft)
 		if strings.TrimSpace(shown(got)) != c.want {
 			t.Errorf("%s: %q, want %q", c.name, shown(got), c.want)
 		}
