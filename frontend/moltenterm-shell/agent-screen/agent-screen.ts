@@ -1,0 +1,218 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// What a coding agent shows in its terminal now (FR-CONV-011, #3221): its own prompt, a screen that asks the developer for
+// something (a menu, a dialog, a sign-in), or something else. It is read from the terminal's rows as they stand, not from
+// what the agent wrote last: an agent redraws only the cells that changed, so its output alone does not say what is on
+// screen. How each agent draws its screen is a row of AgentScreenProfiles: an agent without one is never read, and nothing
+// is guessed of it. Pure, so the rules are tested on drawn screens.
+
+export type AgentScreenSubject = "" | "signin" | "trust";
+
+export type AgentScreenProfile = {
+    id: string;
+    // What starts the line of the agent's own prompt, between its two rules.
+    promptMarks: string[];
+    // The last lines of a screen that waits for the developer, in lower case.
+    askMarks: string[];
+    // The same, for a screen that Escape only closes.
+    closeMarks: string[];
+    // The same, for a screen whose Escape leaves it, or the agent: it closes only a menu the developer opened.
+    exitMarks: string[];
+    // What stands before the choice the keyboard is on.
+    choiceMark: string;
+    // The screens known for certain: a line that starts with one of these, in lower case.
+    subjects: { subject: Exclude<AgentScreenSubject, "">; lines: string[] }[];
+};
+
+// The ids are the agent registry's (AgentKinds in pkg/molten/agentstate.go). askMarks and the two lists after it hold
+// claudeMenuMarks (pkg/molten/termupdate/agentinputwatch.go), which refuses a message on the same words. The words of the
+// subjects were read in Claude Code 2.1.358.
+export const AgentScreenProfiles: AgentScreenProfile[] = [
+    {
+        id: "claude",
+        promptMarks: ["❯", ">", "!"],
+        askMarks: [
+            "esc to cancel",
+            "enter to select",
+            "to navigate",
+            "esc to exit",
+            "enter to confirm",
+            "esc to close",
+            "esc to go back",
+            "enter to continue",
+        ],
+        closeMarks: ["esc to cancel", "esc to close", "esc to go back"],
+        exitMarks: ["esc to exit"],
+        choiceMark: "❯",
+        subjects: [
+            { subject: "signin", lines: ["select login method", "paste code here"] },
+            { subject: "trust", lines: ["quick safety check", "do you trust the files in this folder"] },
+        ],
+    },
+];
+
+export function agentScreenProfile(agentId: string): AgentScreenProfile {
+    return AgentScreenProfiles.find((p) => p.id === agentId) ?? null;
+}
+
+// prompt: the agent is at its own prompt. asks: the screen ends with the words of one that waits for the developer. other:
+// neither. blank: nothing is drawn.
+export type AgentScreenKind = "prompt" | "asks" | "other" | "blank";
+
+export type AgentScreen = {
+    kind: AgentScreenKind;
+    // The rows the screen takes, end excluded.
+    top: number;
+    bottom: number;
+    // The start of the screen was found. Without it, top is the first row that holds anything.
+    topKnown: boolean;
+    // The row of the choice the keyboard is on, -1 when none is seen.
+    choice: number;
+    // The columns its words take, the rules left out.
+    columns: number;
+    closes: "" | "close" | "exit";
+    subject: AgentScreenSubject;
+};
+
+const RuleChars = "─━▔▁";
+const CornerChars = "╭╮╰╯┌┐└┘";
+// The words of a footer are in the last lines of a screen.
+const FooterRows = 6;
+// The tallest prompt that is looked for: above it, a rule is something else's.
+const MaxPromptRows = 200;
+
+function countOf(row: string, chars: string): number {
+    let n = 0;
+    for (const c of row) {
+        if (chars.includes(c)) {
+            n++;
+        }
+    }
+    return n;
+}
+
+// A line across the terminal. A name may stand in it ("──── session ──"), which the agent writes in its prompt's.
+function isRule(row: string, cols: number, corners: boolean): boolean {
+    const line = row.trim();
+    const length = Array.from(line).length;
+    const chars = corners ? RuleChars + CornerChars : RuleChars;
+    return (
+        length >= cols / 2 &&
+        chars.includes(line[0]) &&
+        RuleChars.includes(line[1]) &&
+        countOf(line, chars) >= length * 0.6
+    );
+}
+
+function startsPrompt(row: string, marks: string[]): boolean {
+    const line = row.replace(/^[\s│┃]{0,3}/, "");
+    return marks.some((mark) => line.startsWith(mark) && /^(\s|$)/.test(line.slice(mark.length)));
+}
+
+// The row under the agent's prompt, -1 when its prompt is not on screen: a line across, the prompt's own line, and a line
+// across again.
+function promptEnd(rows: string[], bottom: number, cols: number, marks: string[]): number {
+    const rules: number[] = [];
+    for (let y = bottom - 1; y >= 0 && y >= bottom - MaxPromptRows; y--) {
+        if (isRule(rows[y], cols, true)) {
+            rules.push(y);
+        }
+    }
+    for (let i = 0; i + 1 < rules.length; i++) {
+        if (rules[i] - rules[i + 1] >= 2 && startsPrompt(rows[rules[i + 1] + 1], marks)) {
+            return rules[i] + 1;
+        }
+    }
+    return -1;
+}
+
+// Where the screen starts: its first line across, or what stands under it when the line says nothing. Everything from there is
+// shown, and never less than what the agent asks.
+function screenTop(rows: string[], first: number, bottom: number, cols: number): number {
+    for (let y = first; y < bottom; y++) {
+        if (!isRule(rows[y], cols, false)) {
+            continue;
+        }
+        let top = y;
+        while (
+            top < bottom - 1 &&
+            (rows[top].trim() === "" || countOf(rows[top], RuleChars) === rows[top].trim().length)
+        ) {
+            top++;
+        }
+        return top;
+    }
+    // The dialogs of older versions stand in a box.
+    let end = -1;
+    for (let y = bottom - 1; y >= first; y--) {
+        const line = rows[y].trim();
+        if (end < 0 && line.startsWith("╰")) {
+            end = y;
+        } else if (end >= 0 && line.startsWith("╭")) {
+            return y;
+        }
+    }
+    return -1;
+}
+
+export function readAgentScreen(
+    rows: string[],
+    cols: number,
+    alternate: boolean,
+    profile: AgentScreenProfile
+): AgentScreen {
+    const first = rows.findIndex((row) => row.trim() !== "");
+    if (first < 0) {
+        return {
+            kind: "blank",
+            top: 0,
+            bottom: 0,
+            topKnown: false,
+            choice: -1,
+            columns: 0,
+            closes: "",
+            subject: "",
+        };
+    }
+    let bottom = rows.length;
+    while (rows[bottom - 1].trim() === "") {
+        bottom--;
+    }
+    const prompt = promptEnd(rows, bottom, cols, profile.promptMarks);
+    const footer: string[] = [];
+    for (let y = bottom - 1; y >= Math.max(first, prompt) && footer.length < FooterRows; y--) {
+        if (rows[y].trim() !== "") {
+            footer.push(rows[y].toLowerCase());
+        }
+    }
+    const says = (marks: string[]) => footer.some((line) => marks.some((mark) => line.includes(mark)));
+    const asks = says(profile.askMarks);
+    const found = screenTop(rows, first, bottom, cols);
+    const top = found >= 0 ? found : first;
+    let choice = -1;
+    let columns = 0;
+    let subject: AgentScreenSubject = "";
+    for (let y = top; y < bottom; y++) {
+        const line = rows[y].trim();
+        if (line.startsWith(profile.choiceMark)) {
+            choice = y;
+        }
+        if (!isRule(rows[y], cols, true)) {
+            columns = Math.max(columns, rows[y].trimEnd().length);
+        }
+        const words = line.toLowerCase();
+        subject ||= profile.subjects.find((s) => s.lines.some((start) => words.startsWith(start)))?.subject ?? "";
+    }
+    const kind = asks ? "asks" : prompt >= 0 ? "prompt" : "other";
+    return {
+        kind,
+        top,
+        bottom,
+        topKnown: found >= 0 || alternate,
+        choice,
+        columns,
+        closes: says(profile.closeMarks) ? "close" : says(profile.exitMarks) ? "exit" : "",
+        subject: kind === "prompt" ? "" : subject,
+    };
+}

@@ -1,0 +1,280 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The agent's live screen in the message field's place (FR-CONV-011, #3221): the real stage, layer, conversation and field over
+// a real xterm terminal, on which invented agent screens are drawn. Nothing runs behind it: what the keys say is written under
+// the panel (data-testid "live-typed"), and Enter or Escape bring the agent's prompt back.
+// ?screen=menu, signin, trust, tall, plain (a screen of no known kind), wide or prompt; ?w=N and ?h=N the panel; ?theme=light;
+// ?lang=fr; ?ground=light gives the light theme a light terminal. The buttons under the panel change the screen.
+
+import { registerBlockComponentModel, unregisterBlockComponentModel } from "@/app/store/global";
+import { globalStore } from "@/app/store/jotaiStore";
+import { Terminal } from "@xterm/xterm";
+import { atom, type PrimitiveAtom, Provider, useAtomValue } from "jotai";
+import { useEffect, useRef, useState } from "react";
+import "../../app/block/block.scss";
+import "../../app/view/term/term.scss";
+import "../../app/view/term/xterm.css";
+import { type ComposerFacts, NoGate } from "../../moltenterm-shell/conversation/composer/composer-model";
+import { composerOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
+import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
+import { ConversationLayerView, TermStageView } from "../../moltenterm-shell/conversation/conversation-layer";
+import { type ConversationState, emptyConversation } from "../../moltenterm-shell/conversation/conversation-model";
+import { holdLiveTerm, liveShownAtom } from "../../moltenterm-shell/conversation/live/live-term";
+import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import "../../moltenterm-shell/molten-button.css";
+import "../../moltenterm-shell/moltenterm-shell.css";
+import { MoltenButton } from "../../moltenterm-shell/suite/button";
+import "../../moltenterm-shell/suite/button.css";
+
+const query = new URLSearchParams(globalThis.location?.search);
+const Light = query.get("theme") === "light";
+const LightGround = Light && query.get("ground") === "light";
+if (Light) {
+    globalThis.document?.documentElement.classList.add("mt-light", "df-light");
+}
+const language = query.get("lang");
+if (language) {
+    I18nModel.getInstance().setLanguageSetting(language);
+}
+const say = (en: string, fr: string) => (language === "fr" ? fr : en);
+const Width = Number(query.get("w")) || 900;
+const Height = Number(query.get("h")) || 640;
+const BlockId = "preview-live";
+
+const Dim = "\x1b[2m";
+const On = "\x1b[38;5;214m";
+const Off = "\x1b[0m";
+
+type Draw = (cols: number) => string[];
+const rule = (cols: number) => `${Dim}${"─".repeat(cols)}${Off}`;
+const past: Draw = () => [
+    "> Is the cart total right with a promo code?",
+    "",
+    "⏺ Yes: the promo code is applied last now.",
+    "",
+];
+const Screens: Record<string, Draw> = {
+    prompt: (cols) => [...past(cols), rule(cols), "❯ ", rule(cols), `${Dim}  ? for shortcuts${Off}`],
+    menu: (cols) => [
+        ...past(cols),
+        rule(cols),
+        "  Select model",
+        "",
+        `${On}❯ 1. Default (recommended)   Opus 5.6${Off}`,
+        "  2. Sonnet                  Everyday tasks",
+        "  3. Haiku                   Quick answers",
+        "",
+        `${Dim}  Enter to confirm · Esc to cancel${Off}`,
+    ],
+    signin: (cols) => [
+        rule(cols),
+        "  Select login method:",
+        "",
+        `${On}❯ 1. Account with a subscription${Off}`,
+        "  2. Account billed by use",
+        "",
+        `${Dim}  Esc to cancel${Off}`,
+    ],
+    trust: (cols) => [
+        rule(cols),
+        "  Accessing workspace:",
+        "",
+        "  /work/demo-shop",
+        "",
+        "  Quick safety check: is this a project you trust?",
+        "",
+        `${On}❯ 1. Yes, I trust this folder${Off}`,
+        "  2. No, exit",
+        "",
+        `${Dim}  Enter to confirm · Esc to cancel${Off}`,
+    ],
+    tall: (cols) => [
+        rule(cols),
+        "  Settings",
+        "",
+        `${On}❯ Setting 1                  on${Off}`,
+        ...Array.from({ length: 22 }, (_, n) => `  Setting ${n + 2}`.padEnd(29) + "off"),
+        "",
+        `${Dim}  Enter to select · Esc to close${Off}`,
+    ],
+    wide: (cols) => [
+        rule(cols),
+        "  Differences",
+        "",
+        `${On}❯ src/cart/total.ts${Off}`.padEnd(Math.max(40, cols - 4)) + "+2 -3",
+        "",
+        `${Dim}  ↑/↓ to navigate · Esc to close${Off}`,
+    ],
+    plain: (cols) => [
+        ...past(cols),
+        "  The agent wrote this screen in a way nothing here knows.",
+        "",
+        "  Press y to go on.",
+    ],
+};
+
+const facts = atom({
+    agent: "claude",
+    name: "Jules",
+    working: false,
+    waiting: query.get("screen") === "plain",
+    run: "claude|1",
+}) as PrimitiveAtom<ComposerFacts>;
+
+setComposerDeps(() => ({
+    facts,
+    send: async () => ({ result: "sent", message: "", kind: "menu" }),
+    interrupt: () => new Promise(() => {}),
+    now: () => Date.now(),
+    after: (ms, run) => {
+        const handle = setTimeout(run, ms);
+        return () => clearTimeout(handle);
+    },
+    gotoTerminal: () => {},
+    ...NoGate,
+}));
+
+const Started = Date.now() - 120_000;
+const Conversation: ConversationState = {
+    ...emptyConversation("ready"),
+    rev: 1,
+    session: { title: say("Fix the cart total", "Corriger le total du panier"), format: "claude" },
+    context: { percent: 38 },
+    turns: [
+        {
+            key: "o1",
+            rev: 2,
+            start: Started,
+            end: Started + 60_000,
+            ended: true,
+            items: [
+                {
+                    key: "o1",
+                    rev: 1,
+                    kind: "user",
+                    at: Started,
+                    text: say(
+                        "Is the cart total right with a promo code?",
+                        "Le total du panier est-il juste avec un code promo ?"
+                    ),
+                },
+                {
+                    key: "o2",
+                    rev: 2,
+                    kind: "text",
+                    at: Started + 50_000,
+                    text: say(
+                        "Yes: the promo code is applied last now, so the cart and the invoice show the same amount.",
+                        "Oui : le code promo est maintenant appliqué en dernier, le panier et la facture affichent le même montant."
+                    ),
+                },
+            ],
+        },
+    ],
+};
+
+const TermBackground = { bg: LightGround ? "var(--mt-surface-1)" : "var(--mt-surface-term)" } as MetaType;
+const typedAtom = atom("") as PrimitiveAtom<string>;
+
+function drawScreen(terminal: Terminal, name: string) {
+    const lines = (Screens[name] ?? Screens.prompt)(terminal.cols);
+    terminal.write(`\x1b[2J\x1b[H${lines.join("\r\n")}`);
+}
+
+export function ConversationLivePreview() {
+    const element = useRef<HTMLDivElement>(null);
+    const term = useRef<Terminal>(null);
+    const [size, setSize] = useState("");
+    const live = useAtomValue(liveShownAtom(BlockId), { store: globalStore });
+    const typed = useAtomValue(typedAtom, { store: globalStore });
+    useEffect(() => {
+        const terminal = new Terminal({
+            fontFamily: "Hack",
+            fontSize: 12,
+            allowTransparency: true,
+            theme: {
+                background: "#00000000",
+                foreground: LightGround ? "#33302c" : "#e9e3da",
+                cursor: "#00000000",
+            },
+        });
+        terminal.open(element.current);
+        const cell = element.current.querySelector(".xterm-screen").getBoundingClientRect();
+        const cols = Math.floor((element.current.clientWidth - 12) / (cell.width / terminal.cols));
+        const rows = Math.floor(element.current.clientHeight / (cell.height / terminal.rows));
+        terminal.resize(cols, rows);
+        setSize(`${cols}x${rows}`);
+        term.current = terminal;
+        terminal.onResize((next) => setSize(`${next.cols}x${next.rows}`));
+        terminal.onData((data) => {
+            globalStore.set(typedAtom, globalStore.get(typedAtom) + JSON.stringify(data).slice(1, -1));
+            if (data === "\x1b" || data === "\r") {
+                drawScreen(terminal, "prompt");
+            }
+        });
+        const letGo = holdLiveTerm(BlockId, { terminal, connectElem: element.current });
+        const giveFocus = () => true;
+        registerBlockComponentModel(BlockId, {
+            viewModel: { giveFocus, blockBg: atom(TermBackground) },
+        } as unknown as BlockComponentModel);
+        drawScreen(terminal, query.get("screen") ?? "menu");
+        composerOf(BlockId).edit(say("And the shipping?", "Et la livraison ?"));
+        return () => {
+            letGo();
+            unregisterBlockComponentModel(BlockId);
+            terminal.dispose();
+        };
+    }, []);
+    return (
+        <Provider store={globalStore}>
+            <div className="flex flex-col gap-3 p-4" data-testid="conversation-live-preview">
+                <div
+                    className="block block-frame-default block-focused"
+                    style={{ width: Width, height: Height }}
+                    data-testid="live-panel"
+                >
+                    <div className="block-mask" />
+                    <div className="block-frame-default-inner">
+                        <div className="block-frame-default-body flex min-h-0 grow flex-col">
+                            <div className="view-term term-mode-term">
+                                <TermStageView covered live={live} connectRef={element} testId="live-terminal">
+                                    <ConversationLayerView
+                                        displayed="conversation"
+                                        showing={size !== ""}
+                                        blockId={BlockId}
+                                        banner={null}
+                                        onRefuse={() => {}}
+                                        onChoose={() => {}}
+                                        onRetry={() => {}}
+                                        onDismiss={() => {}}
+                                    >
+                                        <ConversationHostView blockId={BlockId} state={Conversation} />
+                                    </ConversationLayerView>
+                                </TermStageView>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-12 text-secondary">
+                    {Object.keys(Screens).map((name) => (
+                        <MoltenButton
+                            key={name}
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            // The keyboard stays where it is, as when the agent changes its own screen.
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => drawScreen(term.current, name)}
+                            data-testid={`draw-${name}`}
+                        >
+                            {name}
+                        </MoltenButton>
+                    ))}
+                    <span data-testid="live-size">{size}</span>
+                    <span data-testid="live-typed">{typed}</span>
+                </div>
+            </div>
+        </Provider>
+    );
+}

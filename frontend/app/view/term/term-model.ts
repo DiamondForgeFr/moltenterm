@@ -509,6 +509,10 @@ export class TermViewModel implements ViewModel {
     }
 
     multiInputHandler(data: string) {
+        // MOLTENTERM-PATCH (#3221): an answer given on the agent's live screen, in its conversation, is for that agent alone
+        if (conversationInFront(this.blockId)) {
+            return;
+        }
         const tvms = getAllBasicTermModels();
         for (const tvm of tvms) {
             // MOLTENTERM-PATCH (#3068): the developer cannot see what is typed in a terminal the conversation covers

@@ -37,9 +37,11 @@ const Guarded = new Set([
     "addImagesFromGesture",
     "capturePageFromGesture",
     "followCaretFromGesture",
+    "closeFromScreen",
 ]);
 const ViewFile = "composer-view.tsx";
-const ViewFiles = new Set([ViewFile, "composer-question.tsx", "composer-permission.tsx"]);
+// live-view.tsx: the agent's live screen, whose close control presses Escape in it (#3221).
+const ViewFiles = new Set([ViewFile, "composer-question.tsx", "composer-permission.tsx", "live-view.tsx"]);
 // The cards: what is drawn in the field's place for a request of the agent.
 const CardFiles = new Set(["composer-question.tsx", "composer-permission.tsx"]);
 const EventAttributes = new Set([
@@ -226,6 +228,21 @@ export function depsCallsOf(files: Record<string, string>): string[] {
         .map(([file]) => file);
 }
 
+// The agent's live screen (#3221) is answered by the developer's own keys: nothing of the conversation writes to the terminal
+// under it, but the Escape of its close control, in its model.
+const TerminalWrite =
+    /\bterminal\s*\.\s*(write|writeln)\s*\(|\.\s*(input|paste|triggerDataEvent|sendDataHandler|sendDataToController)\s*\(/;
+const LiveModelFile = "live-model.ts";
+export function terminalWritesOf(files: Record<string, string>): string[] {
+    return Object.entries(files).flatMap(([file, source]) =>
+        source
+            .split("\n")
+            .filter((line) => TerminalWrite.test(line))
+            .filter((line) => basename(file) !== LiveModelFile || !line.includes(".input(EscapeKey, true)"))
+            .map((line) => `${file}: ${line.trim()}`)
+    );
+}
+
 // A drop from another application is a gesture, and what it carries as an address is never fetched: the field reads the files
 // of a drop and takes no other way to the network than the window's own calls to wavesrv.
 const NetworkCall =
@@ -242,6 +259,7 @@ const NetworkSources: Record<string, string> = {};
 const Sources: Record<string, string> = {};
 const WireSources: Record<string, string> = {};
 const DepsSources: Record<string, string> = {};
+const LiveSources: Record<string, string> = {};
 let Scanned = 0;
 for (const file of sourcesOf(join(Root, "frontend"))) {
     const source = readFileSync(file, "utf8");
@@ -256,6 +274,9 @@ for (const file of sourcesOf(join(Root, "frontend"))) {
     }
     if (file.includes(join("moltenterm-shell", "conversation", "composer"))) {
         NetworkSources[relative(Root, file)] = source;
+    }
+    if (/\bliveTermAtom\b|\bLiveTerm\b/.test(source) && file.includes("moltenterm-shell")) {
+        LiveSources[relative(Root, file)] = source;
     }
     if (!MayCall.test(source)) {
         continue;
@@ -303,6 +324,23 @@ describe("what sends a message, stops the agent or answers the agent", () => {
         expect(Object.keys(NetworkSources).some((f) => f.endsWith("composer-view.tsx"))).toBe(true);
         expect(Object.keys(NetworkSources).some((f) => f.endsWith("composer-attach.ts"))).toBe(true);
         expect(networkCallsOf(NetworkSources)).toEqual([]);
+    });
+});
+
+describe("what types in the agent's live screen", () => {
+    it("is the developer's own keys, and the Escape of its close control", () => {
+        expect(Object.keys(LiveSources).some((f) => f.endsWith(LiveModelFile))).toBe(true);
+        expect(Object.keys(LiveSources).some((f) => f.endsWith("live-view.tsx"))).toBe(true);
+        expect(terminalWritesOf(LiveSources)).toEqual([]);
+    });
+
+    it("is found anywhere else, and for any other key", () => {
+        expect(
+            terminalWritesOf({
+                "a/live-model.ts": 'term.terminal.input(EscapeKey, true);\nterm.terminal.input("\\r", true);',
+                "a/live-view.tsx": "term.terminal.paste(draft);",
+            })
+        ).toHaveLength(2);
     });
 });
 

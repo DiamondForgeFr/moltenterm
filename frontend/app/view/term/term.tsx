@@ -22,6 +22,7 @@ import debug from "debug";
 import * as jotai from "jotai";
 import * as React from "react";
 import { TermStage } from "../../../moltenterm-shell/conversation/conversation-layer"; // MOLTENTERM-PATCH (#3068)
+import { holdLiveTerm } from "../../../moltenterm-shell/conversation/live/live-term"; // MOLTENTERM-PATCH (#3221)
 import { useLook } from "../../../moltenterm-shell/conversation/look-switch"; // MOLTENTERM-PATCH (#3068)
 import { useTermGround } from "../../../moltenterm-shell/header/agent-ground"; // MOLTENTERM-PATCH (#3159)
 import { CssTreeLoadedAtom } from "../../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
@@ -340,6 +341,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         (window as any).term = termWrap;
         model.termRef.current = termWrap;
         setTermWrapInst(termWrap);
+        const letGoLive = holdLiveTerm(blockId, termWrap); // MOLTENTERM-PATCH (#3221)
         const rszObs = new ResizeObserver(() => {
             termWrap.handleResize_debounced();
         });
@@ -355,6 +357,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             }, 10);
         }
         return () => {
+            letGoLive(); // MOLTENTERM-PATCH (#3221)
             termWrap.dispose();
             rszObs.disconnect();
             setTermWrapInst(null);
@@ -393,8 +396,9 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
 
     const handleContextMenu = React.useCallback(
         (e: React.MouseEvent<HTMLDivElement>) => {
-            // MOLTENTERM-PATCH (#3068): the terminal's menu (Paste) is not the conversation's: the block's own menu answers
-            if (conversationInFront) {
+            // MOLTENTERM-PATCH (#3068): the terminal's menu (Paste) is not the conversation's: the block's own menu answers,
+            // but on the agent's live screen, which is the terminal itself (#3221)
+            if (conversationInFront && !connectElemRef.current?.contains(e.target as Node)) {
                 return;
             }
             e.preventDefault();

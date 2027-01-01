@@ -20,6 +20,7 @@
 .mt-composer {
     flex: none;
     min-width: 0;
+    outline: none;
 }
 
 .mt-composer-col {

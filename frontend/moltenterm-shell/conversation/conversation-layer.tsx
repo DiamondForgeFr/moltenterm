@@ -17,6 +17,7 @@ import { onDemandComponent } from "../lazy/component-lazy";
 import { isShowing } from "../tab-activity-model";
 import { panelActivityAtom } from "../view360/offcarpet-model";
 import { draftFollows } from "./draft-follow";
+import { liveHoldsFocus, liveShownAtom, liveTermAtom } from "./live/live-term";
 import { LookBanner } from "./look-banner";
 import { focusFrontSide, handOverFocus, registerConversationFocus, takePendingFocus } from "./look-focus";
 import { Look, LookReason } from "./look-model";
@@ -89,6 +90,10 @@ export function ConversationLayerView({
                     if (el == null) {
                         return false;
                     }
+                    if (globalStore.get(liveShownAtom(blockId))) {
+                        globalStore.get(liveTermAtom(blockId))?.terminal.focus();
+                        return true;
+                    }
                     (
                         el.querySelector<HTMLElement>("[data-conv-input]") ??
                         el.querySelector<HTMLElement>(".mt-conv-scroll") ??
@@ -96,7 +101,7 @@ export function ConversationLayerView({
                     ).focus({ preventScroll: true });
                     return true;
                 },
-                holdsFocus: () => root.current?.contains(document.activeElement) === true,
+                holdsFocus: () => root.current?.contains(document.activeElement) === true || liveHoldsFocus(blockId),
             }),
         [blockId]
     );
@@ -224,6 +229,7 @@ export function useTermKeyboard(blockId: string, termRef: RefObject<HTMLElement>
 // While a change of look pours (#3171), both show: the terminal that leaves is inert at once and hidden once the lava has poured.
 export function TermStageView({
     covered,
+    live = false,
     pour,
     ground,
     canvas,
@@ -235,6 +241,9 @@ export function TermStageView({
     children,
 }: {
     covered: boolean;
+    // The agent's screen shows in the conversation (live/live-view.tsx): the covered terminal stands in the place made for it,
+    // and takes keys and clicks there. Never while a pour plays, which cuts the same element.
+    live?: boolean;
     pour?: Pour;
     // What the terminal stands on while both views show, and the canvas of the pour: drawn only then.
     ground?: ReactNode;
@@ -249,16 +258,17 @@ export function TermStageView({
 }) {
     const leaves = leavingLook(pour);
     const terminalLeaves = leaves === "terminal";
+    const shows = covered && live && pour == null;
     return (
-        <div className="term-stage">
+        <div className="term-stage" data-live={shows ? "" : undefined}>
             {leaves != null ? ground : null}
             <div
                 className={cn("term-connectelem", className)}
                 ref={connectRef}
                 data-testid={testId}
-                data-covered={covered && !terminalLeaves ? "" : undefined}
+                data-covered={covered && !terminalLeaves && !shows ? "" : undefined}
                 data-pour-leaving={terminalLeaves ? "" : undefined}
-                inert={covered}
+                inert={covered && !shows}
                 onFocus={keyboard?.onFocus}
                 onBlur={keyboard?.onBlur}
             >
@@ -281,9 +291,11 @@ export function TermStage({
 }) {
     const keyboard = useTermKeyboard(blockId, connectRef);
     const pour = useAtomValue(LookPours.getInstance().pourAtom(blockId));
+    const live = useAtomValue(liveShownAtom(blockId));
     return (
         <TermStageView
             covered={covered}
+            live={live}
             pour={pour}
             ground={<PourGround blockId={blockId} leaving={leavingLook(pour) === "terminal"} />}
             canvas={<PourCanvas blockId={blockId} pour={pour} />}

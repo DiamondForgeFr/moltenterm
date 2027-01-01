@@ -1,0 +1,270 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// When the agent's live screen opens and leaves (FR-CONV-011, #3221), on a terminal and a clock of the test.
+
+import { globalStore } from "@/app/store/jotaiStore";
+import { atom, type PrimitiveAtom } from "jotai";
+import { describe, expect, it } from "vitest";
+import { agentScreenProfile, AgentScreenProfiles } from "../../agent-screen/agent-screen";
+import { CloseAfterMs, type LiveFacts, LiveScreenModel, OpenAfterMs, UnknownAfterMs } from "./live-model";
+import type { LiveTerm } from "./live-term";
+
+const Cols = 40;
+const Rule = "─".repeat(Cols);
+const Prompt = [Rule, "❯ ", Rule, "  ? for shortcuts"];
+const Menu = [Rule, "  Select model", "❯ 1. Default", "  Enter to confirm · Esc to cancel"];
+const Exit = [Rule, "  Select model", "❯ 1. Default", "  Enter to confirm · Esc to exit"];
+const Trust = [Rule, "  Quick safety check", "❯ 1. Yes", "  Enter to confirm · Esc to cancel"];
+const Other = ["  Something else"];
+
+function makeTerm() {
+    let rows: string[] = [];
+    const heard = new Set<() => void>();
+    const typed: string[] = [];
+    const terminal = {
+        cols: Cols,
+        rows: 12,
+        buffer: {
+            active: {
+                type: "normal",
+                baseY: 0,
+                getLine: (y: number) => ({ translateToString: () => rows[y] ?? "" }),
+            },
+        },
+        onWriteParsed: (run: () => void) => {
+            heard.add(run);
+            return { dispose: () => heard.delete(run) };
+        },
+        onResize: () => ({ dispose: () => {} }),
+        input: (data: string) => typed.push(data),
+    };
+    return {
+        live: { terminal, connectElem: null } as unknown as LiveTerm,
+        typed,
+        heard,
+        set: (next: string[]) => (rows = next),
+        draw: (next: string[]) => {
+            rows = next;
+            heard.forEach((run) => run());
+        },
+    };
+}
+
+function makeClock() {
+    let now = 1000;
+    let timers: { at: number; run: () => void }[] = [];
+    return {
+        now: () => now,
+        after: (ms: number, run: () => void) => {
+            const timer = { at: now + ms, run };
+            timers.push(timer);
+            return () => (timers = timers.filter((t) => t !== timer));
+        },
+        pass: (ms: number) => {
+            const end = now + ms;
+            for (;;) {
+                const next = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+                if (next == null) {
+                    break;
+                }
+                timers = timers.filter((t) => t !== next);
+                now = next.at;
+                next.run();
+            }
+            now = end;
+        },
+    };
+}
+
+function make(rows: string[], patch: Partial<LiveFacts> = {}) {
+    const term = makeTerm();
+    term.set(rows);
+    const clock = makeClock();
+    const agent = AgentScreenProfiles[0].id;
+    const facts = atom({ agent, run: "r1", working: false, waiting: false, ...patch }) as PrimitiveAtom<LiveFacts>;
+    const asked = atom(false) as PrimitiveAtom<boolean>;
+    const menu = atom(false) as PrimitiveAtom<boolean>;
+    const model = new LiveScreenModel({
+        term: atom(term.live),
+        facts,
+        asked,
+        menu,
+        forgetMenu: () => globalStore.set(menu, false),
+        profile: agentScreenProfile,
+        now: clock.now,
+        after: clock.after,
+    });
+    const state = () => model.view().state;
+    const tell = (next: Partial<LiveFacts>) => globalStore.set(facts, { ...globalStore.get(facts), ...next });
+    return { term, clock, asked, menu, model, state, tell };
+}
+
+describe("the live screen opens", () => {
+    it("for a screen that asks, once it has stood", () => {
+        const t = make(Prompt);
+        t.model.start();
+        expect(t.state()).toBe("reads");
+        t.term.draw(Menu);
+        t.clock.pass(OpenAfterMs - 1);
+        expect(t.state()).toBe("reads");
+        t.clock.pass(OpenAfterMs);
+        expect(t.state()).toBe("open");
+    });
+
+    it("not for one that lasts an instant", () => {
+        const t = make(Prompt);
+        t.model.start();
+        t.term.draw(Menu);
+        t.clock.pass(OpenAfterMs - 100);
+        t.term.draw(Prompt);
+        t.clock.pass(60_000);
+        expect(t.state()).toBe("reads");
+    });
+
+    it("at once for one that stood there before the conversation did", () => {
+        const t = make(Menu);
+        t.model.start();
+        expect(t.state()).toBe("open");
+    });
+
+    it("for a screen nothing here knows, when the agent says it waits or a command of the field opened it", () => {
+        const waits = make(Other, { waiting: true });
+        waits.model.start();
+        waits.clock.pass(OpenAfterMs);
+        expect(waits.state()).toBe("open");
+        const menu = make(Other);
+        menu.model.start();
+        globalStore.set(menu.menu, true);
+        menu.clock.pass(OpenAfterMs);
+        expect(menu.state()).toBe("open");
+    });
+
+    it("for such a screen of an agent at rest only where its prompt was told before", () => {
+        const never = make(Other);
+        never.model.start();
+        never.clock.pass(60_000);
+        expect(never.state()).toBe("reads");
+        const t = make(Prompt);
+        t.model.start();
+        t.term.draw(Other);
+        t.clock.pass(UnknownAfterMs - 1);
+        expect(t.state()).toBe("reads");
+        t.clock.pass(200);
+        expect(t.state()).toBe("open");
+    });
+
+    it("never while the agent works on a screen that asks nothing", () => {
+        const t = make(Prompt, { working: true });
+        t.model.start();
+        t.term.draw(Other);
+        t.clock.pass(60_000);
+        expect(t.state()).toBe("reads");
+    });
+
+    it("never with the card of a request the gate holds, and leaves at once when one comes", () => {
+        const t = make(Menu);
+        globalStore.set(t.asked, true);
+        t.model.start();
+        t.clock.pass(60_000);
+        expect(t.state()).toBe("reads");
+        globalStore.set(t.asked, false);
+        t.clock.pass(OpenAfterMs);
+        expect(t.state()).toBe("open");
+        globalStore.set(t.asked, true);
+        expect(t.state()).toBe("reads");
+    });
+
+    it("never for an agent whose screen is not read", () => {
+        const t = make(Menu, { agent: "another", waiting: true });
+        t.model.start();
+        t.clock.pass(60_000);
+        expect(t.state()).toBe("none");
+    });
+});
+
+describe("the live screen leaves", () => {
+    it("once the prompt is back, and no menu is expected any more", () => {
+        const t = make(Menu);
+        t.model.start();
+        globalStore.set(t.menu, true);
+        t.term.draw(Prompt);
+        t.clock.pass(CloseAfterMs + 20);
+        expect(t.state()).toBe("reads");
+        expect(globalStore.get(t.menu)).toBe(false);
+    });
+
+    it("not between two screens of the agent, nor for a blank one", () => {
+        const t = make(Menu);
+        t.model.start();
+        const { since } = t.model.view();
+        t.term.draw(Prompt);
+        t.clock.pass(CloseAfterMs - 20);
+        t.term.draw([]);
+        t.clock.pass(5000);
+        t.term.draw(Trust);
+        t.clock.pass(5000);
+        expect(t.model.view()).toMatchObject({ state: "open", since, screen: { subject: "trust" } });
+    });
+
+    it("with the view, which hears nothing of the terminal after it, and comes back with its time", () => {
+        const t = make(Menu);
+        const stop = t.model.start();
+        const { since } = t.model.view();
+        stop();
+        expect(t.state()).toBe("none");
+        expect(t.term.heard.size).toBe(0);
+        t.clock.pass(9000);
+        t.model.start();
+        expect(t.model.view()).toMatchObject({ state: "open", since });
+    });
+});
+
+it("forgets a menu that never showed", () => {
+    const t = make(Prompt);
+    t.model.start();
+    globalStore.set(t.menu, true);
+    t.clock.pass(60_000);
+    expect(globalStore.get(t.menu)).toBe(false);
+});
+
+describe("the close control", () => {
+    it("presses Escape once, and nothing else ever types", () => {
+        const t = make(Menu);
+        t.model.start();
+        t.clock.pass(60_000);
+        expect(t.term.typed).toEqual([]);
+        expect(t.model.view().closes).toBe(true);
+        t.model.closeFromScreen();
+        expect(t.term.typed).toEqual(["\x1b"]);
+    });
+
+    it("is not there for a trust, for an agent that waits or works, nor for a screen Escape leaves that nobody opened", () => {
+        for (const [rows, facts] of [
+            [Trust, {}],
+            [Menu, { waiting: true }],
+            [Menu, { working: true }],
+            [Exit, {}],
+        ] as [string[], Partial<LiveFacts>][]) {
+            const t = make(rows, facts);
+            t.model.start();
+            expect(t.model.view()).toMatchObject({ state: "open", closes: false });
+            t.model.closeFromScreen();
+            expect(t.term.typed).toEqual([]);
+        }
+        const asked = make(Exit);
+        globalStore.set(asked.menu, true);
+        asked.model.start();
+        expect(asked.model.view().closes).toBe(true);
+    });
+
+    it("presses nothing when the screen changed under the click", () => {
+        const t = make(Menu);
+        t.model.start();
+        for (const rows of [Trust, Prompt]) {
+            t.term.set(rows);
+            t.model.closeFromScreen();
+        }
+        expect(t.term.typed).toEqual([]);
+    });
+});

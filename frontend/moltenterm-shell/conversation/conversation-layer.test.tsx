@@ -234,6 +234,36 @@ describe("the stage the terminal's view draws", () => {
     });
 });
 
+// The agent's live screen (FR-CONV-011, #3221): the covered terminal itself shows in the conversation, with its keys.
+describe("the stage while the agent's live screen shows", () => {
+    const stage = (covered: boolean, live: boolean, pour: Pour = null) =>
+        renderToStaticMarkup(<TermStageView covered={covered} live={live} pour={pour} />);
+
+    it("neither hides the terminal nor takes its keys, and gives it no style of its own", () => {
+        expect(stage(true, true)).toBe(
+            '<div class="term-stage" data-live=""><div class="term-connectelem"></div></div>'
+        );
+    });
+
+    it("is the stage it always was with the terminal in front, or while a change of look pours", () => {
+        expect(stage(false, true)).toBe(stage(false, false));
+        const pour: Pour = { id: 1, to: "conversation", poured: true };
+        expect(stage(true, true, pour)).toBe(stage(true, false, pour));
+    });
+
+    it("moves and cuts the terminal, and never changes its size", () => {
+        const css = readFileSync(new URL("./look.css", import.meta.url), "utf8");
+        const start = css.indexOf(".term-stage[data-live] > .term-connectelem {");
+        expect(start).toBeGreaterThan(-1);
+        const names = css
+            .slice(css.indexOf("{", start) + 1, css.indexOf("}", start))
+            .split(";")
+            .map((line) => line.split(":")[0].trim())
+            .filter((name) => name !== "");
+        expect(names).toEqual(["position", "z-index", "transform", "clip-path"]);
+    });
+});
+
 // While a change of look pours (FR-CONV-008, #3171, AC-3) both views are drawn, and only the one asked for takes keys and clicks.
 describe("the stage while a change of look pours", () => {
     const stage = (covered: boolean, pour: Pour) =>
@@ -323,8 +353,10 @@ describe("the terminal's view", () => {
         const handler = termSource.indexOf("const handleContextMenu");
         const body = termSource.slice(handler, termSource.indexOf("[model, conversationInFront]", handler));
         expect(handler).toBeGreaterThan(-1);
-        expect(body.indexOf("if (conversationInFront)")).toBeGreaterThan(-1);
-        expect(body.indexOf("if (conversationInFront)")).toBeLessThan(body.indexOf("e.preventDefault()"));
-        expect(body.indexOf("if (conversationInFront)")).toBeLessThan(body.indexOf("showContextMenu"));
+        // Where the agent's live screen shows, the click is on the terminal itself (#3221).
+        const leaves = body.indexOf("if (conversationInFront && !connectElemRef.current?.contains(e.target as Node))");
+        expect(leaves).toBeGreaterThan(-1);
+        expect(leaves).toBeLessThan(body.indexOf("e.preventDefault()"));
+        expect(leaves).toBeLessThan(body.indexOf("showContextMenu"));
     });
 });

@@ -166,6 +166,15 @@ describe("what is typed in a terminal of a multi-input group", () => {
         expect(m.sent).toEqual(["b3"]);
     });
 
+    // #3221: the agent's live screen takes keys in the conversation, and an answer given there is for that agent alone.
+    it("is sent to no other terminal from one whose conversation is in front", async () => {
+        const source = terminal("b1");
+        terminal("b2");
+        await lookOf({ b1: true, b2: false });
+        source.model.multiInputHandler("1");
+        expect(m.sent).toEqual([]);
+    });
+
     it("is sent to the terminal again once its conversation is gone", async () => {
         const source = terminal("b1");
         terminal("b2");

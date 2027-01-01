@@ -2586,6 +2586,15 @@
             "retry": "Try again",
             "dismiss": "Close this message"
         },
+        "live": {
+            "title": "{name} is waiting for your choice",
+            "line": "Answer in its screen, below.",
+            "signinTitle": "{name} needs to sign in",
+            "signinLine": "Finish it here, in its screen.",
+            "trustTitle": "{name} asks whether you trust this folder",
+            "screen": "{name}'s screen",
+            "close": "Close this menu"
+        },
         "composer": {
             "label": "Message to {name}",
             "placeholder": "Write to {name}. @ for an agent or a file, / for a command",
