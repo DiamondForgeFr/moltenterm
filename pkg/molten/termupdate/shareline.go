@@ -121,7 +121,7 @@ func AgentTakesLine(blockId string) bool {
 	if u == nil {
 		return false
 	}
-	return !u.holdsDraft(blockId)
+	return !u.holdsTyped(blockId)
 }
 
 // cleanTypedLine keeps one printable line: no control character can end the paste, add a newline or press a key.
@@ -222,10 +222,16 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 	if line == "" || utf8.RuneCountInString(line) > limit {
 		return refused(InputReasonUnknownAction, uimsg.Make("termupdate.line.none"), "There is no line to type: nothing was typed.")
 	}
-	if !u.begin(blockId) {
+	if !u.beginMessage(ctx, blockId) {
 		return refusedBusy()
 	}
-	defer u.end(blockId)
+	lifted := false
+	defer func() {
+		u.end(blockId)
+		if lifted {
+			u.laysAgain(blockId)
+		}
+	}()
 	st, out := u.inspect(ctx, blockId)
 	if out != nil {
 		return u.unreadable(blockId, out)
@@ -246,6 +252,14 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 	}
 	if r := u.busyResult(blockId, name); r.Result != "" {
 		return base(r)
+	}
+	if submit {
+		var r *AgentInputResult
+		if lifted, r = u.liftLaid(ctx, blockId, st, false); r != nil {
+			// The reason every caller tries again on: the line never goes behind the images.
+			r.Reason = InputReasonBusy
+			return base(*r)
+		}
 	}
 	in := u.inputState(blockId)
 	// A prompt believed empty may still be in the shell mode (#3094): what leaves it goes first, never where a draft

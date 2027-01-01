@@ -658,7 +658,7 @@ func Start() {
 	rpcClient.EventListener.On(molten.AgentStateEvent, func(event *wps.WaveEvent) {
 		s.trigger()
 		for _, blockId := range blocksOf(event) {
-			s.updater.drafts.wakes(blockId)
+			s.updater.agentChanged(blockId)
 		}
 	})
 	rpcClient.EventListener.On(wps.Event_BlockJobStatus, func(*wps.WaveEvent) { s.trigger() })

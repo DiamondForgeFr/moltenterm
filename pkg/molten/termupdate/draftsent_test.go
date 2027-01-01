@@ -166,6 +166,62 @@ func TestDraftRecordedOtherwise(t *testing.T) {
 	}
 }
 
+// The windows are told of other words than those that were written, for sure, and of nothing that may have another reason.
+func TestDraftSentDiffers(t *testing.T) {
+	less := func(string) string { return "secret" }
+	for _, c := range []struct {
+		name, message string
+		records       func(string) string
+		before        func(f *draftTerm)
+		since         func(f *draftTerm, w *draftWindow)
+		told          bool
+	}{
+		{name: "the same", message: "secret text"},
+		{name: "a word less", message: "secret text", records: less, told: true},
+		{name: "a word less beside an image", message: "{a} secret text", records: func(string) string { return "[Image #5] secret" }, told: true},
+		{name: "other blanks", message: "secret\n\n  text", records: func(string) string { return " secret text\t" }},
+		{name: "letters encoded otherwise", message: "caf\u00e9 secret", records: func(string) string { return "cafe\u0301 sec\u200bret" }},
+		{name: "a long text shown by a mark", message: "secret text", records: func(string) string { return "[Pasted text #1 +40 lines]" }},
+		{name: "the agent worked", message: "secret text", records: less, before: (*draftTerm).works},
+		{name: "somebody typed there since", message: "secret text", records: less, since: func(f *draftTerm, _ *draftWindow) { f.types("a") }},
+		{name: "another message since", message: "secret text", records: less, since: func(f *draftTerm, w *draftWindow) { w.writes("more").sends() }},
+		{name: "a hand-off since", message: "secret text", records: less, since: func(f *draftTerm, _ *draftWindow) { f.rests(); f.handsOff("read this") }},
+		{name: "another agent since", message: "secret text", records: less, since: func(f *draftTerm, _ *draftWindow) { f.endAgent(); f.startAgent() }},
+		{name: "recorded long after", message: "secret text", records: less, since: func(f *draftTerm, _ *draftWindow) { f.transcript[0].At += 20000 }},
+		{name: "its own record comes second", message: "secret text", records: less, since: func(f *draftTerm, _ *draftWindow) {
+			own := f.transcript[0]
+			own.Text, own.At, own.known = "secret text", own.At+1, f.fakeTerm.now.Add(time.Second)
+			f.transcript = append(f.transcript, own)
+		}},
+	} {
+		f := makeDraftTerm(t, "")
+		f.u.env.Logf = func(string, ...any) {}
+		if c.before != nil {
+			c.before(f)
+		}
+		w := f.window("w1")
+		f.records, f.spawned = c.records, nil
+		res := w.writes(c.message).sends()
+		f.readAll()
+		if res.Result != InputSent || len(f.spawned) == 0 {
+			t.Fatalf("%s: %+v", c.name, res)
+		}
+		compares := f.spawned[len(f.spawned)-1]
+		if c.since != nil {
+			c.since(f, w)
+		}
+		f.told = nil
+		compares()
+		view := f.u.drafts.view("b1")
+		if (view.Differs == res.SentAt) != c.told || (view.Differs != 0) != c.told {
+			t.Errorf("%s: the windows are told of %d, sent at %d", c.name, view.Differs, res.SentAt)
+		}
+		if c.told && len(f.told) != 1 {
+			t.Errorf("%s: %d events", c.name, len(f.told))
+		}
+	}
+}
+
 // What is typed right behind the last word of a message that stayed makes that word longer, and does not add a second one.
 func TestDraftWordGoneOnWithAfterARefusal(t *testing.T) {
 	for _, dir := range []string{DraftToField, DraftToPrompt} {

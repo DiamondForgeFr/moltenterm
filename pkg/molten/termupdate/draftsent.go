@@ -9,7 +9,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
@@ -27,6 +30,10 @@ const (
 	recordWait    = 30 * time.Second
 	recordPollMin = 250 * time.Millisecond
 	recordPollMax = 4 * time.Second
+	// recordSettles: how long a record that is not the message stands alone before it is taken for it. recordLate: one that came
+	// later after Enter may be another's.
+	recordSettles = 3 * time.Second
+	recordLate    = 15 * time.Second
 )
 
 // draftDoubt is a text that is in the draft and may be in the agent's prompt, whence it may still leave: a message whose Enter was
@@ -248,18 +255,73 @@ func (u *Updater) pollsRecord(found func() bool) bool {
 	return true
 }
 
-// comparesSent looks at what the agent recorded of a message that was sent, and logs that it is not what was written, in numbers
-// only. written: the message as its reader should find it, each image named once at its place.
-func (u *Updater) comparesSent(blockId string, written string, at int64) {
+// sentMessage is a message that was sent. written: as its reader should find it, each image named once at its place. line: the
+// message's place among what MoltenTerm typed there. alone: the agent rested, and read it at once.
+type sentMessage struct {
+	written string
+	at      int64
+	started int64
+	line    int
+	alone   bool
+}
+
+// comparesSent looks at what the agent recorded of a message that was sent. One that is not what was written is logged, in numbers
+// only, and the windows are told when it has other words for sure.
+func (u *Updater) comparesSent(blockId string, sent sentMessage) {
 	var recorded []companion.SentMessage
 	same := func() bool {
-		recorded, _ = u.env.SentMessages(blockId, at)
-		return slices.ContainsFunc(recorded, func(m companion.SentMessage) bool { return sameMessage(written, m.Text) })
+		recorded, _ = u.env.SentMessages(blockId, sent.at)
+		return slices.ContainsFunc(recorded, func(m companion.SentMessage) bool { return sameMessage(sent.written, m.Text) })
 	}
-	if u.pollsRecord(same) || len(recorded) == 0 {
+	var seen time.Time
+	found, differs := false, false
+	u.pollsRecord(func() bool {
+		if found = same(); found || len(recorded) == 0 {
+			return found
+		}
+		if seen.IsZero() {
+			seen = u.env.Now()
+		}
+		// Only its own record proves something: nobody else typed there since, and nothing came to stand beside it.
+		if !u.isRecordOf(blockId, sent, recorded) {
+			return false
+		}
+		differs = u.env.Now().Sub(seen) >= recordSettles
+		return differs
+	})
+	if found || len(recorded) == 0 {
 		return
 	}
-	u.logLine(differsLine(written, recorded))
+	if differs {
+		u.drafts.change(blockId, func(p *draftPane) { p.differs = sent.at })
+	}
+	u.logLine(differsLine(sent.written, recorded))
+}
+
+// isRecordOf: recorded is the record of the message sent, for sure, and has other words.
+func (u *Updater) isRecordOf(blockId string, sent sentMessage, recorded []companion.SentMessage) bool {
+	if !sent.alone || len(recorded) != 1 || recorded[0].At > sent.at+recordLate.Milliseconds() || u.drafts.lines(blockId) != sent.line {
+		return false
+	}
+	if run, ok := u.agentRun(blockId); !ok || run.Started != sent.started || u.promptKeys(blockId).Typed > sent.at {
+		return false
+	}
+	return !strings.Contains(recorded[0].Text, pastedTextMark) && !slices.Equal(wordsToProve(sent.written), wordsToProve(recorded[0].Text))
+}
+
+// pastedTextMark: what Claude Code shows for a long text, whose words are elsewhere.
+const pastedTextMark = "[Pasted text #"
+
+// wordsToProve are the words of a message but for what a reader cannot see: how its letters are encoded, the characters without a
+// shape, the blanks and the marks of its images.
+func wordsToProve(text string) []string {
+	text = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) || (unicode.IsControl(r) && !unicode.IsSpace(r)) {
+			return -1
+		}
+		return r
+	}, norm.NFC.String(promptImage.ReplaceAllString(text, " ")))
+	return strings.Fields(text)
 }
 
 // numbersOf gives the number of each of ids, which may name an image more than once: numbers has one for each image.
