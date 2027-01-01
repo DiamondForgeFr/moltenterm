@@ -379,6 +379,27 @@ func (f *flight) waits(keyAt int64) int64 {
 	return oldest
 }
 
+// asking are the sub-agents that wait for the developer's answer, the oldest request first (#3211): those of the requests the
+// agent is still said to wait for, whether a card shows them or only the terminal does. As for waits, a key typed for the
+// only request there is answered it, and typed while there are several it leaves who still waits unknown: they all do.
+func (f *flight) asking(keyAt int64) []string {
+	var ids []string
+	n, latest := 0, int64(0)
+	for _, e := range f.entries {
+		if e.left {
+			continue
+		}
+		n, latest = n+1, e.at
+		if e.owner != "" && !slices.Contains(ids, e.owner) {
+			ids = append(ids, e.owner)
+		}
+	}
+	if n == 1 && keyAt >= latest && keyAt > f.keySpentAt {
+		return nil
+	}
+	return ids
+}
+
 // openOf is what the terminal's agent is told of its requests (GateEnv.Open).
 func (g *Gate) openOf(blockId string, keyAt int64) attention.OpenRequests {
 	g.lock.Lock()
@@ -387,7 +408,7 @@ func (g *Gate) openOf(blockId string, keyAt int64) attention.OpenRequests {
 	if f == nil {
 		return attention.OpenRequests{}
 	}
-	open := attention.OpenRequests{InFlight: len(f.entries) > 0 || f.saturated, Since: f.waits(keyAt)}
+	open := attention.OpenRequests{InFlight: len(f.entries) > 0 || f.saturated, Since: f.waits(keyAt), Asking: f.asking(keyAt)}
 	for _, e := range f.entries {
 		open.Subagents = open.Subagents || e.owner != ""
 	}

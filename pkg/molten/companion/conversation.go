@@ -83,25 +83,21 @@ type ConversationView struct {
 	Requests []ConvRequests `json:"requests,omitempty"`
 }
 
-// convMaxSubagents is how many sub-agents an answer lists, the ones at work first.
-const convMaxSubagents = 24
-
+// convSubagents lists every sub-agent the companion lists, the ones at work first: the conversation counts the same ones as
+// the companion's Agents block (#3211), and the session already keeps few of those that ended (MaxSubagents).
 func convSubagents(subs []SubagentInfo) []ConvSubagent {
 	if len(subs) == 0 {
 		return nil
 	}
-	out := make([]ConvSubagent, 0, min(len(subs), convMaxSubagents))
+	out := make([]ConvSubagent, 0, len(subs))
 	for _, s := range subs {
 		out = append(out, ConvSubagent{
-			Id: s.Id, Description: cutString(termtext.RevealHidden(termtext.Plain(oneLine(s.Description))), convTargetRunes*2),
+			Id: s.Id, AgentId: s.AgentId, Description: cutString(termtext.RevealHidden(termtext.Plain(oneLine(s.Description))), convTargetRunes*2),
 			Kind: cutString(termtext.RevealHidden(termtext.Plain(oneLine(s.Kind))), 80), State: s.State, Background: s.Background,
 			Started: s.Started, Ended: s.Ended, Since: s.Since, Waiting: s.Waiting, ParentId: s.ParentId,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return subagentRank(out[i].State) < subagentRank(out[j].State) })
-	if len(out) > convMaxSubagents {
-		out = out[:convMaxSubagents]
-	}
 	return out
 }
 

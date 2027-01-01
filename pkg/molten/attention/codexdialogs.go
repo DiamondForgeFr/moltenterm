@@ -138,6 +138,10 @@ func (a *agentStates) openDialogLocked(blockId string, rec *agentRecord, d codex
 		a.forgetSubagentsLocked(blockId, rec)
 	}
 	rec.dialogs = append(rec.dialogs, d)
+	if d.kind == dialogSub {
+		// The windows are told who asks (askingSubagents), even when the pane waited already.
+		a.markDirtyLocked(blockId)
+	}
 }
 
 // closeDialogs takes off the dialogs a proof names, each with one answer.
@@ -420,6 +424,7 @@ func (a *agentStates) dialogSubagentLocked(blockId string, rec *agentRecord, id 
 	}
 	rec.closeDialogs(its)
 	if len(rec.dialogs) > 0 {
+		a.markDirtyLocked(blockId)
 		a.showDialogsLocked(blockId, rec)
 		return
 	}
@@ -435,7 +440,7 @@ func (a *agentStates) dialogRecordsLocked(blockId string, rec *agentRecord, f *r
 	}
 	latest := f.latestBegun()
 	var end int64
-	rec.closeDialogs(func(d codexDialog) bool {
+	closed := rec.closeDialogs(func(d codexDialog) bool {
 		switch d.kind {
 		case dialogMain:
 			t := f.dialogTurn(d)
@@ -455,6 +460,9 @@ func (a *agentStates) dialogRecordsLocked(blockId string, rec *agentRecord, f *r
 	})
 	switch {
 	case len(rec.dialogs) > 0:
+		if closed {
+			a.markDirtyLocked(blockId)
+		}
 		a.showDialogsLocked(blockId, rec)
 	case end != 0 && f.open() == nil:
 		a.rolloutRestLocked(blockId, rec, end)

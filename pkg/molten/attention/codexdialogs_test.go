@@ -4,6 +4,7 @@
 package attention
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -66,6 +67,30 @@ func codexSubPane(t *testing.T, ids ...string) (*agentHarness, *codexRollout) {
 		wantCodexState(t, h, molten.AgentStateWaiting, "the sub-agents' dialogs are open")
 	}
 	return h, r
+}
+
+// #3211: the windows are told which sub-agents ask, and told again when one of them stops while another still asks.
+func TestCodexSaysWhichSubagentsAsk(t *testing.T) {
+	wantAsking := func(t *testing.T, h *agentHarness, why string, want ...string) {
+		t.Helper()
+		told := h.states.takeDirty()
+		if len(told) != 1 || !slices.Equal(told[0].info.Asking, want) {
+			t.Fatalf("%s: told %+v, want %v", why, told, want)
+		}
+		if got := h.info("b1").Asking; !slices.Equal(got, want) {
+			t.Fatalf("%s: %v, want %v", why, got, want)
+		}
+	}
+	h, _ := codexSubPane(t, "sub-1")
+	wantAsking(t, h, "one asks", "sub-1")
+	codexReport(t, h, codexSubWait("sub-2"))
+	wantAsking(t, h, "a second one asks", "sub-1", "sub-2")
+	codexReport(t, h, codexMainWait())
+	h.states.takeDirty()
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, Subagent: "sub-1"})
+	wantAsking(t, h, "the first stopped, the main session asks too", "sub-2")
+	h.key("\r", "\r")
+	wantAsking(t, h, "every dialog was answered")
 }
 
 // One key answers one dialog, whoever asked, and one request is one dialog.

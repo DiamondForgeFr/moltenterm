@@ -1030,6 +1030,7 @@ func (a *agentStates) infoLocked(blockId string, rec *agentRecord) molten.AgentS
 	a.heldInfoLocked(blockId, rec, &info)
 	a.subagentsInfo(blockId, rec, &info)
 	openRequestInfo(rec, &info)
+	info.Asking = rec.askingSubagents(a.now().UnixMilli())
 	return info
 }
 
