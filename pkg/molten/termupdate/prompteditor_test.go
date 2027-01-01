@@ -23,6 +23,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
+	"github.com/wavetermdev/waveterm/pkg/wstore"
 )
 
 // promptTerm is a terminal whose Claude Code has the prompt helper (#3197). Its editor key does what the real one does: the
@@ -214,14 +215,18 @@ func (f *promptTerm) openEditor() {
 		return
 	}
 	f.endProc(helper.Pid)
-	// Claude Code drops a final line break that is the only one, whether the file changed or not (measured on 2.1.358).
-	if strings.HasSuffix(back, "\n") && !strings.HasSuffix(back, "\n\n") {
-		back = back[:len(back)-1]
-	}
-	if back != file {
+	if back = takenBack(back); back != file {
 		f.prompt = strings.TrimPrefix(back, f.head)
 		f.was = append(f.was, f.prompt)
 	}
+}
+
+// takenBack is the prompt Claude Code makes of its editor's file, changed or not (measured on 2.1.358).
+func takenBack(file string) string {
+	if rest, one := strings.CutSuffix(file, "\n"); one && !strings.HasSuffix(rest, "\n") {
+		return rest
+	}
+	return file
 }
 
 // helper does what pkg/molten/agenteditor does with wavesrv's answers; false: the developer's editor took its process.
@@ -837,6 +842,29 @@ func TestAnotherFileTheyOpenDuringAReading(t *testing.T) {
 	if out := f.read(); out.Result != PromptText {
 		t.Fatalf("then: %s", out)
 	}
+
+	// The menu they opened it from took MoltenTerm's key: their next Ctrl+G, long after they closed it, is not its call.
+	f = makePromptTerm()
+	f.ticks = func() {
+		if f.editors == 0 {
+			f.due = nil
+			f.types("\r")
+			f.fileAge = 48 * time.Hour
+			f.openEditor()
+			f.fileAge = 0
+		}
+	}
+	if out := f.read(); out.Reason != PromptReasonEditorOpen || f.editors != 1 {
+		t.Fatalf("from a menu: %s, %d editors", out, f.editors)
+	}
+	f.pass(time.Minute)
+	f.closeEditor()
+	f.pass(time.Minute)
+	f.types(keyEditor)
+	f.wakes()
+	if f.editors != 2 {
+		t.Fatalf("their next key opened %d editors", f.editors-1)
+	}
 }
 
 // An agent that ended leaves its editor open: it holds nothing of the next one's prompt, after a restart of wavesrv too.
@@ -949,17 +977,21 @@ func TestTheDevelopersKeyWins(t *testing.T) {
 	if out := f.read(); out.Result != PromptText || f.editors != 0 {
 		t.Errorf("Enter during a request: %s, %d editors", out, f.editors)
 	}
-	// Their key that waits for a stalled agent: MoltenTerm's would get its call.
-	f = makePromptTerm()
-	f.takes = time.Hour
-	f.types(keyEditor)
-	f.pass(10 * time.Minute)
-	if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer || typedKeys(f.inputTerm) != "" {
-		t.Errorf("behind the developer's key: %s, typed %q", out, typedKeys(f.inputTerm))
-	}
-	f.wakes()
-	if f.editors != 1 {
-		t.Errorf("the developer's key opened %d editors", f.editors)
+	// Their key that waits for a stalled agent: MoltenTerm's would get its call. One goes all the same after a long while, and
+	// their editor opens once.
+	for after, pressed := range map[time.Duration]string{keyRetry / 2: "", keyRetry: keyEditor} {
+		f = makePromptTerm()
+		f.takes = time.Hour
+		f.types(keyEditor)
+		f.pass(after)
+		if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer || typedKeys(f.inputTerm) != pressed {
+			t.Errorf("behind the developer's key for %v: %s, typed %q", after, out, typedKeys(f.inputTerm))
+		}
+		f.wakes()
+		f.closeEditor()
+		if f.editors != 1 || len(f.due) != 0 {
+			t.Errorf("the developer's key opened %d editors after %v, %d keys unread", f.editors, after, len(f.due))
+		}
 	}
 }
 
@@ -1370,6 +1402,40 @@ func TestAltKeysAreNoPaste(t *testing.T) {
 			if w.state("b1").Pasting {
 				t.Errorf("%s: a paste once it ended", tc.name)
 			}
+		}
+	}
+}
+
+// What holds the prompt goes through the real store and comes back, and leaves nothing once nothing holds it.
+func TestWhatHoldsThePromptIsKeptInTheJob(t *testing.T) {
+	f := makeOptionNotesFixture(t)
+	ctx := context.Background()
+	job := makeJob("", 0, 0)
+	job.OID = "job-of-" + f.blockId
+	if err := wstore.DBInsert(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if err := wstore.DBUpdateFn(ctx, f.blockId, func(b *waveobj.Block) { b.JobId = job.OID }); err != nil {
+		t.Fatal(err)
+	}
+	const at = 1_800_000_000_123
+	for _, want := range []keptPrompt{
+		{Agent: 200, AgentAt: at, Editor: 301, EditorAt: at + 1, Keys: 3, KeysAt: at + 2, ReadAt: at + 3},
+		{Agent: 200, AgentAt: at, Keys: 1, KeysAt: at + 4},
+		{},
+	} {
+		if err := storePrompt(f.blockId, want); err != nil {
+			t.Fatal(err)
+		}
+		_, stored, err := loadJob(ctx, f.blockId)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := keptPromptOf(stored); got != want {
+			t.Errorf("kept %+v, want %+v", got, want)
+		}
+		if _, held := stored.Meta[PromptMetaKey]; held != (want != keptPrompt{}) {
+			t.Errorf("the job's meta holds the key: %v, for %+v", held, want)
 		}
 	}
 }
