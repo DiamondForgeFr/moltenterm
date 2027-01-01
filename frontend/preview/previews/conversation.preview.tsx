@@ -559,22 +559,26 @@ function syntheticImage(n: number): Promise<CompanionImage> {
 }
 
 // The folds of a frame, set the way the developer would: the key of a step is the key of its work block and its own.
-function unfoldedStep(state: ConversationState, which: "first" | "last" | "all"): ScrollMemory {
-    const last = state.turns[state.turns.length - 1];
-    const block = planTurn(last, true).blocks.find((b): b is WorkBlock => b.kind === "work");
-    const steps = which === "last" ? block.steps.slice(-1) : which === "first" ? block.steps.slice(0, 1) : block.steps;
+const workOf = (state: ConversationState): WorkBlock[] =>
+    planTurn(state.turns[state.turns.length - 1], true).blocks.filter((b): b is WorkBlock => b.kind === "work");
+
+function unfoldedSteps(state: ConversationState): ScrollMemory {
     const folds: Folds = {};
-    for (const step of steps) {
-        folds[`${block.key}/${step.key}`] = true;
+    for (const block of workOf(state)) {
+        folds[listFoldOf(block.key)] = true;
+        for (const step of block.steps) {
+            folds[`${block.key}/${step.key}`] = true;
+        }
     }
     return { anchor: { following: true }, sizes: {}, folds };
 }
 
-function foldedList(state: ConversationState): ScrollMemory {
-    const block = planTurn(state.turns[state.turns.length - 1], true).blocks.find(
-        (b): b is WorkBlock => b.kind === "work"
-    );
-    return { anchor: { following: true }, sizes: {}, folds: { [listFoldOf(block.key)]: false } };
+function foldedLists(state: ConversationState): ScrollMemory {
+    const folds: Folds = {};
+    for (const block of workOf(state)) {
+        folds[listFoldOf(block.key)] = false;
+    }
+    return { anchor: { following: true }, sizes: {}, folds };
 }
 
 // The list opens on its first turn instead of its end, so the developer is "scrolled up": the control that goes back to the
@@ -597,9 +601,9 @@ type FrameSpec = {
 const frames: FrameSpec[] = [
     { name: "work", state: fromPlan, agent: agentOf("working") },
     { name: "narration", state: fromNarration, agent: agentOf("working") },
-    { name: "unfolded", state: fromNarration, agent: agentOf("working"), memory: unfoldedStep(fromNarration, "all") },
+    { name: "unfolded", state: fromNarration, agent: agentOf("working"), memory: unfoldedSteps(fromNarration) },
     // The steps folded in one line: nothing in view says the agent works, so the line under the list does.
-    { name: "folded", state: fromNarration, agent: agentOf("working"), memory: foldedList(fromNarration) },
+    { name: "folded", state: fromNarration, agent: agentOf("working"), memory: foldedLists(fromNarration) },
     { name: "command", state: longCommand, agent: agentOf("working") },
     { name: "permission", state: waitsForYou, agent: agentOf("waiting", { message: "Allow npm test -- cart?" }) },
     { name: "done", state: answered, agent: agentOf("idle"), terminal: true },
@@ -607,7 +611,7 @@ const frames: FrameSpec[] = [
         name: "unfolded-done",
         state: answered,
         agent: agentOf("idle"),
-        memory: unfoldedStep(answered, "all"),
+        memory: unfoldedSteps(answered),
         terminal: true,
     },
     { name: "turns", state: finished, agent: agentOf("idle"), terminal: true },

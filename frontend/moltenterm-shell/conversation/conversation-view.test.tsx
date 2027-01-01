@@ -249,7 +249,8 @@ describe("the messages", () => {
 });
 
 // The elements of each text of the agent's, as drawn: what a text being written must keep.
-const SaidOf = /<div class="mt-conv-block" data-kind="text">[\s\S]*?(?=<div class="mt-conv-block"|<div class="mt-conv-answerbar"|$)/g;
+const SaidOf =
+    /<div class="mt-conv-block" data-kind="text">[\s\S]*?(?=<div class="mt-conv-block"|<div class="mt-conv-answerbar"|$)/g;
 
 describe("what the agent says among its calls (#3220)", () => {
     const Words = [

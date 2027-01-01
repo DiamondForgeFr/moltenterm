@@ -118,7 +118,9 @@ function ConversationList({
     toEnd?: { current: () => void };
 } & Omit<ListMemory, "onFolds">) {
     const t = useT();
-    const lastTurnKey = rows[rows.length - (rows[rows.length - 1].kind === "turn" ? 1 : 2)]?.key;
+    // A session that ended has a line of its own after its last turn.
+    const lastRow = rows[rows.length - 1];
+    const lastTurnKey = (lastRow.kind === "turn" ? lastRow : rows[rows.length - 2])?.key;
     const scrollRef = useRef<HTMLDivElement>(null);
     // True while the developer is at the end of the list: what arrives then scrolls into view. Once they scroll up it
     // stays false, and nothing moves under them, until they come back to the end.
