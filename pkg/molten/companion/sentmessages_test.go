@@ -56,7 +56,7 @@ func TestSentMessages(t *testing.T) {
 		if err := os.WriteFile(path, []byte(c.before+text), 0600); err != nil {
 			t.Fatal(err)
 		}
-		sent, ok := sentSince(path, since, c.first, sentTailMost)
+		sent, ok := (&sentCursor{}).read(path, since, c.first, sentTailMost)
 		var got []string
 		for _, m := range sent {
 			if m.At < since {
@@ -68,7 +68,58 @@ func TestSentMessages(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, got, want)
 		}
 	}
-	if _, ok := sentSince(path+"x", since, sentTailFirst, sentTailMost); ok {
+	if _, ok := (&sentCursor{}).read(path+"x", since, sentTailFirst, sentTailMost); ok {
 		t.Errorf("a transcript that is not there was read")
 	}
+}
+
+// A transcript that grew is read from where the last reading ended, and tells the same as one read whole.
+func TestSentMessagesGoOn(t *testing.T) {
+	user := func(second int, text string) string {
+		return sentRecord(second, `"type":"user","message":{"role":"user","content":"`+text+`"}`)
+	}
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	at := func(second int) int64 { return parseTime(fmt.Sprintf("2026-12-01T10:00:%02d.000Z", second)) }
+	c, file := &sentCursor{}, ""
+	expect := func(name string, since int64, from int64, want ...string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(file), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if c.file != nil && c.offset != from {
+			t.Errorf("%s: it goes on from %d, want %d", name, c.offset, from)
+		}
+		read := func(c *sentCursor) (texts []string) {
+			sent, ok := c.read(path, since, 64, sentTailMost)
+			if !ok {
+				t.Errorf("%s: not read", name)
+			}
+			for _, m := range sent {
+				texts = append(texts, m.Text)
+			}
+			return texts
+		}
+		if got, whole := read(c), read(&sentCursor{}); !slices.Equal(got, want) || !slices.Equal(whole, want) {
+			t.Errorf("%s: %q, read whole %q, want %q", name, got, whole, want)
+		}
+	}
+	file = user(1, "before") + user(10, "one")
+	expect("first", at(5), 0, "one")
+	before := int64(len(file))
+	file += sentRecord(11, `"type":"queue-operation","operation":"enqueue","content":"two"`) + sentRecord(12, `"type":"queue-operation","operation":"dequeue"`)
+	expect("waits in the queue", at(5), before, "one", "two")
+	before = int64(len(file))
+	file += user(13, "two") + strings.TrimSuffix(user(14, "three"), "\n")
+	expect("taken from it, and a line with no end yet", at(5), before, "one", "two", "three")
+	before += int64(len(user(13, "two")))
+	file += "\n"
+	expect("the line ended", at(5), before, "one", "two", "three")
+	before = int64(len(file))
+	file += user(15, "four")[:40]
+	expect("half a line", at(12), before, "three")
+	expect("the same from before", at(5), before, "one", "two", "three")
+	expect("older", at(0), before, "before", "one", "two", "three")
+	file = user(20, "another")
+	before = c.offset
+	expect("a shorter transcript", at(5), before, "another")
 }

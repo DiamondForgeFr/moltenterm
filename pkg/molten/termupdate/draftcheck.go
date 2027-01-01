@@ -97,6 +97,27 @@ func (d *draftDesk) laysImages(blockId string) (start bool) {
 	return start
 }
 
+// agentChanged: the terminal's agent has another state, or is another one. Its worker looks again, and one starts for the images
+// that the prompt lost: another agent's is empty, and so is the one a restart or an own key of MoltenTerm's emptied.
+func (u *Updater) agentChanged(blockId string) {
+	if !u.drafts.knows(blockId) {
+		return
+	}
+	u.drafts.wakes(blockId)
+	run, _ := u.agentRun(blockId)
+	if run.Pid <= 0 || !u.takesImages(blockId) || u.drafts.isHanding(blockId) || len(u.drafts.state(blockId).Draft.Images) == 0 {
+		return
+	}
+	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}) })
+	u.laysAgain(blockId)
+}
+
+// isHanding: a worker is on its way. What it does not finish, it tries again by itself.
+func (d *draftDesk) isHanding(blockId string) (yes bool) {
+	d.with(blockId, func(p *draftPane) { yes = p.handing })
+	return yes
+}
+
 // checkImages lays the images that were added. The caller has the terminal's turn.
 func (u *Updater) checkImages(ctx context.Context, blockId string, st shellState) handed {
 	if u.inputState(blockId).Shell {
@@ -118,8 +139,14 @@ func (u *Updater) checkImages(ctx context.Context, blockId string, st shellState
 	return handed{arrived: true}
 }
 
-// beginMessage is begin for a message: it waits for a worker that has the turn, which gives it back as soon as it can.
-func (u *Updater) beginMessage(ctx context.Context, blockId string) bool {
+// beginMessage is begin for a message, a command or a line: it waits for a worker that has the turn, which gives it back as soon as
+// it can.
+func (u *Updater) beginMessage(ctx context.Context, blockId string) (began bool) {
+	defer func() {
+		if began {
+			u.drafts.with(blockId, func(p *draftPane) { p.lines++ })
+		}
+	}()
 	if u.begin(blockId) {
 		return true
 	}
@@ -136,6 +163,12 @@ func (u *Updater) beginMessage(ctx context.Context, blockId string) bool {
 		}
 	}
 	return false
+}
+
+// lines: see draftPane.
+func (d *draftDesk) lines(blockId string) (lines int) {
+	d.with(blockId, func(p *draftPane) { lines = p.lines })
+	return lines
 }
 
 // awaits counts the messages that wait for the worker; true: the worker has the terminal's turn.

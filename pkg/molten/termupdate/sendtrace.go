@@ -63,6 +63,8 @@ type sendTrace struct {
 	// brought: see ConversationResult. reads: the agent's prompt can be read.
 	brought bool
 	reads   bool
+	// line: see sentMessage.
+	line int
 	// out is the message this send took out of the draft (draftState.Out), nil for none.
 	out *draftText
 }

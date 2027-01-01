@@ -87,6 +87,8 @@ type DraftView struct {
 	Text   string       `json:"text"`
 	Images []DraftImage `json:"images,omitempty"`
 	Behind string       `json:"behind,omitempty"`
+	// Differs: the agent recorded other words than those of the message sent at that time (sentat of its answer), 0 for none.
+	Differs int64 `json:"differs,omitempty"`
 }
 
 // DraftChange is the data of ConversationDraftEvent.
@@ -147,6 +149,9 @@ type draftPane struct {
 	// works: the worker has the terminal's turn. awaited: how many messages wait for it to give it back.
 	works   bool
 	awaited int
+	// lines counts what MoltenTerm typed there or was about to, the draft apart. differs: see DraftView.
+	lines   int
+	differs int64
 	// proving: the record of a message in doubt is looked for (draftsent.go).
 	proving bool
 }
@@ -254,7 +259,7 @@ func viewOf(p *draftPane) DraftView {
 	for i := range images {
 		images[i].Refused = p.state.Refused[images[i].Id]
 	}
-	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: images, Behind: p.behind}
+	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: images, Behind: p.behind, Differs: p.differs}
 }
 
 // change is the one way to change a draft: it is kept before anyone is told. The draft of a terminal that closed changes no more.
@@ -262,11 +267,11 @@ func (d *draftDesk) change(blockId string, fn func(p *draftPane)) (view DraftVie
 	told := false
 	p := d.with(blockId, func(p *draftPane) {
 		if !p.closed {
-			was, behind, refused := p.state.Draft, p.behind, p.state.Refused
+			was, behind, refused, differs := p.state.Draft, p.behind, p.state.Refused, p.differs
 			fn(p)
 			p.state.refusals()
 			d.images.set(blockId, imageIds(p.state))
-			if told = !was.same(p.state.Draft) || behind != p.behind || !maps.Equal(refused, p.state.Refused); told {
+			if told = !was.same(p.state.Draft) || behind != p.behind || differs != p.differs || !maps.Equal(refused, p.state.Refused); told {
 				p.rev++
 			}
 		}

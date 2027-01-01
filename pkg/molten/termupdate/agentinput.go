@@ -234,7 +234,7 @@ func (u *Updater) AgentInputInfo(blockId string) AgentInputInfo {
 		return rtn
 	}
 	in := u.inputState(blockId)
-	rtn.Agent, rtn.Mode, rtn.Modes, rtn.Draft = run.Agent, in.Mode, in.Modes, u.holdsDraft(blockId)
+	rtn.Agent, rtn.Mode, rtn.Modes, rtn.Draft = run.Agent, in.Mode, in.Modes, u.holdsTyped(blockId)
 	rtn.Held = u.held(blockId, false)
 	rtn.Effort = run.Settings.Effort
 	rtn.Efforts = u.offeredEfforts(run)
@@ -271,10 +271,16 @@ func (u *Updater) offeredEfforts(run molten.AgentRunInfo) []string {
 
 // AgentInput types one command of the agent's table, or says why it typed nothing.
 func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentInputResult {
-	if !u.begin(req.BlockId) {
+	if !u.beginMessage(ctx, req.BlockId) {
 		return refusedBusy()
 	}
-	defer u.end(req.BlockId)
+	lifted := false
+	defer func() {
+		u.end(req.BlockId)
+		if lifted {
+			u.laysAgain(req.BlockId)
+		}
+	}()
 	expected := molten.AgentDisplayName(req.Agent)
 	st, out := u.inspect(ctx, req.BlockId)
 	if out != nil {
@@ -325,6 +331,12 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 				fmt.Sprintf("%s is working: wait for its turn to end, or interrupt it.", name))
 			r.Offer = OfferInterrupt
 			return base(r)
+		}
+	}
+	if cmd.ClearsLine() {
+		var r *AgentInputResult
+		if lifted, r = u.liftLaid(ctx, req.BlockId, st, req.ConfirmedDraft); r != nil {
+			return base(*r)
 		}
 	}
 	in := u.inputState(req.BlockId)

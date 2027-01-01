@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 )
@@ -235,6 +236,8 @@ func (f *draftTerm) reads(data string) {
 		}
 	case data == "\x03":
 		f.prompt = ""
+	case data == keyClearLine:
+		f.prompt = f.prompt[:strings.LastIndex(f.prompt, "\n")+1]
 	case data == keyBackspace:
 		f.backspace()
 	case data == "\x1b":
@@ -294,7 +297,10 @@ func (f *draftTerm) sends() {
 	if f.records != nil {
 		text = f.records(text)
 	}
-	f.transcript = append(f.transcript, draftRecord{companion.SentMessage{At: f.readAt.UnixMilli(), Text: text}, f.readAt.Add(f.recordsIn)})
+	if !commandAlone.MatchString(text) && text != "/context all" {
+		// A command is no message of the transcript.
+		f.transcript = append(f.transcript, draftRecord{companion.SentMessage{At: f.readAt.UnixMilli(), Text: text}, f.readAt.Add(f.recordsIn)})
+	}
 	for n := range f.live {
 		f.recorded = max(f.recorded, n)
 	}
@@ -334,7 +340,25 @@ func (f *draftTerm) types(chunks ...string) {
 	}
 }
 
-// clears is MoltenTerm emptying the prompt for something else than a draft, as the command panel does before it types a command.
+// commands is a command of the bar under the field, as the real panel sends it. confirmed: its question was answered.
+func (f *draftTerm) commands(confirmed bool) AgentInputResult {
+	return f.asksFor(agentcontinuity.ActionContext, confirmed)
+}
+
+func (f *draftTerm) asksFor(action string, confirmed bool) AgentInputResult {
+	res := f.u.AgentInput(context.Background(), AgentInputRequest{BlockId: "b1", Agent: "claude", Action: action, ConfirmedDraft: confirmed})
+	f.readAll()
+	return res
+}
+
+// handsOff is a line of another agent, sent with Enter.
+func (f *draftTerm) handsOff(line string) AgentInputResult {
+	res := f.u.typeLine(context.Background(), "b1", line, true)
+	f.readAll()
+	return res
+}
+
+// clears is MoltenTerm emptying the prompt with a key of its own, told to the watch, as a send does before it types its message.
 func (f *draftTerm) clears() {
 	f.u.env.Sleep(f.takes)
 	f.watch.expectOwn("b1", []byte(keyClearInput))

@@ -261,7 +261,10 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		u.logLine(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
 	} else if res.Submitted && res.Kind == KindMessage && u.env.SentMessages != nil {
 		written := nameImages(cleanMessage(req.Text), numbersOf(req.Images, res.ImageNumbers))
-		u.background("comparesSent", func() { u.comparesSent(req.BlockId, written, res.SentAt) })
+		run, _ := u.agentRun(req.BlockId)
+		rested := trace.byHook && trace.state != molten.AgentStateWorking && trace.state != molten.AgentStateWaiting
+		sent := sentMessage{written: written, at: res.SentAt, started: run.Started, line: trace.line, alone: rested}
+		u.background("comparesSent", func() { u.comparesSent(req.BlockId, sent) })
 	}
 	return res
 }
@@ -291,6 +294,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	if !u.beginMessage(ctx, blockId) {
 		return convRefusal(refusedBusy(), false)
 	}
+	trace.line = u.drafts.lines(blockId)
 	defer u.end(blockId)
 	defer func() { u.draftWent(blockId, went, trace) }()
 	if drafted {
@@ -444,8 +448,9 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	reads := u.promptHelper(blockId, st) == ""
 	if trace.reads = reads; reads {
 		// The images that were laid when they were added stay: the message goes around them.
-		prompt := u.drafts.state(blockId).Prompt
-		lays := len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, prompt.holds))
+		s := u.drafts.state(blockId)
+		there := func(i DraftImage) bool { return s.Prompt.holds(i) || (s.Next != nil && s.Next.holds(i)) }
+		lays := len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, there))
 		brought, r := u.takePrompt(ctx, blockId, st, message, lays)
 		trace.brought = brought
 		if r != nil {

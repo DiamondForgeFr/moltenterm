@@ -597,6 +597,12 @@ func (d *draftRun) comesBack() {
 		}
 	}
 	d.f.meta = d.cut.meta
+	if slices.ContainsFunc(d.f.unread, func(c draftChunk) bool { return c.data == "\r" }) {
+		// The agent takes the message long after the app that pressed Enter stopped: the next one finds no record of it, and keeps it.
+		for _, word := range runWord.FindAllString(d.f.holds(), -1) {
+			d.maybe[word] = true
+		}
+	}
 	// A start takes longer than the agent needs to read a key: the helper it opens meanwhile finds no MoltenTerm, and changes nothing.
 	d.f.unread = slices.DeleteFunc(d.f.unread, func(c draftChunk) bool { return c.data == keyEditor })
 	d.f.restartApp()
@@ -727,6 +733,12 @@ func (d *draftRun) does() {
 			d.maybe[word] = d.maybe[word] || slices.Contains(d.wordsOf(s.Prompt), word)
 		}
 		if s.Next != nil {
+			// An image that was being taken out of the prompt: nobody knows whether it still was there, and the draft keeps it.
+			for _, word := range d.wordsOf(s.Prompt) {
+				if strings.HasPrefix(word, "{") && !slices.Contains(d.wordsOf(*s.Next), word) {
+					d.maybe[word] = true
+				}
+			}
 			// The image that left may be another one, when the number of this one was not seen.
 			for _, image := range s.Next.withNumbers(slices.Concat(s.Pasted, s.Prompt.Images)).Images {
 				if image.N == 0 || len(s.Next.words()) == 0 {
@@ -795,14 +807,14 @@ func (d *draftRun) does() {
 			// It presses Ctrl+C at the prompt only: in a turn, that key stops it.
 			return
 		}
-		d.note("MoltenTerm empties the prompt for a command: %s", d.look())
-		// What the draft had not read yet goes with it, as the developer who asked for the command was told.
-		draft := d.wordsOf(f.u.drafts.state("b1").Draft)
-		for _, word := range runWord.FindAllString(f.holds(), -1) {
-			// An image that only the prompt had is gone with it.
-			d.out[word] = d.out[word] || !slices.Contains(draft, word) || strings.HasPrefix(word, "{t")
+		switch d.r.Intn(4) {
+		case 0:
+			d.clears()
+		case 1:
+			d.handsOff()
+		default:
+			d.commands(d.r.Intn(2) == 0)
 		}
-		f.clears()
 	}
 	if d.r.Intn(3) > 0 {
 		try, done := d.r.Intn(2), false
@@ -812,6 +824,76 @@ func (d *draftRun) does() {
 		if d.during(nil, func() { done = f.step(try) }) {
 			d.note("  a try of the worker (%d): %v, %s", try, done, d.look())
 		}
+	}
+}
+
+// clears: MoltenTerm empties the prompt by a key of its own.
+func (d *draftRun) clears() {
+	f := d.f
+	d.note("MoltenTerm empties the prompt by itself: %s", d.look())
+	// What the draft had not read yet goes with it.
+	draft := d.wordsOf(f.u.drafts.state("b1").Draft)
+	for _, word := range runWord.FindAllString(f.holds(), -1) {
+		// An image that only the prompt had is gone with it.
+		d.out[word] = d.out[word] || !slices.Contains(draft, word) || strings.HasPrefix(word, "{t")
+	}
+	f.clears()
+}
+
+// commands: a command of the bar. Confirmed, the developer agreed that the message of the prompt is cleared, which the images
+// MoltenTerm laid by itself are no part of.
+func (d *draftRun) commands(confirmed bool) {
+	f := d.f
+	typed, laid := f.u.holdsTyped("b1"), f.u.drafts.state("b1").laidAlone()
+	before, sent := f.holds(), len(f.sent)
+	d.note("a command of the bar (%v): %s", confirmed, d.look())
+	// Nobody types while the developer answers the question.
+	d.inside = true
+	defer func() { d.inside = false }()
+	var res AgentInputResult
+	if !d.during(nil, func() { res = f.commands(confirmed) }) {
+		return
+	}
+	d.note("  so: %s %s, %s", res.Result, res.Reason, d.look())
+	// An image whose number nobody saw, as the app stopped while it was pasted, may be somebody's.
+	if !typed && !d.unseen && res.Reason == InputReasonDraft {
+		d.fails("a command asks to clear a message that nobody typed")
+	}
+	if res.Result != InputSent {
+		return
+	}
+	if len(f.sent) != sent+1 || !strings.HasSuffix(f.sent[sent], "/context all") || runWord.MatchString(f.sent[sent]) {
+		d.fails("the command left as %q", f.sent[sent:])
+	}
+	for _, word := range runWord.FindAllString(before, -1) {
+		if !laid || !strings.HasPrefix(word, "{c") {
+			d.out[word] = true
+		}
+	}
+}
+
+// handsOff: another agent's line, which goes alone unless somebody typed there.
+func (d *draftRun) handsOff() {
+	f := d.f
+	typed, sent := f.u.holdsTyped("b1"), len(f.sent)
+	d.note("a hand-off: %s", d.look())
+	if !f.u.inputState("b1").Known {
+		// After a start of the app, a prompt nobody heard is taken as empty (shareline.go): what is there may leave with the line.
+		for _, word := range runWord.FindAllString(f.holds(), -1) {
+			d.out[word], d.maybe[word] = true, true
+		}
+		typed = typed || f.holds() != ""
+	}
+	var res AgentInputResult
+	if !d.during(nil, func() { res = f.handsOff("please read this") }) {
+		return
+	}
+	d.note("  so: %s %s submitted=%v, %s", res.Result, res.Reason, res.Submitted, d.look())
+	if d.middles > 0 || typed || res.Result != InputSent {
+		return
+	}
+	if !res.Submitted || len(f.sent) != sent+1 || runWord.MatchString(f.sent[sent]) {
+		d.fails("the hand-off did not leave alone: %q", f.sent[sent:])
 	}
 }
 

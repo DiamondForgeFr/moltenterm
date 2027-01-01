@@ -589,9 +589,17 @@ func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellSta
 		s.Next, s.Pasted = &text, pasting
 		s.pastesFrom(paths)
 	})
+	key := u.draftKey(ctx, blockId, st)
 	numbers, refusal := u.typeImages(imageTyping{
 		ctx: ctx, blockId: blockId, name: st.adapter.Name(), agent: st.agent.Agent, paths: paths,
-		key: u.draftKey(ctx, blockId, st),
+		key: func(typed bool, data string) *ConversationResult {
+			if data == imageGap && u.drafts.isAwaited(blockId) {
+				// The image before has its number: what waits for the terminal goes first, and the other images after it.
+				res := convRefusal(refusedBusy(), typed)
+				return &res
+			}
+			return key(typed, data)
+		},
 		stillClear: func(typed bool) *ConversationResult {
 			if u.promptHeld(blockId, st) == "" && u.takesImages(blockId) {
 				return nil

@@ -155,7 +155,7 @@ func (u *Updater) leftLosses(blockId string, name string, services []string) []r
 	for _, id := range services {
 		loss.keys = append(loss.keys, lossServiceKey+id)
 	}
-	draft := u.holdsDraft(blockId)
+	draft := u.holdsTyped(blockId)
 	if draft {
 		loss.keys = append(loss.keys, lossDraftKey)
 	}

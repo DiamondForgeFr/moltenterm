@@ -230,6 +230,9 @@ func (u *Updater) awaitPlaceholders(wait time.Duration, want int, seen func() in
 	}
 }
 
+// imageGap parts two images in the prompt.
+const imageGap = " "
+
 // imageTyping is what typing the images of a message needs of the message that holds them.
 type imageTyping struct {
 	ctx                  context.Context
@@ -281,7 +284,7 @@ func (u *Updater) typeImages(t imageTyping) (numbers []int, rtn *ConversationRes
 			if !u.env.Now().Before(end) {
 				return taken(i), u.imageMissing(t, watch, true)
 			}
-			if r := t.key(true, " "); r != nil {
+			if r := t.key(true, imageGap); r != nil {
 				return taken(i), r
 			}
 		}
