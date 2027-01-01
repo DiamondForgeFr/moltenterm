@@ -17,7 +17,7 @@ const FullScreen = "\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h";
 function resetSeq(): string {
     const source = readFileSync(path.resolve(__dirname, "../../pkg/util/shellutil/shellutil.go"), "utf8");
     const body = /func GetTerminalResetSeq\(\) string \{([\s\S]*?)\n\}/.exec(source)[1];
-    const plain = [...body.matchAll(/resetSeq \+?:?= "([^"]*)"/g)].map((m) => m[1].replaceAll("\\x1b", "\x1b"));
+    const plain = [...body.matchAll(/resetSeq \+?:?= "([^"]*)"/g)].map((m) => m[1].split("\\x1b").join("\x1b"));
     return plain.join("") + "\x1b]16162;R\x07\r\n";
 }
 
