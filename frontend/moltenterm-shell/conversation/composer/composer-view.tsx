@@ -542,19 +542,29 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const liveFrame = useRef<HTMLDivElement>(null);
     // The agent's screen left with the keyboard: the field takes it, once what was typed for the agent is over.
     const liveLeft = useRef(false);
-    const cameLive = useRef(false);
+    const untouched = useRef(true);
     const resting = useRef<() => void>(null);
     const liveLeaves = useCallback((hadKeyboard: boolean) => {
         liveLeft.current = hadKeyboard;
         handoff.current.fieldLeft(hadKeyboard);
     }, []);
     useLayoutEffect(() => {
-        const stop = model.live.start();
-        // The screen stood there before the conversation did: it takes the keyboard the conversation comes with, which the
-        // change of look gives between this draw and the one that holds the screen.
-        cameLive.current = model.live.view().state === "open";
-        return stop;
+        return model.live.start();
     }, [model]);
+    // A conversation that comes in front with no field gives the keyboard to its list. Until the developer does something there,
+    // the agent's screen takes it from the list when it comes, at once or a moment later.
+    useLayoutEffect(() => {
+        const conversation = root.current?.closest("[data-conv-focus]");
+        const touch = () => {
+            untouched.current = false;
+        };
+        conversation?.addEventListener("keydown", touch, true);
+        conversation?.addEventListener("pointerdown", touch, true);
+        return () => {
+            conversation?.removeEventListener("keydown", touch, true);
+            conversation?.removeEventListener("pointerdown", touch, true);
+        };
+    }, [hasAgent]);
     useEffect(() => () => resting.current?.(), []);
     const cardShown = cardInSlot(slot, request, now);
     useLayoutEffect(() => {
@@ -564,13 +574,12 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         const takes = handoff.current.cardTakes(cardShown || slot === "live");
         if (slot === "live") {
             const conversation = root.current?.closest("[data-conv-focus]");
-            if (takes || (cameLive.current && conversation?.contains(document.activeElement))) {
+            if (takes || (untouched.current && conversation?.contains(document.activeElement))) {
                 liveFrame.current?.focus({ preventScroll: true });
             }
-            cameLive.current = false;
+            untouched.current = false;
             return;
         }
-        cameLive.current &&= model.live.view().state === "open";
         if (takes) {
             card.current?.focus();
             return;

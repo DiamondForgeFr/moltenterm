@@ -5,7 +5,7 @@
 // a real xterm terminal, on which invented agent screens are drawn. Nothing runs behind it: what the keys say is written under
 // the panel (data-testid "live-typed"), and Enter or Escape bring the agent's prompt back.
 // ?screen=menu, signin, trust, tall, plain (a screen of no known kind), wide or prompt; ?w=N and ?h=N the panel; ?theme=light;
-// ?lang=fr; ?ground=light gives the light theme a light terminal. The buttons under the panel change the screen.
+// ?late=1 reads the session a moment after the conversation comes in front; ?lang=fr; ?ground=light gives the light theme a light terminal. The buttons under the panel change the screen.
 
 import { registerBlockComponentModel, unregisterBlockComponentModel } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -50,6 +50,7 @@ if (language) {
 }
 const say = (en: string, fr: string) => (language === "fr" ? fr : en);
 const Width = Number(query.get("w")) || 900;
+const Late = query.get("late") === "1";
 const Height = Number(query.get("h")) || 640;
 const BlockId = "preview-live";
 
@@ -233,9 +234,20 @@ export function ConversationLivePreview() {
     const term = useRef<Terminal>(null);
     const [size, setSize] = useState("");
     const [lines, setLines] = useState(0);
-    const conversation = useMemo(() => written(lines), [lines]);
     const live = useAtomValue(liveShownAtom(BlockId), { store: globalStore });
     const look = useLook(BlockId);
+    const [read, setRead] = useState(!Late);
+    const conversation = useMemo(() => (read ? written(lines) : emptyConversation("loading")), [read, lines]);
+    useEffect(() => {
+        if (!Late || look.displayed !== "conversation") {
+            return;
+        }
+        const reads = setTimeout(() => setRead(true), 250);
+        return () => {
+            clearTimeout(reads);
+            setRead(false);
+        };
+    }, [look.displayed]);
     const { pour } = useLookChanges(BlockId, look.displayed);
     const keyboard = useTermKeyboard(BlockId, element);
     const typed = useAtomValue(typedAtom, { store: globalStore });
