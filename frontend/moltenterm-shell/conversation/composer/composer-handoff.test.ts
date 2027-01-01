@@ -78,7 +78,9 @@ describe("the view's wiring of the hand-off", () => {
     // #3221: the keyboard waits on an element that takes no key, both ways, until it rested.
     it("gives the keyboard to the agent's live screen by its frame, and back to the field once it rested", () => {
         expect(view.match(/liveFrame\.current\?\.focus\(/g)).toHaveLength(1);
-        expect(view).toMatch(/whenRested\(\(\) => \{\s*handing\.current = false;\s*if \(holder === document\.activeElement\) \{\s*field\.current/);
+        expect(view).toMatch(
+            /whenRested\(\(\) => \{\s*handing\.current = false;\s*if \(holder === document\.activeElement\) \{\s*field\.current/
+        );
         const live = readFileSync(new URL("../live/live-view.tsx", import.meta.url), "utf8");
         expect(live).toMatch(
             /whenRested\(\(\) => \{\s*if \(document\.activeElement === frame\) \{\s*term\.terminal\.focus/
