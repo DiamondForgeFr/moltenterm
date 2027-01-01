@@ -14281,6 +14281,11 @@
                 "menuworking": "{agent} travaille, et une fenêtre de choix qu'il a affichée est peut-être encore ouverte dans son terminal\u202f: répondez-y si c'est le cas, ou envoyez votre message à la fin de son tour. Entrée n'a pas été pressée.",
                 "humandraft": "Un texte attend dans l'invite du terminal de {agent} : envoyez-le ou effacez-le là-bas. Rien n'a été tapé.",
                 "leftover": "Un message précédent de MoltenTerm est encore dans l'invite de {agent} : attendez que {agent} ait fini, puis envoyez à nouveau. Rien n'a été tapé.",
+                "typing": "Quelqu'un écrit dans le terminal de {agent}\u00a0: envoyez à nouveau dans un instant. Rien n'a été tapé.",
+                "editoropen": "Le message du terminal de {agent} est ouvert dans un éditeur\u00a0: fermez-le d'abord là-bas. Rien n'a été tapé.",
+                "promptbusy": "{agent} n'a pas répondu dans son terminal à l'instant\u00a0: envoyez à nouveau dans un moment. Rien n'a été tapé.",
+                "promptimage": "Une image collée dans le terminal de {agent} est maintenant dans votre message\u00a0: regardez-la, puis envoyez à nouveau. Rien n'a été tapé.",
+                "draftchanged": "Votre message a été modifié ou envoyé depuis une autre fenêtre ou depuis le terminal\u00a0: regardez-le, puis envoyez à nouveau. Rien n'a été tapé.",
                 "image": {
                     "unavailable": "Cette image ne peut pas être gardée pour ce terminal : elle n'a pas été ajoutée.",
                     "empty": "Cette image est vide : elle n'a pas été ajoutée.",

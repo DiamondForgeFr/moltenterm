@@ -71,16 +71,25 @@ func (d draftText) same(o draftText) bool {
 // alike: the same words in the same order and the same images, wherever these are. A message MoltenTerm types has its images
 // before its words.
 func (d draftText) alike(o draftText) bool {
-	words := func(d draftText) []string { return strings.Fields(strings.ReplaceAll(d.Text, imageMark, " ")) }
-	keys := func(d draftText) []string {
-		var rtn []string
-		for _, i := range d.Images {
-			rtn = append(rtn, i.key())
-		}
-		slices.Sort(rtn)
-		return rtn
+	return slices.Equal(d.words(), o.words()) && len(d.Images) == len(o.Images) && d.holdsAll(o.Images)
+}
+
+// goesOn: all of o is in d, and its words come first. Somebody who types after a text may go on with its last word.
+func (d draftText) goesOn(o draftText) bool {
+	words, first := d.words(), o.words()
+	last := len(first) - 1
+	if last < 0 {
+		return d.holdsAll(o.Images)
 	}
-	return slices.Equal(words(d), words(o)) && slices.Equal(keys(d), keys(o))
+	return len(words) > last && slices.Equal(words[:last], first[:last]) && strings.HasPrefix(words[last], first[last]) && d.holdsAll(o.Images)
+}
+
+func (d draftText) words() []string {
+	return strings.Fields(strings.ReplaceAll(d.Text, imageMark, " "))
+}
+
+func (d draftText) holdsAll(images []DraftImage) bool {
+	return !slices.ContainsFunc(images, func(i DraftImage) bool { return !d.holds(i) })
 }
 
 // without takes out the images drop names, each with the blank that follows it where one is left before it.

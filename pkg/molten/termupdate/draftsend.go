@@ -27,6 +27,9 @@ const (
 	InputReasonPromptBusy = "promptbusy"
 	// InputReasonPromptImage: the prompt holds an image the writer had not seen, which is in the draft now.
 	InputReasonPromptImage = "promptimage"
+	// InputReasonDraftChanged: some of the message left the draft before the window heard of it: sent from another window or from
+	// the terminal, or taken out there.
+	InputReasonDraftChanged = "draftchanged"
 )
 
 // messageOf is the message as the draft holds it: what the field held, whole. No edit: the message comes from no draft.
@@ -36,6 +39,16 @@ func messageOf(req ConversationRequest) (draftText, bool) {
 	}
 	message, ok := req.Draft.Now.cleaned()
 	return message, ok && !message.empty()
+}
+
+// draftLost refuses a message some of which is in the draft no more: sent once more, it would leave twice.
+func (u *Updater) draftLost(blockId string, message draftText) *AgentInputResult {
+	if _, lost := splitText(message, u.drafts.state(blockId).Draft); lost.empty() {
+		return nil
+	}
+	r := refused(InputReasonDraftChanged, uimsg.Make("termupdate.conversation.draftchanged"),
+		"Your message was changed or sent from another window or from the terminal: look at it, then send again. Nothing was typed.")
+	return &r
 }
 
 // splitImages parts the images MoltenTerm has a copy of from those that only the prompt holds (DraftImage.key).

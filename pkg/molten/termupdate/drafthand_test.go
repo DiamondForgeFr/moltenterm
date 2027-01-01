@@ -155,7 +155,12 @@ func TestDraftWaitsForThePrompt(t *testing.T) {
 		"a question": func(f *draftTerm) func() { f.waits(); return f.rests },
 		"a menu that MoltenTerm does not know of": func(f *draftTerm) func() {
 			f.asks = true
-			return func() { f.asks = false }
+			return func() {
+				f.types("\x1b")
+				f.quiet()
+				f.asks = false
+				f.watch.output("b1", []byte("> "))
+			}
 		},
 		"no agent yet": func(f *draftTerm) func() { f.endAgent(); return f.startAgent },
 	} {
@@ -302,6 +307,53 @@ func TestDraftAndARestartOfTheApp(t *testing.T) {
 	expectDraft(t, f, "restarted behind a question", "keep {a} that and this", "keep {a} that and this")
 }
 
+// The images the prompt held before a restart have numbers that no message and no output tells of: the next ones follow them.
+func TestDraftWithImagesFromBeforeARestart(t *testing.T) {
+	f := makeDraftTerm(t, t.TempDir())
+	for _, name := range []string{"t1", "t2", "t3", "t4", "t5"} {
+		f.pastes(name)
+	}
+	f.quiet()
+	f.window("w1").syncs(DraftToField)
+	f.settles()
+	f.restartApp()
+	w := f.window("w2")
+	w.syncs("")
+	w.writes(w.shows() + " and {a} {b}")
+	w.syncs(DraftToPrompt)
+	f.settles()
+	if got, want := f.holds(), "{t1}{t2}{t3}{t4}{t5} and {a} {b}"; got != want {
+		t.Errorf("the prompt holds %q, want %q", got, want)
+	}
+	w.syncs(DraftToField)
+	f.settles()
+	if got, want := f.draft(), "{#5}{#6}{#7}{#8}{#9} and {a} {b}"; got != want {
+		t.Errorf("the draft is %q, want %q", got, want)
+	}
+}
+
+// The agent took an image, and MoltenTerm did not see its number: the image is the one it pasted, and is there once.
+func TestDraftWithAnImageWhoseNumberWasNotSeen(t *testing.T) {
+	f := makeDraftTerm(t, "")
+	w := f.window("w1")
+	f.types("look at ")
+	f.quiet()
+	w.syncs(DraftToField)
+	f.settles()
+	w.syncs("")
+	f.highest += 20
+	w.writes("look at {a} {b}").syncs(DraftToPrompt)
+	f.settles()
+	if got, want := f.holds(), "look at {a} {b}"; got != want {
+		t.Errorf("the prompt holds %q, want %q", got, want)
+	}
+	w.syncs(DraftToField)
+	f.settles()
+	if got, want := f.draft(), "look at {a} {b}"; got != want {
+		t.Errorf("the draft is %q, want %q", got, want)
+	}
+}
+
 // /clear and Enter in the terminal: what left the prompt leaves the draft at once, and nothing else does.
 func TestDraftLosesWhatTheTerminalSent(t *testing.T) {
 	f := makeDraftTerm(t, "")
@@ -310,11 +362,11 @@ func TestDraftLosesWhatTheTerminalSent(t *testing.T) {
 	f.step(0)
 	w.writes("go\nand this is for later").syncs("")
 	f.types("\r")
-	if w.syncs(""); strings.TrimSpace(w.shows()) != "and this is for later" {
+	if w.syncs(""); w.shows() != "and this is for later" {
 		t.Errorf("the field shows %q right after Enter", w.shows())
 	}
 	f.quiet()
-	expectDraft(t, f, "sent from the terminal", "", "\nand this is for later", "go")
+	expectDraft(t, f, "sent from the terminal", "", "and this is for later", "go")
 
 	f = makeDraftTerm(t, "")
 	w = f.window("w1")
