@@ -448,6 +448,57 @@ const withLinks: ConversationState = ready([
     ),
 ]);
 
+// The GitHub pages an answer names (#3208): of another repository, and of the open project in the table's last column.
+const Site = "https://github.com/acme/site";
+const Storefront = "https://github.com/northwind-commerce/storefront-checkout-service";
+const LongFile = "checkout-summary-with-promo-codes-and-shipping.test.tsx#L128";
+const GithubPages: [string, string][] = [
+    [say("Run", "Exécution"), "/actions/runs/123456789"],
+    [say("Job", "Job"), "/actions/runs/123456789/job/987654"],
+    ["Pull request", "/pull/88"],
+    ["Ticket", "/issues/21"],
+    ["Commit", "/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"],
+    ["Version", "/releases/tag/v2.4.0"],
+    [say("Branch", "Branche"), "/tree/feature/88-code-promo"],
+    [say("Comparison", "Comparaison"), "/compare/v2.3.0...v2.4.0"],
+    [say("File", "Fichier"), "/blob/main/src/cart/total.ts#L42"],
+    [say("Repository", "Dépôt"), ""],
+];
+
+const withGithub: ConversationState = ready([
+    turn(
+        [
+            question(),
+            said(
+                say(
+                    `Open ${Site}/actions/runs/123456789, then click "Review deployments". I carry on as soon as it is done.\n\n` +
+                        `The promo code fix is out. ${Site}/pull/88 closes ${Site}/issues/21, with ${Site}/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 and ${Site}/commit/9f8e7d6c5b4a39281706f5e4d3c2b1a098765432.\n\n` +
+                        `- Here, ${Shop}/pull/412 takes the new version.\n` +
+                        `- The total: ${Site}/blob/main/src/cart/total.ts#L42 there, [total.ts:42](src/cart/total.ts:42) here.\n` +
+                        `- I followed [the release](${Site}/actions/runs/123456789) to its end.\n` +
+                        `- A long name: ${Storefront}/blob/main/src/checkout/${LongFile}, and its branch ${Storefront}/tree/feature/2041-round-the-amounts-before-the-delivery.\n\n`,
+                    `Ouvre ${Site}/actions/runs/123456789, puis clique sur « Review deployments ». Je reprends dès que c'est fait.\n\n` +
+                        `Le correctif du code promo est parti. ${Site}/pull/88 ferme ${Site}/issues/21, avec ${Site}/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 et ${Site}/commit/9f8e7d6c5b4a39281706f5e4d3c2b1a098765432.\n\n` +
+                        `- Ici, ${Shop}/pull/412 reprend la nouvelle version.\n` +
+                        `- Le calcul : ${Site}/blob/main/src/cart/total.ts#L42 là-bas, [total.ts:42](src/cart/total.ts:42) ici.\n` +
+                        `- J'ai suivi [la publication](${Site}/actions/runs/123456789) jusqu'au bout.\n` +
+                        `- Un nom long : ${Storefront}/blob/main/src/checkout/${LongFile}, et sa branche ${Storefront}/tree/feature/2041-arrondir-les-montants-avant-la-livraison.\n\n`
+                ) +
+                    `| ${say("Page", "Page")} | ${say("Another repository", "Autre dépôt")} | ${say("Open project", "Projet ouvert")} |\n| - | - | - |\n` +
+                    GithubPages.map(([name, path]) => `| ${name} | ${Site}${path} | ${Shop}${path} |\n`).join("") +
+                    `| ${say("Long name", "Nom long")} | ${Storefront}/blob/main/${LongFile} | ${Shop}/compare/release/2.3.0-rc.1...feature/2041-round-the-amounts |\n\n` +
+                    `- [github.com/acme/site/actions/runs/123456789](https://evil.example.net/acme)\n` +
+                    `- [acme/site#88](https://github.com/acme-pay/site/pull/88)\n` +
+                    `- https://github.com.example.net/acme/site/actions/runs/123456789\n` +
+                    `- ${Site}/settings/environments\n` +
+                    `- [${say("the settings", "les réglages")}](${Site}/settings/environments)`,
+                4
+            ),
+        ],
+        { ended: true, end: sec(5) }
+    ),
+]);
+
 // Earlier messages that were read before the window (conversation-earlier.ts): a few of them above, and more still.
 const earlierTurns: ConvTurn[] = [
     turn(
@@ -561,6 +612,7 @@ const frames: FrameSpec[] = [
     },
     { name: "turns", state: finished, agent: agentOf("idle"), terminal: true },
     { name: "links", state: withLinks, agent: agentOf("idle") },
+    { name: "github", state: withGithub, agent: agentOf("idle") },
     { name: "images", state: withImages, agent: agentOf("idle"), images: true },
     { name: "subagents", state: withSubagents, agent: agentOf("working"), earlier: earlierHeld },
     { name: "earlier", state: finished, agent: agentOf("idle"), earlier: earlierEnd, terminal: true },

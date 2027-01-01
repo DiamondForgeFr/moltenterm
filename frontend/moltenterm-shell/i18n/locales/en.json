@@ -2208,7 +2208,21 @@
             },
             "fileLine": "{path}, line {line}",
             "opensFile": "Opens in the file panel",
-            "opensPage": "Opens in MoltenTerm's browser"
+            "opensPage": "Opens in MoltenTerm's browser",
+            "commit": "Commit {sha}",
+            "github": "GitHub",
+            "what": {
+                "run": "GitHub run",
+                "job": "GitHub job",
+                "pr": "Pull request",
+                "ticket": "Ticket",
+                "commit": "Commit",
+                "version": "Published version",
+                "branch": "Branch or folder",
+                "compare": "Comparison",
+                "file": "File on GitHub",
+                "repo": "GitHub repository"
+            }
         },
         "request": {
             "from": "Request from {name}",

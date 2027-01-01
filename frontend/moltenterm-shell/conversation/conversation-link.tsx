@@ -13,7 +13,9 @@ import { boardStatusText } from "../reviews/reviews-upcoming-model";
 import { LinkMark, type LinkMarkState } from "../suite/link-mark";
 import { when } from "../time-format";
 import { copyText } from "./conversation-copy";
+import { type GithubPage, shortName, shortRepo } from "./conversation-github";
 import {
+    type Around,
     bareThing,
     decideLink,
     type FileTarget,
@@ -34,12 +36,26 @@ function stateTextOf(t: TFunction, thing: ProjectThing): string {
     return thing.state == null ? "" : t(`conversation.link.${thing.kind}State.${thing.state}`);
 }
 
+// What a GitHub page is, whose it is when the mark says it, its whole address, and where a click opens it.
+function githubTip(t: TFunction, kind: GithubPage["kind"], repo: string, url: string): string {
+    const what = t(`conversation.link.what.${kind}`);
+    return [
+        repo !== "" ? `${what} · ${repo}` : what,
+        tipAddress(shownAddress(url)),
+        t("conversation.link.opensPage"),
+    ].join("\n");
+}
+
 function thingTip(
     t: TFunction,
     tCount: (key: string, count: number) => string,
     thing: ProjectThing,
     stateText: string
 ): string {
+    // MoltenTerm knows nothing of it: its tip is the one of any GitHub page.
+    if (!thing.title && !thing.state && !thing.status) {
+        return githubTip(t, thing.kind, "", thing.url);
+    }
     const merged = thing.state === "merged" && thing.mergedat ? when(thing.mergedat, "day") : "";
     const facts = [
         merged ? t("conversation.link.mergedOn", { date: merged }) : stateText,
@@ -100,6 +116,53 @@ function ThingMark({ thing, onLink }: { thing: ProjectThing; onLink: OnLink }) {
     );
 }
 
+function githubLabel(t: TFunction, page: GithubPage): string {
+    switch (page.kind) {
+        case "run":
+        case "job":
+            return t(`conversation.link.what.${page.kind}`);
+        case "pr":
+        case "ticket":
+            return t(`conversation.link.${page.kind}`, { number: page.name });
+        case "commit":
+            return t("conversation.link.commit", { sha: page.name });
+    }
+    return shortName(page.name);
+}
+
+function GithubMark({ form, onLink }: { form: Extract<LinkForm, { form: "github" }>; onLink: OnLink }) {
+    const t = useT();
+    const { kind, repo } = form.page;
+    // A repository's own name says whose it is.
+    const named = form.named && kind !== "repo";
+    return (
+        <LinkMark
+            kind={kind}
+            label={githubLabel(t, form.page)}
+            // A file of the project read on GitHub would pass for the local one, which opens somewhere else.
+            where={named ? shortRepo(repo) : kind === "file" ? t("conversation.link.github") : undefined}
+            tip={githubTip(t, kind, named ? repo : "", form.url)}
+            href={form.url}
+            onOpen={onLink != null ? () => onLink(form.url) : undefined}
+            data-testid="conversation-link"
+        />
+    );
+}
+
+// A mark among the agent's words, with the part of them it stands for beside it.
+function Marked({ form, label, children }: { form: LinkForm & Around; label: string; children: ReactNode }) {
+    const { before, after } = form;
+    const stands = label.startsWith(before) ? label.slice(before.length, label.length - after.length) : "";
+    return (
+        <>
+            {copyText(before).text}
+            {stands !== "" ? <Raw text={stands} /> : null}
+            {children}
+            {copyText(after).text}
+        </>
+    );
+}
+
 function FormView({ form, label, shown, onLink }: { form: LinkForm; label: string; shown: ReactNode; onLink: OnLink }) {
     const t = useT();
     const { openFile } = useConversationLinks();
@@ -113,12 +176,15 @@ function FormView({ form, label, shown, onLink }: { form: LinkForm; label: strin
             );
         case "thing":
             return (
-                <>
-                    {copyText(form.before).text}
-                    <Raw text={label.slice(form.before.length, label.length - form.after.length)} />
+                <Marked form={form} label={label}>
                     <ThingMark thing={form.thing} onLink={onLink} />
-                    {copyText(form.after).text}
-                </>
+                </Marked>
+            );
+        case "github":
+            return (
+                <Marked form={form} label={label}>
+                    <GithubMark form={form} onLink={onLink} />
+                </Marked>
             );
         case "file":
             return (
@@ -135,8 +201,7 @@ function FormView({ form, label, shown, onLink }: { form: LinkForm; label: strin
             );
         case "page":
             return (
-                <>
-                    {form.before === "" ? <Raw text={label} /> : copyText(form.before).text}
+                <Marked form={form} label={label}>
                     <LinkMark
                         kind="page"
                         label={t("conversation.link.page", { path: form.name })}
@@ -145,7 +210,7 @@ function FormView({ form, label, shown, onLink }: { form: LinkForm; label: strin
                         onOpen={onLink != null ? () => onLink(form.url) : undefined}
                         data-testid="conversation-link"
                     />
-                </>
+                </Marked>
             );
     }
     const warning = form.form === "warning" ? form.address : "";
