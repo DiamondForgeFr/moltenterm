@@ -23,6 +23,8 @@ export type ImageMarkProps = {
     name?: string;
     // The picture cannot be read: the mark says so.
     gone?: boolean;
+    // Why, when it is not that it could not be read.
+    goneWords?: string;
     // The picture was not read for now: the mark says so, and a click reads it again.
     unread?: boolean;
     // The mark is the selection of the field it is written in.
@@ -38,6 +40,7 @@ export function ImageMark({
     src,
     name,
     gone = false,
+    goneWords,
     unread = false,
     picked = false,
     inField = false,
@@ -51,7 +54,7 @@ export function ImageMark({
     const [focused, setFocused] = useState(false);
     const waiting = src === "" && !gone && !unread;
     const words = gone
-        ? t("conversation.image.gone", { n })
+        ? (goneWords ?? t("conversation.image.gone", { n }))
         : unread
           ? t("conversation.image.unread", { n })
           : name

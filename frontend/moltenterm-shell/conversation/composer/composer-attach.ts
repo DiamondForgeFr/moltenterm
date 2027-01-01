@@ -18,7 +18,7 @@
 // that a change of name reaches the message, and an agent that left is seen before it does.
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { arrayToBase64 } from "@/util/util";
+import { arrayToBase64, base64ToArray } from "@/util/util";
 import { Atom, atom, PrimitiveAtom } from "jotai";
 import { t } from "../../i18n/i18n";
 import type { ServerText } from "../../i18n/server-text";
@@ -60,6 +60,7 @@ import {
 } from "./composer-picker";
 import {
     FilesResult,
+    ImageBytes,
     MaxHeldImages,
     MaxImageBytes,
     MaxImages,
@@ -68,9 +69,11 @@ import {
     SlashResult,
     StageResult,
 } from "./composer-types";
+import { imageKey, isKeptKey, type SharedImage } from "./shared-draft";
 
-// An image of the draft: the mark that stands for it in the text, wavesrv's id of its copy ("" while the copy is being made),
-// the type it told from the bytes, and the address of the picture made here from them.
+// An image of the draft: the mark that stands for it in the text, wavesrv's id of its copy ("" while the copy is being made; the
+// number of one that only the agent's prompt holds, imageKey in shared-draft.ts), the type it told from the bytes, and the address
+// of the picture made here from them ("" until then).
 export type DraftImage = {
     mark: string;
     id: string;
@@ -87,6 +90,8 @@ export type DraftImage = {
     // the preview, never sent anywhere.
     page?: string;
     name?: string;
+    // No picture of it can be shown: it was pasted in the agent's terminal, or its copy is gone.
+    gone?: boolean;
 };
 
 export type PageCapture = { blob: Blob; name?: string } | { reason: "nopage" | "failed" };
@@ -94,6 +99,8 @@ export type PageCapture = { blob: Blob; name?: string } | { reason: "nopage" | "
 export type AttachDeps = {
     stage: (data: string) => Promise<StageResult>;
     drop: (ids: string[]) => Promise<void>;
+    // The bytes of a copy, for an image of the draft that another window added, or this one before it was opened again.
+    readImage?: (id: string) => Promise<ImageBytes>;
     listFiles: (query: string) => Promise<FilesResult>;
     listCommands: () => Promise<SlashResult>;
     // The picture of the page the browser panel shows, as an image the writer asked for.
@@ -233,6 +240,7 @@ export class AttachModel {
     private filesWanted: string = null;
     private filesAsking: string = null;
     private filesLoadedFor: string = null;
+    private composing = false;
     private agentsAtom: Atom<MentionAgents>;
     private unfollowAgents: () => void = null;
 
@@ -279,12 +287,94 @@ export class AttachModel {
         return () => {
             if (this.editor === editor) {
                 this.editor = null;
+                this.composing = false;
             }
         };
     }
 
+    // An input method is at work in the field: what is written over it then would break the word.
+    setComposing(composing: boolean) {
+        this.composing = composing;
+    }
+
+    // The draft that changed elsewhere (shared-draft.ts) cannot be shown yet.
+    busy(): boolean {
+        return this.composing || this.keeping();
+    }
+
     images(): DraftImage[] {
         return this.read(this.imagesAtom);
+    }
+
+    // The image a mark stands for, null for none.
+    imageOf(mark: string): DraftImage {
+        return this.read(this.heldAtom).find((image) => image.mark === mark) ?? null;
+    }
+
+    // The mark of an image of the terminal's draft. One the field does not know yet is another window's, or the prompt's.
+    markOfShared(shared: SharedImage): string {
+        const id = imageKey(shared);
+        const known = this.read(this.heldAtom).find((image) => image.id === id);
+        if (known != null) {
+            return known.mark;
+        }
+        const image: DraftImage = {
+            mark: this.nextMark(),
+            id,
+            mime: shared.mime ?? "",
+            bytes: shared.bytes ?? 0,
+            width: shared.width,
+            height: shared.height,
+            url: "",
+            ...(shared.page ? { page: shared.page } : {}),
+            ...(shared.name ? { name: shared.name } : {}),
+            ...(isKeptKey(id) ? {} : { gone: true }),
+        };
+        this.write(this.heldAtom, [...this.read(this.heldAtom), image]);
+        if (isKeptKey(id)) {
+            void this.readPicture(image);
+        }
+        return image.mark;
+    }
+
+    private async readPicture({ mark, id }: DraftImage) {
+        let got: ImageBytes = null;
+        try {
+            got = await this.host.deps.readImage?.(id);
+        } catch (e) {
+            console.error("conversation image", e);
+        }
+        if (this.disposed || this.imageOf(mark)?.id !== id) {
+            return;
+        }
+        const shows: Partial<DraftImage> = got?.data
+            ? {
+                  url: URL.createObjectURL(new Blob([new Uint8Array(base64ToArray(got.data))], { type: got.mime })),
+                  mime: got.mime,
+                  data: got.data,
+              }
+            : { gone: true };
+        this.write(
+            this.heldAtom,
+            this.read(this.heldAtom).map((image) => (image.mark === mark ? { ...image, ...shows } : image))
+        );
+    }
+
+    // The draft changed elsewhere: the field shows it, and the caret stays with the words it was in.
+    writeShared(from: number, to: number, text: string) {
+        const wasEmpty = this.draft() === "";
+        const caret = this.editor?.holdsKeyboard() ? this.editor.selection().end : null;
+        this.splice(from, to, text, true);
+        if (caret == null) {
+            return;
+        }
+        let pos = from + text.length;
+        if (caret <= from && !wasEmpty) {
+            pos = caret;
+        } else if (caret > to) {
+            pos = caret + text.length - (to - from);
+        }
+        this.write(this.caretAtom, { pos, text: this.draft() });
     }
 
     // An image is still being kept: the message waits for it, since it would leave without it.
@@ -440,7 +530,7 @@ export class AttachModel {
     // before.
     private makeRoom() {
         for (;;) {
-            const held = this.read(this.heldAtom).filter((image) => image.id !== "");
+            const held = this.read(this.heldAtom).filter((image) => isKeptKey(image.id));
             if (held.length + this.host.elsewhere().length < MaxHeldImages) {
                 return;
             }
@@ -574,7 +664,7 @@ export class AttachModel {
     }
 
     private dropCopies(images: DraftImage[]) {
-        const kept = images.filter((image) => image.id !== "");
+        const kept = images.filter((image) => isKeptKey(image.id));
         if (kept.length === 0) {
             return;
         }

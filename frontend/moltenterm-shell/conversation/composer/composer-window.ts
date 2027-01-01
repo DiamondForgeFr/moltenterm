@@ -27,10 +27,13 @@ import type { AttachDeps, PageCapture } from "./composer-attach";
 import { lastFocusedBrowser, watchBrowserFocus } from "./composer-browser-focus";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, sameFacts } from "./composer-model";
 import {
+    askConversationDraft,
     dropConversationImages,
+    followConversationDraft,
     interruptAgent,
     listConversationCommands,
     listConversationFiles,
+    readConversationImage,
     sendConversationMessage,
     stageConversationImage,
 } from "./composer-wire";
@@ -158,6 +161,7 @@ function windowAttachDeps(blockId: string): AttachDeps {
     return {
         stage: (data) => stageConversationImage(blockId, data),
         drop: (ids) => dropConversationImages(blockId, ids),
+        readImage: (id) => readConversationImage(blockId, id),
         listFiles: (query) => listConversationFiles(blockId, query, projectOf(blockId)),
         listCommands: () => listConversationCommands(blockId),
         capturePage: () => captureBrowserPage(),
@@ -198,6 +202,10 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         // A view of its own each time: wavesrv tells the views of one terminal apart, and one leaving never drops another's.
         watch: () => startPermitWatch(PermitModel.getInstance(), blockId, undefined, crypto.randomUUID()),
         attach: windowAttachDeps(blockId),
+        draft: {
+            ask: (edit, shows) => askConversationDraft(blockId, edit, shows),
+            follow: (heard) => followConversationDraft(blockId, heard),
+        },
     };
 }
 

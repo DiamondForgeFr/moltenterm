@@ -16,6 +16,7 @@ import { requestSessionPicker } from "../companion/companion-pick-request";
 import { onDemandComponent } from "../lazy/component-lazy";
 import { isShowing } from "../tab-activity-model";
 import { panelActivityAtom } from "../view360/offcarpet-model";
+import { draftFollows } from "./draft-follow";
 import { LookBanner } from "./look-banner";
 import { focusFrontSide, handOverFocus, registerConversationFocus, takePendingFocus } from "./look-focus";
 import { Look, LookReason } from "./look-model";
@@ -132,6 +133,10 @@ export function useLookChanges(blockId: string, displayed: Look): { showing: boo
     useEffect(() => {
         // Heard as the look changes, before the page changes with it, while the focus is still where it was.
         let shown = store.state(blockId).displayed;
+        if (shown === "conversation") {
+            // The window opened on it: what was typed in the terminal before is not in the field yet.
+            void draftFollows(blockId, shown);
+        }
         const stop = globalStore.sub(store.stateAtom(blockId), () => {
             const next = store.state(blockId);
             if (next.displayed === shown) {
@@ -141,6 +146,7 @@ export function useLookChanges(blockId: string, displayed: Look): { showing: boo
                 }
                 return;
             }
+            void draftFollows(blockId, next.displayed);
             handOverFocus(blockId, shown, next.displayed);
             pours.changed(blockId, next.displayed, isShowing(globalStore.get(panelActivityAtom(blockId))));
             shown = next.displayed;
