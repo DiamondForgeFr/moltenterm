@@ -815,6 +815,51 @@ func TestOneEditorAtMostBehindAStalledAgent(t *testing.T) {
 	}
 }
 
+// On a loaded computer the agent reads the key, goes on, and its helper still takes long to start. The signs that the key was
+// read let another one go, and both calls come in the end: neither is the developer's.
+func TestAHelperThatStartsLate(t *testing.T) {
+	for name, sign := range map[string]func(f *promptTerm){
+		"the turn ends": func(f *promptTerm) {
+			now := f.nowMs()
+			f.setRun(func(run *molten.AgentRunInfo) { run.EndedAt = now })
+		},
+		"a letter is drawn": func(f *promptTerm) {
+			f.types("a")
+			f.draws()
+		},
+		"it prints long after": func(f *promptTerm) {
+			f.pass(lateKeyLife)
+			f.draws()
+		},
+	} {
+		f := expiredKey(t)
+		f.pass(time.Second)
+		sign(f)
+		f.read()
+		f.pass(readSignQuiet)
+		if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer {
+			t.Errorf("%s: %s", name, out)
+		}
+		if keys := strings.Count(typedKeys(f.inputTerm), keyEditor); keys != 2 {
+			t.Errorf("%s: %d keys, want 2", name, keys)
+		}
+		f.wakes()
+		if f.editors != 0 || len(f.due) != 0 || f.prompt != promptDraft {
+			t.Errorf("%s: %d editors nobody asked for, %d keys unread, the prompt is %q", name, f.editors, len(f.due), f.prompt)
+			continue
+		}
+		f.pass(readSignQuiet)
+		if out := f.read(); out.Result != PromptText {
+			t.Errorf("%s: then %s", name, out)
+		}
+		f.types(keyEditor)
+		f.wakes()
+		if f.editors != 1 {
+			t.Errorf("%s: the developer's key opened %d editors", name, f.editors)
+		}
+	}
+}
+
 // The developer opens another file than the prompt while a reading waits for its call (/memory, a plan): it is theirs, and
 // MoltenTerm's key, which the agent reads once they close it, opens nothing.
 func TestAnotherFileTheyOpenDuringAReading(t *testing.T) {
