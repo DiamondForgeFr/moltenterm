@@ -116,7 +116,9 @@ describe("the live screen opens", () => {
         const t = make(Prompt);
         t.model.start();
         t.term.draw(Menu);
-        t.clock.pass(OpenAfterMs - 100);
+        // A quarter of a second, whatever the constant is.
+        t.clock.pass(250);
+        expect(t.state()).toBe("reads");
         t.term.draw(Prompt);
         t.clock.pass(60_000);
         expect(t.state()).toBe("reads");
@@ -199,7 +201,8 @@ describe("the live screen leaves", () => {
         t.model.start();
         const { since } = t.model.view();
         t.term.draw(Prompt);
-        t.clock.pass(CloseAfterMs - 20);
+        t.clock.pass(90);
+        expect(t.state()).toBe("open");
         t.term.draw([]);
         t.clock.pass(5000);
         t.term.draw(Trust);
