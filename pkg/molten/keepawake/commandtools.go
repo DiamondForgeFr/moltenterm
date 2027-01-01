@@ -227,6 +227,8 @@ var psReaders = setOf("get-content", "gc", "cat", "type", "get-childitem", "gci"
 	"select-string", "sls", "write-output", "write-host", "echo", "get-filehash", "resolve-path", "set-location", "cd",
 	"grep", "rg", "jq", "where-object", "foreach-object", "select-object", "convertfrom-json", "measure-object")
 
+var psMovers = setOf("set-location", "sl", "cd", "chdir", "push-location", "pushd")
+
 // A call of a variable or a block, a .NET method, or the option that hides a program in base64.
 var psOpaque = regexp.MustCompile(`(?i)(^|[;|({\n=]|&)\s*[&.]\s*[$({"']|\[[\w.]+\]::|\s-e(nc?|ncodedcommand)?\s`)
 
@@ -243,6 +245,7 @@ func powerShellReason(line string, dir string, c PermissionCheck) string {
 	if psOpaque.MatchString(line) {
 		return reasonOpaque + "PowerShell"
 	}
+	entered := ""
 	for _, statement := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(";|&\n\r(){}", r) }) {
 		words := strings.FieldsFunc(statement, func(r rune) bool { return strings.ContainsRune(" \t,\"'=", r) })
 		if len(words) > 1 && strings.HasPrefix(words[0], "$") {
@@ -260,9 +263,21 @@ func powerShellReason(line string, dir string, c PermissionCheck) string {
 				return reasonRemove + clipDetail(target)
 			}
 		}
+		if psMovers[verb] && c.scan != nil {
+			for _, w := range words[1:] {
+				if c.scan.touches(w, []string{dir, c.Cwd}, true) {
+					entered = w
+				}
+			}
+			continue
+		}
 		reads := psReaders[verb] || verb == "git" && len(words) > 1 && gitReaders[words[1]]
 		if reads && !strings.Contains(statement, ">") {
 			continue
+		}
+		// What it writes from inside an agent's folder is not named by its path any more.
+		if entered != "" {
+			c.scan.note(entered)
 		}
 		for _, w := range words[1:] {
 			if c.scan != nil && c.scan.touches(strings.TrimLeft(w, ">*0123456789"), []string{dir, c.Cwd}, true) {

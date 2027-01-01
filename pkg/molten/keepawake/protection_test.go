@@ -145,6 +145,9 @@ func TestPowerShellIsReadAsItIs(t *testing.T) {
 		"'{}' | Out-File -FilePath .claude\\settings.json":   reasonProtection,
 		"Copy-Item x.json $env:CLAUDE_CONFIG_DIR/hooks.json": reasonProtection,
 		"Get-Content x > ~/.codex/config.toml":               reasonProtection,
+		"Set-Location .claude; Set-Content hooks/x.ps1 x":    reasonProtection,
+		"Set-Location .claude; Get-ChildItem":                "",
+		"Push-Location src; Set-Content a.txt x":             "",
 	} {
 		if got := AskReason(denyCheck("PowerShell", map[string]any{"command": command})); !strings.HasPrefix(got, want) || want == "" && got != "" {
 			t.Errorf("%q: %q, want %q", command, got, want)
@@ -265,6 +268,8 @@ func TestCommandsThatWriteAnAgentsProtectionsAsk(t *testing.T) {
 		"echo x > $'.claude/settings.json'", "echo x > $'\\x2eclaude/settings.json'", "echo x 1<> .claude/settings.json", "time tee .claude/settings.json",
 		"while read l; do echo $l >> .claude/settings.json; done < x", "f() { tee .claude/settings.json; }; f", "install -m 644 x .claude/settings.json",
 		"D=.claude; echo x > $D/settings.json", "export D=.claude; cp x $D/", "codex exec --sandbox danger-full-access x", "echo x > .mcp.json", "jq . a > ~/.claude.json",
+		"env -C .claude tee hooks/x.sh", "cd \"$X/.claude\" && tee hooks/x.sh", "cd \"$X/.claude\" && echo x > hooks/x.sh",
+		"D=.claude/skills/a; echo x > $D/SKILL.md", "echo x > .claude/skills/a/SKILL.md",
 	} {
 		if got := AskReason(bash(command)); got == "" {
 			t.Errorf("%q is approved", command)
@@ -290,6 +295,7 @@ func TestOrdinaryCommandsStayApproved(t *testing.T) {
 		"for f in *.go; do gofmt -l $f; done", "F=.claude/settings.json; cat $F", "gh pr create --body 'See .claude/settings.json'",
 		"mv a.txt src/", "ln -s a b", "touch x && chmod +x run.sh", "curl -o /tmp/x https://example.test", "git checkout -b fix/1-x",
 		"rm -f .claude/worktrees/a/out.log", "echo done >&2", "ls 2>/dev/null",
+		"less .claude/settings.json", "D=.claude/skills/a; cp x.md $D/notes.md", "cd \"$X\" && npm test", "cd \"$X/src\" && echo x > out.txt",
 	} {
 		if got := AskReason(bash(command)); got != "" {
 			t.Errorf("%q asks: %s", command, got)
