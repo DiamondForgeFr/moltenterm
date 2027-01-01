@@ -10,7 +10,7 @@
 
 import { CSSProperties, useState } from "react";
 import { jobLine, subagentTaskTitle, waitingWords } from "../activity/job-words";
-import { useT, useTCount } from "../i18n/i18n";
+import { useT } from "../i18n/i18n";
 import { StateMark } from "../state-mark";
 import { EmptyLine } from "../suite/empty-line";
 import { ago, duration } from "../time-format";
@@ -181,7 +181,6 @@ export function AgentsBlockBody({
     placed?: ReadonlyMap<string, number>;
 }) {
     const t = useT();
-    const tCount = useTCount();
     const [open, setOpen] = useState(false);
     const subs = new Map((view?.subagents ?? []).map((s) => [s.id, s]));
     const tickets = subagentTickets(view?.subagents, placed);
