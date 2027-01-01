@@ -61,6 +61,58 @@ describe("the agent's prompt", () => {
         }
     });
 
+    // The screen Claude Code 2.1.358 drew at rest in a terminal of 61 columns, with agents at work in the background.
+    const Names = ["un : …", "deux …", "trois…", "quatr…", "cinq …", "six  …", "sept …"];
+    const withAgents = (count: number, patch: { hint?: string; main?: string; row?: string } = {}) => [
+        ...Past,
+        "─".repeat(61),
+        "❯",
+        "─".repeat(61),
+        "  no-git • …/p/project • Haiku 5.5 • S: $0.0 56k ⣶⣀⣀⣀⣀…",
+        `  ⏸ manual mode on${patch.hint ?? " · ↓ to manage"}`,
+        patch.main ?? "  ⏺ main",
+        ...Names.slice(0, Math.min(count, 5)).map(
+            (name, i) => patch.row ?? `  ◯ general-purpose  Sous-agent ${name} ${22 - i}s · ↓ 32.2k tokens`
+        ),
+        ...(count > 5 ? [`  ↓ ${count - 5} more`] : []),
+    ];
+    const at61 = (rows: string[]) => readAgentScreen([...rows, "", ""], 61, false, claude);
+
+    it.each([1, 3, 7])("is the agent's with the list of %i background agents under it", (count) => {
+        expect(at61(withAgents(count))).toMatchObject({ kind: "prompt", atPrompt: true, promptEmpty: true });
+        // No status line of the developer's, one of three rows, and a footer cut by a narrow terminal.
+        const rows = withAgents(count);
+        const line = rows.findIndex((row) => row.includes("no-git"));
+        expect(at61([...rows.slice(0, line), ...rows.slice(line + 1)]).atPrompt).toBe(true);
+        expect(at61([...rows.slice(0, line), "  a", "  b", ...rows.slice(line)]).atPrompt).toBe(true);
+        for (const hint of [" · ↓ to man…", " · ↓…"]) {
+            expect(at61(withAgents(count, { hint })).atPrompt).toBe(true);
+        }
+    });
+
+    it("is not said to be back while the keyboard is in that list, nor over one that is not it", () => {
+        for (const count of [1, 3, 7]) {
+            for (const patch of [
+                { hint: "" },
+                { hint: " · Enter to view" },
+                { main: "  ◯ main" },
+                { main: "❯ ⏺ main" },
+                { row: "❯ ◯ general-purpose  One" },
+                { row: "  Something else" },
+            ]) {
+                expect(at61(withAgents(count, patch)).atPrompt, JSON.stringify(patch)).toBe(false);
+            }
+            expect(at61([...withAgents(count), "  Something else"]).atPrompt).toBe(false);
+        }
+    });
+
+    it("is not taken for a menu by the name of a background agent", () => {
+        expect(at61(withAgents(3, { row: "  ◯ general-purpose  Esc to cancel, arrows to navigate" }))).toMatchObject({
+            kind: "prompt",
+            atPrompt: true,
+        });
+    });
+
     it("says when it holds nothing", () => {
         const line = "─".repeat(Cols - 2);
         for (const [rows, empty] of [

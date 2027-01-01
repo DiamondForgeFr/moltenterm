@@ -25,7 +25,7 @@ import (
 // must match frontend/moltenterm-shell/conversation/composer/composer-wire.ts
 const ConversationPromptCommand = "moltenconvprompt"
 
-// echoWaitMs: a key the agent drew nothing for in this time is not about to show in its prompt.
+// echoWaitMs: a text that does not show in the agent's prompt after this time is not in it.
 const echoWaitMs = 3000
 
 // PromptSeen is a window's word that it reads the agent's prompt on the rendered screen. Mark: the one it was given before it
@@ -52,9 +52,20 @@ func (m *menuTrack) leftByKey() bool {
 	return m.keyMove > m.textMove && (!m.isOpen || m.keyMove > m.openMove)
 }
 
-// echoed: the last key of a person's had the time to show on the screen, so a prompt read as empty holds nothing of it.
+// key notes a key of a person's. Before the menu was left, one letter chooses in it; any other text may be for the prompt.
+func (m *menuTrack) key(data []byte, closes bool, move int64, now int64) {
+	writes := writesText(data)
+	m.inPrompt = writes && (len(data) != 1 || m.endMove > max(m.textMove, m.openMove))
+	m.keyMove, m.keyAt = move, now
+	if writes || closes {
+		m.endMove = move
+	}
+}
+
+// echoed: the last key of a person's had the time to show on the screen, so a prompt read as empty holds nothing of it. What
+// was printed since says so of a key that closes or chooses, but not of a text: it may be the end of the menu being drawn.
 func (m *menuTrack) echoed(now int64) bool {
-	return m.drawnMove > m.keyMove || now-m.keyAt >= echoWaitMs
+	return now-m.keyAt >= echoWaitMs || !m.inPrompt && m.drawnMove > m.keyMove
 }
 
 func (w *inputWatch) promptSeen(word PromptSeen) PromptSeenAnswer {

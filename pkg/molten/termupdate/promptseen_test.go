@@ -132,6 +132,58 @@ func TestTheWindowsWordWaitsForTheEchoOfAKey(t *testing.T) {
 	}
 }
 
+// What the agent prints after a text may be anything but that text: the end of the menu being drawn, or a count that runs.
+func TestTheWindowsWordTakesNoOutputForAnEcho(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"a text after the letter that chose":   {"s", "rm "},
+		"a letter after the letter that chose": {"s", "r"},
+		"a letter after Enter":                 {"\r", "r"},
+		"a letter after Escape":                {"\x1b", "r"},
+	} {
+		f, w, u := menuTerm(t)
+		at := time.Now()
+		w.now = func() time.Time { return at }
+		convSend(u, "/config")
+		w.output("b1", []byte(menuFooter))
+		for _, key := range keys {
+			w.input("b1", []byte(key))
+		}
+		w.output("b1", []byte(cutFooters["default"]))
+		if answer := seenPrompt(w, nil); !answer.Open {
+			t.Errorf("%s: an output was taken for its echo", name)
+		}
+		f.input = nil
+		if out := convSend(u, "hello"); out.Result == InputSent {
+			t.Errorf("%s: the message left with a person's text", name)
+		}
+	}
+}
+
+// The whole path with background agents, whose counts are drawn again and again under the prompt.
+func TestAMessageGoesAfterConfigWithAgentsAtWork(t *testing.T) {
+	f, w, u := menuTerm(t)
+	count := func() { w.output("b1", []byte("\x1b[2A\x1b[40C23s\x1b[2B")) }
+	convSend(u, "/config")
+	w.output("b1", []byte(menuFooter))
+	w.input("b1", []byte("\x1b"))
+	w.output("b1", []byte(menuFooter))
+	count()
+	w.input("b1", []byte("\x1b"))
+	w.output("b1", []byte(cutFooters["default"]))
+	count()
+	if answer := seenPrompt(w, count); !answer.Open || answer.Mark == "" {
+		t.Fatalf("a count drawn while the screen was read: %+v", answer)
+	}
+	if answer := seenPrompt(w, nil); answer.Open || menuOf(w) {
+		t.Fatalf("between two counts: %+v", answer)
+	}
+	count()
+	f.input = nil
+	if out := convSend(u, "hello"); out.Result != InputSent {
+		t.Fatalf("the message: %+v", out)
+	}
+}
+
 // Each case breaks one condition: the window's word then ends nothing, and the message is refused as before.
 func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 	left := func(w *inputWatch) {
