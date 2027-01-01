@@ -205,11 +205,11 @@ export function answerCallsOf(file: string, source: string): string[] {
     return found;
 }
 
-// The commands that carry an image's bytes, drop a copy, or list the agent's folder and its commands are called through the
-// window's deps by the model and by nothing else: the wire functions only from the window's own file, and the deps only from the
-// model of the attachments, which its gestures lead to.
+// The commands that carry an image's bytes, drop a copy, list the agent's folder and its commands, or change the terminal's draft
+// are called through the window's deps by the model and by nothing else: the wire functions only from the window's own file, and
+// the deps of the attachments only from their model, which its gestures and the shared draft lead to.
 const WireCall =
-    /\b(stageConversationImage|dropConversationImages|listConversationFiles|listConversationCommands)\s*\(/;
+    /\b(stageConversationImage|readConversationImage|dropConversationImages|listConversationFiles|listConversationCommands|askConversationDraft|followConversationDraft)\s*\(/;
 const WireFiles = new Set(["composer-wire.ts", "composer-window.ts"]);
 export function wireCallsOf(files: Record<string, string>): string[] {
     return Object.entries(files)
@@ -217,7 +217,7 @@ export function wireCallsOf(files: Record<string, string>): string[] {
         .map(([file]) => file);
 }
 
-const DepsCall = /\.\s*(stage|listFiles|listCommands|capturePage)\s*\(/;
+const DepsCall = /\.\s*(stage|readImage|listFiles|listCommands|capturePage)(\?\.)?\s*\(/;
 const DepsFile = "composer-attach.ts";
 export function depsCallsOf(files: Record<string, string>): string[] {
     return Object.entries(files)
@@ -462,9 +462,10 @@ describe("the guard itself", () => {
                 "a/composer-wire.ts": "export async function listConversationFiles(b, q, p) {}",
                 "a/composer-view.tsx": "const r = await listConversationCommands(blockId);",
                 "a/other.ts": "dropConversationImages(b, ids)",
+                "a/draft.ts": "void askConversationDraft(b, edit, null);",
                 "a/quiet.ts": "const unrelated = 1;",
             })
-        ).toEqual(["a/composer-view.tsx", "a/other.ts"]);
+        ).toEqual(["a/composer-view.tsx", "a/other.ts", "a/draft.ts"]);
     });
 
     it("finds a call to the deps that stage, list or capture from anywhere but the model of the attachments", () => {
@@ -473,9 +474,10 @@ describe("the guard itself", () => {
                 "a/composer-attach.ts": "await this.host.deps.stage(data);",
                 "a/composer-model.ts": "const r = await this.deps.attach.listFiles(q);",
                 "a/composer-view.tsx": "await deps.capturePage();",
+                "a/composer-field.tsx": "await deps.readImage?.(id);",
                 "a/quiet.ts": "const unrelated = 1;",
             })
-        ).toEqual(["a/composer-model.ts", "a/composer-view.tsx"]);
+        ).toEqual(["a/composer-model.ts", "a/composer-view.tsx", "a/composer-field.tsx"]);
     });
 
     it("finds a call that reaches the network, and leaves a word that only looks like one", () => {

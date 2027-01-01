@@ -17,6 +17,7 @@ import { AgentMark, pickedAgentWords } from "./agent-mark";
 import type { Mention } from "./composer-agents";
 import type { DraftImage, FieldEditor } from "./composer-attach";
 import { isAgentMark, marksOf, partsOf, type PickedMark } from "./composer-marks";
+import { isKeptKey } from "./shared-draft";
 
 // Writes as typing does: the browser keeps the step in the field's undo and tells the field's own change handler.
 export function editorOf(el: HTMLTextAreaElement): FieldEditor {
@@ -39,6 +40,11 @@ export function imageName(image: DraftImage): string {
 }
 
 type Say = (key: string, vars?: Record<string, unknown>) => string;
+
+// An image that was pasted in the agent's terminal is in the message all the same: only its picture is not here.
+export function goneWords(t: Say, image: DraftImage, n: number): string {
+    return image != null && !isKeptKey(image.id) ? t("conversation.composer.imageInTerminal", { n }) : undefined;
+}
 
 // The words said when the arrows stop on a mark: what it is, how it shows full size, and how it goes.
 export function pickedWords(t: Say, n: number, name: string): string {
@@ -136,6 +142,8 @@ export function FieldText({
                                     n={n}
                                     src={image?.url ?? ""}
                                     name={imageName(image)}
+                                    gone={image?.gone}
+                                    goneWords={goneWords(t, image, n)}
                                     picked={mark === picked?.mark}
                                     inField
                                     onOpen={() => onOpenImage(mark)}

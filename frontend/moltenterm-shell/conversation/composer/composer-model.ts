@@ -31,13 +31,14 @@ import type { ServerText } from "../../i18n/server-text";
 import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
+import type { Look } from "../look-model";
 import { holdSentPicture, tellSentPictures } from "../sent-pictures";
 import type { Mention, MentionFate } from "./composer-agents";
 import type { AtWorkDeps } from "./composer-at-work";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
 import { echoText, findEchoes, imagesInRecord } from "./composer-echo";
-import { endsOnAgent, imageMarksOf, textToSend, wordsSent } from "./composer-marks";
+import { endsOnAgent, imageMarksOf, spelledParts, textToSend, textWithImages, wordsSent } from "./composer-marks";
 import {
     ConversationKind,
     ConversationSendRequest,
@@ -46,6 +47,7 @@ import {
     MaxMessageChars,
     StopResult,
 } from "./composer-types";
+import { changeTo, DraftBehind, DraftDeps, ofKey, SharedDraft, SharedImage, SharedText } from "./shared-draft";
 
 // How long a message that was typed waits for its record before it is "not seen in the session". Generous: the agent writes
 // the record as it takes the message, a turn that runs long included, since a message typed while it works is held and
@@ -130,6 +132,8 @@ export type ComposerDeps = {
     atWork?: AtWorkDeps;
     // What reads wavesrv for the images, the files and the commands of a message (composer-attach.ts); none without it.
     attach?: AttachDeps;
+    // The draft the terminal's prompt and the other windows share (shared-draft.ts); without it, the draft is this window's own.
+    draft?: DraftDeps;
 };
 
 // What a window without the permission gate gives: the agent asks nothing there, and nothing is answered.
@@ -218,6 +222,25 @@ const MentionProblems: Record<Exclude<MentionFate, "here">, { message: string; l
     shared: { message: "Several agents have this name.", localKey: "conversation.composer.agentShared" },
 };
 
+// What the terminal's prompt and the field do not share, and why (#3197).
+const BehindNotices: Record<Exclude<DraftBehind, "">, Pick<ComposerNotice, "message" | "localKey" | "offer">> = {
+    unread: {
+        message: "What is written in the terminal cannot be read.",
+        localKey: "conversation.composer.draftUnread",
+        offer: "goto",
+    },
+    waiting: {
+        message: "What is written in the terminal comes here as soon as it can be read.",
+        localKey: "conversation.composer.draftWaiting",
+        offer: "",
+    },
+    unsent: {
+        message: "Some of this draft did not go to the terminal.",
+        localKey: "conversation.composer.draftUnsent",
+        offer: "",
+    },
+};
+
 function problemKey(mention: Mention): string {
     return `${mention.fate} ${mention.mark}`;
 }
@@ -234,6 +257,12 @@ export class ComposerModel {
     private lastDraft = "";
     private writing = false;
     private unwatch: () => void;
+    // The part this field takes in the terminal's draft, null when the draft is the window's own. sharing: what is written in the
+    // field now comes from there.
+    private shared: SharedDraft = null;
+    private sharing = false;
+    // What the writer closed the line of (DraftBehind): it is not said again until something else is.
+    private unsaidAtom = atom("") as PrimitiveAtom<DraftBehind>;
     pendingAtom = atom([] as PendingMessage[]) as PrimitiveAtom<PendingMessage[]>;
     noticeAtom = atom(null as ComposerNotice) as PrimitiveAtom<ComposerNotice>;
     // The notice while it is still about the terminal's agent.
@@ -252,6 +281,8 @@ export class ComposerModel {
     // The images, the files and the commands the draft may hold besides its words.
     attach: AttachModel;
     private sequence = 0;
+    // The message whose call was lost, until the terminal's draft says whether it left.
+    private lostId = "";
     private noticeSequence = 0;
     private timers = new Map<string, () => void>();
     private misses = new Map<string, number>();
@@ -275,10 +306,22 @@ export class ComposerModel {
         this.unwatch = watchDraft(blockId, () => this.draftChanged());
         this.shownNoticeAtom = atom((get) => {
             const notice = get(this.noticeAtom);
-            if (notice == null || notice.run == null || notice.run === get(deps.facts).run) {
+            const facts = get(deps.facts);
+            if (notice != null && (notice.run == null || notice.run === facts.run)) {
                 return notice;
             }
-            return null;
+            const behind = this.shared == null ? "" : get(this.shared.behindAtom);
+            if (behind === "" || behind === get(this.unsaidAtom) || get(this.slotAtom) !== "") {
+                return null;
+            }
+            return {
+                id: 0,
+                reason: `draft${behind}`,
+                localVars: { name: facts.name },
+                typed: false,
+                pasted: false,
+                ...BehindNotices[behind],
+            };
         });
         this.slotAtom = atom((get) => {
             const facts = get(deps.facts);
@@ -340,6 +383,97 @@ export class ComposerModel {
                 stop: facts.working ? { disabled: busy } : null,
             };
         });
+        if (deps.draft != null) {
+            this.shareDraft(deps.draft);
+        }
+    }
+
+    private shareDraft(draft: DraftDeps) {
+        this.shared = new SharedDraft(
+            draft,
+            {
+                read: () => this.sharedText(),
+                busy: () => this.attach.busy(),
+                show: (view) => this.showShared(view),
+                found: (inDraft) => this.foundLost(inDraft),
+            },
+            this.deps.after
+        );
+        const stops = [
+            // An image is in the draft once it is kept, which changes no text.
+            globalStore.sub(this.attach.imagesAtom, () => this.shared.changed()),
+            globalStore.sub(this.shared.behindAtom, () => {
+                if (this.read(this.shared.behindAtom) === "") {
+                    this.write(this.unsaidAtom, "");
+                }
+            }),
+        ];
+        const unwatch = this.unwatch;
+        this.unwatch = () => {
+            unwatch();
+            stops.forEach((stop) => stop());
+            this.shared.dispose();
+        };
+    }
+
+    // The terminal shows this from now on: the draft goes with it.
+    follows(look: Look) {
+        this.shared?.follows(look);
+    }
+
+    // What the field holds, as the terminal's draft has it: the agents by their names, and no image that is still being kept.
+    private sharedText(): SharedText {
+        const images: SharedImage[] = [];
+        const text = textToSend(
+            this.text(),
+            (mark) => this.attach.wordsOfAgent(mark),
+            (mark) => {
+                const image = this.attach.imageOf(mark);
+                if (image == null || image.id === "") {
+                    return false;
+                }
+                const { mime, bytes, width, height, name, page } = image;
+                images.push({ ...ofKey(image.id), mime, bytes, width, height, name, page });
+                return true;
+            }
+        );
+        return { text, images };
+    }
+
+    // The draft as another window or the agent's prompt changed it. Only what differs is written over, so that the agents named
+    // here, the caret and the undo of the field stay.
+    private showShared(view: SharedText) {
+        const marks = (view.images ?? []).map((image) => this.attach.markOfShared(image));
+        const parts = spelledParts(
+            this.text(),
+            (mark) => this.attach.wordsOfAgent(mark),
+            (mark) => mark
+        );
+        const change = changeTo(parts, textWithImages(view.text, marks));
+        if (change == null) {
+            return;
+        }
+        this.sharing = true;
+        try {
+            this.attach.writeShared(change.from, change.to, change.text);
+        } finally {
+            this.sharing = false;
+        }
+    }
+
+    // The draft says what became of the message whose call was lost. In the draft, it did not leave: it is in the field again, and
+    // not on its way any more.
+    private foundLost(inDraft: boolean) {
+        const message = this.pending().find((p) => p.id === this.lostId);
+        this.lostId = "";
+        if (!inDraft) {
+            return;
+        }
+        if (message != null) {
+            this.dropPending([message.id], false);
+            this.attach.restoreImages(message.images ?? []);
+        }
+        this.sayNotSent("unreachable", "conversation.composer.unreachable", this.read(this.deps.facts).run);
     }
 
     private read<T>(a: Atom<T>): T {
@@ -407,6 +541,16 @@ export class ComposerModel {
         }
         this.lastDraft = text;
         this.write(this.draftVersion, this.read(this.draftVersion) + 1);
+        this.textChanged();
+    }
+
+    // What was said about the last try is no longer about what is in the field, unless it is a refusal that gives its text back by
+    // the terminal's draft.
+    private textChanged() {
+        if (this.sharing) {
+            return;
+        }
+        this.shared?.changed();
         if (this.read(this.noticeAtom) != null) {
             this.write(this.noticeAtom, null);
         }
@@ -420,9 +564,7 @@ export class ComposerModel {
         if (kept !== text && caret != null) {
             this.attach.putCaret(this.attach.known(text.slice(0, caret)).length);
         }
-        if (this.read(this.noticeAtom) != null) {
-            this.write(this.noticeAtom, null);
-        }
+        this.textChanged();
     }
 
     // The draft as it stands.
@@ -445,6 +587,9 @@ export class ComposerModel {
     }
 
     dismissNotice() {
+        if (this.read(this.shownNoticeAtom) !== this.read(this.noticeAtom)) {
+            this.write(this.unsaidAtom, this.read(this.shared.behindAtom));
+        }
         this.write(this.noticeAtom, null);
     }
 
@@ -562,8 +707,14 @@ export class ComposerModel {
             });
             return;
         }
+        // Until the draft says whether the last message left, this one could send it again.
+        if (this.shared?.unsettled()) {
+            this.sayNotSent("unreachable", "conversation.composer.unreachable", facts.run);
+            return;
+        }
         this.sequence++;
         const id = `m${this.sequence}`;
+        const draft = this.shared?.leave();
         const held = this.attach.takeImages();
         const mentions = this.attach.mentions();
         // From what wavesrv is given, not from the draft: the record holds what was typed, without a slot the writer pasted.
@@ -589,12 +740,17 @@ export class ComposerModel {
                 images: held.length > 0 ? held.map((i) => i.id) : undefined,
                 runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,
+                draft,
             });
         } catch (e) {
             console.error("conversation message", e);
         }
         this.write(this.busyAtom, false);
+        if (result == null) {
+            this.lostId = id;
+        }
         this.settle(id, text, result);
+        this.shared?.settled(result != null);
     }
 
     // The answer of wavesrv. A refusal typed nothing, or left the text in the prompt without Enter: the text goes back to the
@@ -608,7 +764,10 @@ export class ComposerModel {
         if (result != null && result.result !== "sent") {
             this.dropPending([id], false);
             this.attach.restoreImages(message.images ?? []);
-            this.giveBack(text);
+            // The terminal's draft holds the message that did not leave, and gives it back with what else it holds.
+            if (this.shared == null) {
+                this.giveBack(text);
+            }
             this.say({
                 reason: result.reason ?? "refused",
                 message: result.message ?? "",
@@ -620,6 +779,18 @@ export class ComposerModel {
                 run: message.run,
             });
             return;
+        }
+        if (result?.brought === true) {
+            this.say({
+                reason: "brought",
+                message: "What was waiting in the terminal was not sent.",
+                localKey: "conversation.composer.draftBrought",
+                localVars: { name: this.read(this.deps.facts).name },
+                offer: "",
+                typed: false,
+                pasted: false,
+                run: message.run,
+            });
         }
         if (result?.kind === "menu") {
             this.dropPending([id]);

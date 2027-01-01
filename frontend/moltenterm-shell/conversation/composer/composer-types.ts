@@ -6,6 +6,7 @@
 // it does not, and the window gives the text back.
 
 import type { ServerText } from "../../i18n/server-text";
+import type { SharedEdit } from "./shared-draft";
 
 // The longest message wavesrv types, in characters (MaxConversationText in pkg/molten/termupdate/conversation.go); above it,
 // nothing is typed.
@@ -33,6 +34,9 @@ export type ConversationSendRequest = {
     // The writer chose "clear the terminal's prompt and send" for this message. wavesrv never clears a human's text, whatever
     // this says.
     clearconfirmed?: boolean;
+    // The change of the terminal's draft that the message is: all the field held (shared-draft.ts). Its images are then keys of
+    // the draft, which an image that only the prompt holds has too.
+    draft?: SharedEdit;
 };
 
 // What the text was taken for: a message, a slash command, or a command that opens a menu of the agent.
@@ -57,6 +61,8 @@ export type ConversationSendResult = {
     pasted?: boolean;
     // The "[Image #N]" numbers the agent gave the images of a message that was sent: its record in the session holds them.
     imagenumbers?: number[];
+    // The agent's prompt held a text that the message does not: it is in the draft now.
+    brought?: boolean;
 };
 
 // What the interrupt answers: the command panel's result, of which the window reads the refusal.
@@ -81,6 +87,10 @@ export type StageResult = {
     message?: string;
     messagetext?: ServerText;
 };
+
+// must match ConversationImage in pkg/molten/termupdate/conversationattach.go: the bytes of a copy, in base64, and the type
+// wavesrv told from them. No data: the copy is gone.
+export type ImageBytes = { mime?: string; data?: string };
 
 // must match ConversationFile in pkg/molten/termupdate/conversationattach.go: an entry an @ can name. path is relative to the
 // agent's folder, a folder's ends with a slash. reason: why it cannot be typed ("name": the characters of its name, "link": it

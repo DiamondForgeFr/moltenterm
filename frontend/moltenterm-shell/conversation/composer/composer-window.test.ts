@@ -24,9 +24,12 @@ import {
     windowComposerDeps,
 } from "./composer-window";
 import {
+    askConversationDraft,
     dropConversationImages,
+    followConversationDraft,
     listConversationCommands,
     listConversationFiles,
+    readConversationImage,
     stageConversationImage,
 } from "./composer-wire";
 
@@ -35,9 +38,12 @@ vi.mock("./composer-wire", () => ({
     sendConversationMessage: vi.fn(),
     interruptAgent: vi.fn(),
     stageConversationImage: vi.fn(),
+    readConversationImage: vi.fn(),
     dropConversationImages: vi.fn(),
     listConversationFiles: vi.fn(),
     listConversationCommands: vi.fn(),
+    askConversationDraft: vi.fn(),
+    followConversationDraft: vi.fn(),
 }));
 vi.mock("../../agent-state-store", () => ({
     AgentStates: { getInstance: () => ({ blockAtom: () => atom(null) }) },
@@ -169,6 +175,18 @@ describe("the windows' own dependencies", () => {
 
     it("give every field the agents at work beside Context (#3211)", () => {
         expect(windowComposerDeps("b1").atWork).toMatchObject({ show: expect.any(Function) });
+    });
+
+    it("name the terminal in the calls of its draft and of its images (#3197)", () => {
+        const { draft, attach } = windowComposerDeps("b4");
+        const edit = { client: "w", seq: 1, heard: 0, was: { text: "" }, now: { text: "hello" } };
+        const heard = vi.fn();
+        void draft.ask(edit, "terminal");
+        draft.follow(heard);
+        void attach.readImage("aa");
+        expect(vi.mocked(askConversationDraft)).toHaveBeenCalledWith("b4", edit, "terminal");
+        expect(vi.mocked(followConversationDraft)).toHaveBeenCalledWith("b4", heard);
+        expect(vi.mocked(readConversationImage)).toHaveBeenCalledWith("b4", "aa");
     });
 });
 

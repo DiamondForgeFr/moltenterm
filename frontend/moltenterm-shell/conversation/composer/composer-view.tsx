@@ -26,7 +26,7 @@ import { cardInSlot, questionsShownWhole } from "./composer-ask";
 import { visibleOf, type Chosen } from "./composer-attach";
 import { AgentsButton } from "./composer-at-work";
 import { ContextButton } from "./composer-chips";
-import { editorOf, FieldText, imageName, MarkedText } from "./composer-field";
+import { editorOf, FieldText, goneWords, imageName, MarkedText } from "./composer-field";
 import { useKeyClock } from "./composer-fresh";
 import { FocusHandoff } from "./composer-handoff";
 import { EnlargedImage } from "./composer-images";
@@ -157,6 +157,8 @@ function Sent({
                             n={n}
                             src={image?.url ?? ""}
                             name={imageName(image)}
+                            gone={image?.gone}
+                            goneWords={goneWords(t, image, n)}
                             onOpen={() => setViewing(mark)}
                         />
                     )}
@@ -603,7 +605,11 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     };
     // Dictated words and the system's emoji come with no key at all: said here before they take the place of the selection.
     const onBeforeInput = () => leaveMark();
-    const onCompositionStart = () => leaveMark();
+    const onCompositionStart = () => {
+        leaveMark();
+        model.attach.setComposing(true);
+    };
+    const onCompositionEnd = () => model.attach.setComposing(false);
     const onSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
         const el = e.currentTarget;
         // On a mark there is no word being written.
@@ -878,6 +884,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                             onPaste={onPaste}
                             onBeforeInput={onBeforeInput}
                             onCompositionStart={onCompositionStart}
+                            onCompositionEnd={onCompositionEnd}
                             onKeyDown={onKeyDown}
                             placeholder={t(
                                 facts.working

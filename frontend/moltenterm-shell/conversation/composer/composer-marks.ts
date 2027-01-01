@@ -31,6 +31,7 @@ const Marks = /[\u{10F000}-\u{10F5FF}]/gu;
 const ImageMarks = /[\u{10F000}-\u{10F0FF}]/gu;
 const AgentMarks = /[\u{10F100}-\u{10F5FF}]/gu;
 const Slots = /\uFFFC/g;
+const MarksAndSlots = /[\u{10F000}-\u{10F5FF}\uFFFC]/gu;
 // Every mark is outside the first plane: two units of a string.
 export const MarkLength = 2;
 
@@ -121,23 +122,70 @@ export function blankMarks(text: string): string {
     return text.replace(Marks, (mark) => " ".repeat(mark.length));
 }
 
-const EndsInWord = /[\p{L}\p{N}_\uFFFC\u{10F000}-\u{10F0FF}]$/u;
-const StartsWithWord = /^[\p{L}\p{N}_\uFFFC\u{10F000}-\u{10F5FF}]/u;
+export const EndsInWord = /[\p{L}\p{N}_\uFFFC\u{10F000}-\u{10F0FF}]$/u;
+export const StartsWithWord = /^[\p{L}\p{N}_\uFFFC\u{10F000}-\u{10F5FF}]/u;
 
-// The agents' marks in words ("@Zoé"). A mark shows where the name ends and words do not: one that touches a word, an image or
+// An agent's mark in words ("@Zoé"). A mark shows where the name ends and words do not: one that touches a word, an image or
 // another mark is parted from it, so that the name that is read is the agent's.
-function spellAgents(text: string, words: (mark: string) => string): string {
-    return text.replace(AgentMarks, (mark, at: number) => {
-        const before = EndsInWord.test(text.slice(0, at)) ? " " : "";
-        const after = StartsWithWord.test(text.slice(at + MarkLength)) ? " " : "";
-        return before + words(mark) + after;
-    });
+function spelledAgent(words: string, before: string, after: string): string {
+    return (EndsInWord.test(before) ? " " : "") + words + (StartsWithWord.test(after) ? " " : "");
 }
 
-// The text as wavesrv is given it: a slot for each image, and each agent by the words the caller says. A slot the writer pasted
-// from a document is not one of an image: it goes first.
-export function textToSend(text: string, words: (mark: string) => string = () => ""): string {
-    return spellAgents(text.replace(Slots, ""), words).replace(ImageMarks, ImageSlot);
+function spellAgents(text: string, words: (mark: string) => string): string {
+    return text.replace(AgentMarks, (mark, at: number) =>
+        spelledAgent(words(mark), text.slice(0, at), text.slice(at + MarkLength))
+    );
+}
+
+// A stretch of the field's text, and what stands for it in the text that leaves the field. plain: its own words.
+export type SpelledPart = { from: number; to: number; words: string; plain?: boolean };
+
+// The text in its parts: its words as they are, each agent by the words the caller says, each image by what image gives. A slot
+// the writer pasted from a document is not one of an image: nothing stands for it.
+export function spelledParts(
+    text: string,
+    words: (mark: string) => string,
+    image: (mark: string) => string
+): SpelledPart[] {
+    const parts: SpelledPart[] = [];
+    let from = 0;
+    for (const match of text.matchAll(MarksAndSlots)) {
+        const [mark] = match;
+        if (match.index > from) {
+            parts.push({ from, to: match.index, words: text.slice(from, match.index), plain: true });
+        }
+        const part = { from: match.index, to: match.index + mark.length, words: "" };
+        if (isAgentMark(mark)) {
+            const before = text.slice(0, part.from).replace(Slots, "");
+            part.words = spelledAgent(words(mark), before, text.slice(part.to).replace(Slots, ""));
+        } else if (mark !== ImageSlot) {
+            part.words = image(mark);
+        }
+        parts.push(part);
+        from = part.to;
+    }
+    if (from < text.length) {
+        parts.push({ from, to: text.length, words: text.slice(from), plain: true });
+    }
+    return parts;
+}
+
+// The text as wavesrv is given it: a slot for each image, and each agent by the words the caller says. goes: the image goes with
+// the text.
+export function textToSend(
+    text: string,
+    words: (mark: string) => string = () => "",
+    goes: (mark: string) => boolean = () => true
+): string {
+    return spelledParts(text, words, (mark) => (goes(mark) ? ImageSlot : ""))
+        .map((part) => part.words)
+        .join("");
+}
+
+// A text wavesrv gave, with the mark of an image in the place of each slot. A character of the marks' plane that it holds is none.
+export function textWithImages(text: string, marks: string[]): string {
+    let n = 0;
+    return withoutMarks(text).replace(Slots, () => marks[n++] ?? "");
 }
 
 // The message ends on an agent's name, whatever punctuation follows it.
