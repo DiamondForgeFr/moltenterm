@@ -3,7 +3,11 @@
 
 package envutil
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
+)
 
 // AgentSessionMarkers are the variables a CLI agent sets for the processes it spawns to mark them as part of its
 // session. When MoltenTerm is launched from inside such a session (e.g. `task dev` run by Claude Code), wavesrv inherits
@@ -41,10 +45,11 @@ var AgentSessionMarkers = map[string]bool{
 	"MOLTENTERM_SF_AGENT": true,
 }
 
-// StripAgentSessionMarkers returns env ("KEY=VALUE" entries) without the agent session markers.
+// StripAgentSessionMarkers returns env ("KEY=VALUE" entries) without the agent session markers, and with the developer's own
+// VISUAL where the agent had the prompt helper (#3197).
 func StripAgentSessionMarkers(env []string) []string {
 	rtn := make([]string, 0, len(env))
-	for _, kv := range env {
+	for _, kv := range agenteditor.DeveloperEnv(env) {
 		key, _, _ := strings.Cut(kv, "=")
 		if AgentSessionMarkers[key] {
 			continue
@@ -54,13 +59,15 @@ func StripAgentSessionMarkers(env []string) []string {
 	return rtn
 }
 
-// StripAgentSessionMarkersMap returns a copy of envMap without the agent session markers.
+// StripAgentSessionMarkersMap is StripAgentSessionMarkers for a map, which it leaves as it is.
 func StripAgentSessionMarkersMap(envMap map[string]string) map[string]string {
-	rtn := make(map[string]string, len(envMap))
+	env := make([]string, 0, len(envMap))
 	for key, value := range envMap {
-		if AgentSessionMarkers[key] {
-			continue
-		}
+		env = append(env, key+"="+value)
+	}
+	rtn := make(map[string]string, len(envMap))
+	for _, kv := range StripAgentSessionMarkers(env) {
+		key, value, _ := strings.Cut(kv, "=")
 		rtn[key] = value
 	}
 	return rtn

@@ -486,6 +486,7 @@ func (claudeAdapter) Plan(ctx LaunchContext) (LaunchPlan, error) {
 			"disableAllHooks is on in "+where+": Claude Code runs no hooks and no status line"))
 		return plan, nil
 	}
+	plan.PromptEditor = claudeTakesEditor(ctx, managed, sources)
 	hooks := planClaudeHooks(managed, sources, isReviewSession(ctx), &plan)
 	ownSessionHookBudget(ctx, hooks)
 	heldHookBudget(ctx, hooks, &plan)

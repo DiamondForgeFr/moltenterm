@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 )
 
@@ -58,6 +59,45 @@ func TestInstallMoltenCommand(t *testing.T) {
 					t.Fatalf("install %d: %s/%s does not resolve: %v", i, dir, name, err)
 				}
 			}
+		}
+	}
+}
+
+// #3197: the agents' editor is a link to molten, whatever molten is, and its path holds no blank when the data folder's does.
+func TestInstallMoltenEditor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no prompt is read on Windows")
+	}
+	saved := wavebase.ConfigHome_VarCache
+	t.Cleanup(func() { wavebase.ConfigHome_VarCache = saved })
+	wavebase.ConfigHome_VarCache = filepath.Join(t.TempDir(), "config")
+	binDir := filepath.Join(t.TempDir(), "Application Support", "bin")
+	if err := os.MkdirAll(binDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	wshPath := filepath.Join(binDir, "wsh")
+	if err := os.WriteFile(wshPath, []byte("wsh"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(t.TempDir(), "molten-program")
+	if err := os.WriteFile(program, []byte("molten program"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(wavebase.ConfigHome_VarCache, "molten", "bin", agenteditor.ProgramName)
+	for _, step := range []struct{ program, holds string }{{"", "wsh"}, {program, "molten program"}, {program, "molten program"}, {"", "wsh"}} {
+		setMoltenProgramPath(t, step.program)
+		if err := InstallMoltenCommand(binDir, wshPath); err != nil {
+			t.Fatal(err)
+		}
+		if target, err := os.Readlink(filepath.Join(binDir, agenteditor.ProgramName)); err != nil || target != "molten" {
+			t.Fatalf("the editor links to %q (%v), want molten", target, err)
+		}
+		path := agenteditor.HelperPath(binDir)
+		if path != want {
+			t.Fatalf("the agents get %q, want %q", path, want)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != step.holds {
+			t.Fatalf("the editor is %q (%v), want %q", data, err, step.holds)
 		}
 	}
 }
