@@ -166,14 +166,31 @@ func (s *Session) closeTurnAnswer(ended bool) {
 	}
 }
 
-// NoteTurnEnd: the agent's transcript says its turn ended (Claude Code's turn_duration), for the materials only; the
-// turn's pending calls are left to the agent's hook (EndTurn is Codex's).
-func (s *Session) NoteTurnEnd() {
+// NoteTurnEnd: the agent's transcript says its turn ended at that time (Claude Code's turn_duration; EndTurn is Codex's).
+// Claude Code leaves some calls without a result for good: the end of their turn is the only sign that they wait no more
+// (#3225).
+func (s *Session) NoteTurnEnd(at int64) {
 	s.turnOpen = false
 	s.closeTurnAnswer(true)
 	if s.tl != nil {
 		s.tl.endTurn(s.recordAt)
 	}
+	s.closeCallsBefore(at)
+}
+
+// closeCallsBefore keeps a call made after the end, whose record can be written late: it may be a question on the screen.
+func (s *Session) closeCallsBefore(end int64) {
+	var open []ToolCall
+	for _, call := range s.pending {
+		if call.At > end {
+			open = append(open, call)
+		}
+	}
+	if len(open) == len(s.pending) {
+		return
+	}
+	s.pending = open
+	s.touch()
 }
 
 // notePublishInput keeps the linked files a publishing call names, until its result arrives.

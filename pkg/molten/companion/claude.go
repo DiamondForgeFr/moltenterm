@@ -364,7 +364,7 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 	case "system":
 		switch sub := str(rec, "subtype"); sub {
 		case "turn_duration", "stop_hook_summary":
-			s.NoteTurnEnd()
+			s.NoteTurnEnd(at)
 			s.NoteDialogEnd(at)
 		case "compact_boundary":
 			s.NoteCompact(at)

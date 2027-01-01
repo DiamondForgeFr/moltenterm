@@ -62,6 +62,38 @@ func TestReaderAtRestNeedsNoPendingCallAndAClosedTurn(t *testing.T) {
 	}
 }
 
+// Claude Code ends some turns with a call that never gets its result (#3225): the agent is at its prompt all the same. A call
+// made after that end still waits, even when the end is written after it.
+func TestRestAfterATurnThatLeftACallWithoutAResult(t *testing.T) {
+	root := t.TempDir()
+	adapter := MakeClaudeAdapter([]string{root})
+	path := filepath.Join(root, "-work-demo", atRestSession+".jsonl")
+	copyFixture(t, "claude-session.jsonl", path)
+	call := func(id string, at string) string {
+		return `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"` + id +
+			`","name":"Bash","input":{"command":"ls"}}]},"sessionId":"` + atRestSession + `","timestamp":"` + at + `"}`
+	}
+	end := func(subtype string, at string) string {
+		return `{"type":"system","subtype":"` + subtype + `","sessionId":"` + atRestSession + `","timestamp":"` + at + `"}`
+	}
+	for _, step := range []struct {
+		name   string
+		record string
+		want   string
+	}{
+		{"a call waits", call("toolu_lost", "2026-10-04T10:05:01.000Z"), RestPending},
+		{"its turn ended", end("turn_duration", "2026-10-04T10:05:04.000Z"), RestAtRest},
+		{"a call of the next turn waits", call("toolu_next", "2026-10-04T10:06:00.000Z"), RestPending},
+		{"the end of the turn before it is written late", end("stop_hook_summary", "2026-10-04T10:05:05.000Z"), RestPending},
+		{"its own turn ended", end("stop_hook_summary", "2026-10-04T10:06:02.000Z"), RestAtRest},
+	} {
+		appendRecords(t, path, step.record)
+		if got := restOfAdapter(adapter, path); got != step.want {
+			t.Fatalf("%s: the look is %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
 // Nothing is claimed for a block the companion does not know.
 func TestConversationRestIsUnknownForAnUnknownBlock(t *testing.T) {
 	if got := ConversationRest("no-such-block"); got != RestUnknown {
