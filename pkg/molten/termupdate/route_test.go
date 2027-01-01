@@ -32,7 +32,7 @@ func TestRouteAnswersWindowsOnly(t *testing.T) {
 	}
 	req := map[string]any{"blockid": "block-other", "action": "mode", "confirmed": true}
 	attachCommands := []string{ConversationImageStageCommand, ConversationImageDropCommand, ConversationFilesCommand, ConversationSlashCommand,
-		ConversationImageReadCommand, ConversationDraftCommand}
+		ConversationImageReadCommand, ConversationDraftCommand, ConversationPromptCommand}
 	for _, command := range append([]string{ListCommand, CheckCommand, RunCommand, AgentInputInfoCommand, AgentInputCommand, AgentRestartCommand, ConversationSendCommand}, attachCommands...) {
 		routetest.MustRefuse(t, link, e.NonWindows(), command, req)
 	}

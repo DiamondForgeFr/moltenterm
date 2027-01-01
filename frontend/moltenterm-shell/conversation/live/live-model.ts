@@ -11,7 +11,8 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, type Atom, type PrimitiveAtom } from "jotai";
 import { type AgentScreen, type AgentScreenProfile, readAgentScreen } from "../../agent-screen/agent-screen";
-import { type LiveTerm, rowsOf } from "./live-term";
+import { PromptProof, type PromptSeenAnswer } from "./live-proof";
+import { type LiveTerm, onceDrawn, rowsOf } from "./live-term";
 
 export const OpenAfterMs = 400;
 // Longer than the moment the agent's prompt leaves the screen for the editor that reads it (#3197).
@@ -55,6 +56,8 @@ export type LiveHost = {
     // A command left the field: the screen that takes the prompt's place is the one it opened.
     menu: Atom<boolean>;
     forgetMenu: () => void;
+    // Tells wavesrv that the prompt is back on the screen (live-proof.ts).
+    tellPrompt?: (mark: string) => Promise<PromptSeenAnswer>;
     profile: (agent: string) => AgentScreenProfile;
     now: () => number;
     after: (ms: number, run: () => void) => () => void;
@@ -65,6 +68,7 @@ type Target = "open" | "field" | "keep";
 export class LiveScreenModel {
     host: LiveHost;
     viewAtom = atom(NoLive) as PrimitiveAtom<LiveView>;
+    proof: PromptProof;
     private stops: (() => void)[] = null;
     private offTerm: () => void = null;
     private pending: { target: Target; at: number } = null;
@@ -79,6 +83,12 @@ export class LiveScreenModel {
 
     constructor(host: LiveHost) {
         this.host = host;
+        this.proof = new PromptProof({
+            ask: host.tellPrompt,
+            stands: () => this.read()?.atPrompt === true,
+            drawn: (run) => onceDrawn(globalStore.get(host.term), run),
+            after: host.after,
+        });
     }
 
     view(): LiveView {
@@ -116,11 +126,13 @@ export class LiveScreenModel {
         this.cancelForget?.();
         this.cancelForget = null;
         this.settle(null);
+        this.proof.stop();
         this.show(NoLive);
     }
 
     private follow(first = false) {
         this.offTerm?.();
+        this.proof.stop();
         const term = globalStore.get(this.host.term);
         const writes = term?.terminal.onWriteParsed(() => this.readSoon());
         const sizes = term?.terminal.onResize(() => this.readSoon());
@@ -174,6 +186,7 @@ export class LiveScreenModel {
         }
         const facts = globalStore.get(this.host.facts);
         const screen = facts.run === "" ? null : this.read();
+        this.prove(screen, facts);
         if (screen == null) {
             this.settle(null);
             this.show(NoLive);
@@ -215,6 +228,11 @@ export class LiveScreenModel {
         const since = this.kept.run === facts.run && this.kept.since > 0 ? this.kept.since : this.host.now();
         this.kept = { run: "", since: 0 };
         this.show(this.opened(screen, facts, since));
+    }
+
+    private prove(screen: AgentScreen, facts: LiveFacts) {
+        const stands = screen?.atPrompt === true && !globalStore.get(this.host.asked);
+        this.proof.see(stands ? `${facts.run}|${facts.working}|${facts.waiting}` : "");
     }
 
     private opened(screen: AgentScreen, facts: LiveFacts, since: number): LiveView {

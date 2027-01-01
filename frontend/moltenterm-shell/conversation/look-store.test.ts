@@ -558,6 +558,18 @@ describe("a conversation that comes by itself and a terminal that has the keyboa
         stop();
     });
 
+    it("covers it at the first choice, made before wavesrv said anything of the session", async () => {
+        const f = makeFixture();
+        const stop = f.store.watch(Blk);
+        f.store.setKeyboard(Blk, true);
+        await f.store.choose(Blk, "conversation");
+        globalStore.set(f.chosen, "conversation");
+        expect(f.store.state(Blk)).toMatchObject({ wanted: "conversation", displayed: "terminal", banner: null });
+        await answerNext(f, available);
+        expect(f.store.state(Blk).displayed).toBe("conversation");
+        stop();
+    });
+
     it("counts a choice that could not show as the developer's only while it was made: the session found later waits", async () => {
         const f = makeFixture();
         const stop = f.store.watch(Blk);

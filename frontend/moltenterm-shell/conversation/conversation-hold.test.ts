@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { heldScrollTop, RoundingPx } from "./conversation-hold";
+import { followsAfterScroll, heldScrollTop, RoundingPx } from "./conversation-hold";
 
 const ViewPath = join(resolve(__dirname), "conversation-view.tsx");
 const ViewSource = readFileSync(ViewPath, "utf8");
@@ -82,6 +82,27 @@ describe("a conversation shorter than the panel", () => {
         expect(ViewSource).toContain("scrollMargin: lead.current,");
         expect(ViewSource).toContain("virtual.start - virtualizer.options.scrollMargin");
         expect(Holding[0].body).toContain("+ lead.current");
+    });
+});
+
+// What is under the list grows in several draws (the agent's live screen), and the browser tells the scroll of the first once
+// the second has taken more height (#3221).
+describe("a reader at the end of a conversation longer than its panel", () => {
+    it("stays there while the view changes height, and leaves by their own scroll", () => {
+        expect(followsAfterScroll(true, 200, 500, false)).toBe(true);
+        expect(followsAfterScroll(true, 500, 500, false)).toBe(false);
+        expect(followsAfterScroll(true, 500, 500, true)).toBe(true);
+    });
+
+    it("does not start to follow because the view changed height", () => {
+        expect(followsAfterScroll(false, 200, 500, false)).toBe(false);
+        expect(followsAfterScroll(false, 200, 500, true)).toBe(true);
+    });
+
+    it("is put at the end for the height that is then the one seen", () => {
+        expect(ViewSource).toMatch(
+            /new ResizeObserver\(\(\) => \{\s*endHeight\.current = el\.clientHeight;\s*if \(following/
+        );
     });
 });
 

@@ -17,7 +17,7 @@ import { onDemandComponent } from "../lazy/component-lazy";
 import { isShowing } from "../tab-activity-model";
 import { panelActivityAtom } from "../view360/offcarpet-model";
 import { draftFollows } from "./draft-follow";
-import { liveHoldsFocus, liveShownAtom, liveTermAtom } from "./live/live-term";
+import { liveHoldsFocus, liveShownAtom } from "./live/live-term";
 import { LookBanner } from "./look-banner";
 import { focusFrontSide, handOverFocus, registerConversationFocus, takePendingFocus } from "./look-focus";
 import { Look, LookReason } from "./look-model";
@@ -90,12 +90,13 @@ export function ConversationLayerView({
                     if (el == null) {
                         return false;
                     }
-                    if (globalStore.get(liveShownAtom(blockId))) {
-                        globalStore.get(liveTermAtom(blockId))?.terminal.focus();
+                    if (liveHoldsFocus(blockId)) {
                         return true;
                     }
                     (
                         el.querySelector<HTMLElement>("[data-conv-input]") ??
+                        // The agent's screen in its place, which gives the keyboard to the terminal once it rested.
+                        el.querySelector<HTMLElement>(".mt-live") ??
                         el.querySelector<HTMLElement>(".mt-conv-scroll") ??
                         el
                     ).focus({ preventScroll: true });

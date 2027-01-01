@@ -71,6 +71,7 @@ function notice(model: ComposerModel, patch: Record<string, unknown>) {
 describe("the agent's live screen (#3221)", () => {
     const screen: AgentScreen = {
         kind: "asks",
+        atPrompt: false,
         top: 0,
         bottom: 3,
         topKnown: true,

@@ -18,7 +18,7 @@ import { serverText } from "../i18n/server-text";
 import { makeShownTexts } from "./conversation-arrivals";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { listFoldOf, makeFoldStore } from "./conversation-folds";
-import { heldScrollTop, Pin, RoundingPx } from "./conversation-hold";
+import { followsAfterScroll, heldScrollTop, Pin, RoundingPx } from "./conversation-hold";
 import { ConversationImages } from "./conversation-images";
 import {
     anchorAt,
@@ -127,6 +127,8 @@ function ConversationList({
     // stays false, and nothing moves under them, until they come back to the end.
     const following = useRef(memory?.anchor?.following ?? true);
     const sizes = useRef(memory?.sizes ?? {});
+    // The height of the view when the list was last put at its end.
+    const endHeight = useRef(0);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
     const reading = useRef<Pin>(null);
@@ -300,6 +302,7 @@ function ConversationList({
             return;
         }
         const watch = new ResizeObserver(() => {
+            endHeight.current = el.clientHeight;
             if (following.current) {
                 el.scrollTop = el.scrollHeight;
                 measureStep();
@@ -392,7 +395,8 @@ function ConversationList({
             return;
         }
         if (heldAt.current == null || Math.abs(el.scrollTop - heldAt.current) > RoundingPx) {
-            setFollowing(isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight));
+            const nearEnd = isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight);
+            setFollowing(followsAfterScroll(following.current, el.clientHeight, endHeight.current, nearEnd));
         }
         measureStep();
         const measured = virtualizer.measurementsCache;

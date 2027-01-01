@@ -287,7 +287,9 @@ export class LookStore {
             this.reopenBanner(blockId);
         }
         if (ready.displayed !== "conversation") {
-            if (ready.wanted === "conversation") {
+            // No reason: wavesrv has not answered yet, and the choice is the developer's still (#3221).
+            const unanswered = ready.shown && ready.banner == null;
+            if (ready.wanted === "conversation" && !unanswered) {
                 this.chosenNow.delete(blockId);
             }
             if (globalStore.get(cover)) {

@@ -33,6 +33,7 @@ import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
 import { LiveScreenModel } from "../live/live-model";
+import type { PromptSeenAnswer } from "../live/live-proof";
 import { liveTermAtom } from "../live/live-term";
 import type { Look } from "../look-model";
 import { holdSentPicture, tellSentPictures } from "../sent-pictures";
@@ -123,6 +124,8 @@ export type ComposerDeps = {
     facts: Atom<ComposerFacts>;
     send: (req: ConversationSendRequest) => Promise<ConversationSendResult>;
     interrupt: (agent: string) => Promise<StopResult>;
+    // Says that the agent's prompt is back on the terminal's screen (../live/live-proof.ts).
+    tellPrompt?: (mark: string) => Promise<PromptSeenAnswer>;
     now: () => number;
     // Runs run once after ms; the returned function cancels it.
     after: (ms: number, run: () => void) => () => void;
@@ -361,6 +364,7 @@ export class ComposerModel {
             }),
             // A command still being typed has opened nothing yet.
             forgetMenu: () => (this.read(this.busyAtom) ? undefined : this.leaveMenu()),
+            tellPrompt: deps.tellPrompt,
             profile: agentScreenProfile,
             now: () => deps.now(),
             after: (ms, run) => deps.after(ms, run),
@@ -917,6 +921,9 @@ export class ComposerModel {
         if (result != null && result.result !== "sent") {
             this.write(this.commandAtom, "");
             this.dropPending([id], false);
+            if (result.reason === "menuopen") {
+                this.live.proof.again();
+            }
             this.attach.restoreImages(message.images ?? []);
             // The terminal's draft holds the message that did not leave, and gives it back with what else it holds.
             if (this.shared == null) {

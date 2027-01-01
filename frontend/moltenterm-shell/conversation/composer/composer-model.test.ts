@@ -119,6 +119,20 @@ const refusal = (reason: string, extra: Partial<ConversationSendResult> = {}): C
     ...extra,
 });
 
+it("says again that the agent's prompt is back once a message was refused for a menu, and for nothing else", async () => {
+    const f = makeFixture();
+    const again = vi.spyOn(f.model.live.proof, "again");
+    for (const reason of ["unknownprompt", "menuopen"]) {
+        expect(again).not.toHaveBeenCalled();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls.at(-1).answer(refusal(reason));
+        await flush();
+    }
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(f.draft()).toBe("hello");
+});
+
 // A call that fails is logged by the model, which these tests provoke on purpose.
 beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});

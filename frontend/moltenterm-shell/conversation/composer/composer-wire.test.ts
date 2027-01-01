@@ -15,6 +15,7 @@ import {
     interruptAgent,
     readConversationImage,
     sendConversationMessage,
+    tellConversationPrompt,
 } from "./composer-wire";
 
 describe("the stop of the conversation (#3071)", () => {
@@ -73,5 +74,23 @@ describe("the terminal's draft (#3197)", () => {
         handler({ data: { rev: "no number" } });
         handler({});
         expect(heard).toEqual([7, 0, 0]);
+    });
+});
+
+describe("the prompt that is back on the screen (#3221)", () => {
+    beforeEach(() => {
+        Mocks.call.mockReset();
+        Mocks.call.mockResolvedValue({});
+    });
+
+    // The name and the fields of pkg/molten/termupdate/promptseen.go.
+    it("goes to wavesrv with the mark it gave, if it gave one", async () => {
+        await tellConversationPrompt("b1", "");
+        await tellConversationPrompt("b1", "1:2:3");
+        const asked = Mocks.call.mock.calls.map(([command, request, opts]) => [command, request, opts.route]);
+        expect(JSON.parse(JSON.stringify(asked))).toEqual([
+            ["moltenconvprompt", { blockid: "b1" }, AgentInputRoute],
+            ["moltenconvprompt", { blockid: "b1", mark: "1:2:3" }, AgentInputRoute],
+        ]);
     });
 });

@@ -13,6 +13,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { AgentInputRoute, InterruptAction } from "../../command-panel/agent-commands";
 import { AgentInputs } from "../../command-panel/agent-input-store";
+import type { PromptSeenAnswer } from "../live/live-proof";
 import type { Look } from "../look-model";
 import type {
     ConversationSendRequest,
@@ -35,6 +36,8 @@ export const ConversationImageReadCommand = "moltenconvimageread";
 // must match pkg/molten/termupdate/draftdesk.go
 export const ConversationDraftCommand = "moltenconvdraft";
 export const ConversationDraftEvent = "molten:conversationdraft";
+// must match pkg/molten/termupdate/promptseen.go
+export const ConversationPromptCommand = "moltenconvprompt";
 export const ConversationSendRoute = AgentInputRoute;
 
 // The time the keys of a message take: a paste, a pause, Enter, a pause, and for an image the wait for the agent to draw its
@@ -112,6 +115,15 @@ export function followConversationDraft(blockId: string, heard: (rev: number) =>
         scope: makeORef("block", blockId),
         handler: (event) => heard(Number((event?.data as { rev?: number })?.rev) || 0),
     });
+}
+
+// The agent's prompt is back on the rendered screen: wavesrv answers whether a menu still counts as open (live-proof.ts).
+export function tellConversationPrompt(blockId: string, mark: string): Promise<PromptSeenAnswer> {
+    return TabRpcClient.wshRpcCall(
+        ConversationPromptCommand,
+        { blockid: blockId, mark: mark || undefined },
+        { route: ConversationSendRoute, timeout: ListTimeoutMs }
+    );
 }
 
 export function listConversationCommands(blockId: string): Promise<SlashResult> {

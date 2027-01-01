@@ -5,12 +5,19 @@
 
 import { describe, expect, it } from "vitest";
 import { KeyClock, SettleMs } from "../composer/composer-fresh";
-import { type Cells, cutOf, frameWidth, padOf, PadX, PadY, placeHeight, scrollFor } from "./live-place";
+import { type Cells, cutOf, frameWidth, padOf, PadX, PadY, placeHeight, scrollFor, slimHead } from "./live-place";
 import { whenRested } from "./live-rest";
 
 const cells: Cells = { left: 2, top: 1, width: 800, height: 600, cellWidth: 8, cellHeight: 15 };
 const element = { left: 4, top: 5, width: 815, height: 610 };
 const place = { left: 90, top: 400, width: 720, height: 174 };
+
+it("has a head of one line in a low or a narrow panel alone", () => {
+    expect(slimHead(900, 640)).toBe(false);
+    expect(slimHead(480, 560)).toBe(false);
+    expect(slimHead(270, 560)).toBe(true);
+    expect(slimHead(900, 300)).toBe(true);
+});
 
 describe("the terminal in the place", () => {
     it("has its first shown cell at the place's margins, and is cut to the rows that show", () => {

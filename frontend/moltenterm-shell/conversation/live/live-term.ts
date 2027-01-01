@@ -13,6 +13,9 @@ import { atom, type Atom, type PrimitiveAtom } from "jotai";
 export type LiveTerm = {
     terminal: Terminal;
     connectElem: HTMLElement;
+    // Its past was read, and all that came since was given to it (term-feed.ts).
+    loaded?: boolean;
+    feed?: { parked: boolean; catchingUp: boolean };
 };
 
 const terms = new Map<string, PrimitiveAtom<LiveTerm>>();
@@ -52,6 +55,16 @@ export function liveHoldsFocus(blockId: string): boolean {
         return false;
     }
     return globalStore.get(liveTermAtom(blockId))?.connectElem.contains(document.activeElement) === true;
+}
+
+// Calls back once the terminal drew all that it was given: false when it holds something back, whose screen says nothing sure.
+export function onceDrawn(term: LiveTerm, run: (whole: boolean) => void) {
+    const whole = () => term != null && term.loaded !== false && !term.feed?.parked && !term.feed?.catchingUp;
+    if (!whole()) {
+        run(false);
+        return;
+    }
+    term.terminal.write("", () => run(whole()));
 }
 
 // The rows the program draws on, whatever the developer scrolled to.

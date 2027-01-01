@@ -33,6 +33,17 @@ describe("the agent's prompt", () => {
         expect(read([`╭${line}╮`, `│ >${" ".repeat(Cols - 4)}│`, `╰${line}╯`]).kind).toBe("prompt");
     });
 
+    it("is the last thing on the screen, or is not said to be back", () => {
+        expect(read([...Past, Rule, "❯ ", Rule, "  ? for shortcuts"]).atPrompt).toBe(true);
+        expect(read([...Past, Rule, "❯ half a message", Rule, "  a status line", "  manual mode on"]).atPrompt).toBe(true);
+        // A prompt that a text quotes, over a menu whose footer nothing here knows.
+        const quoted = [Rule, "❯ ", Rule, "  a footer", ""];
+        expect(read([...quoted, "  Settings", "❯ 1. Theme", "  2. Model"]).atPrompt).toBe(false);
+        expect(read([...quoted, Rule, "  Settings", "  Theme"]).atPrompt).toBe(false);
+        expect(read([...Past, Rule, ...Menu]).atPrompt).toBe(false);
+        expect(read(["  Something else"]).atPrompt).toBe(false);
+    });
+
     it("is not taken for a menu by the words of one in the conversation above it", () => {
         expect(read(["⏺ The menu says: Esc to cancel", "", Rule, "❯ ", Rule, "  ? for shortcuts"]).kind).toBe("prompt");
     });

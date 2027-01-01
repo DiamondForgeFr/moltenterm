@@ -109,6 +109,7 @@ func (w *inputWatch) noteDrawn(blockId string) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	w.drawn[blockId] = w.now().UnixMilli()
+	w.moveLocked(blockId)
 }
 
 func (w *inputWatch) promptKeys(blockId string) PromptKeys {

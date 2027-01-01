@@ -8,6 +8,7 @@ import { atom, type PrimitiveAtom } from "jotai";
 import { describe, expect, it } from "vitest";
 import { agentScreenProfile, AgentScreenProfiles } from "../../agent-screen/agent-screen";
 import { CloseAfterMs, type LiveFacts, LiveScreenModel, OpenAfterMs, UnknownAfterMs } from "./live-model";
+import type { PromptSeenAnswer } from "./live-proof";
 import type { LiveTerm } from "./live-term";
 
 const Cols = 40;
@@ -22,7 +23,9 @@ function makeTerm() {
     let rows: string[] = [];
     const heard = new Set<() => void>();
     const typed: string[] = [];
+    const writes: (() => void)[] = [];
     const terminal = {
+        write: (_: string, run: () => void) => writes.push(run),
         cols: Cols,
         rows: 12,
         buffer: {
@@ -43,6 +46,7 @@ function makeTerm() {
         live: { terminal, connectElem: null } as unknown as LiveTerm,
         typed,
         heard,
+        drawn: () => writes.splice(0).forEach((run) => run()),
         set: (next: string[]) => (rows = next),
         draw: (next: string[]) => {
             rows = next;
@@ -85,7 +89,13 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
     const facts = atom({ agent, run: "r1", working: false, waiting: false, ...patch }) as PrimitiveAtom<LiveFacts>;
     const asked = atom(false) as PrimitiveAtom<boolean>;
     const menu = atom(false) as PrimitiveAtom<boolean>;
+    const told: string[] = [];
+    const answer = { next: {} as PromptSeenAnswer };
     const model = new LiveScreenModel({
+        tellPrompt: async (mark) => {
+            told.push(mark);
+            return answer.next;
+        },
         term: atom(term.live),
         facts,
         asked,
@@ -97,7 +107,7 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
     });
     const state = () => model.view().state;
     const tell = (next: Partial<LiveFacts>) => globalStore.set(facts, { ...globalStore.get(facts), ...next });
-    return { term, clock, asked, menu, model, state, tell };
+    return { term, clock, asked, menu, model, state, tell, told, answer };
 }
 
 describe("the live screen opens", () => {
@@ -285,6 +295,54 @@ it("forgets a menu that never showed", () => {
     globalStore.set(t.menu, true);
     t.clock.pass(60_000);
     expect(globalStore.get(t.menu)).toBe(false);
+});
+
+describe("the prompt that wavesrv is told of", () => {
+    const Settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    it("is the one on the screen after a menu, read again once the terminal drew everything", async () => {
+        const t = make(Menu);
+        t.answer.next = { open: true, mark: "m1" };
+        t.model.start();
+        t.clock.pass(60_000);
+        expect(t.told).toEqual([]);
+        t.term.draw(Prompt);
+        t.clock.pass(1000);
+        expect(t.told).toEqual([""]);
+        await Settled();
+        t.clock.pass(1000);
+        t.term.drawn();
+        expect(t.told).toEqual(["", "m1"]);
+    });
+
+    it("is not one that left since it was first read, whether the terminal said so or not", async () => {
+        for (const late of [Menu, Trust, Other, []]) {
+            const t = make(Prompt);
+            t.answer.next = { open: true, mark: "m1" };
+            t.model.start();
+            await Settled();
+            t.term.set(late);
+            t.clock.pass(1000);
+            t.term.drawn();
+            expect(t.told).not.toContain("m1");
+        }
+    });
+
+    it("is not told while the gate holds a request, and not after the view left", async () => {
+        const t = make(Prompt);
+        t.answer.next = { open: true, mark: "m1" };
+        globalStore.set(t.asked, true);
+        const stop = t.model.start();
+        t.clock.pass(60_000);
+        expect(t.told).toEqual([]);
+        globalStore.set(t.asked, false);
+        expect(t.told).toEqual([""]);
+        stop();
+        await Settled();
+        t.clock.pass(60_000);
+        t.term.drawn();
+        expect(t.told).toEqual([""]);
+    });
 });
 
 describe("the close control", () => {
