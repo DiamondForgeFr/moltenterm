@@ -42,7 +42,7 @@ const Height = Number(query.get("height")) || 640;
 const Only = query.get("frame");
 const Listed = query.get("state");
 
-type Did = { secs: number; text?: string; call?: Partial<ConvToolCall> & Pick<ConvToolCall, "family"> };
+type Did = { secs: number; call: Partial<ConvToolCall> & Pick<ConvToolCall, "family"> };
 
 const command = (target: string, secs: number, extra: Partial<ConvToolCall> = {}): Did => ({
     secs,
@@ -53,7 +53,6 @@ const edit = (target: string, added: number, removed: number): Did => ({
     secs: 1,
     call: { family: "edit", target, added, removed },
 });
-const says = (secs: number, en: string, fr: string): Did => ({ secs, text: say(en, fr) });
 
 const Thirty: Did[] = [
     command("gh issue view 12", 4),
@@ -62,11 +61,11 @@ const Thirty: Did[] = [
     command("git worktree list", 0),
     read("src/cart/total.ts"),
     read("src/cart/total.test.ts"),
-    says(6, "The total leaves the discount out.", "Le total oublie la remise."),
+    read("src/cart/discount.ts"),
     edit("src/cart/total.ts", 12, 4),
     edit("src/cart/total.test.ts", 31, 2),
     command("npm test -- cart", 9, { error: true, result: "1 failed" }),
-    says(5, "A rounding was missing.", "Un arrondi manquait."),
+    read("src/cart/rounding.ts"),
     edit("src/cart/total.ts", 3, 1),
     command("npm test -- cart", 8),
     read("src/cart/view.tsx"),
@@ -83,7 +82,7 @@ const Thirty: Did[] = [
     command("git log -1", 0),
     command("git push origin fix/12-total", 3),
     command("gh pr create --draft --body-file body.md", 2),
-    says(1, "The pull request is open.", "La PR est ouverte."),
+    command("gh pr view 14", 1),
     command("gh pr checks 14 --watch", 95),
     command("gh pr view 14 --json state", 1),
 ];
@@ -115,8 +114,7 @@ const Answer = () =>
 
 const Now = Date.now();
 
-// The records of a turn whose steps are these, the last of them just now. The calls are of one message of the agent, so that
-// each is a step of its own.
+// The records of a turn whose steps are these, the last of them just now.
 function turnOf(key: string, did: Did[], extra: Partial<ConvTurn> = {}): ConvTurn {
     const total = did.slice(0, -1).reduce((sum, step) => sum + step.secs, 0);
     const start = Now - total * 1000;
@@ -125,10 +123,14 @@ function turnOf(key: string, did: Did[], extra: Partial<ConvTurn> = {}): ConvTur
         const began = at;
         at += step.secs * 1000;
         const live = !extra.ended && i === did.length - 1;
-        const record = { key: `${key}:${i}`, rev: i + 1, at: began };
-        return step.call == null
-            ? { ...record, kind: "text", text: step.text }
-            : { ...record, kind: "tool", msgid: key, tool: { name: step.call.family, done: !live, ...step.call } };
+        return {
+            key: `${key}:${i}`,
+            rev: i + 1,
+            at: began,
+            kind: "tool",
+            msgid: key,
+            tool: { name: step.call.family, done: !live, ...step.call },
+        };
     });
     items.unshift({ key: `${key}:me`, rev: 1, kind: "user", text: Request(), at: start });
     if (extra.ended) {

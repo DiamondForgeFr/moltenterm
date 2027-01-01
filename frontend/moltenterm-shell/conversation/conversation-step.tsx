@@ -290,7 +290,8 @@ function BeforeLine({ before, all, onToggle }: { before: Step[]; all: boolean; o
                     <>
                         <span className="mt-conv-before-count">{tc("conversation.steps.before", before.length)}</span>{" "}
                         <span className="mt-conv-sum">
-                            <SumOf steps={before} asked /> <span className="sr-only">{t("conversation.steps.showAll")}</span>
+                            <SumOf steps={before} asked />{" "}
+                            <span className="sr-only">{t("conversation.steps.showAll")}</span>
                             <ChevronRight aria-hidden />
                         </span>
                     </>

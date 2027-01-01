@@ -536,9 +536,12 @@ describe("a turn whose records come while the developer reads back in it (#3220)
 
     it("measures what is in view and not the whole turn, however long it is", () => {
         const long = turnPage(...texts(2000));
-        const found = blocksIn(long.turn, Box);
+        // Far from both ends, where a search from either would measure a thousand of them.
+        const deep = { top: Box.top + 98_000, bottom: Box.bottom + 98_000 };
+        const found = blocksIn(long.turn, deep);
+        expect(found.length).toBeGreaterThan(2);
         expect(found.map((el) => (el as unknown as FakeBlock).top)).toEqual(
-            long.els.filter((block) => block.bottom > Box.top && block.top < Box.bottom).map((block) => block.top)
+            long.els.filter((block) => block.bottom > deep.top && block.top < deep.bottom).map((block) => block.top)
         );
         expect(long.reads()).toBeLessThan(40);
     });
