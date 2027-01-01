@@ -29,18 +29,13 @@ const (
 	promptDone    = "done"
 
 	// A key nothing answered waits in the terminal until the agent reads it. Once something shows that the agent reads its keys
-	// (keyFate), the call comes within readSignQuiet or never. What it printed less than lateKeyLife after the key may be from
-	// before it stalled.
+	// (readSign), the call comes within readSignQuiet, or most likely never. What it printed less than lateKeyLife after the key
+	// may be from before it stalled.
 	lateKeyLife   = time.Minute
 	readSignQuiet = 5 * time.Second
-	// keyRetry: an agent at rest may never show it. So one more key goes this long after the last one, counted as the others
-	// are: an agent that stalled all along opens nothing for any of them.
+	// keyRetry: an agent at rest may never show it. So one more key goes this long after the last one.
 	keyRetry = 10 * time.Minute
 
-	// What became of a key nothing answered: nothing shows that it was read, it was, or it is time for another one.
-	keyUnread = "unread"
-	keyRead   = "read"
-	keyAgain  = "again"
 	// The prompt's file is made after the key. Its time may be a little older than the clock's, and a whole second on a file
 	// system that keeps no more.
 	fileTimeSlackMs      = 50
@@ -116,7 +111,7 @@ type promptPane struct {
 	// wait for no call.
 	calledAt  int64
 	settledAt int64
-	// signAt: when the agent was seen to read the key pressed at signOf (keyFate).
+	// signAt: when the agent was seen to read the key pressed at signOf (unread).
 	signOf int64
 	signAt int64
 	// loaded: what an earlier wavesrv kept was read; kept: what the terminal's job holds (promptkept.go).
@@ -256,13 +251,9 @@ func (d *promptDesk) keyWaits(blockId string, agent molten.AgentProcess, keys Pr
 	defer d.lock.Unlock()
 	p := d.paneLocked(blockId)
 	p.forgetLate(agent, now)
-	if p.late.count > 0 && p.late.readAt == 0 && !p.late.theirs(keys) {
-		switch p.keyFate(p.late.pressedAt, keys, tookAt, now) {
-		case keyUnread:
-			return true
-		case keyRead:
-			p.late = lateKeys{}
-		}
+	// One that seems read stays counted: on a loaded computer its helper may still be starting, and its call is not theirs.
+	if p.late.count > 0 && p.late.readAt == 0 && !p.late.theirs(keys) && p.unread(p.late.pressedAt, keys, tookAt, now) {
+		return true
 	}
 	if keys.Editor <= p.settledAt || keys.Editor < agent.StartMs {
 		return false
@@ -274,31 +265,26 @@ func (d *promptDesk) keyWaits(blockId string, agent molten.AgentProcess, keys Pr
 		if now < p.calledAt+readSignQuiet.Milliseconds() {
 			return true
 		}
-	default:
-		if fate := p.keyFate(keys.Editor, keys, tookAt, now); fate != keyRead {
-			return fate == keyUnread
-		}
+	case p.unread(keys.Editor, keys, tookAt, now):
+		return true
 	}
 	p.settledAt = keys.Editor
 	return false
 }
 
-// keyFate tells what became of a key pressed at, that no call followed. An agent that is stopped, or starved by the computer,
-// prints nothing, answers no key a person types, and takes no line.
-func (p *promptPane) keyFate(at int64, keys PromptKeys, tookAt int64, now int64) string {
+// unread tells whether a key pressed at, that no call followed, may still wait; not for longer than keyRetry when nothing shows
+// it. An agent that is stopped, or starved by the computer, prints nothing, answers no key a person types, and takes no line.
+func (p *promptPane) unread(at int64, keys PromptKeys, tookAt int64, now int64) bool {
 	if p.signOf != at {
 		p.signOf, p.signAt = at, 0
 	}
 	if p.signAt == 0 {
 		p.signAt = readSign(at, keys, tookAt)
 	}
-	switch {
-	case p.signAt != 0 && now >= p.signAt+readSignQuiet.Milliseconds():
-		return keyRead
-	case p.signAt == 0 && now >= at+keyRetry.Milliseconds():
-		return keyAgain
+	if p.signAt == 0 {
+		return now < at+keyRetry.Milliseconds()
 	}
-	return keyUnread
+	return now < p.signAt+readSignQuiet.Milliseconds()
 }
 
 // readSign is when something showed that the agent reads its keys again after the one pressed at, 0 when nothing did.
