@@ -253,41 +253,6 @@
     overflow-wrap: anywhere;
 }
 
-.mt-conv-md-table {
-    container-type: inline-size;
-    max-width: 100%;
-    margin: 0 0 10px;
-    overflow-x: auto;
-}
-
-.mt-conv-md-table table {
-    border-collapse: collapse;
-    font-size: var(--mt-text-13);
-}
-
-.mt-conv-md-table th,
-.mt-conv-md-table td {
-    padding: 4px 10px;
-    border: 1px solid var(--mt-line-2);
-    text-align: left;
-}
-
-/* A mark does not wrap, and would squeeze the words of the other columns to a letter a line: they stay whole, and a table that
-   is too wide scrolls. */
-.mt-conv-md-table:has(.df-link-mark) :is(th, td):not(:has(.mt-conv-md-link)) {
-    overflow-wrap: break-word;
-}
-
-/* A cell grows with what it holds, so 100% of it bounds nothing: a mark is never wider than what shows of the table, less the
-   cell's own sides. */
-.mt-conv-md-table .df-link-mark {
-    max-width: calc(100cqw - 22px);
-}
-
-.mt-conv-md-table th {
-    font-weight: var(--mt-weight-semibold);
-}
-
 /* What the agent did: a flat row, never a card. */
 .mt-conv-tool {
     display: flex;

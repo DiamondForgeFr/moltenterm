@@ -29,6 +29,7 @@ import { commandOf, copyText, diffLines, lineSaysCommand, newCodeOf } from "./co
 import { useConversationEnv } from "./conversation-env";
 import { ConversationMarkdown } from "./conversation-markdown";
 import { ConvEdit, ConvFamily, ConvItem, toolState } from "./conversation-model";
+import { TextPlaceContext } from "./conversation-table";
 
 const FamilyIcons: Record<ConvFamily, LucideIcon> = {
     read: FileText,
@@ -100,13 +101,17 @@ export function CopyButton({
     );
 }
 
-export const AgentText = memo(function AgentText({ item }: { item: ConvItem }) {
+// latest: nothing was said after it, and no turn came since.
+export const AgentText = memo(function AgentText({ item, latest = false }: { item: ConvItem; latest?: boolean }) {
     const t = useT();
     const { onLink } = useConversationEnv();
+    const place = useMemo(() => ({ itemKey: item.key, latest }), [item.key, latest]);
     return (
         <div className="mt-conv-hold">
             <div className="mt-conv-ai" role="article" aria-label={t("conversation.agentMessage")}>
-                <ConversationMarkdown text={item.text} onLink={onLink} />
+                <TextPlaceContext.Provider value={place}>
+                    <ConversationMarkdown text={item.text} onLink={onLink} />
+                </TextPlaceContext.Provider>
                 {item.cut ? <CutNote /> : null}
             </div>
             <div className="mt-conv-tools">

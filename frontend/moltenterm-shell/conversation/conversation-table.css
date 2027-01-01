@@ -1,0 +1,240 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The tables of the agent's text (#3227), after the validated mockup: read by their rows, with no grid. The width that counts
+   is the one the table has, not the window's: under 460 px each row is a card. */
+
+.mt-conv-md-table {
+    position: relative;
+    container-type: inline-size;
+    max-width: 100%;
+    margin: 4px 0 18px;
+    overflow-x: auto;
+}
+
+.mt-conv-md-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--mt-text-13);
+    line-height: 1.5;
+}
+
+/* A word is never cut to make a column narrower: a table that is still too wide scrolls. */
+.mt-conv-md-table :is(th, td, .mt-conv-md-link, .mt-conv-md-label) {
+    overflow-wrap: break-word;
+}
+
+.mt-conv-md-table th {
+    padding: 0 20px 8px 0;
+    text-align: left;
+    vertical-align: bottom;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-conv-md-table td {
+    --mt-cell-mark: 0px;
+    padding: 11px 20px 11px var(--mt-cell-mark);
+    border-top: 1px solid var(--mt-line-1);
+    vertical-align: top;
+    color: var(--mt-text-2);
+    transition: background-color var(--mt-duration-fast);
+}
+
+.mt-conv-md-table th:first-child {
+    padding-left: 10px;
+}
+
+.mt-conv-md-table td:first-child {
+    padding-left: calc(10px + var(--mt-cell-mark));
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-conv-md-table :is(th, td):last-child {
+    padding-right: 10px;
+}
+
+.mt-conv-md-table tbody tr:first-child td {
+    border-top-color: var(--mt-line-2);
+}
+
+.mt-conv-md-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
+}
+
+.mt-conv-md-table [data-col="num"] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-conv-md-table td[data-col="num"] {
+    white-space: nowrap;
+}
+
+.mt-conv-md-table [data-align="left"] {
+    text-align: left;
+}
+
+.mt-conv-md-table [data-align="center"] {
+    text-align: center;
+}
+
+.mt-conv-md-table [data-align="right"] {
+    text-align: right;
+}
+
+/* An address or a path: it breaks where it must, in a column that keeps room for the words beside it. */
+.mt-conv-md-table td[data-long],
+.mt-conv-md-table td[data-long] :is(.mt-conv-md-link, .mt-conv-md-label),
+.mt-conv-md-table .mt-conv-md-warn {
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-md-table td[data-long] {
+    min-width: 180px;
+}
+
+/* The state the agent marked hangs before the text, whose lines all start at the same place. */
+.mt-conv-md-table td[data-marked] {
+    --mt-cell-mark: 18px;
+}
+
+.mt-conv-md-mark {
+    white-space: nowrap;
+}
+
+.mt-conv-md-table td[data-marked] > .mt-conv-md-tab + .mt-conv-md-mark,
+.mt-conv-md-table td[data-marked] > .mt-conv-md-tab + * > .mt-conv-md-mark:first-child {
+    margin: 0 6px 0 -18px;
+}
+
+/* The links a cell ends with. The line break is generated, and the marks are inline: a block would put the break in the text a
+   selection copies. */
+.mt-conv-md-refs[data-place="under"]::before {
+    content: "\A";
+    white-space: pre;
+}
+
+.mt-conv-md-refs > .df-link-mark {
+    margin-right: 2px;
+}
+
+.mt-conv-md-refs[data-place="under"] > .df-link-mark {
+    margin-top: 6px;
+}
+
+.mt-conv-md-keep:has(> .df-link-mark) {
+    white-space: nowrap;
+}
+
+/* A cell grows with what it holds, so 100% of it bounds nothing: a mark is never wider than what shows of the table, less the
+   cell's own sides. */
+.mt-conv-md-table .df-link-mark {
+    max-width: calc(100cqw - 22px);
+}
+
+.mt-conv-md-tab {
+    display: none;
+}
+
+.mt-conv-md-table tr[data-arrives] {
+    animation: mt-conv-row-in var(--mt-duration-slow) var(--mt-ease) backwards;
+}
+
+@keyframes mt-conv-row-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@container (min-width: 600px) {
+    .mt-conv-md-table td[data-col="short"] {
+        white-space: nowrap;
+    }
+}
+
+/* A card per row: the first cell is its title, each other one has its column's name beside it, or nothing when there is only
+   one. The cells are inline boxes a line wide: a block each would put a line between two cells of the text a selection
+   copies. */
+@container (max-width: 460px) {
+    .mt-conv-md-table :is(table, tbody, tr) {
+        display: block;
+    }
+
+    .mt-conv-md-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .mt-conv-md-table tbody tr {
+        padding: 11px 10px;
+        border-top: 1px solid var(--mt-line-1);
+        transition: background-color var(--mt-duration-fast);
+    }
+
+    .mt-conv-md-table tbody tr:first-child {
+        border-top-color: var(--mt-line-2);
+    }
+
+    .mt-conv-md-table tbody tr:hover {
+        background: color-mix(in srgb, var(--mt-veil) 5%, transparent);
+    }
+
+    .mt-conv-md-table tbody tr:hover td {
+        background: none;
+    }
+
+    .mt-conv-md-table tbody tr td:nth-child(n) {
+        display: inline-block;
+        width: 100%;
+        min-width: 0;
+        padding: 0 0 0 var(--mt-cell-mark);
+        border: 0;
+        text-align: left;
+        white-space: normal;
+    }
+
+    .mt-conv-md-table td + td {
+        margin-top: 5px;
+    }
+
+    .mt-conv-md-table tbody tr td[data-h]:not(:nth-child(2):last-child) {
+        padding-left: calc(106px + var(--mt-cell-mark));
+    }
+
+    .mt-conv-md-table td[data-h]:not(:nth-child(2):last-child)::before {
+        content: attr(data-h) / "";
+        float: left;
+        width: 96px;
+        margin-left: calc(-106px - var(--mt-cell-mark));
+        color: var(--mt-text-3);
+        font-size: var(--mt-text-12);
+        line-height: calc(var(--mt-text-13) * 1.5);
+        overflow-wrap: break-word;
+    }
+
+    .mt-conv-md-table td + td > .mt-conv-md-tab {
+        display: inline-block;
+        width: 1px;
+        height: 1px;
+        margin-right: -1px;
+        overflow: hidden;
+        white-space: pre;
+    }
+}
+
+.prefers-reduced-motion .mt-conv-md-table tr[data-arrives] {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mt-conv-md-table tr[data-arrives] {
+        animation: none;
+    }
+}

@@ -84,7 +84,7 @@ function fileTip(t: TFunction, target: FileTarget): string {
 }
 
 // The agent's text beside its mark: nobody sees it, and a selection copies it.
-function Raw({ text }: { text: string }) {
+export function Raw({ text }: { text: string }) {
     return (
         <span className="mt-conv-md-raw" aria-hidden>
             {text}
