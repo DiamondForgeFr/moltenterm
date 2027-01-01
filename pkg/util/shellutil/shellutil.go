@@ -652,6 +652,7 @@ func GetTerminalResetSeq() string {
 	resetSeq += "\x1b[?1007l"         // disable Enable Alternate Scroll Mode
 	resetSeq += "\x1b[?2004l"         // disable bracketed paste mode
 	resetSeq += "\x1b[?2026l"         // synchronized output off
+	resetSeq += "\x1b7\x1b[?1049l"    // MOLTENTERM-PATCH (#3222): alternate screen off for a replay too, which ignores the R below; the cursor, saved first, stays
 	resetSeq += FormatOSC(16162, "R") // disable alternate screen mode
 	return resetSeq
 }
