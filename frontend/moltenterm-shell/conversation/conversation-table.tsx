@@ -7,8 +7,8 @@
 
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/i18n";
-import { StateMark } from "../state-mark";
 import { StatusDot } from "../suite/labels";
+import { DominoLoader } from "../suite/suite";
 import { rowDelay } from "./conversation-arrivals";
 import { useConversationEnv } from "./conversation-env";
 import { Raw } from "./conversation-link";
@@ -120,6 +120,7 @@ export function TableCell({ children, ...props }: PartProps) {
     );
 }
 
+// What is in progress is the dominoes, as every wait in the app: they fall in the last answer and stand still in the others.
 function CellMark({ emoji, written }: { emoji: string; written: ReactNode }) {
     const t = useT();
     const { latest } = useContext(TextPlaceContext);
@@ -128,8 +129,16 @@ function CellMark({ emoji, written }: { emoji: string; written: ReactNode }) {
     return (
         <span className="mt-conv-md-mark">
             <Raw text={written as string} />
-            {latest ? (
-                <StateMark kind={state} label={label} />
+            {state === "running" ? (
+                <span
+                    className="mt-conv-md-running"
+                    role="img"
+                    aria-label={label}
+                    data-tip={label}
+                    data-still={latest ? undefined : ""}
+                >
+                    <DominoLoader />
+                </span>
             ) : (
                 <StatusDot state={state} label={label} data-tip={label} />
             )}

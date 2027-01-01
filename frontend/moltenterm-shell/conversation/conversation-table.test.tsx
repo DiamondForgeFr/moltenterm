@@ -144,7 +144,6 @@ describe("the marks the agent writes", () => {
         const html = md(table("Row | State", "a | ✅ Done", "b | ⏳ Going", "c | 👉 You", "d | ❌ No", "e | ⬜ Later"));
         expect([...html.matchAll(/aria-label="([^"]*)" data-state="(\w+)"/g)].map((m) => `${m[2]}: ${m[1]}`)).toEqual([
             "ready: OK",
-            "running: In progress",
             "waiting: Waiting",
             "blocked: Not OK",
             "draft: To do",
@@ -160,10 +159,15 @@ describe("the marks the agent writes", () => {
         expect(html).toContain("🚀 Gone");
     });
 
-    it("move for what is in progress in the last answer alone", () => {
+    it("are the dominoes for what is in progress, which fall in the last answer alone", () => {
         const text = table("Row | State", "a | ⏳ Going");
-        expect(md(text, { itemKey: "a", latest: true })).toContain("mt-beat-turn");
-        expect(md(text)).not.toContain("mt-beat-turn");
+        const mark = 'role="img" aria-label="In progress" data-tip="In progress"';
+        expect(md(text, { itemKey: "a", latest: true })).toContain(`${mark}><span class="df-domino-loader"`);
+        const before = md(text);
+        expect(before).toContain(`${mark} data-still=""><span class="df-domino-loader"`);
+        expect(copied(cellsOf(before)[1].body).trim()).toBe("⏳ Going");
+        const css = readFileSync(resolve(__dirname, "conversation-table.css"), "utf8");
+        expect(css).toMatch(/\[data-still\] > \.df-domino-loader > span \{\s*animation: none;/);
     });
 });
 
@@ -183,7 +187,7 @@ describe("the last thing the agent said", () => {
         return html
             .split('data-testid="conversation-said"')
             .slice(1)
-            .map((said) => said.includes("mt-beat-turn"));
+            .map((said) => said.includes("df-domino-loader") && !said.includes("data-still"));
     };
 
     it("is the only place where a mark moves, until the conversation goes on", () => {

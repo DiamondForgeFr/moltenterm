@@ -110,6 +110,30 @@
     margin: 0 6px 0 -18px;
 }
 
+/* The dominoes at the size of the mockup's mark, 13 px wide. The whole chain would be 4 px high there, a dash: its last four
+   bars, which start 12 px in, are drawn bigger instead. Before a text they take the place of a dot, so that the words of a
+   column start at the same place whatever its marks are. */
+.mt-conv-md-running > .df-domino-loader {
+    top: -0.5px;
+    margin: 0 -9px 0 -9.6px;
+    transform: scale(0.8);
+    transform-origin: left center;
+}
+
+.mt-conv-md-running > .df-domino-loader > span:nth-child(-n + 4) {
+    display: none;
+}
+
+.mt-conv-md-table td[data-marked] > .mt-conv-md-tab + .mt-conv-md-mark .df-domino-loader,
+.mt-conv-md-table td[data-marked] > .mt-conv-md-tab + * > .mt-conv-md-mark:first-child .df-domino-loader {
+    margin-right: -14.4px;
+}
+
+.mt-conv-md-running[data-still] > .df-domino-loader > span {
+    animation: none;
+    transform: rotate(var(--df-domino-still, 0deg));
+}
+
 /* The links a cell ends with. The line break is generated, and the marks are inline: a block would put the break in the text a
    selection copies. */
 .mt-conv-md-refs[data-place="under"]::before {
