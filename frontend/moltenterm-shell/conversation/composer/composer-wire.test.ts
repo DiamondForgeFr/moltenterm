@@ -45,10 +45,12 @@ describe("the terminal's draft (#3197)", () => {
     it("is changed, and told of the switch, by one call of its terminal", async () => {
         await askConversationDraft("b1", edit, "terminal");
         await askConversationDraft("b1", undefined, null);
+        await askConversationDraft("b1", undefined, null, "aa");
         const asked = Mocks.call.mock.calls.map(([command, request, opts]) => [command, request, opts.route]);
         expect(JSON.parse(JSON.stringify(asked))).toEqual([
             ["moltenconvdraft", { blockid: "b1", edit, shows: "terminal" }, AgentInputRoute],
             ["moltenconvdraft", { blockid: "b1" }, AgentInputRoute],
+            ["moltenconvdraft", { blockid: "b1", retry: "aa" }, AgentInputRoute],
         ]);
     });
 

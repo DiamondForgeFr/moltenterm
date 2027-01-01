@@ -52,15 +52,20 @@ type doubtText struct {
 // Code changes (the marks of the images, the blanks at both ends). The first message after a person pressed Enter on it is what the
 // prompt held then: the text with what they typed after it, or less what they took out at its end. An image left only if the record
 // has its very number: another one may be a person's.
-func (d draftDoubt) left(recorded []companion.SentMessage) (rest draftText, at int64, ok bool) {
+func (d draftDoubt) left(recorded []companion.SentMessage, folder string) (rest draftText, at int64, ok bool) {
 	entered := false
 	for _, m := range recorded {
-		sent := fromPrompt(m.Text, false, nil, nil)
+		// The path of an image the agent did not take went with the message: it is no word of anybody.
+		paths := litterOf(folder, m.Text)
+		refused := func(i DraftImage) bool {
+			return i.Id != "" && slices.ContainsFunc(paths, func(path string) bool { return strings.Contains(path, i.Id) })
+		}
+		sent := fromPrompt(m.Text, false, nil, paths)
 		numbered := func(t doubtText) draftText {
-			return t.Rest.without(func(i DraftImage) bool { return !sent.hasNumberOf(i, t.Text) })
+			return t.Rest.without(func(i DraftImage) bool { return refused(i) || !sent.hasNumberOf(i, t.Text) })
 		}
 		for _, t := range d.Texts {
-			if t.Text.recordedAs(sent) {
+			if t.Text.recordedAs(sent) || (len(paths) > 0 && len(sent.words()) > 0 && slices.Equal(sent.words(), t.Text.words())) {
 				return numbered(t), m.At, true
 			}
 		}
@@ -142,10 +147,34 @@ func (d draftText) withNumbers(pasted []DraftImage) draftText {
 	return d
 }
 
+// notTaken: the agent did not take images, whose paths lie in the prompt. The numbers it drew meanwhile are a person's images', and
+// prove nothing of the text that may leave from there.
+func (s *draftState) notTaken(images []DraftImage) {
+	if s.Doubt == nil || s.Doubt.Entered > 0 || len(images) == 0 {
+		return
+	}
+	doubt := *s.Doubt
+	doubt.Texts = slices.Clone(doubt.Texts)
+	for i := range doubt.Texts {
+		text := &doubt.Texts[i].Text
+		text.Images = slices.Clone(text.Images)
+		for at := range text.Images {
+			if slices.ContainsFunc(images, func(o DraftImage) bool { return sameImage(o, text.Images[at]) }) {
+				text.Images[at].N = 0
+			}
+		}
+	}
+	s.Doubt = &doubt
+}
+
 // wasSent: the agent recorded the text at. A draft that has it no more as it was is another text.
 func (s *draftState) wasSent(sent draftText, at int64) {
 	if _, missing := splitText(sent, s.Draft); missing.empty() {
 		s.Draft = lessDraft(s.Draft, sent)
+	}
+	if s.Doubt != nil && s.Doubt.Entered > 0 {
+		// The record is dated by when the agent read the key, which may be after MoltenTerm pressed its own behind it.
+		at = min(at, s.Doubt.Entered)
 	}
 	s.Doubt = nil
 	if s.LookedAt <= at {
@@ -160,7 +189,7 @@ func (u *Updater) provesSent(blockId string) (open bool) {
 		return false
 	}
 	recorded, _ := u.env.SentMessages(blockId, doubt.At)
-	sent, at, ok := doubt.left(recorded)
+	sent, at, ok := doubt.left(recorded, u.drafts.state(blockId).Folder)
 	if !ok {
 		return true
 	}

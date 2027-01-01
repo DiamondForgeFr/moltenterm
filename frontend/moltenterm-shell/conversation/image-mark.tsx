@@ -27,6 +27,8 @@ export type ImageMarkProps = {
     goneWords?: string;
     // The picture was not read for now: the mark says so, and a click reads it again.
     unread?: boolean;
+    // Why, when it is not that it was not read, and what a click does then.
+    unreadWords?: string;
     // The mark is the selection of the field it is written in.
     picked?: boolean;
     // The mark is drawn over the text of a field, which keeps the keyboard and says the mark in its own words.
@@ -42,6 +44,7 @@ export function ImageMark({
     gone = false,
     goneWords,
     unread = false,
+    unreadWords,
     picked = false,
     inField = false,
     onOpen,
@@ -56,7 +59,7 @@ export function ImageMark({
     const words = gone
         ? (goneWords ?? t("conversation.image.gone", { n }))
         : unread
-          ? t("conversation.image.unread", { n })
+          ? (unreadWords ?? t("conversation.image.unread", { n }))
           : name
             ? t("conversation.image.markNamed", { n, name })
             : t("conversation.image.mark", { n });

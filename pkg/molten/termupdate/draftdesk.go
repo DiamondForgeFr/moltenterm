@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,11 +72,12 @@ type DraftEdit struct {
 }
 
 // DraftRequest reads a terminal's draft. Edit: what the window changed first. Shows: the display the terminal just switched to
-// (DraftToPrompt, DraftToField), which the draft follows.
+// (DraftToPrompt, DraftToField), which the draft follows. Retry: the image the writer wants tried again, by its id.
 type DraftRequest struct {
 	BlockId string     `json:"blockid"`
 	Edit    *DraftEdit `json:"edit,omitempty"`
 	Shows   string     `json:"shows,omitempty"`
+	Retry   string     `json:"retry,omitempty"`
 }
 
 // DraftView is the draft as the windows show it. Rev grows with each change. Behind: a DraftBehind* code, "" when both sides hold
@@ -101,6 +103,7 @@ func (d DraftText) cleaned() (draftText, bool) {
 	text := plainText(d.Text)
 	images := slices.Clone(d.Images)
 	for i := range images {
+		images[i].Refused = ""
 		if images[i].Id != "" && !convimage.ValidId(images[i].Id) {
 			return draftText{}, false
 		}
@@ -141,6 +144,9 @@ type draftPane struct {
 	vain      int
 	vainInAll int
 	sign      handSign
+	// works: the worker has the terminal's turn. awaited: how many messages wait for it to give it back.
+	works   bool
+	awaited int
 	// proving: the record of a message in doubt is looked for (draftsent.go).
 	proving bool
 }
@@ -244,7 +250,11 @@ func (d *draftDesk) view(blockId string) (view DraftView) {
 }
 
 func viewOf(p *draftPane) DraftView {
-	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: p.state.Draft.Images, Behind: p.behind}
+	images := slices.Clone(p.state.Draft.Images)
+	for i := range images {
+		images[i].Refused = p.state.Refused[images[i].Id]
+	}
+	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: images, Behind: p.behind}
 }
 
 // change is the one way to change a draft: it is kept before anyone is told. The draft of a terminal that closed changes no more.
@@ -252,10 +262,11 @@ func (d *draftDesk) change(blockId string, fn func(p *draftPane)) (view DraftVie
 	told := false
 	p := d.with(blockId, func(p *draftPane) {
 		if !p.closed {
-			was, behind := p.state.Draft, p.behind
+			was, behind, refused := p.state.Draft, p.behind, p.state.Refused
 			fn(p)
+			p.state.refusals()
 			d.images.set(blockId, imageIds(p.state))
-			if told = !was.same(p.state.Draft) || behind != p.behind; told {
+			if told = !was.same(p.state.Draft) || behind != p.behind || !maps.Equal(refused, p.state.Refused); told {
 				p.rev++
 			}
 		}
@@ -420,9 +431,19 @@ func (d *draftDesk) turned(blockId string, turn int) bool {
 func (d *draftDesk) arrived(blockId string, turn int, behind string) (done bool) {
 	done = true // a terminal that closed
 	d.change(blockId, func(p *draftPane) {
-		if done = p.turn == turn; done {
-			p.state.Dir, p.behind, p.handing = "", behind, false
+		if done = p.turn == turn; !done {
+			return
 		}
+		dir := p.state.Dir
+		if dir != draftToImages {
+			p.behind = behind
+		}
+		if done = dir != DraftToField || !p.state.imagesToLay(); !done {
+			p.state.Dir = draftToImages
+			p.turn++
+			return
+		}
+		p.state.Dir, p.handing = "", false
 	})
 	return done
 }

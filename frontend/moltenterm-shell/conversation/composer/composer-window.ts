@@ -203,7 +203,7 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         watch: () => startPermitWatch(PermitModel.getInstance(), blockId, undefined, crypto.randomUUID()),
         attach: windowAttachDeps(blockId),
         draft: {
-            ask: (edit, shows) => askConversationDraft(blockId, edit, shows),
+            ask: (edit, shows, retry) => askConversationDraft(blockId, edit, shows, retry),
             follow: (heard) => followConversationDraft(blockId, heard),
         },
     };

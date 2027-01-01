@@ -54,6 +54,8 @@ type draftTerm struct {
 	spawned []func()
 	// gone: the images whose copies MoltenTerm has no more.
 	gone map[string]bool
+	// refuses: the images the agent cannot read, whose paths it keeps as text.
+	refuses map[string]bool
 	// lost: the key that the terminal loses, by its number from now (1: the next one).
 	lost int
 	told []DraftChange
@@ -74,7 +76,7 @@ type draftRecord struct {
 const draftImageDir = "/cache/conversation-images/b1/"
 
 func makeDraftTerm(t *testing.T, dir string) *draftTerm {
-	f := &draftTerm{t: t, live: map[int]string{}, gone: map[string]bool{}, highest: 4, recorded: 4}
+	f := &draftTerm{t: t, live: map[int]string{}, gone: map[string]bool{}, refuses: map[string]bool{}, highest: 4, recorded: 4}
 	f.promptTerm = makePromptTerm(func(env *Env) {
 		f.newWatch(env)
 		env.InputState = func(blockId string) AgentInputState { return f.watch.state(blockId) }
@@ -218,8 +220,11 @@ func (f *draftTerm) reads(data string) {
 	case strings.HasPrefix(data, pasteStart):
 		text := strings.TrimSuffix(strings.TrimPrefix(data, pasteStart), pasteEnd)
 		if name, ok := strings.CutPrefix(text, draftImageDir); ok {
-			f.attaches(nameOfId(strings.TrimSuffix(name, ".png")))
-			return
+			if name = nameOfId(strings.TrimSuffix(name, ".png")); !f.refuses[name] {
+				f.attaches(name)
+				return
+			}
+			f.watch.output("b1", []byte(text))
 		}
 		f.prompt += strings.ReplaceAll(text, "\r", "\n")
 	case strings.HasPrefix(data, "\x16"):

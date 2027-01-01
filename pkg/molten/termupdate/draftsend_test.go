@@ -748,6 +748,13 @@ func (d *draftRun) does() {
 		d.note("shows the conversation")
 		w.syncs(DraftToField)
 	case 14:
+		for _, id := range slices.Sorted(maps.Keys(f.u.drafts.state("b1").Refused)) {
+			if f.refuses[nameOfId(id)] = d.r.Intn(2) == 0; d.r.Intn(2) == 0 {
+				d.note("the writer tries %s again", nameOfId(id))
+				f.u.ConversationDraft(DraftRequest{BlockId: "b1", Retry: id})
+			}
+			break
+		}
 		d.note("the window syncs")
 		w.syncs("")
 	case 15, 16:
@@ -852,7 +859,11 @@ func (d *draftRun) edits(w *draftWindow) {
 		}
 		word := ""
 		if d.r.Intn(4) == 0 {
-			word = "{" + d.image("c") + "}"
+			name := d.image("c")
+			if word = "{" + name + "}"; d.r.Intn(6) == 0 {
+				d.note("the agent does not take %s", name)
+				d.f.refuses[name] = true
+			}
 		} else {
 			word = d.word()
 		}
@@ -1002,7 +1013,7 @@ func (d *draftRun) syncAll() {
 func (d *draftRun) ends() {
 	f := d.f
 	d.note("the end: %s, sent %q", d.look(), f.sent)
-	f.helperStops, f.takes = "", 40*time.Millisecond
+	f.helperStops, f.takes, f.refuses = "", 40*time.Millisecond, nil
 	d.readsAll()
 	f.u.env.Sleep(time.Minute)
 	f.rests()
@@ -1036,7 +1047,7 @@ func (d *draftRun) ends() {
 		d.fails("the draft has %q and the prompt %q", live, prompt)
 	}
 	for _, w := range d.windows {
-		if !w.field.same(d.windows[0].field) || len(onceEach(runWord.FindAllString(w.shows(), -1))) != len(onceEach(held)) {
+		if !w.field.same(d.windows[0].field) || !slices.Equal(onceEach(d.wordsOf(wiredText(w.field))), onceEach(held)) {
 			d.fails("%s shows %q, the draft is %q", w.client, w.shows(), held)
 		}
 	}
@@ -1046,7 +1057,8 @@ func (d *draftRun) ends() {
 			d.fails("a mark was sent for an image: %q", message)
 		}
 		words := runWord.FindAllString(message, -1)
-		if d.twice {
+		if d.twice || d.unseen {
+			// An image whose number was not seen may be pasted again beside itself.
 			words = onceEach(words)
 		}
 		left = append(left, words...)
@@ -1101,6 +1113,13 @@ func runDraft(t *testing.T, seed int, dir string) {
 	f := makeDraftTerm(t, kept)
 	d := &draftRun{f: f, r: rand.New(rand.NewSource(int64(seed))), wrote: map[string]bool{}, out: map[string]bool{}, maybe: map[string]bool{}}
 	d.middles = []int{0, 15, 60}[seed%3]
+	if seed%5 == 0 {
+		// The transcript has the message otherwise than it was written: its images first, and no blank at its ends.
+		f.records = func(text string) string {
+			marks := strings.Join(promptImage.FindAllString(text, -1), "")
+			return strings.TrimSpace(marks + " " + promptImage.ReplaceAllString(text, " "))
+		}
+	}
 	d.note("run %d", seed)
 	d.openWindows()
 	for range 5 + d.r.Intn(30) {

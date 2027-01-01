@@ -388,7 +388,7 @@ func TestRewritePromptRefusals(t *testing.T) {
 		{"an image pasted since", promptDraft + "[Image #3]", promptDraft, "new [Image #2]", PromptReasonChanged, true},
 		{"emptied since", "", promptDraft, "new", PromptReasonChanged, true},
 		{"an unknown image", promptDraft, promptDraft, "see [Image #3]", PromptReasonUnknownMark, false},
-		{"an image twice", promptDraft, promptDraft, "[Image #2] [Image #2]", PromptReasonUnknownMark, false},
+		{"a paste twice", "[Pasted text #1 +2 lines]", "[Pasted text #1 +2 lines]", "[Pasted text #1 +2 lines] [Pasted text #1 +2 lines]", PromptReasonUnknownMark, false},
 		{"an unknown paste", promptDraft, promptDraft, "[Pasted text #1 +40 lines]", PromptReasonUnknownMark, false},
 		{"an escape sequence", promptDraft, promptDraft, "a\x1b[2Jb", PromptReasonBadText, false},
 		{"not text", promptDraft, promptDraft, "a\xff", PromptReasonBadText, false},

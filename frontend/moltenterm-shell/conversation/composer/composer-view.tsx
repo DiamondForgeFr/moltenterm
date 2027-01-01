@@ -707,7 +707,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const agentsAtWork = (
         <AgentsButton deps={model.deps.atWork} subagents={state?.subagents} ended={state?.ended === true} />
     );
-    const onOpenImage = (mark: string) => model.attach.openViewer(mark);
+    const onOpenImage = (mark: string) => model.openImage(mark);
     const onPlaceCaret = (at: number) => {
         field.current?.focus();
         field.current?.setSelectionRange(at, at);
@@ -770,7 +770,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         }
         if (beside.kind === "open") {
             e.preventDefault();
-            model.attach.openViewer(beside.mark);
+            model.openImage(beside.mark);
             return;
         }
         if (beside.kind === "leave") {

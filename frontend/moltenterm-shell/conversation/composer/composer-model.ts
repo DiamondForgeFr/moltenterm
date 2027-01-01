@@ -421,6 +421,17 @@ export class ComposerModel {
         this.shared?.follows(look);
     }
 
+    // A click or Enter on the mark of an image: it shows full size, and one that the agent did not take is tried again.
+    openImage(mark: string) {
+        const image = this.attach.imageOf(mark);
+        if (!image?.refused) {
+            this.attach.openViewer(mark);
+            return;
+        }
+        this.attach.setRefused(mark);
+        this.shared?.retry(image.id);
+    }
+
     // What the field holds, as the terminal's draft has it: the agents by their names, and no image that is still being kept.
     private sharedText(): SharedText {
         const images: SharedImage[] = [];

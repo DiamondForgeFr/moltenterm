@@ -88,12 +88,18 @@ export function readConversationImage(blockId: string, id: string): Promise<Imag
     );
 }
 
-// Makes a change of the terminal's draft, says which display it switched to, and gives the draft (shared-draft.ts). It waits for
+// Makes a change of the terminal's draft, says which display it switched to, has a refused image tried again, and gives the draft
+// (shared-draft.ts). It waits for
 // no key in the terminal.
-export function askConversationDraft(blockId: string, edit: SharedEdit, shows: Look): Promise<SharedView> {
+export function askConversationDraft(
+    blockId: string,
+    edit: SharedEdit,
+    shows: Look,
+    retry?: string
+): Promise<SharedView> {
     return TabRpcClient.wshRpcCall(
         ConversationDraftCommand,
-        { blockid: blockId, edit, shows: shows ?? undefined },
+        { blockid: blockId, edit, shows: shows ?? undefined, retry },
         { route: ConversationSendRoute, timeout: ListTimeoutMs }
     );
 }

@@ -51,6 +51,10 @@ type draftState struct {
 	Agent    draftAgent `json:"agent"`
 	Numbered int        `json:"numbered,omitempty"`
 	Dir      string     `json:"dir,omitempty"`
+	// Refused: why the agent did not take an image, by its id (draftcheck.go).
+	Refused map[string]string `json:"refused,omitempty"`
+	// Folder: where the copies are that MoltenTerm pasted last, as their paths are typed.
+	Folder string `json:"folder,omitempty"`
 }
 
 type draftAgent struct {
@@ -72,7 +76,7 @@ func (s *draftState) agentIs(agent draftAgent) {
 	if s.Agent == agent {
 		return
 	}
-	s.Agent, s.Numbered, s.Doubt = agent, 0, nil
+	s.Agent, s.Numbered, s.Doubt, s.Refused = agent, 0, nil, nil
 	s.promptHolds(draftText{}, "", 0)
 	s.promptImagesAre(nil)
 }
@@ -146,13 +150,44 @@ func (s *draftState) promptIs(now draftText, raw string, typed bool, promptFirst
 			base = common
 		}
 	}
+	before, read := s.Draft, now
+	if s.Out != nil {
+		read = now.partedAfter(base)
+	}
 	if promptFirst {
-		s.Draft = mergeDrafts(base, now, s.Draft)
+		s.Draft = mergeDrafts(base, read, s.Draft)
 	} else {
-		s.Draft = mergeDrafts(base, s.Draft, now)
+		s.Draft = mergeDrafts(base, s.Draft, read)
+	}
+	for _, image := range eachOnce(now.Images) {
+		if before.holds(image) && !s.Draft.holds(image) {
+			// One of its marks was taken out there, and another one stays.
+			s.Draft = joinDrafts(s.Draft, draftText{Text: imageMark, Images: []DraftImage{image}})
+		}
 	}
 	s.promptImagesAre(now.Images)
 	s.promptHolds(now, raw, at)
+}
+
+// partedAfter is d with the word that goes on with the last one of base made two. That last word is a message's, on its way: what
+// somebody typed against it stays in the draft alone, or the word would be there twice when the message comes back.
+func (d draftText) partedAfter(base draftText) draftText {
+	first := base.words()
+	if len(first) == 0 {
+		return d
+	}
+	var out []draftToken
+	last, at := first[len(first)-1], 0
+	for _, t := range tokensOf(d) {
+		if t.image == nil && !t.blank() {
+			if at++; at == len(first) && t.text != last && strings.HasPrefix(t.text, last) {
+				out = append(out, draftToken{text: last}, draftToken{text: " "})
+				t.text = t.text[len(last):]
+			}
+		}
+		out = append(out, t)
+	}
+	return textOf(out)
 }
 
 // startOf is now less what somebody added to the text the prompt held before: the one it was to take, or the one it had, the one

@@ -91,3 +91,35 @@ func TestDraftStateAfterAKeyThatEmptiedNothing(t *testing.T) {
 		t.Errorf("the draft is %q", got)
 	}
 }
+
+// What the random sequences found of a prompt where the agent refused an image, or that names one twice.
+func TestDraftStateOfRefusedAndRepeatedImages(t *testing.T) {
+	same := drafted("see {#7} and {#7} {c}")
+	if drafted("see {#7} and {#8} {c}").alike(same) || !drafted("see {#7} and {#7} {c}").alike(same) {
+		t.Errorf("an image more hides behind one that is there twice")
+	}
+
+	// One of the two marks of an image is taken out in the prompt: the draft keeps the image.
+	s := draftState{Draft: drafted("{c} there {#5}"), Prompt: drafted("{#5}{c} there {#5}"), LookedAt: 10}
+	s.promptIs(drafted("{#5}{c} there"), "", true, true, 20)
+	if !s.Draft.holds(DraftImage{N: 5}) {
+		t.Errorf("the draft lost the image the prompt still holds: %q", shown(s.Draft))
+	}
+
+	// A word typed against the last one of a message on its way: the message that comes back has its own word once.
+	s = draftState{Draft: drafted("one two"), LookedAt: 10}
+	s.leaving(drafted("one two"), 11)
+	next := drafted("one two")
+	s.Next = &next
+	s.promptIs(drafted("one twothree"), "", true, true, 20)
+	if got := strings.TrimSpace(shown(s.Draft)); got != "three" {
+		t.Errorf("beside the message, the draft is %q", got)
+	}
+
+	// What was typed on both sides of a path that is taken out is no one word, and no letter of it goes.
+	path := draftImageDir + strings.Repeat("0", 32) + ".png"
+	text := "one" + path + "two " + path + " three"
+	if got := fromPrompt(text, false, nil, litterOf(draftImageDir, text)).words(); strings.Join(got, " ") != "one two three" {
+		t.Errorf("the words are %q", got)
+	}
+}

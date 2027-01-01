@@ -84,7 +84,8 @@ func rewriteRefusal(expected string, text string) string {
 	}
 	held := countMarks(expected)
 	for mark, n := range countMarks(text) {
-		if n > held[mark] {
+		// A draft may name an image of the prompt more often than the prompt does now (#3197): it is the same image.
+		if again := held[mark] > 0 && strings.HasPrefix(mark, "Image "); n > held[mark] && !again {
 			return PromptReasonUnknownMark
 		}
 	}
