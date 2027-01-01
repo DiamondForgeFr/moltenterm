@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/ghguard"
 )
 
 // The rules look at the agents' folders of the home folder (protection.go): the tests have an empty one of their own, and
@@ -24,7 +26,7 @@ func TestMain(m *testing.M) {
 	for _, name := range append([]string{"XDG_CONFIG_HOME"}, configDirVars...) {
 		os.Unsetenv(name)
 	}
-	code := m.Run()
+	code := ghguard.Main(m)
 	os.RemoveAll(home)
 	os.Exit(code)
 }
