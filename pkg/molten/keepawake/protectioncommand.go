@@ -75,6 +75,9 @@ var textPrograms = setOf("gh", "git", "curl", "claude", "codex", "gemini", "kimi
 // The programs whose last operand is what they write, the others being read.
 var fileCopiers = setOf("cp", "gcp", "mv", "gmv", "ln", "gln", "install", "ginstall", "rsync", "scp", "ditto")
 
+// The other programs whose words are files they change.
+var fileChangers = setOf("touch", "chmod", "chown", "chgrp", "rm", "rmdir", "unlink", "trash", "truncate", "tee", "dd", "mkfifo", "sed", "gsed")
+
 // The programs that write files their words do not name, in the folder they run in.
 var unpackers = setOf("tar", "bsdtar", "gtar", "unzip", "cpio", "patch", "7z")
 
@@ -98,6 +101,7 @@ func (s *protectionScan) line(text string) {
 		s.text, s.set = s.text+"\n"+text, map[string]bool{}
 	}
 	s.arrays = s.arrays || strings.Contains(text, "=(")
+	s.recalls = s.recalls || lastWord.MatchString(text)
 	s.flows = s.flows || strings.ContainsAny(text, "|>")
 	if strings.Contains(text, "\n+++ ") {
 		for _, file := range diffFiles(text) {
@@ -137,7 +141,7 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 	}
 	targets := redirectTargets(raw)
 	s.words(targets, dirs, true, s.note)
-	s.blind = s.blind || s.unsaid(targets, here)
+	s.blind = s.blind || s.unsaid(targets, here, true)
 	for i, w := range raw {
 		// read f <<< name
 		if w.redir && strings.Contains(w.text, "<<<") {
@@ -179,9 +183,9 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 	if archives || s.reads(name, args, dirs) {
 		written := outputFiles(name, args)
 		s.words(written, dirs, true, s.note)
-		s.blind = s.blind || s.unsaid(written, here)
-		if _, inline := shellScript(args); inline && inlineShells[name] {
-			// The words after an inline script are its parameters.
+		s.blind = s.blind || s.unsaid(written, here, true)
+		if _, inline := shellScript(args); s.recalls || inline && inlineShells[name] {
+			// The words after an inline script are its parameters, and the last word read may be taken up again.
 			s.words(args, dirs, false, s.carry)
 		}
 		// What goes in an archive comes back where it is unpacked.
@@ -197,7 +201,7 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 	if script := scriptOperand(args); runsScript(name) && fileReaders[name] == nil && script >= 0 {
 		args = slices.Delete(slices.Clone(args), script, script+1)
 	}
-	s.blind = s.blind || unpackers[name] || name == "git" && anyMatch(args, gitPatches) || s.unsaid(args, here)
+	s.blind = s.blind || unpackers[name] || name == "git" && anyMatch(args, gitPatches) || s.unsaid(args, here, name == "git" || fileChangers[name])
 	if (unpackers[name] || name == "git" || name == "curl" || name == "wget") && len(here.dirs) > 0 && s.touches(here.dirs[len(here.dirs)-1], nil, true) {
 		s.note(here.dirs[len(here.dirs)-1])
 	}
@@ -231,12 +235,11 @@ func outputFiles(name string, args []shellWord) []shellWord {
 }
 
 // unsaid tells whether a command that writes does not say where: an expansion the rules cannot resolve, or a folder they
-// cannot place.
-func (s *protectionScan) unsaid(words []shellWord, here workDirs) bool {
+// cannot place. files: a bare word is a file of that folder, and not a name only the program knows (npm run x).
+func (s *protectionScan) unsaid(words []shellWord, here workDirs, files bool) bool {
 	return slices.ContainsFunc(words, func(w shellWord) bool {
 		p := s.known(w.text)
-		// A bare word (npm run x) is rather a name than a path.
-		return w.dynamic && (w.escaped || s.setHere(p)) || !here.known && !filepath.IsAbs(p) && p[:min(1, len(p))] != "-" && strings.ContainsAny(p, "./")
+		return w.dynamic && (w.escaped || s.setHere(p)) || !here.known && !filepath.IsAbs(p) && p[:min(1, len(p))] != "-" && (files || strings.ContainsAny(p, "./"))
 	})
 }
 
@@ -254,7 +257,7 @@ func (s *protectionScan) patterns(args []shellWord) {
 func (s *protectionScan) setHere(word string) bool {
 	for i := strings.IndexAny(word, "$`"); i >= 0; {
 		m := plainVar.FindStringSubmatch(word[i:])
-		if m == nil || m[1] == "REPLY" {
+		if m == nil || shellGiven[m[1]] {
 			return true
 		}
 		here, known := s.set[m[1]]
@@ -272,6 +275,11 @@ func (s *protectionScan) setHere(word string) bool {
 }
 
 var plainVar = regexp.MustCompile(`^\$\{?([A-Za-z_]\w*)`)
+
+// The variables the shell fills itself, from what the line did before.
+var shellGiven = setOf("REPLY", "reply", "MAPFILE", "BASH_REMATCH", "OLDPWD", "_")
+
+var lastWord = regexp.MustCompile(`\$\{?_\b`)
 
 func givenValue(text string, name string) bool {
 	for at := 0; ; {
@@ -430,7 +438,7 @@ func (s *protectionScan) copies(name string, args []shellWord, dirs []string, he
 	if moves || strings.HasSuffix(name, "ln") {
 		s.words(from, dirs, true, s.note)
 	}
-	s.blind = s.blind || s.unsaid(to, here)
+	s.blind = s.blind || s.unsaid(to, here, true)
 	for _, dest := range to {
 		if whole {
 			s.words([]shellWord{dest}, dirs, true, s.note)
