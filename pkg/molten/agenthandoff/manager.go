@@ -1088,11 +1088,11 @@ func (m *Manager) notifyUndelivered(d *delivery, reason string, reasonText *uims
 		return
 	}
 	if reasonText == nil || reasonText.Code == "" {
-		code := "handoff.undelivered.failed"
+		detail := strings.TrimSuffix(strings.TrimSpace(reason), ".")
+		reasonText = uimsg.Make("handoff.undelivered.failed", "detail", detail)
 		if d.from.App {
-			code = "handoff.still.failed"
+			reasonText = uimsg.Make("handoff.still.failed", "detail", detail)
 		}
-		reasonText = uimsg.Make(code, "detail", strings.TrimSuffix(strings.TrimSpace(reason), "."))
 	}
 	if d.from.App {
 		m.env.Notify(appNotice(d, "error", fmt.Sprintf("MoltenTerm's request did not reach %s", receiver),
