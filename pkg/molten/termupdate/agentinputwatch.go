@@ -649,9 +649,11 @@ type menuTrack struct {
 	textHooked   int64
 	textAnswered int
 	textAt       int64
-	// closedMove, textMove: where the last key that closes and the last footer stand among the terminal's events (promptseen.go).
-	closedMove int64
-	textMove   int64
+	// openMove, keyMove, textMove: where the line that opened the menu, the last key of a person's and the last footer of a menu
+	// stand among the terminal's events (promptseen.go).
+	openMove int64
+	keyMove  int64
+	textMove int64
 }
 
 // maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
@@ -1360,18 +1362,22 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r') &&
 		(p.menu.chose || !slices.ContainsFunc(submitted, writesMessage))
 	p.menu.chose = p.menu.chose || rewound
+	if !own && !onlyTerminalReplies(data) {
+		p.menu.keyMove = w.moves[blockId]
+	}
 	if closes {
-		p.menu.closedMove = w.moves[blockId]
 		p.menu.close(run.HookedAt)
 	}
 	// Two Escape keys with a menu open leave it level by level: only at the prompt do they open the list of earlier messages.
 	if doubleEsc && !menuWasOpen {
 		p.menu.begin(menuDeep, run.HookedAt)
+		p.menu.openMove = w.moves[blockId]
 		p.menu.rewinds = true
 	}
 	for _, line := range submitted {
 		if kind := menuOpening(run.Agent, line); kind != "" {
 			p.menu.begin(kind, run.HookedAt)
+			p.menu.openMove = w.moves[blockId]
 			// A command that is not known may be /checkpoint, another name of /rewind, or a prefix Enter completed into it.
 			p.menu.rewinds = kind == menuUnknown || strings.EqualFold(strings.TrimSpace(line), "/rewind")
 		}

@@ -14,14 +14,14 @@ import (
 // seenPrompt does what a window does: it asks for the mark, and gives it back. between: what happens in the terminal while
 // the window reads the screen.
 func seenPrompt(w *inputWatch, between func()) PromptSeenAnswer {
-	answer := w.promptSeen("b1", "")
+	answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: "", Empty: true})
 	if answer.Mark == "" {
 		return answer
 	}
 	if between != nil {
 		between()
 	}
-	return w.promptSeen("b1", answer.Mark)
+	return w.promptSeen(PromptSeen{BlockId: "b1", Mark: answer.Mark, Empty: true})
 }
 
 // A footer that Claude Code draws after a menu, as it comes in each mode: the cells that changed, and a weak mark.
@@ -56,6 +56,47 @@ func TestTheWindowsWordEndsConfigAfterEscape(t *testing.T) {
 	}
 }
 
+// "s" keeps the model for this session only, and a digit picks a choice: neither is a key that closes a menu by itself.
+func TestTheWindowsWordEndsAMenuLeftByALetter(t *testing.T) {
+	for _, key := range []string{"s", "2"} {
+		for _, command := range []string{"/model", "/config"} {
+			f, w, u := menuTerm(t)
+			if out := convSend(u, command); out.Kind != KindMenu {
+				t.Fatalf("the menu command: %+v", out)
+			}
+			w.output("b1", []byte(menuFooter))
+			w.input("b1", []byte(key))
+			w.output("b1", []byte(cutFooters["default"]))
+			if !menuOf(w) {
+				t.Fatalf("%s then %q: the menu ended before the window's word, and this test proves nothing", command, key)
+			}
+			answer := seenPrompt(w, nil)
+			f.input = nil
+			if out := convSend(u, "hello"); answer.Open || out.Result != InputSent {
+				t.Errorf("%s then %q: answer %+v, message %s/%s", command, key, answer, out.Result, out.Reason)
+			}
+		}
+	}
+}
+
+// A text in the prompt that came back is a person's: the menu ends, and the text is never sent with the message.
+func TestTheWindowsWordKeepsATextInThePrompt(t *testing.T) {
+	f, w, u := menuTerm(t)
+	convSend(u, "/model")
+	w.output("b1", []byte(menuFooter))
+	w.input("b1", []byte("s"))
+	w.output("b1", []byte(cutFooters["default"]))
+	w.input("b1", []byte("half a line"))
+	mark := w.promptSeen(PromptSeen{BlockId: "b1"}).Mark
+	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: mark}); answer.Open || menuOf(w) {
+		t.Fatalf("the menu is still open: %+v", answer)
+	}
+	f.input = nil
+	if out := convSend(u, "hello"); out.Result == InputSent || out.Reason != InputReasonHumanDraft {
+		t.Fatalf("the message over a person's text: %+v", out)
+	}
+}
+
 // Each case breaks one condition: the window's word then ends nothing, and the message is refused as before.
 func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 	left := func(w *inputWatch) {
@@ -69,6 +110,21 @@ func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 	}{
 		"no key closed it": {before: func(f *inputTerm, w *inputWatch) { w.output("b1", []byte(menuFooter)) }},
 		"no key closed it, and its footer was not read": {before: func(f *inputTerm, w *inputWatch) {}},
+		"only the terminal's own answers since": {before: func(f *inputTerm, w *inputWatch) {
+			w.output("b1", []byte(menuFooter))
+			w.input("b1", []byte("\x1b[I"))
+			w.input("b1", []byte("\x1b[<0;10;5M"))
+		}},
+		"only keys of MoltenTerm's since": {before: func(f *inputTerm, w *inputWatch) {
+			w.output("b1", []byte(menuFooter))
+			w.expectOwn("b1", []byte("x"))
+			w.input("b1", []byte("x"))
+		}},
+		"a letter, and the menu drawn again": {before: func(f *inputTerm, w *inputWatch) {
+			w.output("b1", []byte(menuFooter))
+			w.input("b1", []byte("s"))
+			w.output("b1", []byte(menuFooter))
+		}},
 		"one Escape of two levels": {before: func(f *inputTerm, w *inputWatch) {
 			left(w)
 			w.output("b1", []byte(menuFooter))
@@ -109,23 +165,23 @@ func TestTheWindowsWordEndsNoMenuInDoubt(t *testing.T) {
 // A mark of nobody's ends nothing, and a menu that ended says so to the other window, which has nothing to prove.
 func TestTheWordOfTwoWindows(t *testing.T) {
 	_, w, _ := menuTerm(t)
-	if answer := w.promptSeen("b1", "0:0:0"); answer != (PromptSeenAnswer{}) {
+	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: "0:0:0", Empty: true}); answer != (PromptSeenAnswer{}) {
 		t.Fatalf("with no menu: %+v", answer)
 	}
 	w.input("b1", []byte("/config\r"))
 	w.input("b1", []byte("\x1b"))
-	if answer := w.promptSeen("b1", "0:0:0"); !answer.Open || answer.Mark == "" || !menuOf(w) {
+	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: "0:0:0", Empty: true}); !answer.Open || answer.Mark == "" || !menuOf(w) {
 		t.Fatalf("a mark that was not given: %+v", answer)
 	}
-	first, second := w.promptSeen("b1", ""), w.promptSeen("b1", "")
-	if answer := w.promptSeen("b1", first.Mark); answer.Open {
+	first, second := w.promptSeen(PromptSeen{BlockId: "b1", Mark: "", Empty: true}), w.promptSeen(PromptSeen{BlockId: "b1", Mark: "", Empty: true})
+	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: first.Mark, Empty: true}); answer.Open {
 		t.Fatalf("the first window: %+v", answer)
 	}
-	if answer := w.promptSeen("b1", second.Mark); answer.Open || menuOf(w) {
+	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: second.Mark, Empty: true}); answer.Open || menuOf(w) {
 		t.Fatalf("the second window: %+v", answer)
 	}
 	w.input("b1", []byte("/config\r"))
-	if answer := w.promptSeen("b1", second.Mark); !answer.Open || !menuOf(w) {
+	if answer := w.promptSeen(PromptSeen{BlockId: "b1", Mark: second.Mark, Empty: true}); !answer.Open || !menuOf(w) {
 		t.Fatalf("an old mark ended the next menu: %+v", answer)
 	}
 }

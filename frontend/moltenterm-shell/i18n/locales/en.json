@@ -2589,6 +2589,9 @@
         "live": {
             "title": "{name} is waiting for your choice",
             "line": "Answer in its screen, below.",
+            "titleShort": "{name} is waiting",
+            "signinShort": "{name}: sign in",
+            "trustShort": "{name}: trust folder?",
             "signinTitle": "{name} needs to sign in",
             "signinLine": "Finish it here, in its screen.",
             "trustTitle": "{name} asks whether you trust this folder",

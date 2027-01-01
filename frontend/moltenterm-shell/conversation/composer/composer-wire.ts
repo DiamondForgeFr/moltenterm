@@ -117,11 +117,11 @@ export function followConversationDraft(blockId: string, heard: (rev: number) =>
     });
 }
 
-// The agent's prompt is back on the rendered screen: wavesrv answers whether a menu still counts as open (live-proof.ts).
-export function tellConversationPrompt(blockId: string, mark: string): Promise<PromptSeenAnswer> {
+// The agent's prompt is back on the rendered screen, and holds nothing (empty): wavesrv answers whether a menu still counts as open (live-proof.ts).
+export function tellConversationPrompt(blockId: string, mark: string, empty: boolean): Promise<PromptSeenAnswer> {
     return TabRpcClient.wshRpcCall(
         ConversationPromptCommand,
-        { blockid: blockId, mark: mark || undefined },
+        { blockid: blockId, mark: mark || undefined, empty: empty || undefined },
         { route: ConversationSendRoute, timeout: ListTimeoutMs }
     );
 }

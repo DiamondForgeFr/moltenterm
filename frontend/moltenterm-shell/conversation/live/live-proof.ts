@@ -26,6 +26,10 @@ export type ProofHost = {
 // The output that wavesrv counted in its mark comes to the window meanwhile.
 export const ProofAfterMs = 250;
 const UnreachedMs = 3000;
+// A terminal that prints without end never lets the screen be read between two of its words: after this many rounds for
+// nothing, each one waits twice as long as the one before, up to a bound. A refused message starts afresh (again).
+export const QuickRounds = 4;
+export const MostAfterMs = 30_000;
 
 export class PromptProof {
     host: ProofHost;
@@ -35,6 +39,8 @@ export class PromptProof {
     private key = "";
     private round = 0;
     private asking = false;
+    // The rounds that ended for nothing since the prompt came.
+    private failed = 0;
     private cancel: () => void = null;
 
     constructor(host: ProofHost) {
@@ -64,8 +70,14 @@ export class PromptProof {
         this.key = "";
         this.told = "";
         this.asking = false;
+        this.failed = 0;
         this.cancel?.();
         this.cancel = null;
+    }
+
+    private later(round: number) {
+        const wait = Math.min(ProofAfterMs * 2 ** (this.failed - QuickRounds), MostAfterMs);
+        this.cancel = this.host.after(wait, () => void this.tell("", round));
     }
 
     private async tell(mark: string, round: number) {
@@ -88,11 +100,24 @@ export class PromptProof {
             this.told = this.key;
             return;
         }
+        if (mark !== "" && ++this.failed > QuickRounds) {
+            this.later(round);
+            return;
+        }
         this.cancel = this.host.after(ProofAfterMs, () =>
             this.host.drawn((whole) => {
-                if (round === this.round) {
-                    void this.tell(whole && this.host.stands() ? answer.mark : "", round);
+                if (round !== this.round) {
+                    return;
                 }
+                if (whole && this.host.stands()) {
+                    void this.tell(answer.mark, round);
+                    return;
+                }
+                if (++this.failed > QuickRounds) {
+                    this.later(round);
+                    return;
+                }
+                void this.tell("", round);
             })
         );
     }

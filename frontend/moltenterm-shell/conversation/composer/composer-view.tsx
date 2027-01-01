@@ -543,6 +543,8 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     // The agent's screen left with the keyboard: the field takes it, once what was typed for the agent is over.
     const liveLeft = useRef(false);
     const untouched = useRef(true);
+    // The composer itself has the keyboard for that while: a screen that comes back meanwhile has it again.
+    const handing = useRef(false);
     const resting = useRef<() => void>(null);
     const liveLeaves = useCallback((hadKeyboard: boolean) => {
         liveLeft.current = hadKeyboard;
@@ -571,10 +573,12 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         const fromLive = liveLeft.current;
         liveLeft.current = false;
         resting.current?.();
+        const handed = handing.current && root.current === document.activeElement;
+        handing.current = false;
         const takes = handoff.current.cardTakes(cardShown || slot === "live");
         if (slot === "live") {
             const conversation = root.current?.closest("[data-conv-focus]");
-            if (takes || (untouched.current && conversation?.contains(document.activeElement))) {
+            if (takes || handed || (untouched.current && conversation?.contains(document.activeElement))) {
                 liveFrame.current?.focus({ preventScroll: true });
             }
             untouched.current = false;
@@ -589,7 +593,9 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         }
         const holder = root.current;
         holder?.focus({ preventScroll: true });
+        handing.current = true;
         resting.current = whenRested(() => {
+            handing.current = false;
             if (holder === document.activeElement) {
                 field.current?.focus();
             }

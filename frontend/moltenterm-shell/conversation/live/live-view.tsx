@@ -23,9 +23,17 @@ import { liveHoldsFocus, liveShownAtom, type LiveTerm } from "./live-term";
 import "./live.css";
 
 const TitleKeys = {
-    "": { title: "conversation.live.title", line: "conversation.live.line" },
-    signin: { title: "conversation.live.signinTitle", line: "conversation.live.signinLine" },
-    trust: { title: "conversation.live.trustTitle", line: "conversation.live.line" },
+    "": { title: "conversation.live.title", short: "conversation.live.titleShort", line: "conversation.live.line" },
+    signin: {
+        title: "conversation.live.signinTitle",
+        short: "conversation.live.signinShort",
+        line: "conversation.live.signinLine",
+    },
+    trust: {
+        title: "conversation.live.trustTitle",
+        short: "conversation.live.trustShort",
+        line: "conversation.live.line",
+    },
 };
 
 const CutNames = ["x", "y", "top", "right", "bottom", "left"] as const;
@@ -212,6 +220,20 @@ export function LiveFrame({
             element.removeEventListener("pointerdown", press, true);
         };
     }, [term]);
+    useLayoutEffect(
+        () =>
+            model.keyboard.watch(document, {
+                holds: (target) => frameRef.current?.contains(target) || term.connectElem.contains(target),
+                take: () => frameRef.current?.focus({ preventScroll: true }),
+                after: (run) => void setTimeout(run, 0),
+            }),
+        [model, term]
+    );
+    // The page drops the keyboard of what it hid as it draws, and may say nothing of it.
+    useEffect(() => {
+        const handle = requestAnimationFrame(() => model.keyboard.check());
+        return () => cancelAnimationFrame(handle);
+    }, [model, view]);
     // The frame has the keyboard for the time the developer's hands leave what they were typing.
     const onFrameFocus = (e: React.FocusEvent<HTMLDivElement>) => {
         if (e.target !== e.currentTarget) {
@@ -270,7 +292,10 @@ export function LiveFrame({
             <div className="mt-live-head" role="status">
                 <StatusDot state="waiting" className="mt-live-dot" />
                 <div className="mt-live-words">
-                    <h2 className="mt-live-title">{t(keys.title, { name })}</h2>
+                    <h2 className="mt-live-title">
+                        <span className="mt-live-long">{t(keys.title, { name })}</span>
+                        <span className="mt-live-short">{t(keys.short, { name })}</span>
+                    </h2>
                     <p>{t(keys.line)}</p>
                 </div>
                 <span className="mt-live-age" aria-hidden>

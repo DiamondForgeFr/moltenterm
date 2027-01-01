@@ -118,6 +118,25 @@ const Screens: Record<string, Draw> = {
         "",
         `${Dim}  ↑/↓ to navigate · Esc to close${Off}`,
     ],
+    // A menu with two levels: Escape leaves its search box, and the menu stays, a little narrower.
+    search: (cols) => [
+        rule(cols),
+        "  Settings  Config",
+        "",
+        "  ⌕ Search settings...",
+        "  Auto-compact        true",
+        "",
+        `${Dim}  Type to filter · Esc to close${Off}`,
+    ],
+    levels: (cols) => [
+        rule(cols),
+        "  Settings  Config",
+        "",
+        `${On}❯ Auto-compact     true${Off}`,
+        "  Tips             true",
+        "",
+        `${Dim}  Esc to close${Off}`,
+    ],
     plain: (cols) => [
         ...past(cols),
         "  The agent wrote this screen in a way nothing here knows.",
@@ -224,7 +243,10 @@ function written(n: number): ConversationState {
 const TermBackground = { bg: LightGround ? "var(--mt-surface-1)" : "var(--mt-surface-term)" } as MetaType;
 const typedAtom = atom("") as PrimitiveAtom<string>;
 
+let drawn = "";
+
 function drawScreen(terminal: Terminal, name: string) {
+    drawn = name;
     const lines = (Screens[name] ?? Screens.prompt)(terminal.cols);
     terminal.write(`\x1b[2J\x1b[H${lines.join("\r\n")}`);
 }
@@ -273,7 +295,7 @@ export function ConversationLivePreview() {
         terminal.onData((data) => {
             globalStore.set(typedAtom, globalStore.get(typedAtom) + JSON.stringify(data).slice(1, -1));
             if (data === "\x1b" || data === "\r") {
-                drawScreen(terminal, "prompt");
+                drawScreen(terminal, drawn === "search" ? "levels" : "prompt");
             }
         });
         const letGo = holdLiveTerm(BlockId, { terminal, connectElem: element.current });
@@ -358,6 +380,17 @@ export function ConversationLivePreview() {
                         data-testid="write-line"
                     >
                         write a line
+                    </MoltenButton>
+                    <MoltenButton
+                        size="sm"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                            setRead(false);
+                            setTimeout(() => setRead(true), 200);
+                        }}
+                        data-testid="read-again"
+                    >
+                        Read the session again
                     </MoltenButton>
                     <span data-testid="live-size">{size}</span>
                     <span data-testid="live-typed">{typed}</span>

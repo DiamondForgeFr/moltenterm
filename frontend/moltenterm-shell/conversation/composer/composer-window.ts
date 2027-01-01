@@ -187,7 +187,7 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         facts,
         send: (req) => sendConversationMessage(req),
         interrupt: (agent) => interruptAgent(blockId, agent),
-        tellPrompt: (mark) => tellConversationPrompt(blockId, mark),
+        tellPrompt: (mark, empty) => tellConversationPrompt(blockId, mark, empty),
         now: () => Date.now(),
         after: (ms, run) => {
             const handle = setTimeout(run, ms);
