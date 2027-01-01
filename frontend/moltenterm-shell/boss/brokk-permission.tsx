@@ -12,7 +12,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { ShieldQuestionMark } from "lucide-react";
 import { useId, useState } from "react";
-import { sandboxMaybeLine } from "../companion/companion-permit-model";
+import { keptReasonLine, sandboxMaybeLine } from "../companion/companion-permit-model";
 import { copyText } from "../conversation/conversation-copy";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
@@ -64,7 +64,8 @@ export function BrokkPermissionCard({
     const noteId = useId();
     const outside = ask.sandbox === "outside";
     const maybe = ask.sandbox === "maybe";
-    const noted = outside || maybe || Boolean(ask.words);
+    const kept = ask.reasontext != null ? keptReasonLine(ask.reasontext) : "";
+    const noted = outside || maybe || kept !== "" || Boolean(ask.words);
     const title =
         outside && ask.kind === "command"
             ? t("companion.permit.line.commandOutside", { name })
@@ -97,6 +98,12 @@ export function BrokkPermissionCard({
             </code>
             {noted ? (
                 <div id={noteId} className="flex flex-col gap-1.5">
+                    {kept ? (
+                        <div className="flex items-start gap-2 text-primary" data-testid="brokk-permission-kept">
+                            <ShieldQuestionMark aria-hidden className="mt-px size-3.5 shrink-0 text-secondary" />
+                            <span className="min-w-0 break-words">{kept}</span>
+                        </div>
+                    ) : null}
                     {outside ? (
                         <Callout
                             tone="warning"

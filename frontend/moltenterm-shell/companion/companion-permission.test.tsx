@@ -199,6 +199,47 @@ describe("the permission card of a held request (#2474)", () => {
         );
     });
 
+    it("says why a request it may answer is always asked, before Allow and read with it (#3217)", () => {
+        const draw = (over: Partial<PermitRequest>) =>
+            renderToStaticMarkup(
+                <PermitRequestCard
+                    {...card(
+                        {},
+                        {
+                            ...held,
+                            tool: "Edit",
+                            toolinput: { file_path: ".claude/settings.json" },
+                            reason: "changes an agent's own protections: .claude/settings.json",
+                            reasontext: {
+                                code: "keepawake.deny.protection",
+                                vars: { detail: ".claude/settings.json\u202E" },
+                            },
+                            ...over,
+                        }
+                    )}
+                />
+            );
+        const why =
+            "Changes an agent&#x27;s own settings, permissions, hooks or rules: .claude/settings.json&lt;U+202E&gt;";
+        const html = draw({ automatic: true });
+        expect(html.split(why)).toHaveLength(2);
+        expect(html.split(t("companion.permit.outsideAlways"))).toHaveLength(2);
+        const allow = /<button[^>]*data-testid="companion-permit-allow"[^>]*>/.exec(html);
+        const ids = /aria-describedby="([^"]+)"/.exec(allow[0])[1].split(" ");
+        expect(ids).toHaveLength(2);
+        expect(html).toContain(`id="${ids[1]}" data-testid="companion-permit-kept"`);
+        expect(html.indexOf(why)).toBeLessThan(allow.index);
+        expect(draw({})).not.toContain("companion-permit-always");
+        // With the sandbox too, the line that says it is always asked shows once.
+        const both = draw({ automatic: true, sandbox: "outside" });
+        expect(both.split(t("companion.permit.outsideAlways"))).toHaveLength(2);
+        expect(both).toContain(why);
+        // In the terminal, the strip says it, and nothing twice.
+        const terminal = draw({ state: "terminal" });
+        expect(terminal).not.toContain("companion-permit-kept");
+        expect(terminal).toContain("companion-permit-denylist");
+    });
+
     it("says of Codex's request what Codex says, in its words, and no more than is known (#3205)", () => {
         const draw = (toolinput: Record<string, unknown>, over: Partial<PermitRequest> = {}) =>
             renderToStaticMarkup(

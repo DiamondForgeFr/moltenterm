@@ -105,10 +105,12 @@ describe("the Permissions menu (#2474)", () => {
         }
         expect(html).toContain("Always approve automatically");
         expect(html).toContain("For this Flore session");
-        expect(html).toContain("Sensitive commands (force push, deletion, outside the sandbox…) always ask.");
+        expect(html).toContain(
+            "Sensitive commands (force push, deletion, outside the sandbox…) and changes to the agents&#x27; own settings always ask."
+        );
         // Codex does not say of every command that it leaves its sandbox, so the sentence promises no more than that.
         expect(renderToStaticMarkup(<PermissionsMenu {...menu({ agent: "codex" })} />)).toContain(
-            "Sensitive commands (force push, deletion, outside the sandbox when the agent says so…) always ask."
+            "Sensitive commands (force push, deletion, outside the sandbox when the agent says so…) and changes to the agents&#x27; own settings always ask."
         );
         expect(html).toContain('aria-labelledby="title"');
     });
@@ -197,7 +199,7 @@ describe("the Permissions menu (#2474)", () => {
             expect(html).toContain("Toujours valider automatiquement");
             expect(html).toContain("Pour cette session de Flore");
             expect(html).toContain(
-                "Les commandes sensibles (poussée forcée, suppression, hors du bac à sable…) demandent toujours."
+                "Les commandes sensibles (poussée forcée, suppression, hors du bac à sable…) et les changements des réglages des agents demandent toujours."
             );
             expect(html).toContain('data-tip="Jusqu&#x27;à 22:00"');
             const tool = renderToStaticMarkup(<PermissionsTool permit={permit()} />);

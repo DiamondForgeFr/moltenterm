@@ -20,6 +20,7 @@ import {
     countdownText,
     countsDown,
     folderName,
+    keptReasonLine,
     PermitDecision,
     PermitFacts,
     permitFacts,
@@ -157,8 +158,17 @@ export function QuestionHeldCard({
 
 // What the command's options change, under its text (#3205): flat rows, the sandbox in the warning tone, the others neutral.
 // Called as a function, like the button, so the card stays a tree a test reads.
-function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: string, wordsId: string) {
-    if (!facts.outside && !facts.maybe && !facts.words && !facts.background && facts.unknown.length === 0) {
+// kept: why no automatic mode approves it, the sandbox aside (#3217), "" for any other request.
+function factRows(
+    facts: PermitFacts,
+    t: TFunction,
+    always: boolean,
+    outsideId: string,
+    wordsId: string,
+    kept: string,
+    keptId: string
+) {
+    if (!facts.outside && !facts.maybe && !facts.words && !facts.background && !kept && facts.unknown.length === 0) {
         return null;
     }
     const alwaysLine = always ? (
@@ -168,6 +178,15 @@ function factRows(facts: PermitFacts, t: TFunction, always: boolean, outsideId: 
     ) : null;
     return (
         <div className="mt-perm-facts" data-testid="companion-permit-facts">
+            {kept ? (
+                <div className="mt-perm-fact" id={keptId} data-testid="companion-permit-kept">
+                    <ShieldQuestionMark aria-hidden />
+                    <span className="break-words">
+                        {kept}
+                        {facts.outside || facts.maybe ? null : alwaysLine}
+                    </span>
+                </div>
+            ) : null}
             {facts.outside ? (
                 <Callout
                     id={outsideId}
@@ -269,14 +288,19 @@ export function PermitRequestCard({
     const folder = folderName(request.cwd);
     const held = request.state === "held";
     const facts = permitFacts(request);
-    // What the sandbox rows say is part of what Allow is announced with.
-    const described = facts.outside || facts.maybe;
+    const kept = held ? keptReasonLine(request.reasontext, request.reason) : "";
+    const sandboxed = facts.outside || facts.maybe;
+    // What the sandbox rows and the kept reason say is part of what Allow is announced with.
+    const described = sandboxed || kept !== "";
     const kind = permitKind(request.tool);
     // The two cards of one request may be on the page at once.
     const lineId = `mt-permit-${variant}-${request.id}-line`;
     const outsideId = `mt-permit-${variant}-${request.id}-outside`;
     const wordsId = `mt-permit-${variant}-${request.id}-words`;
-    const noteIds = facts.maybe && facts.words ? `${outsideId} ${wordsId}` : outsideId;
+    const keptId = `mt-permit-${variant}-${request.id}-kept`;
+    const noteIds = [kept && keptId, sandboxed && outsideId, facts.maybe && facts.words && wordsId]
+        .filter(Boolean)
+        .join(" ");
     const copy = variant === "conversation" && !request.clipped && renderCopy != null ? renderCopy(text) : null;
     const code = text ? (
         <pre className="mt-cdash-perm-args mt-cdash-perm-text" tabIndex={0} data-testid="companion-permit-text">
@@ -302,7 +326,7 @@ export function PermitRequestCard({
             ) : (
                 code
             )}
-            {factRows(facts, t, held && request.automatic === true, outsideId, wordsId)}
+            {factRows(facts, t, held && request.automatic === true, outsideId, wordsId, kept, keptId)}
             <div className="mt-cdash-perm-meta" data-testid="companion-permit-meta">
                 {folder
                     ? t("companion.permit.meta", { tool: request.tool, folder })

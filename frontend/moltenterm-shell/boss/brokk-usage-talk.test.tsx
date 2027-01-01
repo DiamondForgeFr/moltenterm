@@ -780,6 +780,23 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
             const silent = renderCards();
             expect(silent).toContain("May ask for more than the agent&#x27;s sandbox allows.");
             expect(silent).toMatch(/aria-describedby="[^"]+"[^>]*data-testid="brokk-permission-allow"/);
+            // #3217: what no automatic mode approves says why, and is never allowed for always.
+            globalStore.set(session.permissionAtom, {
+                id: "req-kept",
+                blockid: "block-1",
+                tool: "Write",
+                kind: "write",
+                subject: ".claude/settings.json",
+                always: true,
+                reasontext: { code: "keepawake.deny.protection", vars: { detail: ".claude/settings.json" } },
+                at: 2,
+            });
+            const kept = renderCards();
+            expect(kept).toContain(
+                "Changes an agent&#x27;s own settings, permissions, hooks or rules: .claude/settings.json<"
+            );
+            expect(kept).not.toContain('data-testid="brokk-permission-always"');
+            expect(kept).toMatch(/aria-describedby="[^"]+"[^>]*data-testid="brokk-permission-allow"/);
             // #2382 (AC101): the searches a question about the projects leads to are read too.
             globalStore.set(session.permissionAtom, {
                 id: "req-3",

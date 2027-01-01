@@ -264,7 +264,7 @@ func TestCommandsThatWriteAnAgentsProtectionsAsk(t *testing.T) {
 		"patch .claude/settings.json x.patch", "echo x > \\.claude/settings.json", "echo x > .cl''aude/settings.json", "echo x > .claud?/settings.json",
 		"echo x > $'.claude/settings.json'", "echo x > $'\\x2eclaude/settings.json'", "echo x 1<> .claude/settings.json", "time tee .claude/settings.json",
 		"while read l; do echo $l >> .claude/settings.json; done < x", "f() { tee .claude/settings.json; }; f", "install -m 644 x .claude/settings.json",
-		"D=.claude; echo x > $D/settings.json", "export D=.claude; cp x $D/", "codex exec --sandbox danger-full-access x","echo x > .mcp.json", "jq . a > ~/.claude.json",
+		"D=.claude; echo x > $D/settings.json", "export D=.claude; cp x $D/", "codex exec --sandbox danger-full-access x", "echo x > .mcp.json", "jq . a > ~/.claude.json",
 	} {
 		if got := AskReason(bash(command)); got == "" {
 			t.Errorf("%q is approved", command)

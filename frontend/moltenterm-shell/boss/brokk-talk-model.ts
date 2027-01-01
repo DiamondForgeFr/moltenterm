@@ -7,6 +7,8 @@
 //
 // It is part of the bubble's up-front JavaScript: it imports nothing of the portrait.
 
+import type { ServerText } from "../i18n/server-text";
+
 // must match PermissionAsk and AutoApproval in pkg/molten/brokksession/permit.go
 export type PermissionKind =
     | "command"
@@ -35,6 +37,8 @@ export type PermissionAsk = {
     always?: boolean;
     // What it says of his agent's sandbox (keepawake.SandboxOf), absent when it stays inside.
     sandbox?: "outside" | "maybe";
+    // Why no automatic mode approves it, the sandbox aside (keepawake.KeptReason, #3217).
+    reasontext?: ServerText;
     // The reason his agent gives for a command.
     words?: string;
     at: number;
@@ -62,9 +66,9 @@ export const PermissionKinds: PermissionKind[] = [
 ];
 
 // The decisions the card offers: always allow only when his agent offers it (#2257), and never
-// for what may leave his agent's sandbox, which wavesrv refuses too (#3205).
+// for what may leave his agent's sandbox (#3205) or what no automatic mode approves (#3217), which wavesrv refuses too.
 export function permitChoices(ask: PermissionAsk): PermitDecision[] {
-    return ask?.always && !ask.sandbox ? ["allow", "always", "deny"] : ["allow", "deny"];
+    return ask?.always && !ask.sandbox && ask.reasontext == null ? ["allow", "always", "deny"] : ["allow", "deny"];
 }
 
 export function isQuestion(ask: PermissionAsk): boolean {

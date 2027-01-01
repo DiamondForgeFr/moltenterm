@@ -568,7 +568,7 @@ function moreFiles(total: number): CompanionView["files"] {
     );
 }
 
-// ?permit=held|codex|denylist|restart|unavailable (#2474): the agent waits on a permission request the companion holds
+// ?permit=held|codex|settings|denylist|restart|unavailable (#2474): the agent waits on a permission request the companion holds
 // (held: Claude Code, 1:52 left; codex: 0:12 left; denylist: a force push, terminal only, with the reason), on one the
 // transcript shows of a run that cannot be held (restart, with ?agent=waiting), or its session cannot be set to approve
 // (unavailable). ?autonomy=15m|hour|tonight|always: the session approves its own requests (7 so far), the main agent block
@@ -593,6 +593,23 @@ function seedPermit() {
             at: Now,
             state: "held",
             deadline: Now + (PermitFixture === "codex" ? 12_000 : 112_000),
+        });
+    }
+    // settings (#3217): a change of an agent's own settings, left by an automatic mode.
+    if (PermitFixture === "settings") {
+        requests.push({
+            id: "r3",
+            blockid: block,
+            sessionid: "s1",
+            agent: "claude",
+            tool: "Edit",
+            toolinput: { file_path: ".claude/settings.json", old_string: '"deny": ["Bash"]', new_string: '"deny": []' },
+            cwd: "/work/lantern",
+            at: Now,
+            state: "held",
+            automatic: true,
+            reason: "changes an agent's own protections: .claude/settings.json",
+            reasontext: { code: "keepawake.deny.protection", vars: { detail: ".claude/settings.json" } },
         });
     }
     if (PermitFixture === "denylist") {
