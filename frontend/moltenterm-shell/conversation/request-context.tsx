@@ -61,6 +61,16 @@ export function useRequestSaysWorking(turn: ConvTurn): boolean {
     );
 }
 
+// The turn the session ended in the middle of. Not every transcript closes its last turn: one whose last word is the
+// agent's answer may well be finished, so nothing is said of it.
+function cutBySession(state: ConversationState): string {
+    const last = state.turns[state.turns.length - 1];
+    if (!state.ended || last == null || last.ended || last.items[last.items.length - 1]?.kind === "text") {
+        return undefined;
+    }
+    return last.key;
+}
+
 // A request of MoltenTerm's own, which Brokk tells while he is shown.
 export function isBrokks(request: ConvRequest, brokk: string): boolean {
     return request.from == null && !!brokk;
@@ -106,8 +116,7 @@ export function RequestsProvider({
     const worded = now?.state === "waiting" && now.worded === true;
     const stand = useMemo(() => now, [now?.state, reason, worded]);
     const ownWords = useMemo(() => (byKey.size === 0 ? 0 : lastOwnWords(state.turns, byKey)), [state.turns, byKey]);
-    const last = state.turns[state.turns.length - 1];
-    const cutTurn = state.ended && last != null && !last.ended ? last.key : undefined;
+    const cutTurn = cutBySession(state);
     const env = useMemo<RequestsEnv>(
         () => ({
             byKey,

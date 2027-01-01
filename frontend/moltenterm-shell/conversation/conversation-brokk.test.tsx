@@ -324,6 +324,8 @@ describe("where it stands, on its last line (AC12)", () => {
             "Jules did not finish, the work stopped."
         );
         expect(standing(draw({ request: pull, sessionEnded: true }))).toBe("Jules did not finish, the work stopped.");
+        // A transcript that did not close its last turn: the agent answered, which may well be the end.
+        expect(standing(draw({ request: pull, sessionEnded: true, after: [answer] }))).toBe("");
         const done = { ...pull, outcome: { state: "done" as const, text: "" } };
         expect(standing(draw({ request: done, ended: true, interrupted: true }))).toBe("Done.");
     });
