@@ -9,9 +9,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/app/store/jotaiStore", async () => ({ globalStore: (await import("jotai")).createStore() }));
 vi.mock("@/app/store/global", async () => {
     const { atom } = await import("jotai");
+    const bossShow = atom(true);
     return {
         atoms: { workspace: atom({ oid: "wsA", name: "Alpha" }) },
         getApi: () => ({ switchWorkspace: vi.fn(), openNativePath: vi.fn() }),
+        getSettingsKeyAtom: () => bossShow,
     };
 });
 vi.mock("../notifications-store", async () => {
@@ -46,7 +48,9 @@ vi.mock("../notification-settings", () => ({ openNotificationSettings: vi.fn() }
 vi.mock("../sidebar/sidebar-undo", () => ({ showUndoToast: vi.fn() }));
 vi.mock("../project/project-tab", () => ({ showProjectTab: vi.fn() }));
 
+import { getSettingsKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
+import type { PrimitiveAtom } from "jotai";
 import { MoltentermNotifications } from "../notifications-store";
 import { sortMembers } from "./boss-pr-cards";
 import { ToHandleItem, ToHandleList } from "./boss-to-handle-model";
@@ -169,6 +173,18 @@ describe("the Notifications panel is the notification centre, with À traiter in
         expect(html).toContain('aria-label="Archive"');
         // An info notification of a subject can be silenced: "Don't tell me again…".
         expect(html).toContain('data-testid="notification-silence"');
+    });
+
+    it("says a request of Brokk's in his words, and in MoltenTerm's own while he is hidden (#2149)", () => {
+        const title = "Jules did not take MoltenTerm's request";
+        const titletext = { code: "handoff.expired.title", vars: { receiver: "Jules" } };
+        globalStore.set(model.entriesAtom, [entry("n1", { title, titletext, boss: true })]);
+        const show = getSettingsKeyAtom("boss:show" as any) as unknown as PrimitiveAtom<boolean>;
+        expect(render()).toContain("Jules could not take my request");
+        globalStore.set(show, false);
+        const hidden = render();
+        globalStore.set(show, true);
+        expect(hidden).toContain(title.replace("'", "&#x27;"));
     });
 
     it("makes each active notification focusable, for Delete and Backspace (#2026)", () => {

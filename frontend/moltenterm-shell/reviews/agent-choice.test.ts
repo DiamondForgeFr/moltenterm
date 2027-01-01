@@ -169,11 +169,11 @@ describe("wavesrv's notifications about the agents it started (#758)", () => {
             names: "a, b",
             pr: " (PR #740)",
         };
-        expect(en("server.notif.review.rebasedTitle", vars)).toBe(
-            "#737 (PR #740) rebased on develop by Bruno, ready for review"
-        );
-        expect(fr("server.notif.review.rebasedTitle", vars)).toBe(
-            "#737 (PR #740) rebasée sur develop par Bruno, prête pour la revue"
+        expect(en("server.notif.review.rebasedTitle", vars)).toBe("#737 (PR #740) is up to date");
+        expect(fr("server.notif.review.rebasedTitle", vars)).toBe("#737 (PR #740) est à jour");
+        expect(en("server.notif.review.rebased", vars)).toBe("Bruno rebased it on develop: it is ready for review.");
+        expect(fr("server.notif.review.rebased", vars)).toBe(
+            "Bruno l'a remise à jour sur develop, et elle est prête pour la revue."
         );
         expect(en("server.notif.review.changes", vars)).toBe(
             "Bruno pushed, but its copy of feature/733-x has uncommitted files (2): a, b"

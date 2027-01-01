@@ -60,6 +60,8 @@ export type ToastInput = {
     text?: () => ToastText;
     // An image URL shown at 32 px in place of the tone's icon (the project icon offer, DS-SHELL-101).
     thumbnail?: string;
+    // Brokk says it: his face in place of the tone's icon (#2149).
+    boss?: boolean;
     actions?: ToastAction[];
     // Stays until dismissed; by default only waiting and error toasts do.
     stays?: boolean;

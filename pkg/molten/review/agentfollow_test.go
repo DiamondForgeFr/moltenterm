@@ -134,6 +134,33 @@ func TestFollowCleansUpOncePushedAndClean(t *testing.T) {
 	}
 }
 
+// #2149: a finished rebase is Brokk's news, one notice as before: the pull request is up to date, then who did it and
+// what became of their copy.
+func TestAFinishedRebaseSaysThePullRequestIsUpToDate(t *testing.T) {
+	t.Parallel()
+	f, follow, st := followFixture(t)
+	follow.origin = AgentOrigin{Kind: AgentOriginRebase, Mode: AgentModeBackground}
+	f.commitIn(follow.tree, "c.txt")
+	f.git(follow.tree, "push", "--quiet", "origin", "feature/9-fix-x")
+	f.setAgent(molten.AgentStateDone, 10)
+	if f.r.followStep(context.Background(), follow, st) {
+		t.Fatalf("the follow ends once cleaned up")
+	}
+	if len(f.notes) != 1 {
+		t.Fatalf("notes %+v", f.notes)
+	}
+	note := f.notes[0]
+	if !note.Boss || note.Kind != "success" || note.TitleText.Code != "notif.review.rebasedTitle" || !strings.HasSuffix(note.Title, " is up to date") {
+		t.Errorf("note %+v", note)
+	}
+	rebased := note.MessageText.Parts["rebased"]
+	if note.MessageText.Code != "notif.review.rebasedCleanedUp" || rebased == nil || rebased.Code != "notif.review.rebased" ||
+		rebased.Vars["name"] != "Bruno" || rebased.Vars["base"] != "develop" || note.MessageText.Parts["cleaned"].Code != "notif.review.cleanedUp" ||
+		!strings.HasPrefix(note.Message, "Bruno rebased it on develop: it is ready for review. Its terminal is closed") {
+		t.Errorf("message %q %+v", note.Message, note.MessageText)
+	}
+}
+
 // AC4: with work left, nothing is removed and the notification names it in plain words.
 func TestFollowNamesTheWorkLeft(t *testing.T) {
 	t.Parallel()

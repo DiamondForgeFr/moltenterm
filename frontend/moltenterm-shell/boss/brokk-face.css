@@ -1,0 +1,32 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* Brokk's small face beside what he says (brokk-face.tsx, #2149): a round of 28 px ringed in brass, the colour his frame has
+   everywhere. Its clip is a canvas in the portrait's own frame, so that the still and the clip have the same zoom. */
+
+.mt-brokk-face {
+    position: relative;
+    flex: none;
+    display: block;
+    width: 28px;
+    height: 28px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--mt-surface-0);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--mt-state-warning) 50%, transparent);
+}
+
+/* Clear until it holds a picture: his still shows through. */
+.mt-brokk-face-clip {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity var(--mt-duration-base) var(--mt-ease);
+    pointer-events: none;
+}
+
+.mt-brokk-face-clip[data-on] {
+    opacity: 1;
+}

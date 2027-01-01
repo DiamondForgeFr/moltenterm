@@ -324,6 +324,7 @@ func (r *Restarter) NotifyQueued(ctx context.Context, l agentqueue.Launch) {
 		Key:         queueNoticeSource + ":" + l.Id,
 		Source:      queueNoticeSource,
 		Kind:        "info",
+		Boss:        true,
 		Title:       name + " started on ticket #" + ticket + " from the agent queue",
 		TitleText:   uimsg.Make("notif.agentqueue.startedTitle", "name", name, "ticket", ticket),
 		Message:     "This computer had room, so MoltenTerm started the queued launch in the background, on " + l.Branch + ". It never merges.",

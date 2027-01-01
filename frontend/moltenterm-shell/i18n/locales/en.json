@@ -13981,6 +13981,8 @@
             "undelivered": {
                 "title": "{from}'s handoff to {to} was not delivered",
                 "titleterminal": "A terminal's handoff to {to} was not delivered",
+                "request": "MoltenTerm's request did not reach {receiver}",
+                "requestboss": "My request did not reach {receiver}",
                 "message": "{reason} The brief is at {path}.",
                 "ended": "{receiver} ended before its prompt was idle.",
                 "timeout": "{receiver}'s prompt was not idle within an hour.",
@@ -13988,9 +13990,25 @@
             },
             "expired": {
                 "title": "{receiver} did not take MoltenTerm's request",
-                "message": "{reason} It still applies, and nothing needs your approval. The brief is at {path}."
+                "titleboss": "{receiver} could not take my request"
+            },
+            "still": {
+                "message": "{reason} {still}",
+                "busy": "{receiver} had no free moment for an hour.",
+                "ended": "{receiver} ended before taking it.",
+                "failed": "MoltenTerm could not type it ({detail}).",
+                "rebase": "Bringing PR #{pr} up to date is still useful.",
+                "checks": "Repairing the checks of PR #{pr} is still useful.",
+                "unblock": "Unblocking PR #{pr} is still useful.",
+                "finish": "Finishing PR #{pr} is still useful.",
+                "worktree": "Cleaning up the working folder of PR #{pr} is still useful.",
+                "subagent": "Finishing the work on {branch} is still useful.",
+                "request": "The request still stands."
             },
             "typed": {
+                "request": "MoltenTerm's request is in {receiver}'s prompt: press Enter in its terminal to send it",
+                "requestboss": "My request is in {receiver}'s prompt: press Enter in its terminal to send it",
+                "requestmessage": "It comes after what was already in the prompt.",
                 "title": "Typed in {receiver}'s prompt: press Enter in its terminal to start",
                 "message": "{from}'s handoff was added after what was already in the prompt. The brief is at {path}.",
                 "messageterminal": "A terminal's handoff was added after what was already in the prompt. The brief is at {path}.",
@@ -14690,7 +14708,9 @@
                 "agentSilent": "{name} stopped on the carry of #{pr} without saying what it did: its terminal says."
             },
             "review": {
-                "rebasedTitle": "#{number}{pr} rebased on {base} by {name}, ready for review",
+                "rebasedTitle": "#{number}{pr} is up to date",
+                "rebased": "{name} rebased it on {base}: it is ready for review.",
+                "rebasedCleanedUp": "{rebased} {cleaned}",
                 "reworkedTitle": "{name} pushed the changes of review round {round} on #{number}{pr}, ready for review",
                 "finishedTitle": "{name} pushed what was left on #{number}{pr}, ready for review",
                 "needsTitle": "{name} needs you on #{number}{pr}",
@@ -14702,7 +14722,7 @@
                 "cleanedUp": "Its terminal is closed and its copy of {branch} removed: nothing was left behind.",
                 "openReview": "Open the review",
                 "openCard": "Show in Integration",
-                "resend": "Resend",
+                "resend": "Send again",
                 "prAside": " (PR #{number})",
                 "ciGreenTitle": "#{number}{pr}: CI green again",
                 "ciGreen": "{name}: {outcome}",

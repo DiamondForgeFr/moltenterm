@@ -13981,6 +13981,8 @@
             "undelivered": {
                 "title": "Le passage de relais de {from} à {to} n'a pas été remis",
                 "titleterminal": "Le passage de relais d'un terminal à {to} n'a pas été remis",
+                "request": "La demande de MoltenTerm n'est pas arrivée à {receiver}",
+                "requestboss": "Ma demande n'est pas arrivée à {receiver}",
                 "message": "{reason} Le brief se trouve dans {path}.",
                 "ended": "La session de {receiver} s'est terminée avant que son invite soit disponible.",
                 "timeout": "L'invite de {receiver} n'est pas devenue disponible dans l'heure.",
@@ -13988,9 +13990,25 @@
             },
             "expired": {
                 "title": "{receiver} n'a pas pris la demande de MoltenTerm",
-                "message": "{reason} Elle s'applique toujours, et rien ne demande votre approbation. Le brief se trouve dans {path}."
+                "titleboss": "{receiver} n'a pas pu prendre ma demande"
+            },
+            "still": {
+                "message": "{reason} {still}",
+                "busy": "{receiver} n'a pas eu un moment libre pendant une heure.",
+                "ended": "La session de {receiver} s'est terminée avant.",
+                "failed": "MoltenTerm n'a pas pu la taper ({detail}).",
+                "rebase": "Remettre à jour la PR #{pr} reste utile.",
+                "checks": "Réparer les vérifications de la PR #{pr} reste utile.",
+                "unblock": "Débloquer la PR #{pr} reste utile.",
+                "finish": "Terminer la PR #{pr} reste utile.",
+                "worktree": "Ranger le dossier de travail de la PR #{pr} reste utile.",
+                "subagent": "Terminer le travail sur {branch} reste utile.",
+                "request": "La demande reste valable."
             },
             "typed": {
+                "request": "La demande de MoltenTerm est dans l'invite de {receiver}\u00a0: appuyez sur Entrée dans son terminal pour l'envoyer",
+                "requestboss": "Ma demande est dans l'invite de {receiver}\u00a0: appuyez sur Entrée dans son terminal pour l'envoyer",
+                "requestmessage": "Elle suit ce qui était déjà dans l'invite.",
                 "title": "Tapé dans l'invite de {receiver} : appuyez sur Entrée dans son terminal pour démarrer",
                 "message": "Le passage de relais de {from} a été ajouté après ce qui était déjà dans l'invite. Le brief se trouve dans {path}.",
                 "messageterminal": "Le passage de relais d'un terminal a été ajouté après ce qui était déjà dans l'invite. Le brief se trouve dans {path}.",
@@ -14690,7 +14708,9 @@
                 "agentSilent": "{name} s'est arrêté sur le report de #{pr} sans dire ce qu'il a fait : son terminal le dit."
             },
             "review": {
-                "rebasedTitle": "#{number}{pr} rebasée sur {base} par {name}, prête pour la revue",
+                "rebasedTitle": "#{number}{pr} est à jour",
+                "rebased": "{name} l'a remise à jour sur {base}, et elle est prête pour la revue.",
+                "rebasedCleanedUp": "{rebased} {cleaned}",
                 "reworkedTitle": "{name} a poussé les changements de la passe de revue {round} sur #{number}{pr}, prête pour la revue",
                 "finishedTitle": "{name} a poussé ce qui restait sur #{number}{pr}, prête pour la revue",
                 "needsTitle": "{name} a besoin de vous sur #{number}{pr}",
@@ -14702,7 +14722,7 @@
                 "cleanedUp": "Son terminal est fermé et sa copie de {branch} supprimée : rien n'est resté derrière.",
                 "openReview": "Ouvrir la revue",
                 "openCard": "Voir dans le panneau Intégration",
-                "resend": "Renvoyer",
+                "resend": "Envoyer à nouveau",
                 "prAside": " (PR #{number})",
                 "ciGreenTitle": "#{number}{pr} : la CI est de nouveau verte",
                 "ciGreen": "{name} : {outcome}",

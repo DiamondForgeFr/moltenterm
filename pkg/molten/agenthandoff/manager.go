@@ -876,9 +876,8 @@ func (m *Manager) runQueue(blockId string) {
 		run, ok := m.env.Run(blockId)
 		if !ok || !run.Running || run.FirstName == "" {
 			for _, gone := range m.dropQueue(blockId) {
-				receiver := gone.to.callName()
-				m.notifyUndelivered(gone, fmt.Sprintf("%s ended before its prompt was idle.", capitalize(receiver)),
-					uimsg.Make("handoff.undelivered.ended", "receiver", receiver), true)
+				reason, text := endedReason(gone)
+				m.notifyUndelivered(gone, reason, text, true)
 			}
 			return
 		}
@@ -890,9 +889,8 @@ func (m *Manager) runQueue(blockId string) {
 			continue
 		}
 		if m.now().Sub(d.queuedAt) > m.queueTimeout {
-			receiver := d.to.callName()
-			m.notifyUndelivered(d, fmt.Sprintf("%s's prompt was not idle within an hour.", capitalize(receiver)),
-				uimsg.Make("handoff.undelivered.timeout", "receiver", receiver), true)
+			reason, text := timeoutReason(d)
+			m.notifyUndelivered(d, reason, text, true)
 			if !m.popQueue(blockId) {
 				return
 			}
@@ -984,7 +982,7 @@ func (m *Manager) notifyTyped(d *delivery) {
 		return
 	}
 	receiver := d.to.callName()
-	m.env.Notify(molten.NotificationInput{
+	input := molten.NotificationInput{
 		Source:      NotificationSource,
 		Key:         TypedKeyPrefix + d.to.BlockId,
 		Title:       fmt.Sprintf("Typed in %s's prompt: press Enter in its terminal to start", receiver),
@@ -999,7 +997,12 @@ func (m *Manager) notifyTyped(d *delivery) {
 			Id: "goto", Label: "Go to " + receiver, LabelText: uimsg.Make("handoff.typed.goto", "receiver", receiver),
 			Kind: "open", WorkspaceId: d.to.WorkspaceId, TabId: d.to.TabId, BlockId: d.to.BlockId,
 		}},
-	})
+	}
+	if d.from.App {
+		input.Title, input.TitleText, input.Message, input.MessageText = typedNotice(d)
+		input.Boss = true
+	}
+	m.env.Notify(input)
 	m.watchTyped(d.to.BlockId)
 }
 
@@ -1078,12 +1081,23 @@ func (m *Manager) notifyUndelivered(d *delivery, reason string, reasonText *uims
 		m.logDropped(d)
 		return
 	}
+	receiver := d.to.callName()
 	if expired && d.from.App {
-		m.notifyExpired(d, reason, reasonText)
+		m.env.Notify(appNotice(d, "info", capitalize(fmt.Sprintf("%s did not take MoltenTerm's request", receiver)),
+			uimsg.Make("handoff.expired.title", "receiver", receiver), reason, reasonText))
 		return
 	}
 	if reasonText == nil || reasonText.Code == "" {
-		reasonText = uimsg.Make("handoff.undelivered.failed", "detail", strings.TrimSuffix(strings.TrimSpace(reason), "."))
+		code := "handoff.undelivered.failed"
+		if d.from.App {
+			code = "handoff.still.failed"
+		}
+		reasonText = uimsg.Make(code, "detail", strings.TrimSuffix(strings.TrimSpace(reason), "."))
+	}
+	if d.from.App {
+		m.env.Notify(appNotice(d, "error", fmt.Sprintf("MoltenTerm's request did not reach %s", receiver),
+			uimsg.Make("handoff.undelivered.request", "receiver", receiver), reason, reasonText))
+		return
 	}
 	m.env.Notify(molten.NotificationInput{
 		Source:      NotificationSource,
@@ -1093,22 +1107,4 @@ func (m *Manager) notifyUndelivered(d *delivery, reason string, reasonText *uims
 		MessageText: uimsg.Make("handoff.undelivered.message", "path", d.briefPath).With("reason", reasonText),
 		Kind:        "error",
 	})
-}
-
-// notifyExpired tells the developer that MoltenTerm's request, which still applies, never reached its receiver: calm,
-// since nothing needs the developer's approval, with Resend when the request can be sent again.
-func (m *Manager) notifyExpired(d *delivery, reason string, reasonText *uimsg.Text) {
-	receiver := d.to.callName()
-	input := molten.NotificationInput{
-		Source:      NotificationSource,
-		Title:       capitalize(fmt.Sprintf("%s did not take MoltenTerm's request", receiver)),
-		TitleText:   uimsg.Make("handoff.expired.title", "receiver", receiver),
-		Message:     fmt.Sprintf("%s It still applies, and nothing needs your approval. The brief is at %s.", reason, d.briefPath),
-		MessageText: uimsg.Make("handoff.expired.message", "path", d.briefPath).With("reason", reasonText),
-		Kind:        "info",
-	}
-	if d.resend != nil {
-		input.Actions = []molten.NotificationAction{*d.resend}
-	}
-	m.env.Notify(input)
 }
