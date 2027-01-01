@@ -33,7 +33,12 @@ const (
 	handSeldom  = 10 * time.Second
 	handTimeout = time.Minute
 	// handTries: a hand-over that pressed keys this many times to no end presses no more until something changes (handSign).
-	handTries = 3
+	// handTriesInAll: and this many times whatever the agent's states, each turn of an agent that answers no key having its own.
+	handTries      = 3
+	handTriesInAll = 6
+	// handTriesNoRun: after this many looks in a row (half a minute) at an agent whose run is not known, or that is behind another
+	// program, the draft is said to stay behind.
+	handTriesNoRun = 9
 
 	// Why a hand-over waits, next to the reasons of a PromptAnswer.
 	handReasonNoAgent = "noagent"
@@ -128,16 +133,22 @@ func (u *Updater) rests(blockId string, wait time.Duration) (poked bool) {
 // handSign is what may change the fate of a hand-over that came to nothing: a switch, a change made in a window, a key typed in
 // the terminal, another agent or another state of it.
 type handSign struct {
+	handCause
+	state string
+	since int64
+}
+
+// handCause is the part of it that is no state of the agent.
+type handCause struct {
 	turn, edits int
 	typed       int64
 	agent       draftAgent
-	state       string
-	since       int64
 }
 
 func (u *Updater) handSign(blockId string) handSign {
 	run, _ := u.agentRun(blockId)
-	sign := handSign{typed: u.promptKeys(blockId).Typed, agent: draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}, state: run.State, since: run.StateSince}
+	cause := handCause{typed: u.promptKeys(blockId).Typed, agent: draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}}
+	sign := handSign{handCause: cause, state: run.State, since: run.StateSince}
 	sign.turn, sign.edits = u.drafts.counts(blockId)
 	return sign
 }
@@ -160,19 +171,26 @@ func (u *Updater) handStep(blockId string, try int) (done bool, again bool, wait
 		return done, !done, 0
 	}
 	stops := u.prompts.pressed(blockId) > pressed && u.drafts.triedInVain(blockId, sign, 1) >= handTries
+	lost := try >= handTriesNoRun && (r.reason == InputReasonUnsettled || r.reason == InputReasonNotForeground)
 	switch {
-	case stops:
+	case stops || lost:
 		u.drafts.setBehind(blockId, u.behindUnread(blockId, dir))
+	case r.reason == handReasonImages:
+		// The text is in the prompt without them: an Enter pressed there now sends it alone.
+		u.drafts.setBehind(blockId, DraftBehindUnsent)
 	case dir == DraftToField && r.reason != PromptReasonTyping && r.reason != InputReasonBusy && !u.promptKnownEmpty(blockId):
 		u.drafts.setBehind(blockId, DraftBehindWaiting)
 	}
 	wait = min(handWaitMin<<min(try, 8), handWaitMax)
-	switch r.reason {
-	case PromptReasonNoAnswer, PromptReasonWriteFailed:
+	switch {
+	case r.reason == PromptReasonNoAnswer, r.reason == PromptReasonWriteFailed:
 		wait = handSeldom
-	case handReasonNoAgent:
-		// An agent that starts tells its state.
+	case r.reason == handReasonNoAgent, lost && r.reason == InputReasonUnsettled:
+		// An agent that starts tells its state, and so does a run that becomes known.
 		wait = 0
+	case lost:
+		// Nothing tells that the other program ended.
+		wait = handSeldom
 	}
 	return false, u.drafts.turned(blockId, turn), wait
 }
