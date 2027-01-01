@@ -349,6 +349,16 @@ describe("notification kinds (FR-SHELL-055 AC2)", () => {
         expect(html).toContain('<span class="sr-only">Information: </span>');
     });
 
+    it("shows Brokk's face in place of the tone's icon on a notification of his, and still says the kind (#2149)", () => {
+        Toasts.resetInstance();
+        showToast({ title: "Jules could not take my request", kind: "warning", boss: true });
+        const html = renderToStaticMarkup(<ToastStack onOpenCenter={() => {}} />);
+        expect(html).toMatch(/<span class="mt-brokk-face molten-toast-face" aria-hidden="true"/);
+        expect(html).not.toContain("fa-triangle-exclamation");
+        expect(html).toContain('data-tone="waiting"');
+        expect(html).toContain(`<span class="sr-only">${toneOf("warning").label}: </span>`);
+    });
+
     it("tells each tone by its icon and its label, not by colour alone", () => {
         const icons = new Set(["success", "warning", "error", "info"].map((k) => toneOf(k as any).icon));
         expect(icons.size).toBe(4);

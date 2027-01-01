@@ -56,6 +56,8 @@ export const HeavySources = [
     "app/element/markdown.tsx",
     "moltenterm-shell/boss/brokk-markdown.tsx",
     "moltenterm-shell/boss/brokk-agents-panel.tsx",
+    // The clip of Brokk's small faces (#2149): loaded with the first one a message or a notification shows.
+    "moltenterm-shell/boss/brokk-face-live.tsx",
     "app/view/preview/preview.tsx",
     "app/view/vdom/vdom.tsx",
     "moltenterm-onboarding/onboarding-view.tsx",

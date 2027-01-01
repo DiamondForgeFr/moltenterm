@@ -124,7 +124,7 @@ func resendAction(kind string, req RestartRequest, markReady bool, lead *LeadRef
 	if lead != nil {
 		args["leadname"], args["leadagent"], args["leadblockid"] = lead.FirstName, lead.Agent, lead.BlockId
 	}
-	return &molten.NotificationAction{Id: "resend", Label: "Resend", LabelText: uimsg.Make("notif.review.resend"), Kind: "gesture",
+	return &molten.NotificationAction{Id: "resend", Label: "Send again", LabelText: uimsg.Make("notif.review.resend"), Kind: "gesture",
 		Gesture: ResendGesture, Lasting: true, Args: args}
 }
 

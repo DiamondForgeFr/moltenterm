@@ -45,6 +45,7 @@ import { ago } from "../time-format";
 import { toneOf } from "../toast-model";
 import { HandoffRowView } from "./boss-handoff-row";
 import { CardStates, memberState } from "./boss-pr-cards";
+import { useBossShown } from "./boss-shown";
 import { ToHandleAction, toHandleHeadline, ToHandleItem, toHandleLineText, toHandleName } from "./boss-to-handle-model";
 import {
     archivePlan,
@@ -492,6 +493,7 @@ function EntryRowBody({
     const silenceable = !archived && entry.kind === "info" && subject != null;
     const tone = toneOf(entry.kind);
     const resolved = entry.resolved != null;
+    const shown = useBossShown();
     return (
         <>
             <CardTitle
@@ -508,7 +510,7 @@ function EntryRowBody({
                         />
                     ) : null
                 }
-                title={<InlineCodeText text={notificationTitle(entry, t)} />}
+                title={<InlineCodeText text={notificationTitle(entry, t, shown)} />}
                 text={entry.message ? <InlineCodeText text={notificationMessage(entry)} /> : null}
                 tail={
                     resolved ? (

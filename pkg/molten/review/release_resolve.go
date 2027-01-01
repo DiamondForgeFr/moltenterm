@@ -436,6 +436,7 @@ func (r *Restarter) notifyRelease(ctx context.Context, f agentFollow, kind strin
 		Key:         releaseNoticeKey(f),
 		Source:      "agent",
 		Kind:        kind,
+		Boss:        true,
 		Title:       english,
 		TitleText:   title,
 		Message:     message,

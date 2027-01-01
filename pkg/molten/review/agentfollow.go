@@ -291,6 +291,7 @@ func (r *Restarter) noticeNeeds(ctx context.Context, f agentFollow, st *followSt
 		Key:         agentNoticeKey(f.req.PrKey),
 		Source:      "agent",
 		Kind:        "warning",
+		Boss:        true,
 		Title:       name + " needs you on " + card.English(),
 		TitleText:   card.Aside(uimsg.Make("notif.review.needsTitle", "name", name, "number", card.Number())),
 		Message:     message,
@@ -341,8 +342,11 @@ func (r *Restarter) finish(ctx context.Context, f agentFollow, run molten.AgentR
 		Key:         agentDoneKey(f.req.PrKey),
 		Source:      "agent",
 		Kind:        "success",
-		Title:       card.English() + " rebased on " + base + " by " + name + ", ready for review",
-		TitleText:   card.Aside(uimsg.Make("notif.review.rebasedTitle", "number", card.Number(), "base", base, "name", name)),
+		Boss:        true,
+		Title:       card.English() + " is up to date",
+		TitleText:   card.Aside(uimsg.Make("notif.review.rebasedTitle", "number", card.Number())),
+		Message:     name + " rebased it on " + base + ": it is ready for review.",
+		MessageText: uimsg.Make("notif.review.rebased", "name", name, "base", base),
 		WorkspaceId: f.req.WorkspaceId,
 		Actions: []molten.NotificationAction{{Id: "review", Label: "Open the review", LabelText: uimsg.Make("notif.review.openReview"),
 			Kind: "gesture", Gesture: ReviewOpenGesture, Args: map[string]any{"pr": f.prInfo()}}, card.Action(f.req.Dir)},
@@ -351,14 +355,20 @@ func (r *Restarter) finish(ctx context.Context, f agentFollow, run molten.AgentR
 		round := strconv.Itoa(f.origin.Round)
 		input.Title = name + " pushed the changes of review round " + round + " on " + card.English() + ", ready for review"
 		input.TitleText = card.Aside(uimsg.Make("notif.review.reworkedTitle", "name", name, "round", round, "number", card.Number()))
+		input.Message, input.MessageText = "", nil
 	}
 	if f.origin.Kind == AgentOriginFinish {
 		input.Title = name + " pushed what was left on " + card.English() + ", ready for review"
 		input.TitleText = card.Aside(uimsg.Make("notif.review.finishedTitle", "name", name, "number", card.Number()))
+		input.Message, input.MessageText = "", nil
 	}
 	if removed {
-		input.Message = "Its terminal is closed and its copy of " + branch + " removed: nothing was left behind."
-		input.MessageText = uimsg.Make("notif.review.cleanedUp", "branch", branch)
+		cleaned := uimsg.Make("notif.review.cleanedUp", "branch", branch)
+		if input.MessageText != nil {
+			cleaned = uimsg.Make("notif.review.rebasedCleanedUp").With("rebased", input.MessageText).With("cleaned", cleaned)
+		}
+		input.Message = strings.TrimSpace(input.Message + " Its terminal is closed and its copy of " + branch + " removed: nothing was left behind.")
+		input.MessageText = cleaned
 	}
 	r.notify(ctx, input)
 }

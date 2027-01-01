@@ -5,12 +5,14 @@ package agenthandoff
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 )
 
 // A request MoltenTerm queued for a lead is the developer's click of a moment, not of the hour it may wait (#2145,
@@ -84,23 +86,97 @@ func TestAQueuedAppRequestIsCheckedBeforeItIsTyped(t *testing.T) {
 func TestAnExpiredAppRequestThatStillAppliesIsCalmWithResend(t *testing.T) {
 	m, env, _, _ := makeFixture(t)
 	m.queueTimeout = -1
-	resend := molten.NotificationAction{Id: "resend", Label: "Resend", Kind: "gesture", Gesture: "reviews:resend", Args: map[string]any{"number": 9}}
+	resend := molten.NotificationAction{Id: "resend", Label: "Send again", Kind: "gesture", Gesture: "reviews:resend", Args: map[string]any{"number": 9}}
 	env.setState("blockB", molten.AgentStateWorking)
-	if _, err := m.SendFromApp(context.Background(), AppRequest{ToBlockId: "blockB", Goal: "Resume PR #9.",
-		Applies: func(ctx context.Context) bool { return true }, Resend: &resend}); err != nil {
+	sent, err := m.SendFromApp(context.Background(), AppRequest{ToBlockId: "blockB", Goal: "Bring PR #9 up to date.",
+		Applies: func(ctx context.Context) bool { return true }, Resend: &resend,
+		About: agentrequest.Request{Kind: agentrequest.KindRebase, Params: map[string]string{"pr": "9"}, Click: true}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the notice", func() bool { return len(env.notifications()) == 1 })
 	note := env.notifications()[0]
-	if note.Kind != "info" || note.TitleText == nil || note.TitleText.Code != "handoff.expired.title" || note.TitleText.Vars["receiver"] != "Jérôme" ||
-		note.MessageText == nil || note.MessageText.Code != "handoff.expired.message" || note.MessageText.Parts["reason"].Code != "handoff.undelivered.timeout" {
+	if note.Kind != "info" || !note.Boss || note.TitleText == nil || note.TitleText.Code != "handoff.expired.title" || note.TitleText.Vars["receiver"] != "Jérôme" ||
+		note.MessageText == nil || note.MessageText.Code != "handoff.still.message" || note.MessageText.Parts["reason"].Code != "handoff.still.busy" ||
+		note.MessageText.Parts["still"].Code != "handoff.still.rebase" || note.MessageText.Parts["still"].Vars["pr"] != "9" {
 		t.Fatalf("notice: %+v", note)
 	}
 	if len(note.Actions) != 1 || note.Actions[0].Gesture != "reviews:resend" || note.Actions[0].Args["number"] != 9 {
-		t.Fatalf("the Resend action: %+v", note.Actions)
+		t.Fatalf("the action that sends it again: %+v", note.Actions)
 	}
-	if !strings.Contains(note.Message, "nothing needs your approval") {
+	if note.Message != "Jérôme had no free moment for an hour. Bringing PR #9 up to date is still useful." {
 		t.Fatalf("english: %q", note.Message)
+	}
+	if sent.BriefPath == "" || strings.Contains(fmt.Sprintf("%+v %+v", note, note.MessageText), sent.BriefPath) {
+		t.Fatalf("the notice must not show the brief's path: %+v", note)
+	}
+}
+
+// What would be done is named when the request names it, and never guessed when it does not.
+func TestWhatIsStillUsefulIsNamedFromTheRecord(t *testing.T) {
+	t.Parallel()
+	pr := map[string]string{"pr": "9"}
+	for _, tc := range []struct {
+		about agentrequest.Request
+		code  string
+	}{
+		{agentrequest.Request{Kind: agentrequest.KindRebase, Params: pr}, "handoff.still.rebase"},
+		{agentrequest.Request{Kind: agentrequest.KindRebaseSecurity, Params: pr}, "handoff.still.rebase"},
+		{agentrequest.Request{Kind: agentrequest.KindChecks, Params: pr}, "handoff.still.checks"},
+		{agentrequest.Request{Kind: agentrequest.KindUnblock, Params: pr}, "handoff.still.unblock"},
+		{agentrequest.Request{Kind: agentrequest.KindPrResume, Params: pr}, "handoff.still.finish"},
+		{agentrequest.Request{Kind: agentrequest.KindReviewRound, Params: pr}, "handoff.still.finish"},
+		{agentrequest.Request{Kind: agentrequest.KindWorktree, Params: pr}, "handoff.still.worktree"},
+		{agentrequest.Request{Kind: agentrequest.KindSubagent, Params: map[string]string{"branch": "feature/9-x"}}, "handoff.still.subagent"},
+		{agentrequest.Request{Kind: agentrequest.KindRebase}, "handoff.still.request"},
+		{agentrequest.Request{Kind: agentrequest.KindLog}, "handoff.still.request"},
+		{agentrequest.Request{}, "handoff.still.request"},
+	} {
+		english, text := stillUseful(tc.about)
+		if text.Code != tc.code || english == "" {
+			t.Errorf("%s: %q %+v", tc.about.Kind, english, text)
+		}
+	}
+}
+
+// A request MoltenTerm typed behind the developer's own words, or could not type, is told as Brokk's and keeps the brief's
+// path to itself; a hand-off between two agents is not his.
+func TestTheNoticesOfMoltenTermsRequestAreBrokks(t *testing.T) {
+	m, env, _, _ := makeFixture(t)
+	env.typeOut = func(string) TypeResult { return TypeResult{Sent: true} }
+	if _, err := m.SendFromApp(context.Background(), AppRequest{ToBlockId: "blockB", Goal: "Look into it."}); err != nil {
+		t.Fatal(err)
+	}
+	typed := env.notifications()[0]
+	if !typed.Boss || typed.Kind != "warning" || typed.Key != TypedKeyPrefix+"blockB" || typed.TitleText.Code != "handoff.typed.request" ||
+		typed.MessageText.Code != "handoff.typed.requestmessage" || strings.Contains(typed.Message, "/") || len(typed.Actions) != 1 {
+		t.Fatalf("typed: %+v", typed)
+	}
+
+	m, env, _, _ = makeFixture(t)
+	env.setState("blockB", molten.AgentStateWorking)
+	env.typeOut = func(string) TypeResult { return TypeResult{Message: "broken pipe."} }
+	if _, err := m.SendFromApp(context.Background(), AppRequest{ToBlockId: "blockB", Goal: "Look into it."}); err != nil {
+		t.Fatal(err)
+	}
+	env.setState("blockB", molten.AgentStateIdle)
+	waitFor(t, "the notice", func() bool { return len(env.notifications()) == 1 })
+	failed := env.notifications()[0]
+	if !failed.Boss || failed.Kind != "error" || failed.TitleText.Code != "handoff.undelivered.request" ||
+		failed.MessageText.Parts["reason"].Code != "handoff.still.failed" || strings.Contains(failed.Message, "brief") || len(failed.Actions) != 0 {
+		t.Fatalf("not typed: %+v", failed)
+	}
+
+	m, env, _, _ = makeFixture(t)
+	answerWith(m, env, DecisionOnce)
+	env.typeOut = func(string) TypeResult { return TypeResult{Sent: true} }
+	if _, err := m.Send(context.Background(), SendRequest{Token: "tokA", To: "Jérôme", Brief: Brief{Goal: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, note := range env.notifications() {
+		if note.Boss {
+			t.Fatalf("a hand-off between agents is not Brokk's: %+v", note)
+		}
 	}
 }
 
@@ -136,7 +212,7 @@ func TestAnAppRequestWhoseReceiverEndedIsToldCalmlyOrNotAtAll(t *testing.T) {
 		env.endRun("blockB")
 		waitFor(t, "the request out of the queue", func() bool { return !m.hasQueue("blockB") && asked.Load() >= 2 })
 		notes := env.notifications()
-		if applies && (len(notes) != 1 || notes[0].Kind != "info" || notes[0].MessageText.Parts["reason"].Code != "handoff.undelivered.ended") {
+		if applies && (len(notes) != 1 || notes[0].Kind != "info" || notes[0].MessageText.Parts["reason"].Code != "handoff.still.ended") {
 			t.Fatalf("still applies: %+v", notes)
 		}
 		if !applies && len(notes) != 0 {

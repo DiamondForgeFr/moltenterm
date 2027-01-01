@@ -9,8 +9,9 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import type { Atom } from "jotai";
 import { makeSeenViewAtom } from "./agent-seen";
-import { brainstormHolds } from "./brainstorm/brainstorm-hold";
 import type { AgentSeenView } from "./agent-state-model";
+import { bossShown } from "./boss/boss-shown";
+import { brainstormHolds } from "./brainstorm/brainstorm-hold";
 import { trustReviewAction } from "./mission/trust-approval-model";
 import { toastArrivals, ToastCoalesceMs } from "./notification-rules";
 import {
@@ -28,11 +29,13 @@ import { Toasts } from "./toast-store";
 export function notificationToast(entry: MoltentermNotification): ToastInput {
     const model = MoltentermNotifications.getInstance();
     const hasOrigin = checkClickable(entry) || trustReviewAction(entry) != null;
+    const fromBrokk = entry.boss === true && bossShown();
     return {
         id: notificationToastId(entry.id),
         notificationId: entry.id,
         kind: entry.kind,
-        title: notificationTitle(entry),
+        boss: fromBrokk,
+        title: notificationTitle(entry, undefined, fromBrokk),
         message: notificationMessage(entry),
         question: checkQuestion(entry),
         actions: toastActionsOf(entry).map((action) => ({

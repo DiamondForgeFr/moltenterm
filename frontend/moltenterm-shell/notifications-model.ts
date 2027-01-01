@@ -79,6 +79,8 @@ export type MoltentermNotificationInput = {
     read?: boolean;
     // App-wide news (the gold update): it belongs to no workspace, so it is not given the shown one.
     global?: boolean;
+    // About a request MoltenTerm sent an agent (#2149): it carries Brokk's face while he is shown. Set by wavesrv alone.
+    boss?: boolean;
 };
 
 export type MoltentermNotification = MoltentermNotificationInput & {
@@ -114,17 +116,23 @@ export const NotificationTitleKeys: Record<string, string> = {
     bell: "notif.title.bell",
 };
 
-// The title in the user's language: a known code is translated, anything else is shown as published.
+// The title in the user's language: a known code is translated, anything else is shown as published. While Brokk is
+// shown, a notice of his (boss) takes the "boss" twin of its code when there is one: the same news in the first person.
 export function notificationTitle(
-    entry: Pick<MoltentermNotificationInput, "title" | "titlecode" | "titlevars" | "titletext">,
-    translate: (key: string, vars?: Record<string, string>) => string = t
+    entry: Pick<MoltentermNotificationInput, "title" | "titlecode" | "titlevars" | "titletext" | "boss">,
+    translate: (key: string, vars?: Record<string, string>) => string = t,
+    brokkShown = true
 ): string {
     const code = entry.titlecode ?? "";
     const key = Object.prototype.hasOwnProperty.call(NotificationTitleKeys, code) ? NotificationTitleKeys[code] : null;
-    if (key == null) {
-        return serverText(entry.titletext, entry.title);
+    if (key != null) {
+        return translate(key, entry.titlevars ?? {});
     }
-    return translate(key, entry.titlevars ?? {});
+    const text = entry.titletext;
+    if (entry.boss && brokkShown && text?.code) {
+        return serverText({ ...text, code: `${text.code}boss` }, serverText(text, entry.title));
+    }
+    return serverText(text, entry.title);
 }
 
 // The message in the user's language when wavesrv wrote it with a code; an agent's words show as they are.

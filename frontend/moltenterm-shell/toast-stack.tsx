@@ -11,6 +11,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BrokkFace } from "./boss/brokk-face";
 import { labelled, useT } from "./i18n/i18n";
 import { InlineCodeText, plainInlineText } from "./inline-code";
 import { MoltenButton } from "./suite/button";
@@ -170,6 +171,8 @@ function ToastItem({ toast, bellRef }: { toast: Toast; bellRef?: React.RefObject
                     onError={() => setThumbFailed(true)}
                     className="h-8 w-8 shrink-0 rounded-6 object-cover"
                 />
+            ) : toast.boss ? (
+                <BrokkFace className="molten-toast-face" />
             ) : (
                 <i
                     aria-hidden

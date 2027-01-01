@@ -8,7 +8,7 @@
 // play, and under reduced motion, the still is what shows. A portrait that fails to load or to draw is tried again
 // (boss-portrait-retry.ts, #2219).
 
-import { Component, lazy, memo, Suspense } from "react";
+import { Component, lazy, memo, type ReactNode, Suspense } from "react";
 import { LiveRetry } from "./boss-portrait-retry";
 import "./boss-portrait.css";
 import type { BrokkLiveProps } from "./brokk-live";
@@ -69,18 +69,22 @@ export class LiveBoundary extends Component<{ live: BrokkLiveProps }, { failed: 
 
 // framing: "head" (the default) is the avatar's round on his head, "banner" the panel's top, edge to edge (boss-portrait.css).
 // Memoised: the surfaces hand a `live` that only changes with what it shows, and a draw of the surface around it (a
-// badge, an agent's state) must not draw the animated portrait again.
+// badge, an agent's state) must not draw the animated portrait again. `children`: what a small face draws over the still, in
+// the same frame (brokk-face.tsx).
 export const BossPortrait = memo(function BossPortrait({
     live,
     framing = "head",
+    children,
 }: {
     live?: BrokkLiveProps;
     framing?: "head" | "banner";
+    children?: ReactNode;
 }) {
     return (
         <span className="mt-boss-portrait" data-framing={framing} aria-hidden>
             <img className="mt-boss-portrait-image" src={BrokkStill} alt="" draggable={false} />
             {live != null ? <LiveBoundary live={live} /> : null}
+            {children}
         </span>
     );
 });

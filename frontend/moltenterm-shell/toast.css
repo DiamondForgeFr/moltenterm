@@ -59,6 +59,13 @@
     background-color: var(--mt-toast-edge);
 }
 
+/* Brokk's face on a notification of his (#2149), in the place of the tone's icon: the edge above still tells the kind. */
+.molten-toast .molten-toast-face {
+    width: 26px;
+    height: 26px;
+    margin-top: 1px;
+}
+
 /* The bell's unread count (#429) is a flat accent pill at the bell's top-right corner, inside the button's box: the
    Spaces frame (#1216) puts the bell at the window's top edge, and a dark ring read as a stray border (#1235). */
 

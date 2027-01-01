@@ -64,6 +64,9 @@ type NotificationInput struct {
 	TabId       string               `json:"tabid,omitempty"`
 	BlockId     string               `json:"blockid,omitempty"`
 	Actions     []NotificationAction `json:"actions,omitempty"`
+	// Boss: it is about a request MoltenTerm sent an agent, so it carries Brokk's face, or MoltenTerm's mark when he is
+	// hidden (FR-BOSS-005 AC14). A title whose code has a "boss" twin in the locales is then his, in the first person.
+	Boss bool `json:"boss,omitempty"`
 	// A publisher that tells its situations again on every pass (the stale dependencies) leaves one the user archived
 	// alone while it says the same thing.
 	KeepDismissed bool `json:"-"`
@@ -292,7 +295,7 @@ func NotificationPublishUpdate(meta waveobj.MetaMapType, input NotificationInput
 			}
 			next := inputValue(input)
 			// An update without a code must not keep the code of the text it replaces.
-			for _, k := range []string{"titlecode", "titlevars", "titletext", "messagetext"} {
+			for _, k := range []string{"titlecode", "titlevars", "titletext", "messagetext", "boss"} {
 				if _, ok := next[k]; !ok {
 					delete(value, k)
 				}
