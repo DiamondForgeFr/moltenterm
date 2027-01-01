@@ -23,7 +23,7 @@ export function isHiddenCodePoint(cp: number): boolean {
         (cp >= 0x115f && cp <= 0x1160) ||
         cp === 0x180e ||
         (cp >= 0x200b && cp <= 0x200f) ||
-        (cp >= 0x202a && cp <= 0x202e) ||
+        (cp >= 0x2028 && cp <= 0x202e) ||
         (cp >= 0x2060 && cp <= 0x2064) ||
         (cp >= 0x2066 && cp <= 0x2069) ||
         cp === 0x3164 ||
@@ -46,6 +46,8 @@ function isPictograph(cp: number): boolean {
 }
 
 const ZeroWidthJoiner = 0x200d;
+const CarriageReturn = 0x000d;
+const LineFeed = 0x000a;
 
 export type CopyText = {
     text: string;
@@ -56,7 +58,7 @@ export type CopyText = {
 const MarkRegex = /<U\+[0-9A-F]{4,6}>/g;
 
 // The text as it is shown: each hidden character a mark, <U+202E>. A joiner inside an emoji sequence is part of the emoji and
-// stays, as in wavesrv's RevealHidden. marked: the text comes from wavesrv, which marked it already (a call's command, its
+// stays, and so does a carriage return before a line feed, as in wavesrv's RevealHidden. marked: the text comes from wavesrv, which marked it already (a call's command, its
 // path): the marks it holds are the hidden characters, and they are counted for the confirmation.
 export function copyText(text: string, marked = false): CopyText {
     const value = text ?? "";
@@ -67,7 +69,10 @@ export function copyText(text: string, marked = false): CopyText {
     for (let i = 0; i < points.length; i++) {
         const cp = points[i].codePointAt(0);
         const next = i + 1 < points.length ? points[i + 1].codePointAt(0) : -1;
-        const keep = !isHiddenCodePoint(cp) || (cp === ZeroWidthJoiner && isPictograph(prev) && isPictograph(next));
+        const keep =
+            !isHiddenCodePoint(cp) ||
+            (cp === ZeroWidthJoiner && isPictograph(prev) && isPictograph(next)) ||
+            (cp === CarriageReturn && next === LineFeed);
         if (keep) {
             out += points[i];
         } else {

@@ -91,6 +91,33 @@ func approves(key string, value ast.Expr) bool {
 	return true
 }
 
+// The structs that carry a decision. Written without field names, a literal of one counts as an approval and as a rule
+// whatever it holds: nothing tells its fields apart, so the code names them.
+var decisionStructs = map[string]bool{
+	"PermissionAnswer": true, "gateDecision": true, "permitAnswer": true, "permissionHookDecision": true,
+	"GateAnswer": true, "PermitRequest": true,
+}
+
+// unnamedDecision tells whether a literal gives a decision by its place alone: in a struct that carries one, or, where the
+// type is left out (the element of a list), by an approving constant.
+func unnamedDecision(lit *ast.CompositeLit) bool {
+	if len(lit.Elts) == 0 {
+		return false
+	}
+	if _, named := lit.Elts[0].(*ast.KeyValueExpr); named {
+		return false
+	}
+	if lit.Type != nil {
+		return decisionStructs[keyName(lit.Type)]
+	}
+	for _, e := range lit.Elts {
+		if approvingNames[keyName(e)] {
+			return true
+		}
+	}
+	return false
+}
+
 func TestEveryApprovalGoesThroughTheSandboxRule(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -167,6 +194,11 @@ func countApprovals(rel string, data []byte, approvals map[string]int, rules map
 			switch node := n.(type) {
 			case *ast.KeyValueExpr:
 				note(keyName(node.Key), node.Value)
+			case *ast.CompositeLit:
+				if unnamedDecision(node) {
+					approvals[place]++
+					rules[place]++
+				}
 			case *ast.AssignStmt:
 				for i, left := range node.Lhs {
 					if _, local := left.(*ast.Ident); !local && len(node.Lhs) == len(node.Rhs) {
@@ -191,6 +223,10 @@ func TestTheScanSeesAnApproval(t *testing.T) {
 		"a field set":      `answer.Decision = PermissionAllow`,
 		"the hook's words": `out["permissionDecision"] = "allow"`,
 		"a gate's answer":  `e.answer <- gateDecision{decision: GateAllow}`,
+		"no field names":   `e.answer <- gateDecision{GateAllow, nil}`,
+		"no names, a text": `return permissionHookDecision{"allow", nil, "", nil}`,
+		"no names, a list": `send([]gateDecision{{GateAllow, nil}})`,
+		"no names, apart":  `return &keepawake.PermissionAnswer{pick(), "", nil, "", nil, "", 0, false}`,
 		"a map":            `out := map[string]any{"behavior": "allow"}; print(out)`,
 	} {
 		approvals := map[string]int{}

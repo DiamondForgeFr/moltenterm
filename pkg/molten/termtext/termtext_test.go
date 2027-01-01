@@ -56,6 +56,9 @@ func TestRevealHidden(t *testing.T) {
 		{"tag characters", "a\U000e0041\U000e007fb", "a<U+E0041><U+E007F>b"},
 		{"control characters", "ls\r\x1b[2K\x00\x7f\u0085 -a", "ls<U+000D><U+001B>[2K<U+0000><U+007F><U+0085> -a"},
 		{"a tab and a line feed", "a\tb\nc", "a\tb\nc"},
+		{"the line ends of a Windows file", "a\r\nb\r\n", "a\r\nb\r\n"},
+		{"a carriage return alone", "a\r\r\nb\r", "a<U+000D>\r\nb<U+000D>"},
+		{"the line and paragraph separators", "a\u2028b\u2029c", "a<U+2028>b<U+2029>c"},
 		{"invalid UTF-8 is left", "a\xffb\u200b", "a\xffb<U+200B>"},
 	}
 	for _, tt := range tests {
