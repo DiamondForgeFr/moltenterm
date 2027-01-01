@@ -106,12 +106,19 @@ function Line({ size, state }: { size: number; state: "picture" | "loading" | "g
     );
 }
 
-function Field({ size }: { size: number }) {
+function Field({ size, refused }: { size: number; refused?: string }) {
     const marks = [markOf(0), markOf(1), markOf(2)];
     const words = `${marks[0]} Half of these lines ${marks[1]} hold an image beside their Words, and the text wraps round ${marks[2]}`;
-    const images = marks.map((mark, i) => ({ mark, id: `${i}`, mime: "image/svg+xml", bytes: 1, url: Picture }));
+    const images = marks.map((mark, i) => ({
+        mark,
+        id: `${i}`,
+        mime: "image/svg+xml",
+        bytes: 1,
+        url: Picture,
+        ...(i === 1 ? { refused } : {}),
+    }));
     return (
-        <Measured name={`field ${size} px`}>
+        <Measured name={`field ${size} px${refused ? ", 2 not taken by the agent" : ""}`}>
             {(bare) => (
                 <div className="mt-composer-box" style={{ "--mt-text-15": `${size}px` } as React.CSSProperties}>
                     <FieldText
@@ -156,6 +163,7 @@ export function ImageMarkPreview() {
             </div>
             <Field size={15} />
             <Field size={18} />
+            <Field size={15} refused="imagemissing" />
         </div>
     );
 }
