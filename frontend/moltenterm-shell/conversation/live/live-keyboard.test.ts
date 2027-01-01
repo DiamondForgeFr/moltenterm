@@ -92,6 +92,8 @@ describe("the keyboard of the live screen", () => {
         const focused = make();
         focused.show();
         focused.focus(Terminal);
+        focused.keyboard.check();
+        expect(focused.page.activeElement).toBe(Terminal);
         focused.focus(List);
         focused.keyboard.check();
         expect(focused.page.activeElement).toBe(List);
