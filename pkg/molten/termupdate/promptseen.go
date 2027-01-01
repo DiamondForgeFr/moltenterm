@@ -25,6 +25,9 @@ import (
 // must match frontend/moltenterm-shell/conversation/composer/composer-wire.ts
 const ConversationPromptCommand = "moltenconvprompt"
 
+// echoWaitMs: a key the agent drew nothing for in this time is not about to show in its prompt.
+const echoWaitMs = 3000
+
 // PromptSeen is a window's word that it reads the agent's prompt on the rendered screen. Mark: the one it was given before it
 // read the screen, "" to ask for it. Empty: the prompt it read holds nothing.
 type PromptSeen struct {
@@ -47,6 +50,11 @@ func (w *inputWatch) moveLocked(blockId string) {
 
 func (m *menuTrack) leftByKey() bool {
 	return m.keyMove > m.textMove && (!m.isOpen || m.keyMove > m.openMove)
+}
+
+// echoed: the last key of a person's had the time to show on the screen, so a prompt read as empty holds nothing of it.
+func (m *menuTrack) echoed(now int64) bool {
+	return m.drawnMove > m.keyMove || now-m.keyAt >= echoWaitMs
 }
 
 func (w *inputWatch) promptSeen(word PromptSeen) PromptSeenAnswer {
@@ -83,7 +91,8 @@ func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) 
 		return PromptSeenAnswer{Open: true}, nil
 	}
 	now := fmt.Sprintf("%d:%d:%d", run.Started, run.Pid, w.moves[word.BlockId])
-	if word.Mark != now {
+	// An empty prompt that may only not show its text yet is read again: the menu stays open until then.
+	if word.Mark != now || word.Empty && !m.echoed(w.now().UnixMilli()) {
 		return PromptSeenAnswer{Open: true, Mark: now}, nil
 	}
 	m.isOpen, m.text = false, false

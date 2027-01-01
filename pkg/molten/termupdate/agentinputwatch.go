@@ -651,9 +651,12 @@ type menuTrack struct {
 	textAt       int64
 	// openMove, keyMove, textMove: where the line that opened the menu, the last key of a person's and the last footer of a menu
 	// stand among the terminal's events (promptseen.go).
-	openMove int64
-	keyMove  int64
-	textMove int64
+	// keyAt: when that key came (Unix milliseconds). drawnMove: where the last output stands.
+	openMove  int64
+	keyMove   int64
+	textMove  int64
+	keyAt     int64
+	drawnMove int64
 }
 
 // maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
@@ -1363,7 +1366,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		(p.menu.chose || !slices.ContainsFunc(submitted, writesMessage))
 	p.menu.chose = p.menu.chose || rewound
 	if !own && !onlyTerminalReplies(data) {
-		p.menu.keyMove = w.moves[blockId]
+		p.menu.keyMove, p.menu.keyAt = w.moves[blockId], w.now().UnixMilli()
 	}
 	if closes {
 		p.menu.close(run.HookedAt)

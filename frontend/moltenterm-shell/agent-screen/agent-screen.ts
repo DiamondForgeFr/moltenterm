@@ -84,8 +84,9 @@ const RuleChars = "─━▔▁";
 const CornerChars = "╭╮╰╯┌┐└┘";
 // The words of a footer are in the last lines of a screen.
 const FooterRows = 6;
-// A footer, with the developer's own status line and what the agent lists under its prompt, has at most this many rows. More,
-// or a line across, is another screen under a prompt that was quoted or left there.
+// A footer, with the developer's own status line, has at most this many rows. With more, or a line across, what is under the
+// prompt may be another screen: the prompt is then not said to be the last thing, though it still is the agent's (a list of
+// commands or of background agents stands there too).
 const MaxFooterRows = 6;
 // A line that names the subject of a screen is cut in at most this many rows.
 const SubjectRows = 4;
@@ -233,13 +234,12 @@ export function readAgentScreen(
         subject ||= profile.subjects.find((s) => s.lines.some((start) => words.startsWith(start)))?.subject ?? "";
     }
     const under = rows.slice(Math.max(0, prompt), bottom);
-    const last =
-        prompt >= 0 &&
+    const short =
         under.filter((row) => row.trim() !== "").length <= MaxFooterRows &&
         !under.some((row) => isRule(row, cols, true));
     const parted = under.some((row, y) => row.trim() === "" && under.slice(0, y).some((r) => r.trim() !== ""));
-    const kind = asks ? "asks" : last ? "prompt" : "other";
-    const atPrompt = kind === "prompt" && choice < prompt && !parted;
+    const kind = asks ? "asks" : prompt >= 0 ? "prompt" : "other";
+    const atPrompt = kind === "prompt" && short && choice < prompt && !parted;
     return {
         kind,
         atPrompt,
