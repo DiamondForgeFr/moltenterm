@@ -123,3 +123,19 @@ func TestDraftStateOfRefusedAndRepeatedImages(t *testing.T) {
 		t.Errorf("the words are %q", got)
 	}
 }
+
+// An image is laid behind a word that stands after it in the draft, and somebody goes on with that word: it is there once.
+func TestDraftStateOfAnImageLaidOnTheOtherSide(t *testing.T) {
+	for _, c := range []struct{ next, now, want string }{
+		{"one{c}", "onetwo{c}", "{c}\nonetwo"},
+		{"one{c}", "one{c}two", "{c}\none two"},
+		{"one{c}", "one two{c}", "{c}\none two"},
+	} {
+		next := drafted(c.next)
+		s := draftState{Draft: drafted("{c}\none"), Prompt: drafted("one"), Next: &next}
+		s.promptIs(drafted(c.now), "", true, false, 20)
+		if got := strings.TrimSpace(shown(s.Draft)); got != c.want {
+			t.Errorf("%q with %q: the draft is %q, want %q", c.next, c.now, got, c.want)
+		}
+	}
+}

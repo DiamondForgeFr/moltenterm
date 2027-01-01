@@ -154,6 +154,7 @@ func (s *draftState) promptIs(now draftText, raw string, typed bool, promptFirst
 	if s.Out != nil {
 		read = now.partedAfter(base)
 	}
+	base, read = lessCrossed(base, read, s.Draft)
 	if promptFirst {
 		s.Draft = mergeDrafts(base, read, s.Draft)
 	} else {
@@ -167,6 +168,32 @@ func (s *draftState) promptIs(now draftText, raw string, typed bool, promptFirst
 	}
 	s.promptImagesAre(now.Images)
 	s.promptHolds(now, raw, at)
+}
+
+// lessCrossed takes the images out of base and read when nobody changed them in the prompt and they stand there on another side
+// of the words than in draft: an image is laid behind what was typed, wherever the field has it. Paired by the image, the word
+// would be one that draft took out and wrote again, and what goes on with it in the prompt would be there beside it.
+func lessCrossed(base draftText, read draftText, draft draftText) (draftText, draftText) {
+	if len(base.Images) == 0 || !slices.EqualFunc(base.Images, read.Images, sameImage) {
+		return base, read
+	}
+	wordsOf := func(d draftText) draftText {
+		return textOf(spaced(slices.DeleteFunc(tokensOf(d), func(t draftToken) bool { return t.image != nil })))
+	}
+	words := wordsOf(base)
+	wordsGone := func(from draftText) (n int) {
+		b := tokensOf(from)
+		for i := range erasedBy(changesOf(b, tokensOf(draft))) {
+			if b[i].image == nil && !b[i].blank() {
+				n++
+			}
+		}
+		return n
+	}
+	if wordsGone(base) <= wordsGone(words) {
+		return base, read
+	}
+	return words, wordsOf(read)
 }
 
 // partedAfter is d with the word that goes on with the last one of base made two. That last word is a message's, on its way: what
