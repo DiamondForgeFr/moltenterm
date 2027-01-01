@@ -24,8 +24,8 @@ import (
 
 // must match pkg/wshutil (ControlRoute and the authenticate command)
 const (
-	controlRoute       = "$control"
-	authenticateCmd    = "authenticate"
+	controlRoute    = "$control"
+	authenticateCmd = "authenticate"
 	// Room for the longest text of a prompt (agenteditor.MaxTextBytes) written as JSON, where a character may take six.
 	maxResponseLineLen = 4 << 20
 )

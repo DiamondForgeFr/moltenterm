@@ -11,9 +11,17 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
 )
 
+// testProcess runs this binary as one of the processes of a test (prompteditorprocess_test.go); false: it is the tests.
+var testProcess func() (code int, ok bool)
+
 // The machine's own login time would mark the fixtures' jobs (started at 1000 ms): every test starts from an unknown
 // login, and the tests of #1194 set theirs.
 func TestMain(m *testing.M) {
+	if testProcess != nil {
+		if code, ok := testProcess(); ok {
+			os.Exit(code)
+		}
+	}
 	LoginStartMs = func() int64 { return 0 }
 	os.Exit(m.Run())
 }
