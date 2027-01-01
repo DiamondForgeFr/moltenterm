@@ -9,7 +9,7 @@
 export type PromptSeenAnswer = {
     // A menu still counts as open.
     open?: boolean;
-    // What to give back once the screen was read again; none when nothing said now would end the menu.
+    // What to give back once the screen was read again; none when nothing said now would end the menu, which may change.
     mark?: string;
 };
 
@@ -26,18 +26,19 @@ export type ProofHost = {
 // The output that wavesrv counted in its mark comes to the window meanwhile.
 export const ProofAfterMs = 250;
 const UnreachedMs = 3000;
-// An agent at rest may print all the same: the time and the tokens of each of its background agents, every second. The screen is
-// then read in a shorter gap between two of them.
+// While a menu counts as open and the prompt stands, wavesrv is asked again: a turn ends, or a question is answered.
+export const NotNowMs = 2000;
+// The mark is another one after a key, or after a menu's words were drawn: the screen is then read again in a shorter time.
 export const ShortAfterMs = 100;
 export const LongRounds = 4;
-// A terminal that prints without end leaves no gap: after this many rounds for nothing, each one waits twice as long as the one
-// before, up to a bound the developer does not notice much. A refused message starts afresh (again).
+// After this many rounds for nothing, each one waits twice as long as the one before, up to a bound the developer does not
+// notice much. A refused message starts afresh (again).
 export const QuickRounds = 20;
 export const MostAfterMs = 5000;
 
 export class PromptProof {
     host: ProofHost;
-    // The prompt and the agent's state that wavesrv has nothing more to hear of.
+    // The prompt and the agent's state for which no menu counts as open.
     private told = "";
     // The prompt that stands, "" for none.
     private key = "";
@@ -99,9 +100,13 @@ export class PromptProof {
             this.cancel = this.host.after(UnreachedMs, () => void this.tell("", round));
             return;
         }
-        if (!answer.open || !answer.mark) {
+        if (!answer.open) {
             this.asking = false;
             this.told = this.key;
+            return;
+        }
+        if (!answer.mark) {
+            this.cancel = this.host.after(NotNowMs, () => void this.tell("", round));
             return;
         }
         if (mark !== "" && ++this.failed > QuickRounds) {

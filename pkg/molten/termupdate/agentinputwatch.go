@@ -654,12 +654,16 @@ type menuTrack struct {
 	openMove int64
 	keyMove  int64
 	textMove int64
+	// shownMove: where the first footer seen with no menu known open stands.
+	shownMove int64
 	// keyAt: when that key came (Unix milliseconds). drawnMove: where the last output stands. endMove: where the last key that wrote a text or left a menu stands. inPrompt: the last key wrote a text that may be in the
 	// agent's prompt, and not the one letter that chose in the menu.
 	keyAt     int64
 	drawnMove int64
 	endMove   int64
 	inPrompt  bool
+	// word: what a window's last word came to (promptseen.go).
+	word string
 }
 
 // maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
@@ -803,6 +807,8 @@ type inputWatch struct {
 	drawn map[string]int64
 	// moves: how many times each terminal printed something or took a key (promptseen.go).
 	moves map[string]int64
+	// acts: the same for the keys and the footers of menus alone.
+	acts map[string]int64
 	// touched: when each terminal last took a key or a paste, whatever ran there (Unix ms), the terminal's own answers
 	// left out: Codex asks for them as it starts (followsCodexLocked).
 	touched map[string]int64
@@ -837,6 +843,7 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		typed:    map[string]heardKeys{},
 		drawn:    map[string]int64{},
 		moves:    map[string]int64{},
+		acts:     map[string]int64{},
 		holders:  map[string]*placeholderHolder{},
 		tails:    map[string][]byte{},
 	}
@@ -864,6 +871,7 @@ func (w *inputWatch) noteHeard(blockId string, data []byte) {
 	defer w.lock.Unlock()
 	w.heard[blockId] = at
 	w.moveLocked(blockId)
+	w.actLocked(blockId)
 }
 
 // expectOwn says MoltenTerm types data into the terminal next; the returned func takes it back when it was not sent.
@@ -1605,6 +1613,10 @@ func (w *inputWatch) output(blockId string, data []byte) {
 	// A weak mark (strongAt) tells the mode and nothing of a menu: a menu's footer after it is still the screen's end.
 	switch {
 	case menuAt > strongAt:
+		if !p.menu.isOpen && !p.menu.text {
+			p.menu.shownMove = w.moves[blockId]
+		}
+		w.actLocked(blockId)
 		p.menu.text, p.menu.textHooked, p.menu.textAnswered = true, hookMark(run), run.Answered
 		p.menu.textAt = w.now().UnixMilli()
 		p.menu.textMove = w.moves[blockId]

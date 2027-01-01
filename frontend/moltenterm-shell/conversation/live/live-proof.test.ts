@@ -5,7 +5,15 @@
 
 import type { Terminal } from "@xterm/xterm";
 import { describe, expect, it } from "vitest";
-import { LongRounds, MostAfterMs, PromptProof, type PromptSeenAnswer, ProofAfterMs, ShortAfterMs } from "./live-proof";
+import {
+    LongRounds,
+    MostAfterMs,
+    NotNowMs,
+    PromptProof,
+    type PromptSeenAnswer,
+    ProofAfterMs,
+    ShortAfterMs,
+} from "./live-proof";
 import { type LiveTerm, onceDrawn } from "./live-term";
 
 function make() {
@@ -72,12 +80,33 @@ describe("the prompt that is back", () => {
         t.proof.see("r1|rest");
         expect(t.asked).toEqual([""]);
         t.proof.see("r1|works");
-        await t.answer({ open: true });
+        await t.answer({});
         t.proof.see("r1|works");
         expect(t.asked).toEqual(["", ""]);
         t.proof.see("");
         t.proof.see("r1|works");
         expect(t.asked).toEqual(["", "", ""]);
+    });
+
+    it("is told again after an answer with no mark, without waiting for a refused message or another state", async () => {
+        const t = make();
+        t.proof.see("r1");
+        await t.answer({ open: true });
+        t.proof.see("r1");
+        expect(t.asked).toEqual([""]);
+        expect(t.waited).toEqual([NotNowMs]);
+        t.pass();
+        await t.answer({ open: true, mark: "m1" });
+        t.pass();
+        t.drawn();
+        await t.answer({});
+        expect(t.asked).toEqual(["", "", "m1"]);
+        expect(t.waits()).toBe(0);
+        // The prompt that left is not told of any more.
+        t.proof.see("r2");
+        await t.answer({ open: true });
+        t.proof.see("");
+        expect(t.waits()).toBe(0);
     });
 
     it("gives the mark back only once the terminal drew all it was given and the prompt still stands", async () => {
@@ -158,7 +187,7 @@ describe("the prompt that is back", () => {
         }
     });
 
-    // The counts of background agents: one tick for all, or one for each, evenly spread, which leaves the smallest gaps.
+    // Even if the mark changed at each count of the background agents, which it does not: one tick for all, or one for each, evenly spread, which leaves the smallest gaps.
     it.each([1, 3, 7])("is proved within seconds between the ticks of %i clocks of a second", async (clocks) => {
         for (const offset of [0, 40, 90, 130]) {
             let now = 0;
