@@ -55,7 +55,7 @@ func init() {
 }
 
 // fakePromptAgent has the text of <dir>/prompt in its prompt. Its editor key writes the prompt to a file, runs $VISUAL on it,
-// and takes the file back when the editor ended well. It says each prompt it then has on a line of <dir>/prompts.
+// and takes the file back when the editor ended well (takenBack). It says each prompt it then has on a line of <dir>/prompts.
 func fakePromptAgent(dir string) int {
 	data, err := os.ReadFile(filepath.Join(dir, "prompt"))
 	if err != nil {
@@ -88,7 +88,7 @@ func fakePromptAgent(dir string) int {
 		failed := editor.Run()
 		term.MakeRaw(0)
 		if back, err := os.ReadFile(file); err == nil && failed == nil {
-			prompt = string(back)
+			prompt = takenBack(string(back))
 		}
 		f, err := os.OpenFile(filepath.Join(dir, "prompts"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 		if err != nil {
@@ -236,6 +236,7 @@ func TestPromptWithTheRealHelper(t *testing.T) {
 		ExpectOwn:    s.inputs.expectOwn,
 		PromptKeys:   s.inputs.promptKeys,
 		PromptBecame: s.inputs.promptBecame,
+		WhenEnded:    whenEnded,
 		IsPromptHelper: func(pid int32) bool {
 			exe, argv := readProcessArgs(pid)
 			return agenteditor.RunsHelper(dir, exe, argv)
@@ -315,12 +316,13 @@ func TestPromptWithTheRealHelper(t *testing.T) {
 		}
 	}
 
-	read(draft)
+	held := strings.TrimSuffix(draft, "\n")
+	read(held)
 	const text = "another text [Image #2]\nof two lines, é"
 	if out := s.updater.RewritePrompt(ctx, "b1", draft, text); out.Result != PromptWritten {
 		t.Fatalf("rewrite: %s", out)
 	}
-	if got := prompts(2); len(got) != 2 || got[0] != draft || got[1] != text {
+	if got := prompts(2); len(got) != 2 || got[0] != held || got[1] != text {
 		t.Fatalf("the prompt was %q", got)
 	}
 	if in := s.inputs.state("b1"); !in.Known || !in.Draft || !in.Foreign {

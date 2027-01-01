@@ -4,6 +4,7 @@
 package termupdate
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute/routetest"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
+	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
 // #662: no terminal, local or remote, types into a terminal, steps an agent's permission mode up, restarts or
@@ -47,6 +49,7 @@ func TestPromptCommandsAreTheTerminalsOwn(t *testing.T) {
 	e := routetest.Make(t)
 	asked := ""
 	s := &service{updater: MakeUpdater(Env{
+		LoadJob: func(context.Context, string) (*waveobj.Block, *waveobj.Job, error) { return nil, nil, nil },
 		ReadTable: func() (*proctree.Table, error) {
 			return proctree.MakeTable([]proctree.Proc{{Pid: 7, Ppid: 6, Pgid: 6, Tpgid: 6}, {Pid: 6, Ppid: 1, Pgid: 6, Tpgid: 6, Name: "claude"}}), nil
 		},
