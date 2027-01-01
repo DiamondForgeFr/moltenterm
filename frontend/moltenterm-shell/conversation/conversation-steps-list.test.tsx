@@ -348,7 +348,7 @@ describe("the list that holds a step", () => {
     });
 
     it("puts the step back after every draw, and lets go of it when the developer scrolls or comes back to the end", () => {
-        expect(partOf("holdStep(); if (el != null && folding.current", "useLayoutEffect(")).toMatch(/\} \}\); $/);
+        expect(partOf("holdStep(); if (el == null || !folding.current", "useLayoutEffect(")).toMatch(/\} \}\); $/);
         expect(partOf("const release = () => {", "};")).toContain("letGo();");
         expect(partOf("const setFollowing =", "onFollowing?.(next)")).toContain("letGo();");
     });

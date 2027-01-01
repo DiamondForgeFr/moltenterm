@@ -16,6 +16,8 @@
 }
 
 .mt-conv-scroll {
+    display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 0;
     overflow-x: hidden;
@@ -24,7 +26,14 @@
     overscroll-behavior: contain;
 }
 
+/* A conversation shorter than the panel stands on the message field, or on what takes its place (#3221): this is the free
+   space above it. Its least height is the list's (holdLead, conversation-view.tsx). */
+.mt-conv-lead {
+    flex: 1 0 0;
+}
+
 .mt-conv-col {
+    flex: none;
     position: relative;
     width: 100%;
     max-width: var(--mt-conv-column);

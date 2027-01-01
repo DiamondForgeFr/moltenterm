@@ -59,6 +59,32 @@ const SetFollowing = walkAll(
         ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "setFollowing"
 ).map((declaration) => declaration.initializer?.getText(View) ?? "");
 
+// A short list stands on the message field (#3221). Its moves are measured in the browser; the guard asserts the cause.
+describe("a conversation shorter than the panel", () => {
+    const css = readFileSync(join(resolve(__dirname), "conversation.css"), "utf8");
+    const rule = (selector: string) => {
+        const start = css.indexOf(`\n${selector} {`);
+        return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
+    };
+
+    it("stands on what is under it, whatever that is: the free space is above its first turn", () => {
+        expect(rule(".mt-conv-scroll")).toMatch(/display: flex;\s*flex-direction: column;/);
+        expect(rule(".mt-conv-lead")).toContain("flex: 1 0 0;");
+        expect(rule(".mt-conv-col")).toContain("flex: none;");
+        expect(ViewSource).toMatch(/<div ref=\{leadRef\} className="mt-conv-lead" \/>\s*<div className="mt-conv-col"/);
+        const live = readFileSync(join(resolve(__dirname), "live/live.css"), "utf8");
+        expect(live, "the live screen moves nothing of the list").not.toContain(".mt-conv-");
+    });
+
+    it("keeps that space while the reader does not follow the end, and every place counts it", () => {
+        expect(SetFollowing[0]).toContain("holdLead(next);");
+        expect(ViewSource).toContain("lead.current = followed ? 0 : was;");
+        expect(ViewSource).toContain("scrollMargin: lead.current,");
+        expect(ViewSource).toContain("virtual.start - virtualizer.options.scrollMargin");
+        expect(Holding[0].body).toContain("+ lead.current");
+    });
+});
+
 describe("the turn a reader looks at stays where it is when earlier turns load (#3070)", () => {
     it("puts the scroll back from where the turn's start is now", () => {
         const pin = { key: "t5", offset: 68 };
