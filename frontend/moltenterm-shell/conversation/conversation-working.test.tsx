@@ -20,13 +20,7 @@ import { ConversationEnvContext } from "./conversation-env";
 import { listFoldOf, makeFoldStore } from "./conversation-folds";
 import type { Folds } from "./conversation-kept";
 import { agentWorks, lineShown, LiveStrip, turnSaysWorking, turnWaits, type TurnInView } from "./conversation-live";
-import {
-    ConversationState,
-    ConvItem,
-    ConvToolCall,
-    ConvTurn,
-    emptyConversation,
-} from "./conversation-model";
+import { ConversationState, ConvItem, ConvToolCall, ConvTurn, emptyConversation } from "./conversation-model";
 import { plannedTurn } from "./conversation-steps";
 import { TurnView } from "./conversation-turn";
 import { ConversationView } from "./conversation-view";
