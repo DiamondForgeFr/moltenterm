@@ -141,7 +141,9 @@ type ConvEdit struct {
 // ConvSubagent is a sub-agent the main agent started, for its line of the conversation. must match
 // frontend/moltenterm-shell/conversation/conversation-model.ts
 type ConvSubagent struct {
-	Id          string `json:"id"`
+	Id string `json:"id"`
+	// AgentId: its own id, the one AgentStateInfo.Asking names it by; absent while it is not known.
+	AgentId     string `json:"agentid,omitempty"`
 	Description string `json:"description,omitempty"`
 	Kind        string `json:"kind,omitempty"`
 	// State: running, done, failed, stopped or quiet, as the companion says it.

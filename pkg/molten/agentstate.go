@@ -452,6 +452,9 @@ type AgentStateInfo struct {
 	// counts the ones that wait on their own tests or build after the lead's turn ended, which its hooks forgot:
 	// Subagents is at least its length.
 	Work []SubagentWork `json:"work,omitempty"`
+	// Asking: the sub-agents, by their own id, whose permission request waits for the developer's answer (#3211), absent
+	// when none does or when the agent does not say who asked.
+	Asking []string `json:"asking,omitempty"`
 	// Services: the services the session left running in the background (#2583), one entry each, in the order they
 	// started: the words the agent gave the command, "" for one it gave none. A service is not work: it never makes
 	// State working, whatever its entry says.

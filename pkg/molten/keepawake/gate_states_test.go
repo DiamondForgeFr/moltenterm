@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -303,6 +304,46 @@ func TestStatesASubagentThatAsksTwiceLeavesNoStaleCard(t *testing.T) {
 		g.report(molten.AgentStateRequest{State: molten.AgentStateDone, Subagent: "a-1"})
 		g.mustBeInFlight(false, "once the sub-agent stopped")
 	}
+}
+
+// #3211: the windows are told which sub-agents wait for the developer, whoever shows the request, until it is answered, its
+// call ran or the sub-agent ended.
+func TestStatesTheWindowsKnowWhichSubagentsAsk(t *testing.T) {
+	t.Parallel()
+	g := makeStatesGate(t)
+	wantAsking := func(when string, want ...string) {
+		t.Helper()
+		if got := g.r.Shown("block-1").Asking; !slices.Equal(got, want) {
+			t.Fatalf("%s: %v ask, want %v", when, got, want)
+		}
+	}
+	outMain, main := g.asks("", "go vet ./...")
+	wantAsking("the main session asks")
+	g.click(main.Id, GateAllow)
+	recvAnswer(t, outMain)
+	g.ran("", "go vet ./...")
+
+	out, shown := g.asks("a-1", "go test ./a")
+	wantAsking("a sub-agent asks", "a-1")
+	g.click(shown.Id, GateAllow)
+	recvAnswer(t, out)
+	wantAsking("answered in the window")
+	g.ran("a-1", "go test ./a")
+
+	g.asks("a-1", "go test ./b")
+	g.key("\r")
+	wantAsking("answered in the terminal")
+	g.ran("a-1", "go test ./b")
+
+	g.asks("a-1", "go test ./c")
+	g.asks("a-2", "go test ./d")
+	wantAsking("two ask", "a-1", "a-2")
+	g.key("\r")
+	wantAsking("one key for two requests says nothing of whose it was", "a-1", "a-2")
+	g.ran("a-1", "go test ./c")
+	wantAsking("the first one's call ran", "a-2")
+	g.over("a-2")
+	wantAsking("the second one ended")
 }
 
 // Two dialogs come one after the other, whose order is not known: the key ends both cards, and the conversation waits for

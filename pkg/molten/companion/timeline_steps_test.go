@@ -284,13 +284,15 @@ func TestConvSubagentsListsTheOnesAtWorkFirst(t *testing.T) {
 	if got[1].Description != "audit the build<U+202E>" {
 		t.Errorf("the description is plain text, its hidden characters shown: %q", got[1].Description)
 	}
-	many := make([]SubagentInfo, 3*convMaxSubagents)
+	// #3211: the conversation counts the same agents as the companion, so the list drops none.
+	many := make([]SubagentInfo, 3*MaxSubagents)
 	for i := range many {
-		many[i] = SubagentInfo{Id: fmt.Sprintf("s%d", i), State: SubagentDone}
+		many[i] = SubagentInfo{Id: fmt.Sprintf("s%d", i), AgentId: fmt.Sprintf("a%d", i), State: SubagentDone}
 	}
 	many[len(many)-1].State = SubagentRunning
-	if list := convSubagents(many); len(list) != convMaxSubagents || list[0].Id != fmt.Sprintf("s%d", len(many)-1) {
-		t.Errorf("a long list keeps its first %d, the ones at work first: %d", convMaxSubagents, len(list))
+	list := convSubagents(many)
+	if len(list) != len(many) || list[0].Id != fmt.Sprintf("s%d", len(many)-1) || list[0].AgentId != fmt.Sprintf("a%d", len(many)-1) {
+		t.Errorf("a long list keeps every sub-agent, the ones at work first: %d of %d, first %+v", len(list), len(many), list[0])
 	}
 	if convSubagents(nil) != nil {
 		t.Error("no sub-agent, no list")

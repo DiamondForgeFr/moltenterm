@@ -4,6 +4,9 @@
 package attention
 
 import (
+	"reflect"
+	"slices"
+
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
@@ -23,6 +26,8 @@ type OpenRequests struct {
 	Card bool
 	// Subagents: a sub-agent asked one of them.
 	Subagents bool
+	// Asking: the sub-agents that wait for the developer's answer to one of them (#3211).
+	Asking []string
 	// Over: the last one ended because its sub-agent did.
 	Over bool
 }
@@ -45,7 +50,7 @@ func (a *agentStates) setOpenRequests(blockId string, requests OpenRequests) {
 		a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")
 	}
 	requests.Over = false
-	if rec.requests == requests {
+	if reflect.DeepEqual(rec.requests, requests) {
 		return
 	}
 	rec.requests = requests
@@ -55,6 +60,28 @@ func (a *agentStates) setOpenRequests(blockId string, requests OpenRequests) {
 // waitsOpen: a request waits for the developer in the terminal while the hooks gave another state.
 func (rec *agentRecord) waitsOpen() bool {
 	return rec.running && rec.requests.Since > 0 && rec.state != molten.AgentStateWaiting
+}
+
+// askingSubagents are the sub-agents whose request waits for the developer (#3211): what the gate says for Claude Code, the
+// dialogs of the pane for Codex (codexdialogs.go). Of several dialogs, a key answers one that nothing names: they all ask
+// until a report says which one it was. nil when none does, or when the agent does not say who asked.
+func (rec *agentRecord) askingSubagents(now int64) []string {
+	if !rec.running {
+		return nil
+	}
+	if rec.agent == molten.AgentIdClaude {
+		return slices.Clone(rec.requests.Asking)
+	}
+	if len(rec.dialogs) == 0 || rec.dialogsUnanswered(now) <= 0 {
+		return nil
+	}
+	var ids []string
+	for _, d := range rec.dialogs {
+		if d.kind == dialogSub && d.owner != "" && !slices.Contains(ids, d.owner) {
+			ids = append(ids, d.owner)
+		}
+	}
+	return ids
 }
 
 // openRequestInfo shows a pane with such a request as waiting, and says where it is answered when no window can.

@@ -5,6 +5,7 @@ package attention
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -55,6 +56,31 @@ func TestOpenRequestsAreClaudeCodesAndTheRunsOwn(t *testing.T) {
 	h.states.setOpenRequests("b1", OpenRequests{Over: true})
 	if run := h.run(t, "b1"); run.State != molten.AgentStateWorking {
 		t.Fatalf("a sub-agent's end stops no work: %+v", run)
+	}
+}
+
+// #3211: the windows are told which sub-agents ask, as the gate says it, and told again when only that changes.
+func TestTheWindowsAreToldWhichSubagentsAsk(t *testing.T) {
+	t.Parallel()
+	h := makeAgentHarness()
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWorking})
+	if asking := h.info("b1").Asking; asking != nil {
+		t.Fatalf("nobody asks: %v", asking)
+	}
+	since := h.clock.UnixMilli()
+	h.states.setOpenRequests("b1", OpenRequests{InFlight: true, Since: since, Subagents: true, Asking: []string{"a-1", "a-2"}})
+	both := h.info("b1")
+	if !slices.Equal(both.Asking, []string{"a-1", "a-2"}) {
+		t.Fatalf("two ask: %v", both.Asking)
+	}
+	h.states.takeDirty()
+	h.states.setOpenRequests("b1", OpenRequests{InFlight: true, Since: since, Subagents: true, Asking: []string{"a-2"}})
+	if told := h.states.takeDirty(); len(told) != 1 || !slices.Equal(told[0].info.Asking, []string{"a-2"}) {
+		t.Fatalf("only who asks changed: %+v", told)
+	}
+	h.states.setOpenRequests("b1", OpenRequests{})
+	if asking := h.info("b1").Asking; asking != nil {
+		t.Fatalf("once it is over: %v", asking)
 	}
 }
 
