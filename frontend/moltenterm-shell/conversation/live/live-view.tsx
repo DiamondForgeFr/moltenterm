@@ -9,7 +9,7 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useT } from "../../i18n/i18n";
 import { MoltenButton } from "../../suite/button";
 import { StatusDot } from "../../suite/labels";
@@ -17,7 +17,7 @@ import { LiveTime } from "../conversation-step";
 import { PourGround } from "../look-pour-view";
 import { EnterGuard } from "./live-enter";
 import type { LiveScreenModel, LiveView } from "./live-model";
-import { cutOf, frameWidth, padOf, PadY, placeHeight, scrollFor, type Cells } from "./live-place";
+import { cutOf, frameWidth, padOf, PadY, placeHeight, scrollFor, slimHead, type Cells } from "./live-place";
 import { whenRested } from "./live-rest";
 import { liveHoldsFocus, liveShownAtom, type LiveTerm } from "./live-term";
 import "./live.css";
@@ -78,6 +78,7 @@ function useTerminalIn(
             const inner = column.clientWidth - 2 * padding;
             const width = frameWidth(inner, stage.clientWidth, cells, widest.current);
             box.style.width = `${width}px`;
+            box.toggleAttribute("data-slim", slimHead(stage.clientWidth, stage.clientHeight));
             box.style.marginInline = `${(inner - width) / 2}px`;
             rows.current.style.height = `${(bottom - top) * cells.cellHeight + 2 * PadY}px`;
             const room = stage.clientHeight - (box.offsetHeight - place.current.offsetHeight);
@@ -235,9 +236,27 @@ export function LiveFrame({
             model.closeFromScreen();
         }
     };
+    // The close control goes with the menu, a moment before the frame does: the frame keeps the keyboard it had.
+    const closeHeld = useRef(false);
+    const closeRef = useCallback(
+        (el: HTMLButtonElement) => () => {
+            closeHeld.current = el === document.activeElement;
+        },
+        []
+    );
+    useLayoutEffect(() => {
+        if (!view.closes && closeHeld.current) {
+            frameRef.current.focus({ preventScroll: true });
+        }
+        closeHeld.current = false;
+    }, [view.closes]);
     const onPlaceClick = () => term.terminal.focus();
     const onPlaceScroll = () => layout.current();
-    const onCloseClick = () => model.closeFromScreen();
+    // Where a level of the menu stays, the next key is for it.
+    const onCloseClick = () => {
+        model.closeFromScreen();
+        frameRef.current?.focus({ preventScroll: true });
+    };
     const keys = TitleKeys[view.screen.subject];
     return (
         <div
@@ -259,6 +278,7 @@ export function LiveFrame({
                 </span>
                 {view.closes ? (
                     <MoltenButton
+                        ref={closeRef}
                         type="button"
                         variant="icon"
                         size="sm"

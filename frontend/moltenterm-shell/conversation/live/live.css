@@ -49,6 +49,27 @@
     line-height: 22px;
 }
 
+.mt-live[data-slim] .mt-live-head {
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+}
+
+.mt-live[data-slim] .mt-live-dot {
+    margin-top: 0;
+}
+
+.mt-live[data-slim] .mt-live-words > p {
+    display: none;
+}
+
+.mt-live[data-slim] .mt-live-title {
+    overflow: hidden;
+    font-size: var(--mt-text-13);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .mt-live-screen {
     position: relative;
 }

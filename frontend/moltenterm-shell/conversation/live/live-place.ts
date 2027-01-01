@@ -14,6 +14,14 @@ const MinRows = 4;
 // How high a screen whose start was not found may be: what is over it is not known to be the agent's.
 const UnknownMaxPx = 300;
 
+// Under this size of the panel, the head of the frame is one line: what the agent asks has the room.
+const SlimWidth = 400;
+const SlimHeight = 420;
+
+export function slimHead(width: number, height: number): boolean {
+    return width < SlimWidth || height < SlimHeight;
+}
+
 export type Cells = {
     // The top left corner of the first cell, from the terminal's element.
     left: number;

@@ -239,6 +239,8 @@ export function terminalWritesOf(files: Record<string, string>): string[] {
             .split("\n")
             .filter((line) => TerminalWrite.test(line))
             .filter((line) => basename(file) !== LiveModelFile || !line.includes(".input(EscapeKey, true)"))
+            // Nothing is written: it says when the terminal drew what came before.
+            .filter((line) => basename(file) !== "live-term.ts" || !line.includes('terminal.write("", () =>'))
             .map((line) => `${file}: ${line.trim()}`)
     );
 }
@@ -339,8 +341,9 @@ describe("what types in the agent's live screen", () => {
             terminalWritesOf({
                 "a/live-model.ts": 'term.terminal.input(EscapeKey, true);\nterm.terminal.input("\\r", true);',
                 "a/live-view.tsx": "term.terminal.paste(draft);",
+                "a/live-term.ts": 'term.terminal.write("x", () => {});\nterm.terminal.write("", () => {});',
             })
-        ).toHaveLength(2);
+        ).toHaveLength(3);
     });
 });
 

@@ -62,6 +62,9 @@ export type AgentScreenKind = "prompt" | "asks" | "other" | "blank";
 
 export type AgentScreen = {
     kind: AgentScreenKind;
+    // The prompt is the last thing on the screen, with its footer alone under it: a prompt that a text quotes, over a menu
+    // nothing here knows, is not one.
+    atPrompt: boolean;
     // The rows the screen takes, end excluded.
     top: number;
     bottom: number;
@@ -180,6 +183,7 @@ export function readAgentScreen(
     if (first < 0) {
         return {
             kind: "blank",
+            atPrompt: false,
             top: 0,
             bottom: 0,
             topKnown: false,
@@ -223,8 +227,10 @@ export function readAgentScreen(
         subject ||= profile.subjects.find((s) => s.lines.some((start) => words.startsWith(start)))?.subject ?? "";
     }
     const kind = asks ? "asks" : prompt >= 0 ? "prompt" : "other";
+    const ruled = rows.slice(Math.max(0, prompt), bottom).some((row) => isRule(row, cols, true));
     return {
         kind,
+        atPrompt: kind === "prompt" && choice < prompt && !ruled,
         top,
         bottom,
         topKnown: found >= 0 || alternate,

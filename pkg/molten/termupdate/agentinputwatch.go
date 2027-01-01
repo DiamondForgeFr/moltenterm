@@ -649,6 +649,9 @@ type menuTrack struct {
 	textHooked   int64
 	textAnswered int
 	textAt       int64
+	// closedMove, textMove: where the last key that closes and the last footer stand among the terminal's events (promptseen.go).
+	closedMove int64
+	textMove   int64
 }
 
 // maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
@@ -790,6 +793,8 @@ type inputWatch struct {
 	// typed: when a person last typed in each terminal; drawn: when each last printed something, Unix ms (promptkeys.go).
 	typed map[string]heardKeys
 	drawn map[string]int64
+	// moves: how many times each terminal printed something or took a key (promptseen.go).
+	moves map[string]int64
 	// touched: when each terminal last took a key or a paste, whatever ran there (Unix ms), the terminal's own answers
 	// left out: Codex asks for them as it starts (followsCodexLocked).
 	touched map[string]int64
@@ -823,6 +828,7 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		heard:    map[string]int64{},
 		typed:    map[string]heardKeys{},
 		drawn:    map[string]int64{},
+		moves:    map[string]int64{},
 		holders:  map[string]*placeholderHolder{},
 		tails:    map[string][]byte{},
 	}
@@ -849,6 +855,7 @@ func (w *inputWatch) noteHeard(blockId string, data []byte) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	w.heard[blockId] = at
+	w.moveLocked(blockId)
 }
 
 // expectOwn says MoltenTerm types data into the terminal next; the returned func takes it back when it was not sent.
@@ -1354,6 +1361,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		(p.menu.chose || !slices.ContainsFunc(submitted, writesMessage))
 	p.menu.chose = p.menu.chose || rewound
 	if closes {
+		p.menu.closedMove = w.moves[blockId]
 		p.menu.close(run.HookedAt)
 	}
 	// Two Escape keys with a menu open leave it level by level: only at the prompt do they open the list of earlier messages.
@@ -1587,6 +1595,7 @@ func (w *inputWatch) output(blockId string, data []byte) {
 	case menuAt > strongAt:
 		p.menu.text, p.menu.textHooked, p.menu.textAnswered = true, hookMark(run), run.Answered
 		p.menu.textAt = w.now().UnixMilli()
+		p.menu.textMove = w.moves[blockId]
 	case strongAt >= 0:
 		// The agent drew its prompt's footer after anything of a menu: the prompt is back, once the key that closed the menu
 		// was seen.

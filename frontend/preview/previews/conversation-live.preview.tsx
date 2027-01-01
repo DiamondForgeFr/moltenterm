@@ -18,9 +18,20 @@ import "../../app/view/term/xterm.css";
 import { type ComposerFacts, NoGate } from "../../moltenterm-shell/conversation/composer/composer-model";
 import { composerOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
 import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
-import { ConversationLayerView, TermStageView } from "../../moltenterm-shell/conversation/conversation-layer";
+import {
+    ConversationLayerView,
+    TermStageView,
+    useLookChanges,
+    useTermKeyboard,
+} from "../../moltenterm-shell/conversation/conversation-layer";
 import { type ConversationState, emptyConversation } from "../../moltenterm-shell/conversation/conversation-model";
 import { holdLiveTerm, liveShownAtom } from "../../moltenterm-shell/conversation/live/live-term";
+import { focusConversation } from "../../moltenterm-shell/conversation/look-focus";
+import { type Look, runKey } from "../../moltenterm-shell/conversation/look-model";
+import { leavingLook } from "../../moltenterm-shell/conversation/look-pour";
+import { PourCanvas, PourGround } from "../../moltenterm-shell/conversation/look-pour-view";
+import { LookStore, windowLookSources } from "../../moltenterm-shell/conversation/look-store";
+import { LookSwitch, useLook } from "../../moltenterm-shell/conversation/look-switch";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
@@ -135,6 +146,29 @@ setComposerDeps(() => ({
     ...NoGate,
 }));
 
+const chosenAtom = atom("conversation") as PrimitiveAtom<Look>;
+const looks = LookStore.getInstance();
+looks.sources = {
+    ...windowLookSources,
+    previewAtom: atom(true),
+    openAsAtom: atom([] as string[]),
+    chosenAtom: () => chosenAtom,
+    connectionAtom: () => atom(""),
+    runKeyAtom: () => atom(runKey({ agent: "claude", started: 1, hooked: true })),
+    activityAtom: () => atom(""),
+    forget: undefined,
+};
+looks.deps = {
+    call: async () => ({ blockid: BlockId, status: "available" }),
+    subscribe: () => () => {},
+    // The look comes back a moment later, as it does from wavesrv.
+    write: async (_, look) => {
+        await Promise.resolve();
+        globalStore.set(chosenAtom, look);
+    },
+    subscribeClose: () => () => {},
+};
+
 const Started = Date.now() - 120_000;
 const Conversation: ConversationState = {
     ...emptyConversation("ready"),
@@ -201,6 +235,9 @@ export function ConversationLivePreview() {
     const [lines, setLines] = useState(0);
     const conversation = useMemo(() => written(lines), [lines]);
     const live = useAtomValue(liveShownAtom(BlockId), { store: globalStore });
+    const look = useLook(BlockId);
+    const { pour } = useLookChanges(BlockId, look.displayed);
+    const keyboard = useTermKeyboard(BlockId, element);
     const typed = useAtomValue(typedAtom, { store: globalStore });
     useEffect(() => {
         const terminal = new Terminal({
@@ -228,7 +265,12 @@ export function ConversationLivePreview() {
             }
         });
         const letGo = holdLiveTerm(BlockId, { terminal, connectElem: element.current });
-        const giveFocus = () => true;
+        const giveFocus = () => {
+            if (!focusConversation(BlockId)) {
+                terminal.focus();
+            }
+            return true;
+        };
         registerBlockComponentModel(BlockId, {
             viewModel: { giveFocus, blockBg: atom(TermBackground) },
         } as unknown as BlockComponentModel);
@@ -252,10 +294,20 @@ export function ConversationLivePreview() {
                     <div className="block-frame-default-inner">
                         <div className="block-frame-default-body flex min-h-0 grow flex-col">
                             <div className="view-term term-mode-term">
-                                <TermStageView covered live={live} connectRef={element} testId="live-terminal">
+                                <TermStageView
+                                    covered={look.displayed === "conversation"}
+                                    live={live}
+                                    pour={pour}
+                                    ground={<PourGround blockId={BlockId} leaving={leavingLook(pour) === "terminal"} />}
+                                    canvas={<PourCanvas blockId={BlockId} pour={pour} />}
+                                    connectRef={element}
+                                    keyboard={keyboard}
+                                    testId="live-terminal"
+                                >
                                     <ConversationLayerView
-                                        displayed="conversation"
+                                        displayed={look.displayed}
                                         showing={size !== ""}
+                                        leaving={leavingLook(pour) === "conversation"}
                                         blockId={BlockId}
                                         banner={null}
                                         onRefuse={() => {}}
@@ -271,6 +323,7 @@ export function ConversationLivePreview() {
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-12 text-secondary">
+                    <LookSwitch blockId={BlockId} />
                     {Object.keys(Screens).map((name) => (
                         <MoltenButton
                             key={name}

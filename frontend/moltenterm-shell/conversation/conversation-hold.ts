@@ -12,6 +12,13 @@ export type Pin = {
     offset: number;
 };
 
+// Whether the reader still follows the end after a scroll. seen: the height the view had when the list was last put at its end.
+// A view that got shorter since, because what is under it grew, has not been put there again yet: the scroll that is told
+// meanwhile is the list's own, and its distance from the end says nothing of where the reader went (#3221).
+export function followsAfterScroll(following: boolean, height: number, seen: number, nearEnd: boolean): boolean {
+    return nearEnd || (following && height !== seen);
+}
+
 // A row that moved by less than this is left alone: the distance of a pin is rounded to the pixel when it is taken, and a list
 // that settled must not be scrolled again, and again, by that rounding.
 export const RoundingPx = 0.5;

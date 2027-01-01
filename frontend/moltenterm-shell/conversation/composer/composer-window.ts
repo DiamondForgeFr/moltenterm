@@ -36,6 +36,7 @@ import {
     readConversationImage,
     sendConversationMessage,
     stageConversationImage,
+    tellConversationPrompt,
 } from "./composer-wire";
 
 export function factsOf(info: AgentStateInfo): ComposerFacts {
@@ -186,6 +187,7 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         facts,
         send: (req) => sendConversationMessage(req),
         interrupt: (agent) => interruptAgent(blockId, agent),
+        tellPrompt: (mark) => tellConversationPrompt(blockId, mark),
         now: () => Date.now(),
         after: (ms, run) => {
             const handle = setTimeout(run, ms);

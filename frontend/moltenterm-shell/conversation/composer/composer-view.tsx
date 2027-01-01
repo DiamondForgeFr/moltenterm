@@ -550,10 +550,9 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     }, []);
     useLayoutEffect(() => {
         const stop = model.live.start();
-        const conversation = root.current?.closest("[data-conv-focus]");
-        // The screen stood there before the conversation did: it takes the keyboard the conversation came with.
-        cameLive.current =
-            model.live.view().state === "open" && conversation?.contains(document.activeElement) === true;
+        // The screen stood there before the conversation did: it takes the keyboard the conversation comes with, which the
+        // change of look gives between this draw and the one that holds the screen.
+        cameLive.current = model.live.view().state === "open";
         return stop;
     }, [model]);
     useEffect(() => () => resting.current?.(), []);
@@ -564,12 +563,14 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         resting.current?.();
         const takes = handoff.current.cardTakes(cardShown || slot === "live");
         if (slot === "live") {
-            if (takes || cameLive.current) {
+            const conversation = root.current?.closest("[data-conv-focus]");
+            if (takes || (cameLive.current && conversation?.contains(document.activeElement))) {
                 liveFrame.current?.focus({ preventScroll: true });
             }
             cameLive.current = false;
             return;
         }
+        cameLive.current &&= model.live.view().state === "open";
         if (takes) {
             card.current?.focus();
             return;
