@@ -64,6 +64,8 @@ type sendTrace struct {
 	// brought: see ConversationResult. reads: the agent's prompt can be read.
 	brought bool
 	reads   bool
+	// out is the message this send took out of the draft (draftState.Out), nil for none.
+	out *draftText
 }
 
 func makeSendTrace(req ConversationRequest) *sendTrace {

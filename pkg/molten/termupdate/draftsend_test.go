@@ -228,6 +228,49 @@ func TestDraftSendOfWhatLeftAlready(t *testing.T) {
 	}
 }
 
+// AC-8: a send while another one types its message. It is refused, whatever for, and the message on its way is the other one's to
+// settle: it leaves once.
+func TestDraftSendDuringAnother(t *testing.T) {
+	for _, c := range []struct {
+		name, first, second string
+		breaks              func(f *draftTerm)
+		left                string
+	}{
+		{name: "the same message", first: "do it", second: "do it"},
+		{name: "the same message with an image", first: "{a} do it", second: "{a} do it"},
+		{name: "another message", first: "do it", second: "do it and other", left: " and other"},
+		{name: "nothing", first: "do it", second: ""},
+		{name: "an image that is gone", first: "do it", second: "{b} other", left: "{b} other", breaks: func(f *draftTerm) { f.gone["b"] = true }},
+	} {
+		f := makeDraftTerm(t, "")
+		if c.breaks != nil {
+			c.breaks(f)
+		}
+		one, two := f.window("w1"), f.window("w2")
+		one.writes(c.first).syncs("")
+		two.syncs("")
+		during := 0
+		f.ticks = func() {
+			// The pause before Enter: the message is in the prompt.
+			if during++; during != 2 {
+				return
+			}
+			if res := two.writes(c.second).sends(); res.Result == InputSent {
+				t.Errorf("%s: the second send went too", c.name)
+			}
+		}
+		if res := one.sends(); res.Result != InputSent || during < 2 {
+			t.Errorf("%s: %+v, after %d waits", c.name, res, during)
+		}
+		f.ticks = nil
+		one.syncs("")
+		expectDraft(t, f, c.name, "", c.left, c.first)
+		if one.shows() != c.left {
+			t.Errorf("%s: the first window shows %q", c.name, one.shows())
+		}
+	}
+}
+
 // The answer of a send never came: what left does not come back as a draft to send again.
 func TestDraftSendWithoutAnAnswer(t *testing.T) {
 	f := makeDraftTerm(t, "")

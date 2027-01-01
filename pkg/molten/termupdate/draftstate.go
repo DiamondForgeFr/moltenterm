@@ -212,10 +212,12 @@ func (s *draftState) edited(was draftText, text draftText) {
 	s.Draft = mergeDrafts(was, s.Draft, text)
 }
 
-// leaving: message is on its way to the prompt. What is typed of it there is Next.
-func (s *draftState) leaving(message draftText) {
+// leaving: message is on its way to the prompt. What is typed of it there is Next. It gives this very Out, by which its send
+// knows it again.
+func (s *draftState) leaving(message draftText) *draftText {
 	s.Draft = lessDraft(s.Draft, message)
 	s.Out = &message
+	return s.Out
 }
 
 // left: the agent took the message, and its prompt with it.
