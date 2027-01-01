@@ -29,6 +29,8 @@ func TestDenyReasonText(t *testing.T) {
 		{reasonOpaque + reasonTooDeep, "keepawake.deny.toodeep", nil},
 		{reasonOpaque + "python" + reasonStdinDetail, "keepawake.deny.stdin", map[string]string{"program": "python"}},
 		{reasonOpaque + "xargs", "keepawake.deny.opaque", map[string]string{"detail": "xargs"}},
+		{reasonProtection + ".claude/settings.json", "keepawake.deny.protection", map[string]string{"detail": ".claude/settings.json"}},
+		{reasonUnknownTool + "mcp__box__run", "keepawake.deny.unknowntool", map[string]string{"tool": "mcp__box__run"}},
 		{"something else", "", nil},
 	}
 	for _, c := range cases {

@@ -17,6 +17,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/keepawake"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // His agent's permission requests, in his layer (#2257): the developer never has to open his terminal to let him run a
@@ -115,6 +116,9 @@ type PermissionAsk struct {
 	// Sandbox: what the request says of his agent's sandbox (keepawake.SandboxOf), "" when it stays inside. Otherwise it is
 	// the developer's to allow each time: never by itself, never for always (#3205).
 	Sandbox string `json:"sandbox,omitempty"`
+	// ReasonText: why no automatic mode allows it, the sandbox aside (keepawake.KeptReason, #3217), nil when one may. Like
+	// what leaves the sandbox, it is the developer's to allow each time.
+	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
 	// Words: the reason his agent gives for a command (Codex's justification), as it wrote it.
 	Words string `json:"words,omitempty"`
 	// Questions: what a question asks (PermitKindQuestion), each with its choices.
@@ -256,12 +260,15 @@ func (b *PermitBroker) Ask(ctx context.Context, req keepawake.PermissionRequest)
 		return keepawake.PermissionAnswer{}, true
 	}
 	ask.Id, ask.BlockId, ask.At = b.env.NewId(), req.BlockId, b.env.Now().UnixMilli()
-	// A question is the developer's to answer, and so is what leaves the agent's sandbox (#3205): boss:autoapprove never
-	// answers them, and no rule of the agent's own is kept to answer the next one.
-	autoApprovable := ask.Kind != PermitKindQuestion && ask.Sandbox == ""
+	// A question is the developer's to answer, and so are what leaves the agent's sandbox (#3205) and whatever a coffee would
+	// not approve (#3217): boss:autoapprove never answers them, and no rule of the agent's own is kept to answer the next one.
+	autoApprovable := ask.Kind != PermitKindQuestion
 	suggestions := req.Suggestions
-	if ask.Sandbox != "" {
-		suggestions = nil
+	if check := keepawake.CheckOf(req); keepawake.AskReason(check) != "" {
+		autoApprovable, suggestions, ask.Always = false, nil, false
+		if ask.Kind != PermitKindQuestion {
+			ask.ReasonText = keepawake.DenyReasonText(keepawake.KeptReason(check))
+		}
 	}
 	if autoApprovable && b.env.AutoApprove != nil && b.env.AutoApprove() && (b.env.Guard == nil || b.env.Guard(ask) == "") {
 		// Nothing runs unseen: an approval that could not be written down asks instead.
@@ -364,7 +371,7 @@ func (b *PermitBroker) answer(req PermitRequest) PermitResult {
 		return PermitResult{Status: PermitGone}
 	}
 	question := p.ask.Kind == PermitKindQuestion
-	if req.Decision == PermitAlways && (!p.ask.Always || question || p.ask.Sandbox != "") {
+	if req.Decision == PermitAlways && (!p.ask.Always || question || p.ask.Sandbox != "" || p.ask.ReasonText != nil) {
 		return PermitResult{Status: PermitInvalid}
 	}
 	if question && req.Decision == PermitAllow {
@@ -594,12 +601,17 @@ func codexWords(req keepawake.PermissionRequest, sandbox string) (words string, 
 	return words, true
 }
 
-var patchFileLine = regexp.MustCompile(`(?m)^\*\*\* (Add|Update|Delete) File: (.+)$`)
+var patchFileLine = regexp.MustCompile(`(?m)^[ \t]*\*\*\* (?:(Add|Update|Delete) File|Move to): (.+)$`)
 
+// patchFiles lists what a patch touches. A file moved is added under its new name: the card and the guard see it (#3217).
 func patchFiles(patch string) []string {
 	var files []string
 	for _, m := range patchFileLine.FindAllStringSubmatch(patch, -1) {
-		files = append(files, strings.ToLower(m[1])+" "+strings.TrimSpace(m[2]))
+		verb := strings.ToLower(m[1])
+		if verb == "" {
+			verb = "add"
+		}
+		files = append(files, verb+" "+strings.TrimSpace(m[2]))
 	}
 	return files
 }
