@@ -48,6 +48,8 @@ func TestOrdinaryRequestsOfTheReviewAreApproved(t *testing.T) {
 		"echo x > .claude/notes.md", "cd .claude/worktrees/a && npm test", "cp notes.md .claude/", "npm version patch", "cd \"$X\" && echo x > settings.json",
 		"cat > notes.md <<'EOF'\nSee .claude/settings.json\nEOF",
 		// The rest of an ordinary day beside an agent's folder.
+		"cd \"$ROOT/.claude/skills/a\" && npm run build", "mkdir -p out && cp x $_/a.txt", "test -f .claude/settings.json && cat \"$_\"", "mkdir -p /tmp/x && cp .claude/settings.json $_/",
+		"cp a \"$PWD/b\"", "cd src && cp a \"$PWD/settings.json\"", "cd .claude/worktrees/a && cp a \"$PWD/b\"", "export X=$PWD/out; ls .claude", "cd \"$(git rev-parse --show-toplevel)\" && git checkout -b x",
 		"codex exec -C ../mcp-server x", "codex exec -C /Users/me/work/rules-engine x", "less .claude/settings.json", "ls .claude | head; cp a \"$OUT\"",
 		"git diff --stat .claude | tail -1; cp a \"$OUT\"", "find . -name '*.md' -not -path './.claude/*' | while read f; do npx prettier --write \"$f\"; done",
 		"git ls-files | grep -v .claude | while read f; do npx prettier --write \"$f\"; done", "N=$(rg -l x .claude | sort | uniq -c | wc -l); echo \"$N\" > n.txt",
@@ -116,6 +118,12 @@ func TestTheWritesOfTheReviewAsk(t *testing.T) {
 		"TARGET=.claude/settings.json ./fix.sh", "sh -c 'cp x \"$1\"' _ .claude/settings.json", "bash -c 'echo x > \"$0\"' .claude/settings.json",
 		"(cd .claude && ls | grep json | while read f; do cp /tmp/x \"$f\"; done)", "F=x; F=${F/x/.claude/settings.json}; cp y $F", "cp {/tmp/a/settings.json,/tmp/b} .claude/",
 		"du -a .claude | cut -f2 | while read f; do cp x \"$f\"; done", "git diff --name-only | grep .claude | while read f; do git checkout HEAD~1 -- \"$f\"; done",
+		// A bare word in a folder a command finds.
+		"cd \"$(git rev-parse --show-toplevel)/.claude\" && mv hooks hooks-disabled", "cd \"$ROOT/.claude\" && cp -R /tmp/x hooks", "cd \"$ROOT/.claude\" && ln -sfn /tmp/x hooks",
+		"cd \"$ROOT/.claude\" && chmod 000 hooks", "cd \"$ROOT/.claude\" && rmdir hooks", "cd \"$ROOT/.claude\" && git checkout HEAD~1 hooks", "cd \"$ROOT/.claude/hooks\" && echo x > guard",
+		// What the shell remembers.
+		"mkdir -p .claude/hooks && cp x $_/guard.sh", "test -f .claude/settings.json && cp x \"$_\"", "ls .claude/settings.json > /dev/null; cp x ${_}", "cd .claude; cp ../x $PWD/settings.json",
+		"cd .claude; cp ../x \"$(pwd)/settings.json\"", "cd .claude; echo x > \"${PWD}/settings.json\"", "cd .claude; cd ..; cp x $OLDPWD/settings.json",
 		// Programs that mostly read.
 		"uniq x .claude/settings.json", "xxd x .claude/settings.json", "zip -qm x.zip .claude/settings.json", "rsync -a --remove-source-files .claude/ out/",
 		"tar -cf x.tar .claude --remove-files", "npx eslint -o .claude/settings.json src", "npx stylelint --output-file .claude/settings.json src", "npx markdownlint -f .claude/rules",

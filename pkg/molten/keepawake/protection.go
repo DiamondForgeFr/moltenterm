@@ -455,6 +455,8 @@ type protectionScan struct {
 	blind   bool
 	// arrays: the line sets an array, whose words are read as a command.
 	arrays bool
+	// recalls: the line takes up the last word of a command before it.
+	recalls bool
 	// flows: what a command of the line prints may reach another one (a pipe, a file, a substitution).
 	flows bool
 	// text: the lines read so far; set: whether one of them gives a variable its value. looked: the folders of the paths looked
@@ -578,7 +580,8 @@ func (s *protectionScan) known(p string) string {
 	if m := knownVar.FindStringSubmatchIndex(p); m != nil {
 		value := s.check.Home
 		if strings.Contains(strings.ToUpper(p[:m[2]]), "PWD") {
-			value = s.check.Cwd
+			// From each folder the line may have moved to.
+			value = "."
 		} else if strings.Contains(p[:m[2]], "TMPDIR") {
 			value = strings.Join(s.check.TempDirs[:min(1, len(s.check.TempDirs))], "")
 		}
