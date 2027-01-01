@@ -15,6 +15,9 @@ import (
 
 const startFailedCode = 127
 
+// Replaced in tests.
+var replaceProcess = syscall.Exec
+
 func isProgram(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0
@@ -33,7 +36,7 @@ func startEditor(editor string, args []string, env []string) int {
 	if strings.ContainsAny(editor, " \t") && isProgram(editor) {
 		program, argv = editor, append([]string{editor}, args...)
 	}
-	err := syscall.Exec(program, argv, env)
+	err := replaceProcess(program, argv, env)
 	fmt.Fprintf(os.Stderr, "%s: cannot run %s: %v\n", ProgramName, program, err)
 	return startFailedCode
 }

@@ -28,22 +28,49 @@ import (
 	"github.com/creack/pty"
 )
 
-// callerVarName: this test binary is a program that starts its editor on the last of its arguments, as it says.
 const (
+	// callerVarName: this test binary is a program that starts its editor on the last of its arguments, as it says.
 	callerVarName   = "FAKE_CALLER"
 	callerDirect    = "direct"
 	callerWithShell = "shell"
+	// childrenFileVarName: the helper writes in this file whether it has or had a child as the editor takes its place.
+	childrenFileVarName = "FAKE_CHILDREN_FILE"
+	// waiterVarName: it is a program that says it runs, and ends with its input.
+	waiterVarName = "FAKE_WAITER"
 )
 
-// The helper is this test binary, started under its name as an agent starts it. So are the programs that start it.
+// The helper is this test binary, started under its name as an agent starts it. So are the programs around it.
 func TestMain(m *testing.M) {
 	if IsHelper(os.Args[0]) {
+		if file := os.Getenv(childrenFileVarName); file != "" {
+			replaceProcess = func(program string, argv []string, env []string) error {
+				if err := tellChildren(file); err != nil {
+					return err
+				}
+				return syscall.Exec(program, argv, env)
+			}
+		}
 		os.Exit(Run(os.Args[1:]))
 	}
 	if how := os.Getenv(callerVarName); how != "" {
 		os.Exit(startsItsEditor(how, os.Args[len(os.Args)-1]))
 	}
+	if os.Getenv(waiterVarName) != "" {
+		fmt.Println("running")
+		io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
+}
+
+// tellChildren asks the system, which counts what the children that ended used, whoever started them.
+func tellChildren(file string) error {
+	var ended syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &ended); err != nil {
+		return err
+	}
+	_, err := syscall.Wait4(-1, nil, syscall.WNOHANG, nil)
+	return os.WriteFile(file, fmt.Appendf(nil, "ended %v, left %v", ended != syscall.Rusage{}, err != syscall.ECHILD), 0600)
 }
 
 func startsItsEditor(how string, file string) int {
@@ -149,6 +176,9 @@ func exitCode(t *testing.T, err error) int {
 	t.Helper()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
+		if !ee.Exited() {
+			t.Errorf("ended by a signal: %v", ee)
+		}
 		return ee.ExitCode()
 	}
 	if err != nil {
@@ -329,6 +359,64 @@ func TestTheEditorWaitsForEveryClaude(t *testing.T) {
 			if got := b.started(); code != 4 || !slices.Equal(got, want) {
 				t.Errorf("%s: exit %d, started %q (%s), want %q", tc.name, code, got, out, want)
 			}
+		}
+	}
+}
+
+// The helper starts no child before the editor replaces it, even to learn who called (`code` makes it ask): macOS can kill the
+// editor as it starts when the end of a child comes in at that moment.
+func TestNoChildOnTheWayToTheEditor(t *testing.T) {
+	s := startWavesrv(t, func(string, json.RawMessage) any { return CallAnswer{Do: DoEditor} })
+	b := makeBench(t)
+	b.editor("bin/code", 4)
+	children := filepath.Join(b.dir, "children")
+	code, out := b.run(append(b.env(false, "VISUAL=code", s.tokenVar()), childrenFileVarName+"="+children), b.file)
+	got, err := os.ReadFile(children)
+	if code != 4 || err != nil || string(got) != "ended false, left false" || len(s.got()) != 1 {
+		t.Errorf("exit %d (%s), children: %q (%v), calls %q", code, out, got, err, s.got())
+	}
+}
+
+// A process is read as it was started: a name with blanks, several arguments, an empty one. The names differ by their length,
+// which is what the system pads.
+func TestReadProgram(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "a folder")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for n := range 8 {
+		name := filepath.Join(dir, "a name"+strings.Repeat("x", n))
+		if err := os.Symlink(exe, name); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(name, "two words", "", "--last=é")
+		cmd.Env = []string{waiterVarName + "=1", "OTHER=a secret"}
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		line, err := bufio.NewReader(stdout).ReadString('\n')
+		p, ok := readProgram(cmd.Process.Pid)
+		stdin.Close()
+		if werr := cmd.Wait(); err != nil || werr != nil {
+			t.Fatalf("the process said %q (%v) and ended with %v", line, err, werr)
+		}
+		if !ok || p.parent != os.Getpid() || !slices.Equal(p.args, cmd.Args) {
+			t.Errorf("read %v, parent %d, %q, want %d, %q", ok, p.parent, p.args, os.Getpid(), cmd.Args)
+		}
+		if p, ok := readProgram(cmd.Process.Pid); ok {
+			t.Errorf("a process that ended is read: %q", p.args)
 		}
 	}
 }
