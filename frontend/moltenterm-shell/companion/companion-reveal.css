@@ -1,0 +1,13 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* A block the message field brought into view (companion-reveal.ts): the keyboard is on it with no ring of its own, and its line
+   takes the action colour for a moment. */
+
+.mt-creveal {
+    outline: 0;
+}
+
+.mt-creveal[data-lit] {
+    --df-rule-color: var(--mt-action);
+}

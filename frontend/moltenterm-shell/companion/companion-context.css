@@ -4,15 +4,6 @@
 /* The companion's Context block (#3041, companion-context.tsx): what is the block's own, laid on the suite's block and its rows.
    Flat inside: a hairline between the parts, and a part's own list on the text column of its name. */
 
-.mt-cctx {
-    outline: 0;
-}
-
-/* The figure of the message field brought the block into view: its line takes the action colour for a moment. */
-.mt-cctx[data-lit] {
-    --df-rule-color: var(--mt-action);
-}
-
 .mt-cctx-body {
     gap: 12px;
 }

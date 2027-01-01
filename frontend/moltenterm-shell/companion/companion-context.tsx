@@ -47,16 +47,14 @@ import {
     type ContextValue,
     type ContextView,
 } from "./companion-context-model";
-import { answerContextRequest, contextRequestAtom } from "./companion-context-request";
 import { ContextModel } from "./companion-context-store";
 import "./companion-context.css";
 import { shownFile } from "./companion-files-model";
 import { openChangedFile } from "./companion-open";
+import { useReveal } from "./companion-reveal";
 import { SectionTiles } from "./companion-section-tiles";
 import { useTick } from "./companion-tick";
 
-// How long the block stays lit once the figure of the message field brought it into view.
-const LitMs = 1400;
 const AgeTickMs = 30_000;
 
 const AlwaysShown = atom("active");
@@ -117,33 +115,6 @@ function useContextReadings(model: ContextModel, rev: string, given: boolean) {
     }, [model, shown, rev, given]);
 }
 
-// The figure of the message field asked for this block: in view, lit for a moment, and the keyboard on it.
-function useReveal(target: string, ref: React.RefObject<HTMLElement>, ready: boolean): boolean {
-    const request = useAtomValue(contextRequestAtom);
-    const [lit, setLit] = useState(false);
-    useEffect(() => {
-        if (request == null || request.blockid !== target || !ready) {
-            return;
-        }
-        // The flow places the blocks after the render, so the block is where it stands at the next frame.
-        const frame = requestAnimationFrame(() => {
-            answerContextRequest(request);
-            ref.current?.scrollIntoView({ block: "nearest" });
-            ref.current?.focus({ preventScroll: true });
-            setLit(true);
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [request, target, ready]);
-    useEffect(() => {
-        if (!lit) {
-            return;
-        }
-        const timer = setTimeout(() => setLit(false), LitMs);
-        return () => clearTimeout(timer);
-    }, [lit]);
-    return lit;
-}
-
 export function ContextSection({ target, companionId, rev, name, folder, fixture }: ContextSectionProps) {
     const t = useT();
     const ref = useRef<HTMLElement>(null);
@@ -151,13 +122,13 @@ export function ContextSection({ target, companionId, rev, name, folder, fixture
     useContextReadings(model, rev, fixture != null);
     const view = useAtomValue(model.viewAtom);
     const error = useAtomValue(model.errorAtom);
-    const lit = useReveal(target, ref, view != null || error !== "");
+    const lit = useReveal("context", target, ref, view != null || error !== "");
     const who = name || view?.agentname || t("companion.status.thisAgent");
     return (
         <CompanionBlock
             ref={ref}
             flowId="context"
-            className="mt-cctx"
+            className="mt-creveal"
             tabIndex={-1}
             label={t("companion.context.title")}
             aria-label={t("companion.context.label", { name: who })}

@@ -7,9 +7,9 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { contextRequestAtom, forgetContextRequest } from "./companion-context-request";
+import { blockRequestAtom, forgetBlockRequest } from "./companion-block-request";
 import { CompanionTargetMetaKey, MoltentermCompanionView } from "./companion-model";
-import { showCompanion, showContext, toggleCompanion } from "./companion-open";
+import { showAgents, showCompanion, showContext, toggleCompanion } from "./companion-open";
 
 const m = vi.hoisted(() => ({
     created: [] as { def: unknown; target: string; side: string }[],
@@ -45,7 +45,7 @@ beforeEach(() => {
     m.created.length = 0;
     m.closed.length = 0;
     m.focused.length = 0;
-    forgetContextRequest();
+    forgetBlockRequest();
     m.blocks = { t1: { view: "term" }, t2: { view: "term" } };
 });
 
@@ -72,27 +72,30 @@ describe("showing the companion of a terminal", () => {
     });
 });
 
-describe("showing what fills the context (#3041)", () => {
-    const asked = () => globalStore.get(contextRequestAtom)?.blockid;
+describe.each([
+    { what: "what fills the context (#3041)", show: showContext, section: "context" },
+    { what: "the agents at work (#3211)", show: showAgents, section: "agents" },
+])("showing $what", ({ show, section }) => {
+    const asked = () => globalStore.get(blockRequestAtom)?.blockid;
 
-    it("opens the companion with the Context block asked for, and asks again on the one that is open", async () => {
-        await showContext("t1");
+    it("opens the companion with its block asked for, and asks again on the one that is open", async () => {
+        await show("t1");
         expect(m.created).toHaveLength(1);
         expect(m.created[0]).toMatchObject({ target: "t1", def: { meta: companionOf("t1") } });
-        expect(asked()).toBe("t1");
-        forgetContextRequest();
+        expect(globalStore.get(blockRequestAtom)).toMatchObject({ blockid: "t1", section });
+        forgetBlockRequest();
         m.blocks.c1 = companionOf("t1");
-        await showContext("t1");
+        await show("t1");
         expect(m.focused).toEqual(["node-t1", "node-c1"]);
         expect(m.created).toHaveLength(1);
         expect(asked()).toBe("t1");
     });
 
     it("asks nothing for no terminal, and a request nobody answered is forgotten at the next opening", async () => {
-        await showContext("");
+        await show("");
         expect(asked()).toBeUndefined();
         expect(m.created).toEqual([]);
-        await showContext("t1");
+        await show("t1");
         await toggleCompanion("t2");
         expect(asked()).toBeUndefined();
     });

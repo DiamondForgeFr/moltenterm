@@ -23,7 +23,6 @@ import { agentWorks, lineShown, LiveStrip, turnSaysWorking, turnWaits, type Turn
 import {
     ConversationState,
     ConvItem,
-    ConvSubagent,
     ConvToolCall,
     ConvTurn,
     emptyConversation,
@@ -70,7 +69,7 @@ const workKeyOf = (turn: ConvTurn) =>
 function screen(
     turn: ConvTurn,
     info: AgentStateInfo,
-    options: { up?: boolean; subs?: ConvSubagent[]; asking?: boolean; folded?: boolean; stepShown?: boolean } = {}
+    options: { up?: boolean; asking?: boolean; folded?: boolean; stepShown?: boolean } = {}
 ): string {
     const open = !turn.ended && agentWorks(info);
     const folds = makeFoldStore(options.folded ? { [listFoldOf(workKeyOf(turn))]: false } : {});
@@ -86,7 +85,6 @@ function screen(
     const strip = renderToStaticMarkup(
         <LiveStrip
             agent={info}
-            subagents={options.subs}
             asking={options.asking}
             inTurn={turnSaysWorking(turn, false, info, inView)}
             scrolledUp={options.up === true}
@@ -221,15 +219,6 @@ describe("the conversation says once that the agent works (#3070, #3159)", () =>
         }
     });
 
-    it("keeps the sub-agents in the strip while the line is left to the turn", () => {
-        const subs: ConvSubagent[] = [{ id: "s1", description: "Review the diff", state: "running", started: 1000 }];
-        for (const turn of [textOnly(), inAStep()]) {
-            const html = screen(turn, working, { subs });
-            expect(html).toContain("Review the diff");
-            expect(html).not.toContain('data-testid="conversation-state"');
-        }
-    });
-
     it("keeps the strip for the background work, which is another thing than the step", () => {
         const html = screen(inAStep(), agent({ state: "working", background: true, since: 5000 }));
         expect(html).toContain('data-testid="conversation-state"');
@@ -282,7 +271,7 @@ describe("the conversation says once that the agent works (#3070, #3159)", () =>
         expect(turnWaits(agent({ state: "waiting" }), false)).toBe(true);
     });
 
-    it("draws no empty strip when the turn says it and no sub-agent runs: no gap is left where the line was", () => {
+    it("draws no empty strip when the turn says it: no gap is left where the line was", () => {
         const strip = renderToStaticMarkup(<LiveStrip agent={working} inTurn scrolledUp={false} onEnd={() => {}} />);
         expect(strip).toBe("");
     });

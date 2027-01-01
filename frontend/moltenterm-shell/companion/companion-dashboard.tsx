@@ -29,8 +29,8 @@ import { usePermitControl } from "./companion-autonomy";
 import { BlockTool, CompanionBlock, CopyTool, FootLink } from "./companion-block";
 import { BlockCapContext, makeBlockCapValue } from "./companion-block-cap";
 import { Pickup, SectionIdSet, useBlockDrag, ZoneState } from "./companion-block-drag";
+import { AskedBlock, blockRequestAtom } from "./companion-block-request";
 import { ContextSection, type ContextFixture } from "./companion-context";
-import { contextRequestAtom } from "./companion-context-request";
 import "./companion-dashboard.css";
 import { startLongPress, startsPress } from "./companion-drag-model";
 import { FilesSection } from "./companion-files";
@@ -559,24 +559,23 @@ function useLongPressPickUp(onPickUp: (pickup: Pickup) => void): React.HTMLAttri
     };
 }
 
-// The layout with the Context block in it once the figure of the message field asked for it (#3041): one the developer hid shows
-// until this companion closes, and stays hidden in the layout saved.
-function useContextAsked(layout: CompanionLayout, target: string, arranging: boolean): CompanionLayout {
-    const request = useAtomValue(contextRequestAtom);
-    const [asked, setAsked] = useState(false);
-    const now = request != null && request.blockid === target;
+// The layout with the blocks the message field asked for in it (the Context block, #3041; the Agents block, #3211): one the
+// developer hid shows until this companion closes, and stays hidden in the layout saved.
+function useBlocksAsked(layout: CompanionLayout, target: string, arranging: boolean): CompanionLayout {
+    const request = useAtomValue(blockRequestAtom);
+    const [asked, setAsked] = useState<AskedBlock[]>([]);
+    const now = request != null && request.blockid === target ? request.section : null;
     useEffect(() => {
-        if (now) {
-            setAsked(true);
+        if (now != null) {
+            setAsked((before) => (before.includes(now) ? before : [...before, now]));
         }
     }, [now]);
-    return useMemo(
-        () =>
-            (asked || now) && !arranging
-                ? normalizeLayout(layout.map((p) => (p.id === "context" ? { ...p, hidden: false } : p)))
-                : layout,
-        [layout, asked, now, arranging]
-    );
+    return useMemo(() => {
+        const shown = new Set<CompanionSectionId>(now != null ? [...asked, now] : asked);
+        return shown.size > 0 && !arranging
+            ? normalizeLayout(layout.map((p) => (shown.has(p.id) ? { ...p, hidden: false } : p)))
+            : layout;
+    }, [layout, asked, now, arranging]);
 }
 
 // The blocks of the dashboard, in the flow, the same ones in the normal view and while arranging (#2467): the arranging
@@ -594,7 +593,7 @@ function DashboardFlow(
     }
 ) {
     const { view, agentState, target, cols, arranging, flowRef } = props;
-    const layout = useContextAsked(props.layout, target, arranging);
+    const layout = useBlocksAsked(props.layout, target, arranging);
     const t = useT();
     const pickUpProps = useLongPressPickUp(props.onPickUp);
     const entries = flowEntries(layout, arranging);

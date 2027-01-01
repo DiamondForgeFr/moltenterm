@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The state of the agent, always in view (FR-CONV-002, #3069, AC-3, AC-10): working and for how long, waiting for the
-// developer, idle, or stopped, and its sub-agents one line each with their state. Under the list, never in it, so that it
-// stays when the developer reads back; scrolled up, the same line is a small control that goes back to the end, with the
-// step the agent is on. It says what the agent's state says and no more.
+// developer, idle, or stopped. Under the list, never in it, so that it stays when the developer reads back; scrolled up, the
+// same line is a small control that goes back to the end, with the step the agent is on. It says what the agent's state says
+// and no more: its sub-agents are in the message field's foot (composer/composer-at-work.tsx, #3211).
 
 import { cn } from "@/util/util";
 import { ArrowDown } from "lucide-react";
@@ -15,8 +15,7 @@ import { MoltenButton } from "../suite/button";
 import { StatusDot, StatusDotState } from "../suite/labels";
 import { DoneMark } from "../suite/step-timeline";
 import { DominoLoader } from "../suite/suite";
-import { duration } from "../time-format";
-import { ConvSubagent, ConvTurn } from "./conversation-model";
+import { ConvTurn } from "./conversation-model";
 import { LiveTime, waitingOf } from "./conversation-step";
 import { plannedTurn } from "./conversation-steps";
 
@@ -78,8 +77,9 @@ export function questionWaiting(last: ConvTurn, ended: boolean): boolean {
     return item?.kind === "tool" && item.tool?.family === "question" && !item.tool.done && !item.tool.error;
 }
 
-// words: what wavesrv says runs in the background (subagentsInfo, pkg/molten/attention/subagents.go), sub-agents, commands or
-// both; said in place of the key's words, which name neither.
+// words: the commands wavesrv says run in the background (subagentsInfo, pkg/molten/attention/subagents.go), in place of the
+// key's words, which do not name them. While sub-agents run its words count them, which the agents element of the message field
+// does (#3211): the key's words then.
 type Say = { mark: "loader" | "done" | StatusDotState; key: string; words?: string; timed: boolean; detail: string };
 
 // answer: it waits for the answer to a question. asking: a card of the message field's place says what it waits for.
@@ -88,7 +88,7 @@ function sayOf(agent: AgentStateInfo, answer: boolean, asking: boolean): Say {
     switch (agent.state) {
         case "working":
             if (agent.background) {
-                const words = serverText(agent.messagetext, agent.message);
+                const words = agent.subagents > 0 ? "" : serverText(agent.messagetext, agent.message);
                 return { mark: "loader", key: "background", words, timed: true, detail: "" };
             }
             return { mark: "loader", key: "working", timed: true, detail: "" };
@@ -113,44 +113,8 @@ function Mark({ mark, label }: { mark: Say["mark"]; label: string }) {
     return <StatusDot state={mark} label={label} />;
 }
 
-const SubagentMarks: Record<string, Say["mark"]> = {
-    running: "loader",
-    done: "done",
-    failed: "blocked",
-    stopped: "blocked",
-    quiet: "draft",
-};
-
-function SubagentLine({ sub }: { sub: ConvSubagent }) {
-    const t = useT();
-    const running = sub.state === "running";
-    const key = running && sub.waiting ? "waiting" : sub.state;
-    const word = t(
-        `conversation.subagent.${["running", "waiting", "done", "failed", "stopped", "quiet"].includes(key) ? key : "quiet"}`
-    );
-    const name = sub.description || sub.kind || t("conversation.subagent.unnamed");
-    const since = running ? (sub.since ?? sub.started) : undefined;
-    return (
-        <li className="mt-conv-sub" data-state={sub.state} data-testid="conversation-subagent">
-            <span className="mt-conv-step-mark">
-                <Mark mark={running && sub.waiting ? "waiting" : (SubagentMarks[sub.state] ?? "draft")} label={word} />
-            </span>
-            <span className="mt-conv-sub-name" data-tip={name}>
-                {name}
-            </span>
-            <span className="mt-conv-sub-state">{word}</span>
-            {running ? (
-                <LiveTime since={since} />
-            ) : sub.started != null && sub.ended != null && sub.ended >= sub.started ? (
-                <span className="mt-conv-time">{duration(sub.ended - sub.started, "precise")}</span>
-            ) : null}
-        </li>
-    );
-}
-
 export function LiveStrip({
     agent,
-    subagents,
     step,
     inTurn = false,
     answer = false,
@@ -159,7 +123,6 @@ export function LiveStrip({
     onEnd,
 }: {
     agent?: AgentStateInfo;
-    subagents?: ConvSubagent[];
     // The step the agent is on, said on the control that goes back to the end.
     step?: string;
     // The turn on screen says the agent works (turnSaysWorking), by its step in progress or its own line: this one is left out
@@ -175,28 +138,26 @@ export function LiveStrip({
     onEnd: () => void;
 }) {
     const t = useT();
-    const subs = subagents ?? [];
     const said = (inTurn || asking) && !scrolledUp;
-    if ((agent?.state == null || said) && subs.length === 0) {
+    if (agent?.state == null || said) {
         return null;
     }
-    const say = agent?.state == null || said ? null : sayOf(agent, answer, asking);
-    const words = say == null ? "" : say.words || t(`conversation.state.${say.key}`);
-    const content =
-        say == null ? null : (
-            <>
-                <span className="mt-conv-step-mark">
-                    <Mark mark={say.mark} label={words} />
-                </span>
-                <span className={cn("mt-conv-state-text", say.words && "min-w-0 truncate")}>{words}</span>
-                {say.timed ? <LiveTime since={agent.since} /> : null}
-                {say.detail !== "" ? <span className="mt-conv-state-detail">{say.detail}</span> : null}
-                {scrolledUp && step ? <span className="mt-conv-state-detail">{step}</span> : null}
-            </>
-        );
+    const say = sayOf(agent, answer, asking);
+    const words = say.words || t(`conversation.state.${say.key}`);
+    const content = (
+        <>
+            <span className="mt-conv-step-mark">
+                <Mark mark={say.mark} label={words} />
+            </span>
+            <span className={cn("mt-conv-state-text", say.words && "min-w-0 truncate")}>{words}</span>
+            {say.timed ? <LiveTime since={agent.since} /> : null}
+            {say.detail !== "" ? <span className="mt-conv-state-detail">{say.detail}</span> : null}
+            {scrolledUp && step ? <span className="mt-conv-state-detail">{step}</span> : null}
+        </>
+    );
     return (
-        <div className="mt-conv-strip" data-testid="conversation-strip" data-state={agent?.state}>
-            {content == null ? null : scrolledUp ? (
+        <div className="mt-conv-strip" data-testid="conversation-strip" data-state={agent.state}>
+            {scrolledUp ? (
                 <MoltenButton
                     type="button"
                     variant="secondary"
@@ -215,13 +176,6 @@ export function LiveStrip({
                     {content}
                 </div>
             )}
-            {subs.length > 0 ? (
-                <ul className="mt-conv-subs" aria-label={t("conversation.subagent.list")}>
-                    {subs.map((sub) => (
-                        <SubagentLine key={sub.id} sub={sub} />
-                    ))}
-                </ul>
-            ) : null}
         </div>
     );
 }

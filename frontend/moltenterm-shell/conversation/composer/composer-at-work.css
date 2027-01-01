@@ -1,0 +1,33 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The agents at work, beside Context (composer-at-work.tsx). The button is the context figure's own (.mt-composer-context,
+   composer.css); here are its marks, and what gives way in a narrow field: the words of the marks first, then "Agents". The
+   icon, the number and the marks stay. */
+
+.mt-composer-agents-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 3px;
+}
+
+.mt-composer-agents-mark[data-state="waiting"] {
+    color: var(--mt-state-waiting);
+}
+
+.mt-composer-agents-mark[data-state="blocked"] {
+    color: var(--mt-state-blocked-text);
+}
+
+@container mt-composer (max-width: 520px) {
+    .mt-composer-agents-say {
+        display: none;
+    }
+}
+
+@container mt-composer (max-width: 420px) {
+    .mt-composer-agents-word {
+        display: none;
+    }
+}

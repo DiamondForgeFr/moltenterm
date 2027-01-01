@@ -38,7 +38,6 @@ import {
     EarlierHeld,
     isNearEnd,
     NoEarlier,
-    visibleSubagents,
 } from "./conversation-model";
 import { StartingPoints } from "./conversation-starts";
 import { plannedTurn } from "./conversation-steps";
@@ -519,7 +518,6 @@ export function ConversationView({
     const lastTurn: ConvTurn = state.turns[state.turns.length - 1];
     const step = useMemo(() => currentStep(lastTurn, state.ended, works), [lastTurn, state.ended, works]);
     const answer = useMemo(() => questionWaiting(lastTurn, state.ended), [lastTurn, state.ended]);
-    const subagents = useMemo(() => visibleSubagents(state.subagents, lastTurn), [state.subagents, lastTurn]);
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
     const [following, setFollowing] = useState(true);
     const toEnd = useRef<() => void>(() => {});
@@ -603,7 +601,6 @@ export function ConversationView({
                     {showsList && !state.ended ? (
                         <LiveStrip
                             agent={agent}
-                            subagents={subagents}
                             step={step}
                             inTurn={inTurn}
                             answer={answer}

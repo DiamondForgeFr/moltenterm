@@ -555,7 +555,8 @@
     color: var(--mt-state-running);
 }
 
-.mt-cwork-agent-state[data-state="waiting"] {
+.mt-cwork-agent-state[data-state="waiting"],
+.mt-cwork-sub-state[data-state="waiting"] {
     color: var(--mt-state-waiting);
 }
 
@@ -716,6 +717,10 @@
 .mt-cwork-sub-finished .mt-cwork-sub-title {
     color: var(--mt-text-2);
     font-weight: var(--mt-weight-regular);
+}
+
+.mt-cwork-sub-finished[data-ended="failed"] .mt-cwork-sub-state {
+    color: var(--mt-state-blocked-text);
 }
 
 .mt-cwork-tag {

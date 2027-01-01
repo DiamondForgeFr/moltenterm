@@ -22,6 +22,7 @@ import { onForgetKept } from "../conversation-kept";
 import { answersConversation, runKey, writesConversation } from "../look-model";
 import { measureAgentLabel } from "./agent-mark";
 import { windowMentionAgents } from "./composer-agents-window";
+import { windowAtWorkDeps } from "./composer-at-work-window";
 import type { AttachDeps, PageCapture } from "./composer-attach";
 import { lastFocusedBrowser, watchBrowserFocus } from "./composer-browser-focus";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, sameFacts } from "./composer-model";
@@ -190,6 +191,7 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         gotoTerminal: () => void import("../look-switch").then((m) => m.chooseOnSwitch(blockId, "terminal", false)),
         // What fills the context: the Context block of this terminal's companion (#3041). Loaded with the click.
         showContext: () => void import("../../companion/companion-open").then((m) => m.showContext(blockId)),
+        atWork: windowAtWorkDeps(blockId),
         // The gate's copy of this window, read from the windows-only route (companion-permit-store.ts).
         request: atom((get) => askOfBlock(get(PermitModel.getInstance().stateAtom), blockId)),
         answer: (request, decision, picks) => PermitModel.getInstance().answer(request, decision, picks),

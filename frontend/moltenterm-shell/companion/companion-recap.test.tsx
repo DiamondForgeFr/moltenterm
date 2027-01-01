@@ -158,7 +158,7 @@ describe("agents at work", () => {
         expect(agents.rows[2]).toMatchObject({ config: "Sonnet · high (inherited)", background: true });
         expect(agents.rows[1]).toMatchObject({ config: "Opus · high (inherited)" });
         expect(agents.rows[2].lines).toEqual(["general-purpose · background · started 5 min ago"]);
-        expect(finishedLabel(agents.finished, agents.failed)).toBe("1 finished · 1 failed");
+        expect(finishedLabel(agents)).toBe("1 finished · 1 failed");
     });
 
     it("shows a foreground sub-agent only while its parent works, nothing once the agent exited", () => {

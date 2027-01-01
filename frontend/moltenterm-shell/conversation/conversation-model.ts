@@ -85,6 +85,8 @@ export type ConvItem = {
 // must match ConvSubagent in pkg/molten/companion/timeline.go
 export type ConvSubagent = {
     id: string;
+    // Its own id, the one AgentStateInfo.asking names it by (#3211).
+    agentid?: string;
     description?: string;
     kind?: string;
     state: string;
@@ -313,18 +315,6 @@ export function foldConversation(state: ConversationState, view: ConversationVie
         },
         reset: false,
     };
-}
-
-// The sub-agents the strip lists: the ones at work, quiet, stopped or failed stay, and one that finished leaves once the turn
-// it ended in is over and the next has begun (it ended before the last turn started; its start stands for its end when that is
-// not known). With no turn to tell, all stay.
-export function visibleSubagents(subagents: ConvSubagent[], last: ConvTurn | undefined): ConvSubagent[] {
-    const begun = last?.start;
-    if (begun == null || subagents == null) {
-        return subagents;
-    }
-    const kept = subagents.filter((sub) => sub.state !== "done" || (sub.ended ?? sub.started ?? begun) >= begun);
-    return kept.length === subagents.length ? subagents : kept;
 }
 
 export type ToolState = "done" | "failed" | "waiting" | "pending" | "unknown";
