@@ -98,14 +98,19 @@ export function partsOf(text: string): TextPart[] {
 }
 
 // The text with only the marks that stand for something: a mark that came from another field, or one whose image is gone, is a
-// blank that means nothing. An image is in a message once; an agent is named as often as the writer likes.
-export function keepMarks(text: string, known: (mark: string) => boolean): string {
+// blank that means nothing. An image is in a message once; an agent is named as often as the writer likes, and so is an image
+// that often says may be.
+export function keepMarks(
+    text: string,
+    known: (mark: string) => boolean,
+    often: (mark: string) => boolean = () => false
+): string {
     const seen = new Set<string>();
     return text.replace(Marks, (mark) => {
         if (seen.has(mark) || !known(mark)) {
             return "";
         }
-        if (!isAgentMark(mark)) {
+        if (!isAgentMark(mark) && !often(mark)) {
             seen.add(mark);
         }
         return mark;

@@ -715,6 +715,7 @@ export class ComposerModel {
         this.sequence++;
         const id = `m${this.sequence}`;
         const draft = this.shared?.leave();
+        const ids = this.attach.idsIn(text);
         const held = this.attach.takeImages();
         const mentions = this.attach.mentions();
         // From what wavesrv is given, not from the draft: the record holds what was typed, without a slot the writer pasted.
@@ -737,7 +738,7 @@ export class ComposerModel {
                 // A space closes a mention that ends the message: wavesrv types it, so that Enter sends instead of choosing in
                 // the list of files the agent shows for an "@". must match closesMention in pkg/molten/termupdate/conversation.go
                 text: endsOnAgent(text) ? `${sent} ` : sent,
-                images: held.length > 0 ? held.map((i) => i.id) : undefined,
+                images: ids.length > 0 ? ids : undefined,
                 runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,
                 draft,

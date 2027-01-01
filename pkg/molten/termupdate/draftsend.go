@@ -130,14 +130,16 @@ func promptRefusal(name string, answer PromptAnswer) *AgentInputResult {
 	return &r
 }
 
-// layMessage makes the prompt hold the message, and gives the numbers of its images in their order. Enter is not pressed here.
+// layMessage makes the prompt hold the message, and gives the number of each of its images, in the order they come first in. Enter is not pressed here.
 func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState, m laidMessage) ([]int, *AgentInputResult) {
 	message, prompt := m.message, u.drafts.state(blockId).Prompt
 	if slices.ContainsFunc(message.Images, func(i DraftImage) bool { return i.Id == "" && !prompt.holds(i) }) {
 		return nil, imageGone()
 	}
 	at := u.env.Now().UnixMilli()
-	u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leaving(message, at) })
+	if m.trace.out == nil {
+		u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leaving(message, at) })
+	}
 	target := makeDraftText(m.text, message.Images)
 	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, false, typingWait)
 	if answer.Result != PromptWritten {
@@ -148,7 +150,7 @@ func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState,
 		return nil, imageGone()
 	}
 	var numbers []int
-	for _, image := range held {
+	for _, image := range eachOnce(held) {
 		numbers = append(numbers, image.N)
 	}
 	return numbers, nil
@@ -207,7 +209,7 @@ func (u *Updater) typesMessage(blockId string, message draftText, trace *sendTra
 	at := u.env.Now().UnixMilli()
 	u.drafts.update(blockId, func(s *draftState) {
 		trace.out = s.leaving(message, at)
-		s.Next, s.Pasted = &message, slices.Clone(message.Images)
+		s.Next, s.Pasted = &message, eachOnce(message.Images)
 		for i := range s.Pasted {
 			s.Pasted[i].N = 0
 		}

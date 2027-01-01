@@ -1027,17 +1027,16 @@ func (d *draftRun) ends() {
 	for i := range held {
 		held[i] = d.real(held[i])
 	}
-	// The draft has an image once, where its first mark is.
-	prompt := onceEach(runWord.FindAllString(f.holds(), -1))
+	prompt := runWord.FindAllString(f.holds(), -1)
 	live := slices.DeleteFunc(slices.Clone(held), func(w string) bool { return strings.HasPrefix(w, "{gone#") })
 	if d.unseen {
-		live = onceEach(live)
+		live, prompt = onceEach(live), onceEach(prompt)
 	}
 	if !slices.Equal(live, prompt) {
 		d.fails("the draft has %q and the prompt %q", live, prompt)
 	}
 	for _, w := range d.windows {
-		if !w.field.same(d.windows[0].field) || len(runWord.FindAllString(w.shows(), -1)) != len(held) {
+		if !w.field.same(d.windows[0].field) || len(onceEach(runWord.FindAllString(w.shows(), -1))) != len(onceEach(held)) {
 			d.fails("%s shows %q, the draft is %q", w.client, w.shows(), held)
 		}
 	}
@@ -1046,7 +1045,11 @@ func (d *draftRun) ends() {
 		if strings.Contains(message, "[Image #") {
 			d.fails("a mark was sent for an image: %q", message)
 		}
-		left = append(left, runWord.FindAllString(message, -1)...)
+		words := runWord.FindAllString(message, -1)
+		if d.twice {
+			words = onceEach(words)
+		}
+		left = append(left, words...)
 	}
 	count := func(list []string, word string) (n int) {
 		for _, w := range list {
@@ -1058,7 +1061,7 @@ func (d *draftRun) ends() {
 	}
 	for _, word := range slices.Sorted(maps.Keys(d.wrote)) {
 		sent, kept := count(left, word), count(held, word)
-		if d.unseen && strings.HasPrefix(word, "{c") {
+		if (d.unseen && strings.HasPrefix(word, "{c")) || (d.twice && strings.HasPrefix(word, "{")) {
 			kept = min(kept, 1)
 		}
 		switch {

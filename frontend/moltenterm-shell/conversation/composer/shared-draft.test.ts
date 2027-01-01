@@ -496,6 +496,24 @@ describe("the images and the agents of a shared draft", () => {
         expect(w.requests[0].draft.now.images.map(imageKey)).toEqual(["aa", "#4", "bb"]);
     });
 
+    it("names an image of the prompt as often as the prompt does, and gives it as often to the message", async () => {
+        const desk = new Desk();
+        const w = openWindow(desk);
+        await flush();
+        desk.change({ text: `see ${ImageSlot} and ${ImageSlot}`, images: [shared("#4"), shared("#4")] });
+        await flush();
+        expect(marksOf(w.model.text())).toHaveLength(2);
+        expect(w.model.attach.images().map((i) => i.id)).toEqual(["#4"]);
+        w.model.edit(`${w.model.text()} again`);
+        w.model.sendFromField();
+        await flush();
+        expect(w.requests[0]).toMatchObject({
+            text: `see ${ImageSlot} and ${ImageSlot} again`,
+            images: ["#4", "#4"],
+        });
+        expect(w.requests[0].draft.now.images.map(imageKey)).toEqual(["#4", "#4"]);
+    });
+
     it("keeps the picture it has when a refused message comes back", async () => {
         const desk = new Desk();
         let reads = 0;
