@@ -867,6 +867,38 @@ const frames: Frame[] = [
             }),
     },
     {
+        // #3217: a change of an agent's own settings, which no automatic mode approves.
+        name: "permission-settings",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow a change of .claude/settings.json?",
+        request: (b) =>
+            permissionOf(b, {
+                tool: "Edit",
+                toolinput: {
+                    file_path: ".claude/settings.json",
+                    old_string: '"deny": ["Bash"]',
+                    new_string: '"deny": []',
+                },
+                reason: "changes an agent's own protections: .claude/settings.json",
+                reasontext: { code: "keepawake.deny.protection", vars: { detail: ".claude/settings.json" } },
+                automatic: true,
+            }),
+    },
+    {
+        name: "permission-unknown-tool",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow a tool?",
+        request: (b) =>
+            permissionOf(b, {
+                tool: "mcp__build-box__run",
+                toolinput: { command: "npm test -- cart" },
+                reason: "runs a command with a tool MoltenTerm does not know: mcp__build-box__run",
+                reasontext: { code: "keepawake.deny.unknowntool", vars: { tool: "mcp__build-box__run" } },
+            }),
+    },
+    {
         name: "permission-option-long",
         state: askedPermission,
         agent: "waiting",

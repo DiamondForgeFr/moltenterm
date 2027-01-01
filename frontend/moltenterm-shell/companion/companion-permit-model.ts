@@ -8,8 +8,9 @@
 // the types it shows the windows and what the permission block, the Permissions control and the autonomous chip read from
 // them. No React here, so the rules are tested without a window.
 
+import { copyText } from "../conversation/conversation-copy";
 import type { TFunction } from "../i18n/i18n";
-import type { ServerText } from "../i18n/server-text";
+import { serverText, type ServerText } from "../i18n/server-text";
 import type { KeepAwakeApproval, KeepAwakeState } from "../keepawake-model";
 import { duration } from "../time-format";
 import type { CompanionView } from "./companion-model";
@@ -79,7 +80,8 @@ export type PermitRequest = {
     automatic?: boolean;
     // What it says of the agent's sandbox, read by wavesrv; absent when it stays inside.
     sandbox?: PermitSandbox;
-    // Why the request stays with the developer (the deny list, its time over), with its code.
+    // Why the request stays with the developer (the deny list, its time over; for a held one, what no automatic mode
+    // approves), with its code.
     reason?: string;
     reasontext?: ServerText;
 };
@@ -401,4 +403,10 @@ export function sentence(text: string): string {
 // contrary: the reason the keeper logs for it, on both cards.
 export function sandboxMaybeLine(t: TFunction): string {
     return `${sentence(t("server.keepawake.deny.sandboxmaybe"))}.`;
+}
+
+// Why no automatic mode approves a request that may be answered here (#3217), "" when one may. It may name a path the agent
+// wrote, so its hidden characters show, and no stop ends it, which would read as part of the path.
+export function keptReasonLine(reasontext: ServerText, reason?: string): string {
+    return copyText(sentence(serverText(reasontext, reason))).text;
 }
