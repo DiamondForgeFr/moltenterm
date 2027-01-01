@@ -56,7 +56,7 @@ var ordinaryEntries = setOf("worktrees", "projects", "plans", "todos", "tasks", 
 
 // The names that say a settings file by themselves, where the folder is not known (cd "$X" && … > settings.json).
 var settingsFileNames = setOf("settings.json", "settings.local.json", "hooks.json", "config.toml", "cli-config.json",
-	"permissions.json", "sandbox.json", "trustedfolders.json")
+	"permissions.json", "sandbox.json", "trustedfolders.json", "skill.md")
 
 // What is protected in a configuration folder that holds other work too (CLAUDE_CONFIG_DIR set to the home folder).
 var settingsFolderNames = setOf("hooks", "rules", "agents", "commands", "plugins")
@@ -594,14 +594,20 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 		name, args = strings.ToLower(path.Base(strings.TrimPrefix(words[0].text, "="))), words[1:]
 	}
 	before := s.mentioned
-	s.mentions(plain[:max(len(plain)-len(words), 0)], len(words) == 0, at)
+	// A wrapper may run it in another folder (env -C .claude tee hooks/x), which its words before the name say.
+	s.mentions(plain[:max(len(plain)-len(words), 0)], name == "" || !at.known, at)
 	if declareCommands[name] {
 		s.mentions(args, false, at)
 		return
 	}
+	if (name == "cd" || name == "pushd" || name == "chdir") && hasDynamic(args) {
+		s.mentions(args, true, at)
+	}
 	reads := name == "" || onlyReadsFiles(name, args)
-	// A protection kept in a variable or a loop is written by the command that is given it, which only says $F.
-	if s.mentioned != "" && (hasDynamic(targets) || !reads && (hasDynamic(args) || s.mentioned != before)) {
+	// A protection kept in a variable or a loop is written by the command that is given it, which only says $F; so is one
+	// under a folder the rules cannot place (cd "$X/.claude").
+	lost := !at.known && (len(targets) > 0 || !reads)
+	if s.mentioned != "" && (lost || hasDynamic(targets) || !reads && (hasDynamic(args) || s.mentioned != before)) {
 		s.note(s.mentioned)
 	}
 	if name == "" {
@@ -629,7 +635,7 @@ func (s *protectionScan) command(raw []shellWord, words []shellWord, here workDi
 
 // mentions keeps the protection an assignment names, or any word of a loop's header (header).
 func (s *protectionScan) mentions(words []shellWord, header bool, at writePlace) {
-	found := s.found
+	found, at := s.found, writePlace{at.dirs, at.known, true}
 	for _, w := range words {
 		name, value, assigns := strings.Cut(w.text, "=")
 		switch {
@@ -663,10 +669,13 @@ func movesConfig(name string) bool {
 	return false
 }
 
-// writePlace is where a command may write from: the folders it may run in. known: it runs in one of them.
+// writePlace is where a command may write from: the folders it may run in. known: it runs in one of them. held: the words
+// are kept for a later command (an assignment, a loop's header), so a skill's whole folder is ordinary work there, and its
+// SKILL.md is caught by its name.
 type writePlace struct {
 	dirs  []string
 	known bool
+	held  bool
 }
 
 // The commands whose operands are the files they write, move or remove.
@@ -681,7 +690,7 @@ var fileReaders = setOf("cat", "head", "tail", "ls", "ll", "stat", "file", "wc",
 	"fdfind", "diff", "cmp", "comm", "cut", "nl", "od", "hexdump", "strings", "md5", "md5sum", "shasum", "sha1sum",
 	"sha256sum", "cksum", "jq", "gojq", "test", "[", "[[", "echo", "printf", "true", "false", ":", "cd", "pushd", "popd",
 	"chdir", "pwd", "basename", "dirname", "realpath", "readlink", "du", "df", "bat", "column", "fold", "paste", "join",
-	"which", "type", "mkdir", "shellcheck", "awk", "gawk", "mawk", "nawk")
+	"which", "type", "less", "more", "mkdir", "shellcheck", "awk", "gawk", "mawk", "nawk")
 
 var gitReaders = setOf("status", "diff", "log", "show", "blame", "grep", "add", "stage", "commit", "ls-files", "ls-tree",
 	"rev-parse", "cat-file", "check-ignore", "push", "fetch", "branch", "reflog", "shortlog", "describe", "diff-tree",
@@ -918,7 +927,7 @@ func (s *protectionScan) path(w shellWord, text string, at writePlace, writes bo
 		if !writes && s.isSentence(p, at.dirs) {
 			continue
 		}
-		if s.touches(p, at.dirs, true) || isPattern(p) && s.matchTouches(p, at.dirs) {
+		if s.touches(p, at.dirs, !at.held) || isPattern(p) && s.matchTouches(p, at.dirs) {
 			s.note(p)
 			return
 		}
