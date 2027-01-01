@@ -253,6 +253,10 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	}
 	res := u.typeMessage(ctx, req, trace)
 	res.Brought = trace.brought
+	if trace.reads {
+		// The next message reads the prompt, whatever was left in it: nothing of it waits for the writer's gesture.
+		res.Pasted = false
+	}
 	u.draftWent(req.BlockId, res, trace.step)
 	if res.Result != InputSent {
 		u.logRefused(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
@@ -435,7 +439,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	// Where the prompt can be read, what it holds never refuses a message (#3197). A text that comes there from now on is being
 	// typed by a person.
 	reads := u.promptHelper(blockId, st) == ""
-	if reads {
+	if trace.reads = reads; reads {
 		brought, r := u.takePrompt(ctx, blockId, st, message, len(held) > 0)
 		trace.brought = brought
 		if r != nil {

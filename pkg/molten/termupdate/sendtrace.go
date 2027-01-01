@@ -61,8 +61,9 @@ type sendTrace struct {
 	watch             func() PasteLook
 	images, text      int
 	clear             bool
-	// brought: see ConversationResult.
+	// brought: see ConversationResult. reads: the agent's prompt can be read.
 	brought bool
+	reads   bool
 }
 
 func makeSendTrace(req ConversationRequest) *sendTrace {
