@@ -185,7 +185,7 @@ type GateRequest struct {
 	State    string `json:"state"`
 	Deadline int64  `json:"deadline,omitempty"`
 	// Reason: why the request stays with the developer: the deny list's for the terminal (State RequestTerminal), what no
-	// automatic mode gets past for a held one (KeptReason).
+	// automatic mode gets past for a held one (Judge).
 	Reason     string      `json:"reason,omitempty"`
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
 	// Expired: the request was held as long as its hook allows, so only the terminal can answer it now (#3203); the deny
@@ -338,7 +338,8 @@ type gateEntry struct {
 	isAwaited bool
 	// coffee: a coffee covered the request when it came.
 	coffee bool
-	// kept: a held request whose reason no mode gets past (KeptReason, #3217).
+	// req: a held request as it came, which a mode turned on later judges; kept: no mode gets past what it does (#3217).
+	req  PermissionRequest
 	kept bool
 }
 
@@ -676,13 +677,9 @@ func (g *Gate) Open(h HoldRequest) string {
 		return ""
 	}
 	now := g.env.Now()
-	// Read here again, whoever calls: a mode turned on later reads it in the entry (setMode), and the card says it.
-	keptBy := ""
-	if len(h.Questions) == 0 {
-		keptBy = KeptReason(CheckOf(h.Req))
-	}
-	e := g.makeEntry(h.Req, RequestHeld, keptBy)
-	e.kept = keptBy != ""
+	// With no mode on, nobody judged the request and the card says nothing: a mode turned on later judges it then (setMode).
+	e := g.makeEntry(h.Req, RequestHeld, h.Req.Kept)
+	e.req, e.kept = h.Req, h.Req.Kept != ""
 	if len(h.Questions) > 0 {
 		e.view.Kind, e.view.ToolInput, e.view.Clipped = RequestKindQuestion, nil, false
 		e.questions, e.input = agentquestion.Copy(h.Questions), h.Req.ToolInput
@@ -1345,10 +1342,35 @@ func (g *Gate) autonomyOf(key string) *Autonomy {
 	return &view
 }
 
+// heldFor tells whether a mode is for a held request: its session's, that can be read in full, and no question. Another run's
+// is not (answer checks the same).
+func (e *gateEntry) heldFor(m *gateMode) bool {
+	return e.view.State == RequestHeld && e.view.Kind != RequestKindQuestion && !e.view.Clipped && e.view.BlockId == m.view.BlockId &&
+		strings.EqualFold(e.view.SessionId, m.view.SessionId) && (!e.run.Known() || SameRun(e.run, m.view.run()))
+}
+
+func (g *Gate) heldOf(m *gateMode) []*gateEntry {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	var held []*gateEntry
+	for _, e := range g.pending {
+		if e.heldFor(m) {
+			held = append(held, e)
+		}
+	}
+	return held
+}
+
 // setMode keeps the mode and allows every request the session holds that can be read in full, the older ones that a newer one
 // hides included: the mode allows whatever the session asks, but what only a click allows (onlyAClick), which stays held for
 // the developer's own answer. They count as approved; the caller logs them.
+//
+// Each is judged now, on the disk as it is now, and outside the lock: the files a path leads to may have changed since it came.
 func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
+	judged := map[*gateEntry]string{}
+	for _, e := range g.heldOf(m) {
+		_, judged[e] = Judge(CheckOf(e.req))
+	}
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	if old := g.modes[key]; old != nil {
@@ -1358,14 +1380,15 @@ func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 	g.seen[m.view.BlockId] = m.view.run()
 	var answered []*gateEntry
 	for id, e := range g.pending {
-		if e.view.State != RequestHeld || e.view.Kind == RequestKindQuestion || e.view.Clipped || e.view.BlockId != m.view.BlockId || !strings.EqualFold(e.view.SessionId, m.view.SessionId) {
+		if !e.heldFor(m) {
 			continue
 		}
-		if e.onlyAClick() {
-			continue
+		keptBy, known := judged[e]
+		if keptBy != "" {
+			e.kept, e.view.Reason, e.view.ReasonText = true, keptBy, DenyReasonText(keptBy)
 		}
-		// Another run's request: that run is not the one the mode is for (answer checks the same).
-		if e.run.Known() && !SameRun(e.run, m.view.run()) {
+		// One that came while the others were judged waits for its click.
+		if !known || e.onlyAClick() {
 			continue
 		}
 		delete(g.pending, id)

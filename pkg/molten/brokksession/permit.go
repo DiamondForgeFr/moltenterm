@@ -116,7 +116,7 @@ type PermissionAsk struct {
 	// Sandbox: what the request says of his agent's sandbox (keepawake.SandboxOf), "" when it stays inside. Otherwise it is
 	// the developer's to allow each time: never by itself, never for always (#3205).
 	Sandbox string `json:"sandbox,omitempty"`
-	// ReasonText: why no automatic mode allows it, the sandbox aside (keepawake.KeptReason, #3217), nil when one may. Like
+	// ReasonText: why no automatic mode allows it, the sandbox aside (keepawake.Judge, #3217), nil when one may. Like
 	// what leaves the sandbox, it is the developer's to allow each time.
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
 	// Words: the reason his agent gives for a command (Codex's justification), as it wrote it.
@@ -264,10 +264,10 @@ func (b *PermitBroker) Ask(ctx context.Context, req keepawake.PermissionRequest)
 	// not approve (#3217): boss:autoapprove never answers them, and no rule of the agent's own is kept to answer the next one.
 	autoApprovable := ask.Kind != PermitKindQuestion
 	suggestions := req.Suggestions
-	if check := keepawake.CheckOf(req); keepawake.AskReason(check) != "" {
+	if said, kept := keepawake.Judge(keepawake.CheckOf(req)); said != "" {
 		autoApprovable, suggestions, ask.Always = false, nil, false
 		if ask.Kind != PermitKindQuestion {
-			ask.ReasonText = keepawake.DenyReasonText(keepawake.KeptReason(check))
+			ask.ReasonText = keepawake.DenyReasonText(kept)
 		}
 	}
 	if autoApprovable && b.env.AutoApprove != nil && b.env.AutoApprove() && (b.env.Guard == nil || b.env.Guard(ask) == "") {

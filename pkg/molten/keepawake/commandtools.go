@@ -11,10 +11,10 @@ import (
 )
 
 // Every tool that runs a command goes through the same deny list (#3217), whatever its name: Claude Code's Bash, Monitor and
-// PowerShell, Codex's shell, an MCP server's. A tool that carries a command and is not one of the known shells is judged by
-// the list too, and then asks whatever the list says: nothing tells in which shell, folder or computer it runs the command.
+// PowerShell, Codex's shell, an MCP server's. A tool that is not one of the known shells and whose name says that it runs
+// things then asks whatever the list says: nothing tells in which shell, folder or computer it runs them.
 
-const reasonUnknownTool = "runs a command with a tool MoltenTerm does not know: "
+const reasonUnknownTool = "may run a command with a tool MoltenTerm does not know: "
 
 // How deep a tool's arguments are read; past it, the request asks.
 const maxInputDepth = 8
@@ -25,7 +25,7 @@ const maxInputDepth = 8
 var shellTools = setOf("bash", "powershell", "pwsh", "monitor", "shell", "local_shell", "exec_command", "unified_exec")
 
 // The tools named after a shell that run nothing: they read or stop a command that runs already.
-var shellHelpers = setOf("bashoutput", "killshell", "killbash", codexStdinTool)
+var shellHelpers = setOf("bashoutput", "killshell", "killbash")
 
 // The names of an argument that is a command, or the text of a program.
 func commandKey(name string) bool {
@@ -34,15 +34,18 @@ func commandKey(name string) bool {
 
 var programKeys = setOf("script", "shellscript", "code", "program", "executable")
 
-// The words of a tool's name that say it runs commands.
-var shellNameWords = setOf("shell", "bash", "zsh", "sh", "terminal", "powershell", "pwsh", "cmd", "exec", "command")
+// The words of a tool's name that say it runs things.
+var runningWords = setOf("shell", "bash", "zsh", "sh", "terminal", "powershell", "pwsh", "cmd", "command", "exec", "execute",
+	"run", "eval", "evaluate", "repl", "workflow")
 
-// toolCommands are the command lines a tool's input holds. whole is false when one of them cannot be read.
-func toolCommands(c PermissionCheck) (lines []string, whole bool) {
+// toolTexts are the texts a tool's input holds: its command lines, and the programs it is given. whole is false when a
+// command of a known shell cannot be read.
+func toolTexts(c PermissionCheck) (lines []string, programs []string, whole bool) {
 	known := shellTools[strings.ToLower(c.Tool)]
 	whole = true
-	var read func(value any, isCommand bool, depth int)
-	read = func(value any, isCommand bool, depth int) {
+	var read func(name string, value any, depth int)
+	read = func(name string, value any, depth int) {
+		isCommand := commandKey(name)
 		if depth > maxInputDepth {
 			whole = false
 			return
@@ -50,8 +53,12 @@ func toolCommands(c PermissionCheck) (lines []string, whole bool) {
 		switch v := value.(type) {
 		case nil:
 		case string:
-			if isCommand && strings.TrimSpace(v) != "" {
+			switch {
+			case strings.TrimSpace(v) == "":
+			case isCommand:
 				lines = append(lines, v)
+			case programKeys[name] && !known:
+				programs = append(programs, v)
 			}
 		case []any:
 			words, allText := textsOf(v)
@@ -67,27 +74,24 @@ func toolCommands(c PermissionCheck) (lines []string, whole bool) {
 					continue
 				}
 				whole = whole && !(known && isCommand)
-				read(item, isCommand, depth+1)
+				if !known {
+					read(name, item, depth+1)
+				}
 			}
 		case map[string]any:
-			for name, item := range v {
-				read(item, commandKey(sandboxOptionName(name)), depth+1)
+			whole = whole && !(known && isCommand)
+			if !known || name == "" {
+				for key, item := range v {
+					read(sandboxOptionName(key), item, depth+1)
+				}
 			}
 		default:
 			whole = whole && !(known && isCommand)
 		}
 	}
-	if !known {
-		read(c.Input, false, 0)
-		return lines, whole
-	}
-	for name, value := range c.Input {
-		if commandKey(sandboxOptionName(name)) {
-			read(value, true, 1)
-		}
-	}
+	read("", c.Input, 0)
 	// Monitor may watch a WebSocket in place of a command.
-	return lines, whole && (len(lines) > 0 || c.Input["ws"] != nil)
+	return lines, programs, whole && (!known || len(lines) > 0 || c.Input["ws"] != nil)
 }
 
 func textsOf(items []any) ([]string, bool) {
@@ -111,20 +115,31 @@ func joinArgv(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// toolCommandReason is the deny list for the commands of any tool.
-func toolCommandReason(c PermissionCheck) string {
-	lines, whole := toolCommands(c)
-	dir := c.Cwd
+// toolDirs are the folders a tool may run its command in: each one it names, or the session's.
+func toolDirs(c PermissionCheck) []string {
+	var dirs []string
 	for name, value := range c.Input {
-		if key := sandboxOptionName(name); key == "workdir" || key == "cwd" || key == "workingdirectory" {
-			if p, _ := value.(string); p != "" {
-				dir = expandHome(p, c.Home)
-				if !filepath.IsAbs(dir) {
-					dir = filepath.Join(c.Cwd, dir)
-				}
+		if key := sandboxOptionName(name); key != "workdir" && key != "cwd" && key != "workingdirectory" {
+			continue
+		}
+		if dir, _ := value.(string); dir != "" {
+			if dir = expandHome(dir, c.Home); !filepath.IsAbs(dir) {
+				dir = filepath.Join(c.Cwd, dir)
 			}
+			dirs = append(dirs, dir)
 		}
 	}
+	if len(dirs) == 0 {
+		return []string{c.Cwd}
+	}
+	slices.Sort(dirs)
+	return slices.Compact(dirs)
+}
+
+// toolCommandReason is the deny list for the commands of any tool.
+func toolCommandReason(c PermissionCheck) string {
+	lines, programs, whole := toolTexts(c)
+	dirs := toolDirs(c)
 	if c.Tool == codexStdinTool {
 		if typed, _ := c.Input["chars"].(string); typed != "" {
 			lines = append(lines, typed)
@@ -133,11 +148,20 @@ func toolCommandReason(c PermissionCheck) string {
 	for _, line := range lines {
 		reason := ""
 		if isPowerShell(c) {
-			reason = powerShellReason(line, dir, c)
+			reason = powerShellReason(line, dirs, c)
 		} else {
-			reason = commandDenyReason(line, dir, c)
+			reason = commandDenyReason(line, dirs, c)
 		}
 		if reason != "" {
+			return reason
+		}
+	}
+	// A program of another language, or a text that is none: only what the list names in it counts, never what it cannot read.
+	for _, program := range programs {
+		c.scan.program(program, dirs)
+		c.scan = nil
+		reason := commandDenyReason(program, dirs, c)
+		if reason != "" && !strings.HasPrefix(reason, reasonOpaque) && reason != reasonKeychain {
 			return reason
 		}
 	}
@@ -147,11 +171,11 @@ func toolCommandReason(c PermissionCheck) string {
 	return ""
 }
 
-// unknownToolReason is why a tool that runs a command asks though the deny list found nothing: it is none of the shells
+// unknownToolReason is why a tool that runs things asks though the deny list found nothing: it is none of the shells
 // MoltenTerm knows, or it types in a program that runs already, which the rules do not see.
 func unknownToolReason(c PermissionCheck) string {
 	lower := strings.ToLower(c.Tool)
-	if shellTools[lower] || fileTools[c.Tool] || questionTools[c.Tool] || c.Tool == codexPatchTool {
+	if shellTools[lower] || shellHelpers[lower] || fileTools[c.Tool] || questionTools[c.Tool] || c.Tool == codexPatchTool {
 		return ""
 	}
 	if c.Tool == codexStdinTool {
@@ -160,11 +184,7 @@ func unknownToolReason(c PermissionCheck) string {
 		}
 		return reasonUnknownTool + c.Tool
 	}
-	if shellHelpers[lower] {
-		return ""
-	}
-	lines, whole := toolCommands(c)
-	if len(lines) > 0 || !whole || holdsProgram(c.Input, 0) || namesShell(c.Tool) {
+	if _, _, whole := toolTexts(c); !whole || runsThings(c.Tool) {
 		return reasonUnknownTool + clipDetail(c.Tool)
 	}
 	return ""
@@ -176,45 +196,59 @@ func plainAnswer(typed string) bool {
 	return slices.Contains([]string{"", "y", "n", "yes", "no", "q"}, text) || strings.Trim(text, "0123456789") == ""
 }
 
-func holdsProgram(value any, depth int) bool {
-	if depth > maxInputDepth {
-		return true
+// runsThings reads a tool's name, then its server's: the first word that says what it does decides (get_run_output reads,
+// execute_code runs), unless it does two things (read_and_run).
+func runsThings(tool string) bool {
+	server, own, isMcp := strings.Cut(strings.TrimPrefix(tool, "mcp__"), "__")
+	if !isMcp {
+		server, own = "", tool
 	}
-	switch v := value.(type) {
-	case map[string]any:
-		for name, item := range v {
-			if programKeys[sandboxOptionName(name)] && item != nil && item != "" {
-				return true
-			}
-			if holdsProgram(item, depth+1) {
-				return true
-			}
+	for _, name := range []string{own, server} {
+		words := nameWords(name)
+		if slices.Contains(words, "notifier") || slices.Contains(words, "notification") {
+			return false
 		}
-	case []any:
-		for _, item := range v {
-			if holdsProgram(item, depth+1) {
+		for _, w := range words {
+			if runningWords[w] {
 				return true
+			}
+			if readingVerbs[w] && !slices.Contains(words, "and") {
+				return false
 			}
 		}
 	}
 	return false
 }
 
-func namesShell(tool string) bool {
-	if onlyReads(tool) {
-		return false
-	}
-	return slices.ContainsFunc(nameWords(tool), func(w string) bool { return shellNameWords[w] })
+// The words that open the name of a tool that reads, and those that say it does more.
+var readingVerbs = setOf("read", "get", "list", "search", "find", "view", "show", "stat", "describe", "query", "fetch", "grep",
+	"glob", "directory", "tree", "lsp")
+var writingVerbs = setOf("write", "edit", "create", "update", "delete", "remove", "move", "rename", "set", "put", "patch",
+	"save", "append", "replace", "copy", "insert", "run", "exec", "execute", "add", "apply", "and", "or")
+
+// onlyReads reads a tool's name: an MCP server's own word, and no less sure than what the tool does.
+func onlyReads(tool string) bool {
+	words := nameWords(tool[strings.LastIndex(tool, "__")+1:])
+	return len(words) > 0 && readingVerbs[words[0]] && !slices.ContainsFunc(words, func(w string) bool { return writingVerbs[w] })
 }
 
+var wordBreak = regexp.MustCompile(`([\p{Ll}\d])(\p{Lu})|[^\p{L}\d]+`)
+
+// nameWords cuts a tool's name into its words, in small letters (run_shell-command, RunShellCommand).
+func nameWords(name string) []string {
+	return strings.Fields(strings.ToLower(wordBreak.ReplaceAllString(name, "$1 $2")))
+}
+
+// isPowerShell: a tool named so, or one that is told which shell to use. Bash is Bash, whatever else its input says.
 func isPowerShell(c PermissionCheck) bool {
-	shell, _ := c.Input["shell"].(string)
-	for _, name := range []string{c.Tool, shell} {
-		if name = strings.ToLower(name); strings.Contains(name, "powershell") || strings.Contains(name, "pwsh") {
-			return true
-		}
+	names := []string{c.Tool}
+	if shell, _ := c.Input["shell"].(string); !strings.EqualFold(c.Tool, "bash") {
+		names = append(names, shell)
 	}
-	return false
+	return slices.ContainsFunc(names, func(name string) bool {
+		name = strings.ToLower(name)
+		return strings.Contains(name, "powershell") || strings.Contains(name, "pwsh")
+	})
 }
 
 // PowerShell's own ways to remove, to run a text as a program, and to read without writing. In small letters.
@@ -234,10 +268,10 @@ var psOpaque = regexp.MustCompile(`(?i)(^|[;|({\n=]|&)\s*[&.]\s*[$({"']|\[[\w.]+
 
 // powerShellReason is the deny list for a PowerShell line: the common rules, which read the programs both shells start, then
 // the cmdlets only PowerShell has. It is not a reader of the language: what it does not follow and could run anything asks.
-func powerShellReason(line string, dir string, c PermissionCheck) string {
-	// A backtick escapes the next letter (Remove-`Item); nothing else here needs it.
-	line = strings.ReplaceAll(line, "`", "")
-	reason := commandDenyReason(line, dir, c)
+func powerShellReason(line string, dirs []string, c PermissionCheck) string {
+	// A backtick escapes the next letter (Remove-`Item); nothing else here needs it. A backslash is its slash.
+	line = strings.ReplaceAll(strings.ReplaceAll(line, "`", ""), "\\", "/")
+	reason := commandDenyReason(line, dirs, c)
 	// $x = Get-Date: a variable set, which the common rules read as a command nobody can name.
 	if reason != "" && !strings.HasPrefix(reason, reasonOpaque+"$") {
 		return reason
@@ -259,30 +293,24 @@ func powerShellReason(line string, dir string, c PermissionCheck) string {
 			return reasonOpaque + words[0]
 		}
 		if psRemovers[verb] {
-			if target := psRemoveTarget(words[1:], dir, c); target != "" {
-				return reasonRemove + clipDetail(target)
+			for _, dir := range dirs {
+				if target := psRemoveTarget(words[1:], dir, c); target != "" {
+					return reasonRemove + clipDetail(target)
+				}
 			}
 		}
-		if psMovers[verb] && c.scan != nil {
+		if c.scan == nil {
+			continue
+		}
+		if psMovers[verb] {
 			for _, w := range words[1:] {
-				if c.scan.touches(w, []string{dir, c.Cwd}, true) {
+				if c.scan.touches(w, append(dirs, c.Cwd), true) {
 					entered = w
 				}
 			}
-			continue
-		}
-		reads := psReaders[verb] || verb == "git" && len(words) > 1 && gitReaders[words[1]]
-		if reads && !strings.Contains(statement, ">") {
-			continue
-		}
-		// What it writes from inside an agent's folder is not named by its path any more.
-		if entered != "" {
+		} else if entered != "" && !psReaders[verb] {
+			// What it writes from inside an agent's folder is not named by its path any more.
 			c.scan.note(entered)
-		}
-		for _, w := range words[1:] {
-			if c.scan != nil && c.scan.touches(strings.TrimLeft(w, ">*0123456789"), []string{dir, c.Cwd}, true) {
-				c.scan.note(w)
-			}
 		}
 	}
 	return ""
@@ -309,7 +337,7 @@ func psRemoveTarget(args []string, dir string, c PermissionCheck) string {
 		return "PowerShell"
 	}
 	for _, t := range targets {
-		p := strings.ReplaceAll(t, "\\", "/")
+		p := t
 		if drive := strings.IndexByte(p, ':'); drive == 1 && !filepath.IsAbs(p) {
 			return t
 		}

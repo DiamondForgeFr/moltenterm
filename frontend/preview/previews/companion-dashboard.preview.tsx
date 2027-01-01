@@ -608,7 +608,7 @@ function seedPermit() {
             at: Now,
             state: "held",
             automatic: true,
-            reason: "changes an agent's own protections: .claude/settings.json",
+            reason: "may change an agent's own protections: .claude/settings.json",
             reasontext: { code: "keepawake.deny.protection", vars: { detail: ".claude/settings.json" } },
         });
     }
