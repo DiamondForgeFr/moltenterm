@@ -115,6 +115,7 @@ var englishFields = map[string]string{
 	"mcpreview.DiscussRequest.Message":      "the developer's own message, typed for the agent",
 	"termupdate.AgentInputResult.Reason":    "a code (InputReason...), not a sentence",
 	"termupdate.OutdatedTerminal.Reason":    "a code (Reason...), the header words it under termupdate.*",
+	"termupdate.PromptAnswer.Reason":        "a code (PromptReason..., InputReason...), not a sentence",
 	"molten.DurableSession.Reason":          "a code (SessionReason...), the Sessions view words it under sessions.reason.*",
 	"agentcontinuity.FeatureSupport.Reason": "a code (Reason...), the agent features model words it (#1683)",
 	"agentcontinuity.FeatureSupport.Note":   "the compatibility matrix's technical note, `molten agent list --features` output, agent-facing (#1683)",
