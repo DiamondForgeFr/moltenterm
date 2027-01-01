@@ -41,6 +41,12 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
+	// The rules of keepawake look at the agents' folders of the home folder: the fake one, never the developer's.
+	os.Setenv("HOME", filepath.Join(root, "home"))
+	os.Setenv("USERPROFILE", filepath.Join(root, "home"))
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "KIMI_CODE_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME"} {
+		os.Unsetenv(name)
+	}
 	// A symlink in his folder that leads out of it.
 	_ = os.Symlink(filepath.Join(root, "home", ".ssh"), filepath.Join(testOwnFolder, "keys"))
 	code := m.Run()

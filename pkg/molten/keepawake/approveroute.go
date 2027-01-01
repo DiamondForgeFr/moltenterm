@@ -53,7 +53,8 @@ func gitBranch(dir string) string {
 // request for the developer (gate.go); naming the tab and writing the log follow off that path. In this order: Brokk's
 // own session asks in his layer; a request the deny list keeps for the developer goes to the terminal, whatever
 // approves around it, and the companion shows why; a coffee, then a session the developer set to approve its own
-// requests, approve the rest, but never what asks to leave the agent's sandbox (sandbox.go); what is left is held for
+// requests, approve the rest, but never what asks to leave the agent's sandbox (sandbox.go), what writes an agent's own
+// protections (protection.go) nor a command of a tool nobody here knows (commandtools.go); what is left is held for
 // the developer, when a window shows the terminal or when the agent's dialog stays there while its hook waits (the answer
 // then says so, and the hook awaits it: Gate.Open, Gate.Wait), and otherwise asked in the agent's own prompt. Everything
 // but Brokk's own session's wait is done within the store's time, however long the hook may be willing to wait.
@@ -90,6 +91,7 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	// terminal and only for its own hook: the hook of another run, or of one it started, tells nothing of this one.
 	s.noteHookRun(req)
 	req.Provider = s.providerOf(req)
+	s.noteProtections(&req)
 	// Brokk's own session asks the developer in his layer, and is never approved by a coffee (#2257).
 	if asker := getOwnSessionAsker(); asker != nil {
 		ownCtx, cancelOwn := context.WithTimeout(ctx, permissionTimeout(req))
@@ -105,16 +107,10 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	if info.Own {
 		return PermissionAnswer{}
 	}
-	home, _ := os.UserHomeDir()
-	check := PermissionCheck{
-		Tool: req.ToolName, Input: req.ToolInput, Provider: req.Provider, Cwd: req.Cwd, Home: home, TempDirs: tempDirs(), Branch: gitBranch,
-	}
-	ask := AskReason(check)
-	outside := ask == reasonSandbox || ask == reasonSandboxMaybe
-	deny := ask
-	if outside {
-		deny = ""
-	}
+	said := judge(CheckOf(req))
+	ask, deny := said.reason(), said.deny
+	// The developer's alone, but a window may answer it: no mode does.
+	kept := ask != "" && deny == ""
 	if deny != "" && s.gate != nil {
 		note := deny
 		if req.ToolName == agentquestion.Tool {
@@ -134,7 +130,7 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	if s.keeper.HasCoffee(info.WorkspaceId) {
 		answer, outcome, _ := decideCovered(ask)
 		s.recordApproval(info, req, answer, outcome, "")
-		if !outside || s.gate == nil {
+		if !kept || s.gate == nil {
 			return answer
 		}
 		req.Coffee = true
@@ -146,13 +142,42 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	if s.gate == nil || deny != "" {
 		return answer
 	}
-	if !outside && s.autonomous(req) {
+	if !kept && s.autonomous(req) {
 		answer = PermissionAnswer{Decision: PermissionAllow}
 		s.gate.NoteApproved(req.BlockId, req.SessionId)
 		s.recordApproval(info, req, answer, ApprovalApproved, ApprovalSourceAutonomous)
 		return answer
 	}
 	return s.hold(req)
+}
+
+// noteProtections adds to what the hook said of its environment what MoltenTerm knows: the run's own folder and settings files,
+// the folders of the agent accounts, and the ones the developer set (#3217).
+func (s *service) noteProtections(req *PermissionRequest) {
+	dirs := append([]string{}, req.ConfigDirs...)
+	if s.integration != nil {
+		if report, ok := s.integration(req.BlockId); ok {
+			more, files := reportedProtections(report)
+			dirs, req.ProtectedFiles = append(dirs, more...), files
+		}
+	}
+	if s.configDirs != nil {
+		dirs = append(dirs, s.configDirs()...)
+	}
+	req.ConfigDirs = dirs
+}
+
+func settingsConfigDirs(settings wconfig.SettingsType) []string {
+	var dirs []string
+	for _, account := range settings.AgentAccounts {
+		if account.Folder != "" {
+			dirs = append(dirs, account.Folder)
+		}
+	}
+	for _, roots := range settings.AgentSessionRoots {
+		dirs = append(dirs, roots...)
+	}
+	return dirs
 }
 
 // recordApproval logs a decision and shows it in the state, off the path of the answer.

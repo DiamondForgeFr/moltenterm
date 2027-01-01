@@ -4,6 +4,7 @@
 package keepawake
 
 import (
+	"cmp"
 	"path"
 	"path/filepath"
 	"strings"
@@ -110,13 +111,47 @@ type PermissionCheck struct {
 	TempDirs []string
 	// Branch: the branch checked out in a folder, "" when unknown; nil: always unknown.
 	Branch func(dir string) string
+	// ConfigDirs: the folders the agents' settings were moved to; ProtectedFiles: the settings files of the run itself (#3217).
+	ConfigDirs     []string
+	ProtectedFiles []string
 	// linked: the command line makes a symbolic link (ln -s), so no path it removes can be placed (#2888).
 	linked bool
+	// scan looks for a write to an agent's own protections in each command the rules read; nil: nobody does.
+	scan *protectionScan
 }
 
 // DenyReason says why a request stays with the person, in the terminal, "" when nothing here keeps it. AskReason adds what no
 // mode approves though a window may answer it.
 func DenyReason(c PermissionCheck) string {
+	return judge(c).deny
+}
+
+// verdict is why a request is the developer's alone, each part "" when it has nothing to say. deny: the terminal answers it.
+// The others may be answered in a window, and no automatic mode answers any.
+type verdict struct {
+	deny       string
+	protection string
+	sandbox    string
+	tool       string
+}
+
+func judge(c PermissionCheck) verdict {
+	c.scan = &protectionScan{check: c}
+	if deny := denyReason(c); deny != "" {
+		return verdict{deny: deny}
+	}
+	v := verdict{sandbox: sandboxReason(SandboxOf(c.Provider, c.Tool, c.Input)), tool: unknownToolReason(c)}
+	if c.scan.tool(); c.scan.found != "" {
+		v.protection = reasonProtection + clipDetail(c.scan.found)
+	}
+	return v
+}
+
+func (v verdict) reason() string {
+	return cmp.Or(v.deny, v.protection, v.sandbox, v.tool)
+}
+
+func denyReason(c PermissionCheck) string {
 	if questionTools[c.Tool] {
 		return reasonQuestion
 	}
@@ -127,17 +162,15 @@ func DenyReason(c PermissionCheck) string {
 				return reasonCredential + clipDetail(p)
 			}
 		}
+	}
+	if fileTools[c.Tool] {
 		return ""
 	}
 	if c.Tool == codexPatchTool {
 		patch, _ := c.Input["command"].(string)
 		return patchDenyReason(patch, c)
 	}
-	if c.Tool != "Bash" {
-		return ""
-	}
-	command, _ := c.Input["command"].(string)
-	return commandDenyReason(command, c)
+	return toolCommandReason(c)
 }
 
 // Codex's file edits (FR-SHELL-064): the apply_patch tool, its patch in tool_input.command, each file it touches on
@@ -151,25 +184,38 @@ const patchDeleteMarker = "*** Delete File: "
 // patchDenyReason keeps a patch that touches a credential file, or deletes a file outside the session's folder and
 // the temporary folders, for the person.
 func patchDenyReason(patch string, c PermissionCheck) string {
-	for _, line := range strings.Split(patch, "\n") {
-		line = strings.TrimRight(line, "\r")
-		for _, marker := range patchFileMarkers {
-			if !strings.HasPrefix(line, marker) {
-				continue
-			}
-			p := strings.TrimSpace(strings.TrimPrefix(line, marker))
-			if p == "" {
-				continue
-			}
-			if isCredentialPath(p, c.Home) {
-				return reasonCredential + clipDetail(p)
-			}
-			if marker == patchDeleteMarker && deletesOutsideSession(p, c) {
-				return reasonRemove + clipDetail(p)
-			}
+	files := patchFiles(patch)
+	if len(files) == 0 {
+		return reasonOpaque + codexPatchTool
+	}
+	for _, f := range files {
+		if isCredentialPath(f.path, c.Home) {
+			return reasonCredential + clipDetail(f.path)
+		}
+		if f.marker == patchDeleteMarker && deletesOutsideSession(f.path, c) {
+			return reasonRemove + clipDetail(f.path)
 		}
 	}
 	return ""
+}
+
+type patchFile struct {
+	marker string
+	path   string
+}
+
+// patchFiles are the files a patch names. Codex reads a marker with blanks before it too (#3217).
+func patchFiles(patch string) []patchFile {
+	var files []patchFile
+	for _, line := range strings.Split(patch, "\n") {
+		line = strings.TrimSpace(line)
+		for _, marker := range patchFileMarkers {
+			if p := strings.TrimSpace(strings.TrimPrefix(line, marker)); strings.HasPrefix(line, marker) && p != "" {
+				files = append(files, patchFile{marker, p})
+			}
+		}
+	}
+	return files
 }
 
 // deletesOutsideSession tells whether deleting p leaves the session's own folder and the temporary folders.
@@ -220,6 +266,10 @@ func DenyReasonText(reason string) *uimsg.Text {
 		return uimsg.Make("keepawake.deny.sandbox")
 	case reason == reasonSandboxMaybe:
 		return uimsg.Make("keepawake.deny.sandboxmaybe")
+	case strings.HasPrefix(reason, reasonProtection):
+		return uimsg.Make("keepawake.deny.protection", "detail", strings.TrimPrefix(reason, reasonProtection))
+	case strings.HasPrefix(reason, reasonUnknownTool):
+		return uimsg.Make("keepawake.deny.unknowntool", "tool", strings.TrimPrefix(reason, reasonUnknownTool))
 	case strings.HasPrefix(reason, reasonRemove):
 		return uimsg.Make("keepawake.deny.remove", "detail", strings.TrimPrefix(reason, reasonRemove))
 	case strings.HasPrefix(reason, reasonForcePush):
@@ -1263,12 +1313,13 @@ func indexRune(runes []rune, from int, r rune) int {
 	return -1
 }
 
-func commandDenyReason(line string, c PermissionCheck) string {
+// commandDenyReason reads a command line that starts in dir.
+func commandDenyReason(line string, dir string, c PermissionCheck) string {
 	// Each $(…) is read again with what it nests: past a bound, the reading would cost more than it is worth.
 	if strings.Count(line, "$(") > maxSubstitutions {
 		return reasonOpaque + reasonTooDeep
 	}
-	return scriptDenyReason(line, c, workDirs{dirs: []string{c.Cwd}, known: true}, 0)
+	return scriptDenyReason(line, c, workDirs{dirs: []string{dir}, known: true}, 0)
 }
 
 // The detail of a line whose substitution the shells may end at different places (#2888).
@@ -1447,6 +1498,7 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 				return reasonOpaque + reasonLatent
 			}
 		}
+		raw := words
 		words, head := stripWrappers(dropRedirects(words))
 		if head.opaque != "" {
 			return reasonOpaque + head.opaque
@@ -1460,6 +1512,9 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 		here := wd
 		if head.movesDir {
 			here = workDirs{}
+		}
+		if !s.ok || !s.patterns[k] {
+			c.scan.command(raw, words, here, !s.ok)
 		}
 		for _, script := range head.inline {
 			if reason := scriptDenyReason(script, c, here, depth+1); reason != "" {

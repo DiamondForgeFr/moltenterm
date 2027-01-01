@@ -16,35 +16,126 @@ import (
 	"testing"
 )
 
-// #3205: every place of the code that can approve an agent's request. A request that leaves the agent's sandbox is approved
-// only by the developer's own click on that request, so each place either asks SandboxOf first or is that click. A new place
-// fails TestEveryApprovalGoesThroughTheSandboxRule until it is written here with the test that shows what keeps it.
+// #3205, #3217: every place of the code that can approve an agent's request. What leaves the agent's sandbox, what the deny
+// list keeps whatever the tool, a write to an agent's own protections and a command of an unknown tool are approved only by
+// the developer's own click on that request, so each place either asks the rules first (AskReason, whose one reading is
+// judge) or is that click. A new place fails TestEveryApprovalGoesThroughTheRules until it is written here; one that
+// approves by itself must name what it reads of the rules, and read it before it approves.
 
-// approvalPlaces: "file: function" and how many approvals it writes, with what keeps a request that leaves the sandbox out.
+// approvalPlaces: "file: function" and how many approvals it writes, with what keeps the developer's own requests out.
 var approvalPlaces = map[string]struct {
 	writes int
 	kept   string
+	// rule: what a place that approves by itself reads of the rules, "" for a place that only carries an answer.
+	rule string
 }{
-	// AskReason comes first: TestDecidePermissionAsksForWhatLeavesTheSandbox, TestACoffeeNeverApprovesWhatLeavesTheSandbox.
-	"pkg/molten/keepawake/approve.go: decideCovered": {1, "AskReason"},
-	// "outside" comes first: TestAnAutonomousSessionNeverApprovesWhatLeavesTheSandbox.
-	"pkg/molten/keepawake/approveroute.go: answerPermission": {1, "AskReason"},
-	// The Sandbox of the entry comes first: TestAModeTurnedOnLeavesWhatLeavesTheSandboxHeld.
-	"pkg/molten/keepawake/gate.go: setMode": {1, "the entry's Sandbox"},
+	// TestDecidePermissionAsksForWhatLeavesTheSandbox, TestACoffeeNeverApprovesWhatLeavesTheSandbox, TestNoModeApprovesWhatIsTheDevelopers.
+	"pkg/molten/keepawake/approve.go: decideCovered": {1, "AskReason, which its callers give it", "ask"},
+	// TestAnAutonomousSessionNeverApprovesWhatLeavesTheSandbox, TestNoModeApprovesWhatIsTheDevelopers.
+	"pkg/molten/keepawake/approveroute.go: answerPermission": {1, "judge", "kept"},
+	// TestAModeTurnedOnLeavesWhatLeavesTheSandboxHeld, TestAModeTurnedOnLeavesWhatIsTheDevelopersHeld.
+	"pkg/molten/keepawake/gate.go: setMode": {1, "the entry's sandbox and reason", "onlyAClick"},
 	// What the developer clicked, or setMode: the answer to one request, with no rule for the next.
-	"pkg/molten/keepawake/gate.go: answerOfDecision": {2, "the developer's click"},
-	"pkg/molten/keepawake/gate.go: answer":           {1, "the developer's click"},
+	"pkg/molten/keepawake/gate.go: answerOfDecision": {2, "the developer's click", ""},
+	"pkg/molten/keepawake/gate.go: answer":           {1, "the developer's click", ""},
 	// The log of what setMode allowed.
-	"pkg/molten/keepawake/gateroute.go: logHeldApproval": {1, "a log"},
-	// ask.Sandbox comes first: TestAutoApproveNeverLeavesTheSandbox, TestAutoApproveReadsTheSandboxOfTheRecordedAgent.
-	"pkg/molten/brokksession/permit.go: Ask": {1, "ask.Sandbox"},
-	// What the developer clicked; "always" is refused: TestNothingThatLeavesTheSandboxIsAllowedForAlways.
-	"pkg/molten/brokksession/permit.go: answerOf": {3, "the developer's click"},
-	"pkg/molten/brokksession/permit.go: answer":   {1, "the developer's click"},
+	"pkg/molten/keepawake/gateroute.go: logHeldApproval": {1, "a log", ""},
+	// TestAutoApproveNeverLeavesTheSandbox, TestAutoApproveReadsTheSandboxOfTheRecordedAgent, TestAutoApproveLeavesWhatIsTheDevelopers.
+	"pkg/molten/brokksession/permit.go: Ask": {1, "AskReason", "AskReason"},
+	// What the developer clicked; "always" is refused: TestNothingThatLeavesTheSandboxIsAllowedForAlways, TestAutoApproveLeavesWhatIsTheDevelopers.
+	"pkg/molten/brokksession/permit.go: answerOf": {3, "the developer's click", ""},
+	"pkg/molten/brokksession/permit.go: answer":   {1, "the developer's click", ""},
 	// PreToolUse of Codex: the decision says the hook does not block the call, which goes through Codex's approval after it.
-	"pkg/molten/agenthook/heavyhook.go: CodexPreToolUseOutput": {1, "no approval"},
+	"pkg/molten/agenthook/heavyhook.go: CodexPreToolUseOutput": {1, "no approval", ""},
 	// The hook prints the decision wavesrv gave.
-	"cmd/wsh/cmd/wshcmd-molten-agentpermission.go: runAgentPermission": {2, "wavesrv's answer"},
+	"cmd/wsh/cmd/wshcmd-molten-agentpermission.go: runAgentPermission": {2, "wavesrv's answer", ""},
+}
+
+// rulesRead: the functions that hand the rules' word on, and what each must read: a place above is only as good as these.
+var rulesRead = map[string]string{
+	"pkg/molten/keepawake/approve.go: AskReason":             "judge",
+	"pkg/molten/keepawake/approve.go: KeptReason":            "judge",
+	"pkg/molten/keepawake/approve.go: DecidePermission":      "AskReason",
+	"pkg/molten/keepawake/approveroute.go: answerPermission": "judge",
+	"pkg/molten/keepawake/gate.go: Open":                     "KeptReason",
+	"pkg/molten/keepawake/denylist.go: judge":                "SandboxOf denyReason unknownToolReason protectionScan",
+	"pkg/molten/keepawake/denylist.go: denyReason":           "toolCommandReason",
+}
+
+// readsBefore tells whether a function names an identifier, before the first approval it writes when it writes one.
+func readsBefore(fn *ast.FuncDecl, name string) bool {
+	first := fn.End()
+	read := token.NoPos
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			if approvingNames[id.Name] && id.Pos() < first {
+				first = id.Pos()
+			}
+			if id.Name == name && !read.IsValid() {
+				read = id.Pos()
+			}
+		}
+		return true
+	})
+	return read.IsValid() && read < first
+}
+
+func funcOf(t *testing.T, root string, place string) *ast.FuncDecl {
+	t.Helper()
+	file, name, _ := strings.Cut(place, ": ")
+	parsed, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(file)), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, decl := range parsed.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == name {
+			return fn
+		}
+	}
+	t.Fatalf("%s is gone", place)
+	return nil
+}
+
+func TestEveryAutomaticApprovalReadsTheRulesFirst(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..", "..")
+	for place, known := range approvalPlaces {
+		if known.rule != "" && !readsBefore(funcOf(t, root, place), known.rule) {
+			t.Errorf("%s approves before it reads %s", place, known.rule)
+		}
+	}
+	for place, names := range rulesRead {
+		for _, name := range strings.Fields(names) {
+			if !readsBefore(funcOf(t, root, place), name) {
+				t.Errorf("%s no longer reads %s", place, name)
+			}
+		}
+	}
+	// decideCovered takes the reason from its callers: each of them has the rules' own.
+	callers := 0
+	for _, place := range []string{"pkg/molten/keepawake/approve.go: DecidePermission", "pkg/molten/keepawake/approveroute.go: answerPermission"} {
+		if readsBefore(funcOf(t, root, place), "decideCovered") {
+			callers++
+		}
+	}
+	all := 0
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all += strings.Count(string(data), "decideCovered(")
+	}
+	if callers != 2 || all != 3 {
+		t.Errorf("decideCovered is named %d times, by %d known callers: a new caller must give it AskReason", all, callers)
+	}
 }
 
 // rulePlaces: where a rule the agent suggested (addRules, updatedPermissions) can go back to it.
@@ -118,7 +209,7 @@ func unnamedDecision(lit *ast.CompositeLit) bool {
 	return false
 }
 
-func TestEveryApprovalGoesThroughTheSandboxRule(t *testing.T) {
+func TestEveryApprovalGoesThroughTheRules(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
 	approvals, rules := map[string]int{}, map[string]int{}
@@ -143,7 +234,7 @@ func TestEveryApprovalGoesThroughTheSandboxRule(t *testing.T) {
 	}
 	for place, n := range approvals {
 		if want := approvalPlaces[place].writes; n != want {
-			t.Errorf("%s writes %d approvals of an agent's request, %d known: one that leaves the agent's sandbox is the developer's alone (SandboxOf), say here what keeps it", place, n, want)
+			t.Errorf("%s writes %d approvals of an agent's request, %d known: what AskReason keeps is the developer's alone, say here what keeps it out", place, n, want)
 		}
 	}
 	for place := range approvalPlaces {

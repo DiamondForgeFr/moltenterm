@@ -184,7 +184,8 @@ type GateRequest struct {
 	At       int64  `json:"at"`
 	State    string `json:"state"`
 	Deadline int64  `json:"deadline,omitempty"`
-	// Reason: why the request stays with the developer (the deny list's), State RequestTerminal.
+	// Reason: why the request stays with the developer: the deny list's for the terminal (State RequestTerminal), what no
+	// automatic mode gets past for a held one (KeptReason).
 	Reason     string      `json:"reason,omitempty"`
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
 	// Expired: the request was held as long as its hook allows, so only the terminal can answer it now (#3203); the deny
@@ -337,6 +338,13 @@ type gateEntry struct {
 	isAwaited bool
 	// coffee: a coffee covered the request when it came.
 	coffee bool
+	// kept: a held request whose reason no mode gets past (KeptReason, #3217).
+	kept bool
+}
+
+// onlyAClick: no automatic mode answers the request, because of the sandbox (#3205) or of what it does (#3217).
+func (e *gateEntry) onlyAClick() bool {
+	return e.view.Sandbox != "" || e.kept
 }
 
 // companionHolder is the companion's holder of a terminal's claims: its windows cannot be told apart, and no view id can be
@@ -458,7 +466,7 @@ func (g *Gate) State() GateState {
 		}
 		view := e.view
 		view.Questions = agentquestion.Copy(view.Questions)
-		view.Automatic = view.Sandbox != "" && (e.coffee || g.modeCoversLocked(e, now))
+		view.Automatic = e.onlyAClick() && (e.coffee || g.modeCoversLocked(e, now))
 		state.Requests = append(state.Requests, view)
 	}
 	sort.Slice(state.Requests, func(i, j int) bool {
@@ -668,7 +676,13 @@ func (g *Gate) Open(h HoldRequest) string {
 		return ""
 	}
 	now := g.env.Now()
-	e := g.makeEntry(h.Req, RequestHeld, "")
+	// Read here again, whoever calls: a mode turned on later reads it in the entry (setMode), and the card says it.
+	keptBy := ""
+	if len(h.Questions) == 0 {
+		keptBy = KeptReason(CheckOf(h.Req))
+	}
+	e := g.makeEntry(h.Req, RequestHeld, keptBy)
+	e.kept = keptBy != ""
 	if len(h.Questions) > 0 {
 		e.view.Kind, e.view.ToolInput, e.view.Clipped = RequestKindQuestion, nil, false
 		e.questions, e.input = agentquestion.Copy(h.Questions), h.Req.ToolInput
@@ -792,7 +806,7 @@ func (g *Gate) replaceExpired(e *gateEntry) bool {
 	view := e.view
 	view.Id, view.State, view.Deadline, view.Expired = id, RequestTerminal, 0, true
 	view.Reason, view.ReasonText = reasonHoldOver, uimsg.Make("keepawake.gate.holdover")
-	g.pending[id] = &gateEntry{view: view, run: e.run, flight: e.flight, order: e.order, beside: true}
+	g.pending[id] = &gateEntry{view: view, run: e.run, flight: e.flight, order: e.order, beside: true, kept: e.kept}
 	return true
 }
 
@@ -1332,7 +1346,7 @@ func (g *Gate) autonomyOf(key string) *Autonomy {
 }
 
 // setMode keeps the mode and allows every request the session holds that can be read in full, the older ones that a newer one
-// hides included: the mode allows whatever the session asks, but to leave the agent's sandbox (#3205), which stays held for
+// hides included: the mode allows whatever the session asks, but what only a click allows (onlyAClick), which stays held for
 // the developer's own answer. They count as approved; the caller logs them.
 func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 	g.lock.Lock()
@@ -1347,7 +1361,7 @@ func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 		if e.view.State != RequestHeld || e.view.Kind == RequestKindQuestion || e.view.Clipped || e.view.BlockId != m.view.BlockId || !strings.EqualFold(e.view.SessionId, m.view.SessionId) {
 			continue
 		}
-		if e.view.Sandbox != "" {
+		if e.onlyAClick() {
 			continue
 		}
 		// Another run's request: that run is not the one the mode is for (answer checks the same).

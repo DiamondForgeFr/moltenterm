@@ -114,6 +114,7 @@ func permissionRequestOf(input permissionHookInput, blockId string, agent string
 		ToolName: input.ToolName, ToolInput: input.ToolInput, Suggestions: input.PermissionSuggestions,
 		AgentId: input.AgentId, ToolCall: agenthook.ToolCallKey(input.ToolName, input.ToolInput),
 		HoldMs: permissionHoldMs(agent, os.Getenv(molten.OwnSessionEnvVar) == "1"), Pid: int32(os.Getpid()),
+		ConfigDirs: keepawake.AgentConfigDirs(os.Getenv),
 	}
 }
 

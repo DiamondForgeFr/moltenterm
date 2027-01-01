@@ -4,8 +4,10 @@
 package keepawake
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"os"
 	"sort"
 	"strconv"
 	"sync"
@@ -72,6 +74,11 @@ type PermissionRequest struct {
 	Provider string `json:"-"`
 	// Coffee: a coffee covered the session when the request came, and left it to the developer (#3205). Set by wavesrv.
 	Coffee bool `json:"-"`
+	// ConfigDirs: the folders the agents keep their settings in, when the environment of the agent moves them (#3217): what
+	// the hook reads in its own, and what wavesrv knows of them. They only add to what asks.
+	ConfigDirs []string `json:"configdirs,omitempty"`
+	// ProtectedFiles: the settings files the launcher wrote for the run. Set by wavesrv.
+	ProtectedFiles []string `json:"-"`
 }
 
 // PermissionAnswer: Decision is PermissionAllow, PermissionDeny (Brokk's own session, #2257), or empty to leave the
@@ -351,13 +358,27 @@ func approvalDetail(req PermissionRequest) string {
 	return detail
 }
 
-// AskReason says why no coffee and no autonomous mode may approve a request, "" when one may: the deny list's reason, or the
+// AskReason says why no automatic mode may approve a request (a coffee, the autonomous mode, Brokk's own), "" when one may:
+// the deny list's reason, a write to an agent's own protections or a command of a tool nobody here knows (#3217), or the
 // sandbox the request asks to leave (#3205).
 func AskReason(check PermissionCheck) string {
-	if deny := DenyReason(check); deny != "" {
-		return deny
+	return judge(check).reason()
+}
+
+// KeptReason is what a window says of a request no automatic mode may approve, the sandbox aside, which a card words by
+// itself; "" for any other.
+func KeptReason(check PermissionCheck) string {
+	said := judge(check)
+	return cmp.Or(said.deny, said.protection, said.tool)
+}
+
+// CheckOf is a request as the rules read it, on this computer.
+func CheckOf(req PermissionRequest) PermissionCheck {
+	home, _ := os.UserHomeDir()
+	return PermissionCheck{
+		Tool: req.ToolName, Input: req.ToolInput, Provider: req.Provider, Cwd: req.Cwd, Home: home, TempDirs: tempDirs(), Branch: gitBranch,
+		ConfigDirs: append(AgentConfigDirs(os.Getenv), req.ConfigDirs...), ProtectedFiles: req.ProtectedFiles,
 	}
-	return sandboxReason(SandboxOf(check.Provider, check.Tool, check.Input))
 }
 
 // DecidePermission is the coffee approvals' rule: no answer outside a coffee; the deny list, the questions and what leaves

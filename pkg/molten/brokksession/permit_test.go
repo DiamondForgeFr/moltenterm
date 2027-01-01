@@ -396,6 +396,51 @@ func TestNothingThatLeavesTheSandboxIsAllowedForAlways(t *testing.T) {
 	}
 }
 
+// #3217: what no coffee approves is the developer's in his session too, each time, whatever the guard says: the card tells
+// why, and no rule of the agent's own answers the next one.
+func TestAutoApproveLeavesWhatIsTheDevelopers(t *testing.T) {
+	t.Parallel()
+	b := MakePermitBroker(PermitEnv{IsOwn: func(context.Context, string) bool { return true }, AutoApprove: func() bool { return true }})
+	request := func(tool string, input map[string]any) keepawake.PermissionRequest {
+		req := bashRequest("npm test")
+		req.ToolName, req.ToolInput = tool, input
+		req.Suggestions = []any{map[string]any{"type": "addRules", "behavior": "allow"}}
+		return req
+	}
+	patch := "*** Begin Patch\n*** Update File: notes/idea.md\n*** Move to: .claude/settings.json\n*** End Patch"
+	for name, tc := range map[string]struct {
+		req  keepawake.PermissionRequest
+		code string
+	}{
+		"settings":        {request("Write", map[string]any{"file_path": ".claude/settings.json", "content": "{}"}), "keepawake.deny.protection"},
+		"a command":       {request("Bash", map[string]any{"command": "echo x > .claude/settings.json"}), "keepawake.deny.protection"},
+		"a patch's move":  {request("apply_patch", map[string]any{"command": patch}), "keepawake.deny.protection"},
+		"an unknown tool": {request("mcp__box__run", map[string]any{"command": "ls"}), "keepawake.deny.unknowntool"},
+		"the deny list's": {request("Bash", map[string]any{"command": "git push --force origin main"}), "keepawake.deny.forcepush"},
+	} {
+		done, p := ask(t, b, context.Background(), tc.req)
+		if p == nil {
+			t.Fatalf("%s: approved without asking", name)
+		}
+		if p.Always || p.ReasonText == nil || p.ReasonText.Code != tc.code {
+			t.Errorf("%s: kept %+v, why %+v", name, p, p.ReasonText)
+		}
+		b.lock.Lock()
+		b.pending[p.Id].ask.Always = true
+		b.lock.Unlock()
+		if got := b.Answer(PermitRequest{Id: p.Id, BlockId: "brokk-1", Decision: PermitAlways}); got.Status != PermitInvalid {
+			t.Errorf("%s: always: %+v", name, got)
+		}
+		b.Answer(PermitRequest{Id: p.Id, BlockId: "brokk-1", Decision: PermitAllow})
+		if got := waitAsked(t, done); got.answer.Decision != keepawake.PermissionAllow || got.answer.Updated != nil {
+			t.Errorf("%s: the hook got %+v", name, got)
+		}
+	}
+	if answer, _ := b.Ask(context.Background(), request("Write", map[string]any{"file_path": "notes/idea.md", "content": "x"})); answer.Decision != keepawake.PermissionAllow {
+		t.Errorf("an ordinary file asks: %+v", answer)
+	}
+}
+
 // #2257, review: boss:autoapprove counts only with the developer's confirmation the window recorded; the setting
 // alone (an agent writing settings.json by hand) is off.
 func TestAutoApproveNeedsTheDevelopersConfirmation(t *testing.T) {

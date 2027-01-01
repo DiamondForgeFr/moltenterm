@@ -79,6 +79,8 @@ type service struct {
 	gateWait time.Duration
 	// What the agent states know of a terminal's run: the launcher's report and the run itself; tests give fakes.
 	integration func(blockId string) (molten.AgentIntegrationReport, bool)
+	// configDirs: the folders the developer's settings give the agents' own settings (#3217); nil: none.
+	configDirs func() []string
 	// reportLost: the run has no report because MoltenTerm restarted since it started (#2663); nil: never.
 	reportLost func(blockId string) bool
 	agentRun   func(blockId string) (molten.AgentRunInfo, bool)
@@ -332,6 +334,9 @@ func makeService(hooks Hooks) *service {
 		integration: attention.AgentIntegration,
 		reportLost:  attention.AgentReportLost,
 		agentRun:    attention.AgentRun,
+		configDirs: func() []string {
+			return settingsConfigDirs(wconfig.GetWatcher().GetFullConfig().Settings)
+		},
 	}
 	s.procs = readProcs
 	gateEnv := GateEnv{
