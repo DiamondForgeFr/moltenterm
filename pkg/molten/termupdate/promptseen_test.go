@@ -265,6 +265,51 @@ func TestTheWindowsWordKeepsATextAfterAMenuAHookEnded(t *testing.T) {
 	}
 }
 
+// What is typed after the menu ended is a person's, also where the prompt reads as empty: a text not drawn yet, a message recalled
+// from the history, or a text that Ctrl+S put aside and the agent brings back after the next message.
+func TestTheWindowsWordClearsNothingTypedAfterTheMenu(t *testing.T) {
+	endings := map[string]func(f *inputTerm, w *inputWatch){
+		"a hook": func(f *inputTerm, w *inputWatch) {
+			w.input("b1", []byte("/config\r"))
+			w.output("b1", []byte(menuFooter))
+			w.input("b1", []byte("\x1b"))
+			// The end of a turn, which ends the footer seen too.
+			f.setRun(func(run *molten.AgentRunInfo) { run.EndedAt, run.HookedAt = run.HookedAt+1, run.HookedAt+1 })
+		},
+		"a hook after an unknown command": func(f *inputTerm, w *inputWatch) {
+			w.input("b1", []byte("/deploy\r"))
+			hookReports(f)
+		},
+		"its footer": func(f *inputTerm, w *inputWatch) {
+			w.output("b1", []byte(menuFooter))
+			w.input("b1", []byte("\x1b"))
+			w.output("b1", []byte(promptFooter))
+		},
+	}
+	for name, keys := range map[string][]string{
+		"a text not drawn yet": {"r", "m"}, "a paste": {"\x1b[200~a\nb\x1b[201~"}, "an image": {"\x16"},
+		"the history": {"\x1b[A"}, "a text put aside": {"half a line", "\x13"},
+	} {
+		for ending, end := range endings {
+			f, w, u := menuTerm(t)
+			at := time.Now()
+			w.now = func() time.Time { return at }
+			end(f, w)
+			at = at.Add(time.Minute)
+			for _, key := range keys {
+				w.input("b1", []byte(key))
+			}
+			w.output("b1", []byte("\x1b[2A\x1b[40C23s\x1b[2B"))
+			at = at.Add(time.Minute)
+			seenPrompt(w, nil)
+			f.input = nil
+			if out := convSend(u, "hello"); menuOf(w) || out.Result == InputSent || typedKeys(f) != "" {
+				t.Errorf("%s, after a menu ended by %s: %s/%s typed %q", name, ending, out.Result, out.Reason, typedKeys(f))
+			}
+		}
+	}
+}
+
 // A dialog whose footer was drawn after the last key stands, whatever is printed and however long passes after it. The window
 // may read a screen that does not hold it yet. The next key of the developer lifts it.
 func TestTheWindowsWordEndsNoMenuUnderALaterFooter(t *testing.T) {
