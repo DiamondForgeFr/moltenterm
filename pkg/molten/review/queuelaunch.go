@@ -232,7 +232,7 @@ func queueAgentArgs(l agentqueue.Launch, tree string) []string {
 
 // queuePromptLine holds what must hold even if the brief is not read; it is the same line for every provider.
 func queuePromptLine(l agentqueue.Launch, tree string) string {
-	return fmt.Sprintf("MoltenTerm agent queue: ticket #%d, route=%s, branch %s. Work only in this worktree (%s); never merge. "+
+	return fmt.Sprintf("Agent queue: ticket #%d, route=%s, branch %s. Work only in this worktree (%s); never merge. "+
 		"Read your brief first and follow it: %s", l.Ticket, l.Route, l.Branch, tree, l.BriefFile)
 }
 
@@ -297,14 +297,13 @@ func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agent
 		return agentqueue.Started{}, fmt.Errorf("the agent's tab could not be made: %v", err)
 	}
 	line := queuePromptLine(l, tree)
-	command := reviewsession.CommandLine(l.Provider, append(queueAgentArgs(l, tree), "--", line))
-	blockId, openErr := r.openAgent(describe(ctx, aboutQueued(l)), tabId, waveobj.MetaMapType{
+	blockId, _, openErr := r.openAgent(describe(ctx, aboutQueued(l)), tabId, waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
 		waveobj.MetaKey_CmdCwd:     tree,
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
-	}, l.Provider, line, command)
+	}, l.Provider, queueAgentArgs(l, tree), line)
 	if blockId == "" {
 		undo()
 		return agentqueue.Started{}, fmt.Errorf("the agent was not started (%v)", openErr)

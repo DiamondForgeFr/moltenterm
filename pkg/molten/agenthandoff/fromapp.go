@@ -23,7 +23,8 @@ import (
 // what became of the request.
 
 const (
-	// AppName is how a request MoltenTerm writes signs itself.
+	// AppName is the sender of a request MoltenTerm writes, in the logs and the name of its folder. The agent reads
+	// agentrequest.SignedName.
 	AppName = "MoltenTerm"
 	// OutcomeFileName: the receiver's one outcome line, next to the brief.
 	OutcomeFileName = "outcome.txt"
@@ -223,7 +224,7 @@ func (m *Manager) SendFromApp(ctx context.Context, req AppRequest) (AppSent, err
 		return AppSent{}, err
 	}
 	brief.Closing = cut(cleanBlock(req.Closing), maxContextLen)
-	from := Party{FirstName: AppName, App: true}
+	from := Party{FirstName: AppName, App: true, Came: describedBy(ctx, req).Came()}
 	to := m.party(req.ToBlockId, run, true, loc)
 	if path, queued := m.queuedWithKey(req.ToBlockId, req.Key); queued {
 		m.logf("%s MoltenTerm to=%q already queued, not queued twice: %s\n", logPrefix, to.callName(), path)
@@ -244,13 +245,20 @@ func (m *Manager) SendFromApp(ctx context.Context, req AppRequest) (AppSent, err
 }
 
 // renderAppBrief: MoltenTerm's request, its goal and context, and the outcome line that ends it.
-func renderAppBrief(to Party, b Brief, now time.Time, outcomePath string) string {
+func renderAppBrief(from Party, to Party, b Brief, now time.Time, outcomePath string) string {
+	came, wrote := "", "MoltenTerm wrote this request itself"
+	switch from.Came {
+	case agentrequest.CameByClick:
+		came, wrote = ", on the developer's click", "MoltenTerm wrote this request itself when the developer clicked in its window"
+	case agentrequest.CameAlone:
+		came, wrote = ", without a click of the developer's", "MoltenTerm wrote this request by itself, without a click of the developer's"
+	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "# Request from %s to %s\n\n", AppName, to.callName())
-	fmt.Fprintf(&sb, "- **From:** %s itself, on the developer's click\n", AppName)
+	fmt.Fprintf(&sb, "# Request from %s to %s\n\n", agentrequest.SignedName, to.callName())
+	fmt.Fprintf(&sb, "- **From:** Brokk, the voice of %s%s\n", AppName, came)
 	fmt.Fprintf(&sb, "- **To:** %s (you)\n", partyLine(to))
 	fmt.Fprintf(&sb, "- **Sent:** %s\n", now.Format("2006-01-02 15:04"))
-	sb.WriteString("\nMoltenTerm wrote this request itself when the developer clicked in its window; no other agent and no page wrote it. ")
+	fmt.Fprintf(&sb, "\n%s: no agent, no page and no model wrote it. ", wrote)
 	sb.WriteString("It lives in MoltenTerm's data folder, outside every project: do not copy it into a project.\n")
 	sb.WriteString("\n## Goal\n\n")
 	sb.WriteString(b.Goal)

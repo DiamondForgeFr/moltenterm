@@ -198,7 +198,7 @@ func (a *KimiAdapter) Discover(cwd string, since time.Time) []Candidate {
 				if !head.in(folder) {
 					continue
 				}
-				head.prompt = preview(titlePrompt(state.LastPrompt))
+				head.prompt = titleOf(titlePrompt(state.LastPrompt))
 				head.command = commandName(state.LastPrompt)
 				readHeadUntil(path, headMaxLines, func(rec map[string]any) bool {
 					if str(rec, "type") != "context.append_message" {
@@ -210,7 +210,7 @@ func (a *KimiAdapter) Discover(cwd string, since time.Time) []Candidate {
 					}
 					text := kimiContentText(msg["content"])
 					head.command = commandName(text)
-					head.prompt = preview(titlePrompt(text))
+					head.prompt = titleOf(titlePrompt(text))
 					return text != ""
 				})
 				rtn = append(rtn, Candidate{Path: path, Id: state.Id, Started: head.started,

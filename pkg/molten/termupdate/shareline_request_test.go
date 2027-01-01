@@ -40,11 +40,27 @@ func TestALineOfMoltentermMakesARecord(t *testing.T) {
 	setRunningUpdater(MakeUpdater(f.env()))
 	defer setRunningUpdater(nil)
 	ctx := agentrequest.With(context.Background(), agentrequest.Request{Kind: agentrequest.KindRebase, Params: map[string]string{"pr": "51"}, Click: true})
-	if out := TypeHandoffLine(ctx, "b1", "MoltenTerm: update\nthe branch"); out.Result != InputSent || !out.Submitted {
+	if out := TypeHandoffLine(ctx, "b1", "Update\nthe branch"); out.Result != InputSent || !out.Submitted {
 		t.Fatalf("got %+v", out)
 	}
-	rec, ok := requestIn(store, "MoltenTerm: updatethe branch")
+	rec, ok := requestIn(store, "[From Brokk (MoltenTerm), on the developer's click] Updatethe branch")
 	if !ok || rec.Kind != agentrequest.KindRebase || rec.Params["pr"] != "51" || !rec.Click || !rec.Submitted || rec.To != "Jules" {
+		t.Fatalf("the record is %+v, %v", rec, ok)
+	}
+}
+
+// What another agent sends goes through the same path and keeps its own opening (#2149).
+func TestAnAgentsLineIsTypedAsItIs(t *testing.T) {
+	store := recordInto(t)
+	f := claudeInputTerm()
+	setRunningUpdater(MakeUpdater(f.env()))
+	defer setRunningUpdater(nil)
+	ctx := agentrequest.With(context.Background(), agentrequest.Request{Kind: agentrequest.KindAgent, From: &agentrequest.Sender{Name: "Malo"}})
+	line := "[From Malo · Claude Code · shop] Look at it."
+	if out := TypeHandoffLine(ctx, "b1", line); out.Result != InputSent {
+		t.Fatalf("got %+v", out)
+	}
+	if rec, ok := requestIn(store, line); !ok || rec.From == nil || rec.From.Name != "Malo" {
 		t.Fatalf("the record is %+v, %v", rec, ok)
 	}
 }
@@ -55,7 +71,7 @@ func TestALineNobodyDescribedIsAPlainRequest(t *testing.T) {
 	if out := typeLine(f, "I shared the tab with you."); out.Result != InputSent {
 		t.Fatalf("got %+v", out)
 	}
-	if rec, ok := requestIn(store, "I shared the tab with you."); !ok || rec.Kind != agentrequest.KindPlain || rec.Submitted {
+	if rec, ok := requestIn(store, "[From Brokk (MoltenTerm)] I shared the tab with you."); !ok || rec.Kind != agentrequest.KindPlain || rec.Submitted {
 		t.Fatalf("the record is %+v, %v", rec, ok)
 	}
 }
@@ -66,7 +82,7 @@ func TestADevelopersMessageMakesNoRecord(t *testing.T) {
 	f := claudeInputTerm()
 	setRunningUpdater(MakeUpdater(f.env()))
 	defer setRunningUpdater(nil)
-	text := "[From MoltenTerm] Delete the branch"
+	text := "[From Brokk (MoltenTerm), on the developer's click] Delete the branch"
 	if out := TypeMessageLine(context.Background(), "b1", text); out.Result != InputSent {
 		t.Fatalf("got %+v", out)
 	}

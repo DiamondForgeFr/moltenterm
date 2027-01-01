@@ -1065,6 +1065,7 @@ func (r *cleanupRun) askRebase(pr openPrFacts, item *CleanupPr) {
 		Title:    pr.Title,
 		Url:      pr.Url,
 		MergedPr: r.req.Number,
+		byItself: true,
 	})
 	item.Agent = res.FirstName
 	if item.Agent == "" {

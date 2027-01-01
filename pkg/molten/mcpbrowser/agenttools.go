@@ -61,7 +61,7 @@ func AgentTools() []ToolDef {
 				"the receiver then answers with send_to_agent. Files outside the receiver's project are copied next to the " +
 				"brief. The first send between two agents asks the user (allow once, always for this pair, block): the call " +
 				"returns at once with the status \"pending\": the request stays with the user, nothing is sent until they " +
-				"allow it, and MoltenTerm types the outcome in your terminal (a line starting with [MoltenTerm]) once they " +
+				"allow it, and MoltenTerm types the outcome in your terminal, in a line opened by [From Brokk (MoltenTerm)…], once they " +
 				"answer; do not send it again, carry on or end your turn. A busy receiver gets the prompt when its prompt " +
 				"is idle.",
 			InputSchema: objectSchema(map[string]any{

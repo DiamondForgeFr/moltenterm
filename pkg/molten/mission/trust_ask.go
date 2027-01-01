@@ -29,8 +29,6 @@ const (
 	TrustReviewGesture         = "trust:review"
 	UntrustedCommand           = "moltenmissionuntrusted"
 	trustAskTimeout            = 10 * time.Second
-	// What MoltenTerm types in an agent's prompt starts with this, so the agent tells it from the developer's words.
-	trustReceiptPrefix = "[MoltenTerm]"
 )
 
 // The command a refused terminal runs again, by the request it sent.
@@ -140,9 +138,9 @@ func (a *TrustAsks) Refused(dir string, blockId string, command string) {
 
 func trustReceipt(dir string, rerun string) string {
 	if rerun == "" {
-		return fmt.Sprintf("%s The developer trusted the commands of %s (%s): run the refused command again.", trustReceiptPrefix, filepath.Base(dir), dir)
+		return fmt.Sprintf("The developer trusted the commands of %s (%s): run the refused command again.", filepath.Base(dir), dir)
 	}
-	return fmt.Sprintf("%s The developer trusted the commands of %s (%s): run `%s` again.", trustReceiptPrefix, filepath.Base(dir), dir, rerun)
+	return fmt.Sprintf("The developer trusted the commands of %s (%s): run `%s` again.", filepath.Base(dir), dir, rerun)
 }
 
 // Granted closes the folder's question once the developer trusted its commands, and tells the refused agents.

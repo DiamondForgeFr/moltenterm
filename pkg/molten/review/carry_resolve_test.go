@@ -50,7 +50,7 @@ func TestAskCarryResolveStartsTheAgentInItsOwnCopyOfTheTarget(t *testing.T) {
 		t.Errorf("the copy starts at the target: %s, want %s", got, want)
 	}
 	command := f.opened[0]
-	for _, part := range []string{"claude -- ", "carrying the fix of #50 from rc-1.1.0 to develop conflicts (2 files)", "branch fix/2-carry-to-develop",
+	for _, part := range []string{"claude -- ", "Carrying the fix of #50 from rc-1.1.0 to develop conflicts (2 files)", "branch fix/2-carry-to-develop",
 		"git cherry-pick -x", "a PR into develop", "Never push develop or rc-1.1.0, never merge, never force-push", res.BriefPath} {
 		if !strings.Contains(command, part) {
 			t.Errorf("the prompt misses %q: %s", part, command)

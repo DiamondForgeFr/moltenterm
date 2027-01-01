@@ -42,11 +42,11 @@ func TestTheReviewsFirstPromptIsARequest(t *testing.T) {
 		return store.Match(agentrequest.Read{BlockId: blockId, Agent: "claude", Session: "s1", Run: now, Sure: true,
 			Messages: []agentrequest.Message{{Key: "o0", At: now, Text: text}}})["o0"]
 	}
-	if got := first("[From MoltenTerm] Review something else"); len(got.Records) != 0 {
+	const opening = "[From Brokk (MoltenTerm), on the developer's click] "
+	if got := first(opening + "Review something else"); len(got.Records) != 0 {
 		t.Fatalf("another first message is a request: %+v", got)
 	}
-	prompt := mcpreview.BriefingPrompt(repo.head, false)
-	if got := first(prompt); len(got.Records) != 1 || got.Records[0].Kind != agentrequest.KindReview || got.Records[0].Params["pr"] != "7" {
+	if got := first(opening + mcpreview.BriefingPrompt(repo.head, false)); len(got.Records) != 1 || got.Records[0].Kind != agentrequest.KindReview || got.Records[0].Params["pr"] != "7" {
 		t.Fatalf("the first prompt is %+v", got)
 	}
 	m.End(context.Background(), mcpreview.SessionKey{Repo: "Owner/Repo", Number: 7})

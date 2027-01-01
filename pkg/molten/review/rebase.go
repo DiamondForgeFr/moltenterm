@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -41,7 +42,8 @@ type RebaseRequest struct {
 	Title   string `json:"title,omitempty"`
 	Url     string `json:"url,omitempty"`
 	Ticket  int    `json:"ticket,omitempty"`
-	// MergedPr: the merge that made this PR conflict, when the cleanup after a merge asks (#691); 0 for a row's click.
+	// MergedPr: the merge that made this PR conflict, when the cleanup after a merge asks or offers it (#691); 0 for a
+	// row's click.
 	MergedPr int `json:"mergedpr,omitempty"`
 	// CannotRebase: no conflict, GitHub refuses to rebase the PR (#3188). The check before the hand-off sets it again from
 	// what GitHub says then, so the brief gives the reason the PR has now.
@@ -58,6 +60,9 @@ type RebaseRequest struct {
 	Agent string `json:"agent,omitempty"`
 	// security: set by the step after a security fix merged (securityfix_unblock.go), never read from a window.
 	security *securityRebase
+	// byItself: MoltenTerm asks without a click, in the cleanup after a merge; never read from a window, where MergedPr
+	// also comes with a click of the developer's.
+	byItself bool
 }
 
 func (req RebaseRequest) check() error {
@@ -267,18 +272,18 @@ func rebasePromptLine(req RebaseRequest, briefPath string) string {
 		return req.security.promptLine(req, briefPath)
 	}
 	if req.Unstack > 0 {
-		return fmt.Sprintf("MoltenTerm: PR #%d (%s) is built on PR #%d, closed without a merge. Rebase only #%d's own commits onto "+
+		return fmt.Sprintf("PR #%d (%s) is built on PR #%d, closed without a merge. Rebase only #%d's own commits onto "+
 			"origin/%s, leaving #%d's out (git rebase --onto, never merge %s into the branch), re-run the project's checks, then push "+
 			"with git push --force-with-lease. Brief: %s",
 			req.Number, req.HeadRef, req.Unstack, req.Number, req.BaseRef, req.Unstack, req.BaseRef, briefPath)
 	}
 	if req.CannotRebase {
-		return fmt.Sprintf("MoltenTerm: GitHub cannot rebase PR #%d (%s): it cannot replay its commits on %s. Rebase it on origin/%s with "+
+		return fmt.Sprintf("GitHub cannot rebase PR #%d (%s): it cannot replay its commits on %s. Rebase it on origin/%s with "+
 			"its own commits only (git rebase --onto drops the old copies of already merged ones, never merge %s into the branch), "+
 			"re-run the project's checks, then push with git push --force-with-lease. Brief: %s",
 			req.Number, req.HeadRef, req.BaseRef, req.BaseRef, req.BaseRef, briefPath)
 	}
-	return fmt.Sprintf("MoltenTerm: PR #%d (%s) conflicts with %s. Rebase it on origin/%s (never merge %s into the branch), "+
+	return fmt.Sprintf("PR #%d (%s) conflicts with %s. Rebase it on origin/%s (never merge %s into the branch), "+
 		"resolve the conflicts, re-run the project's checks, then push with git push --force-with-lease. Brief: %s",
 		req.Number, req.HeadRef, req.BaseRef, req.BaseRef, req.BaseRef, briefPath)
 }
@@ -292,18 +297,21 @@ func renderRebaseBrief(req RebaseRequest, tree string, ticket int) string {
 	case req.Unstack > 0:
 		fmt.Fprintf(&b, "MoltenTerm wrote this brief when the developer chose Rebase onto %s with the agent in the merge queue: the pull request ", req.BaseRef)
 		fmt.Fprintf(&b, "is built on PR #%d, which was closed without a merge, so merging it would bring #%d's commits into %s. ", req.Unstack, req.Unstack, req.BaseRef)
-		b.WriteString("You work under the developer's usual permissions.\n\n")
+		b.WriteString(agentrequest.Provenance + "You work under the developer's usual permissions.\n\n")
 	default:
-		if req.MergedPr > 0 {
-			fmt.Fprintf(&b, "MoltenTerm wrote this brief after the developer merged PR #%d into %s: ", req.MergedPr, req.BaseRef)
-		} else {
+		switch {
+		case req.byItself:
+			fmt.Fprintf(&b, "MoltenTerm wrote this brief by itself, without a click of the developer's, once PR #%d was merged into %s: ", req.MergedPr, req.BaseRef)
+		case req.MergedPr > 0:
+			fmt.Fprintf(&b, "MoltenTerm wrote this brief when the developer asked for it with a click, after the merge of PR #%d into %s: ", req.MergedPr, req.BaseRef)
+		default:
 			b.WriteString("MoltenTerm wrote this brief when the developer clicked Ask for a rebase in the Integration panel (the PR panel): ")
 		}
 		why := "the pull request conflicts with " + req.BaseRef
 		if req.CannotRebase {
 			why = cannotRebaseSentence(req.BaseRef) + ". The pull request merges by rebase,"
 		}
-		fmt.Fprintf(&b, "%s and cannot be merged until it is rebased. You work under the developer's usual permissions.\n\n", why)
+		fmt.Fprintf(&b, "%s and cannot be merged until it is rebased. %sYou work under the developer's usual permissions.\n\n", why, agentrequest.Provenance)
 	}
 	fmt.Fprintf(&b, "- Pull request: #%d", req.Number)
 	if req.Title != "" {

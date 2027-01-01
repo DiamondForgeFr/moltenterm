@@ -16,6 +16,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoice"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
@@ -700,7 +701,6 @@ func (r *Restarter) startAgent(ctx context.Context, req RestartRequest, origin A
 		return false
 	}
 	startHead, _ := r.git(ctx, tree, "rev-parse", "HEAD")
-	command := reviewsession.CommandLine(agent, []string{"--", line})
 	meta := waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
@@ -708,7 +708,7 @@ func (r *Restarter) startAgent(ctx context.Context, req RestartRequest, origin A
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
 	}
-	blockId, err := r.openAgent(withBrief(ctx, result.BriefPath), tabId, meta, agent, line, command)
+	blockId, command, err := r.openAgent(withBrief(ctx, result.BriefPath), tabId, meta, agent, nil, line)
 	result.BlockId, result.Agent, result.AgentName = blockId, agent, molten.AgentDisplayName(agent)
 	result.TabId, result.Hidden = tabId, req.Mode == AgentModeBackground
 	if blockId == "" && r.env.CloseTab != nil {
@@ -808,7 +808,7 @@ func stateWords(state string) string {
 // promptLine is the first prompt: one line naming the PR and the round, the brief and the rules that must hold even
 // if the brief is not read. It fits the guarded typing path's 600 characters for a usual data path.
 func promptLine(req RestartRequest, roundNumber int, roundId string, briefPath string, commit string) string {
-	return fmt.Sprintf("MoltenTerm Restart work: PR #%d (%s), review round %d (%s). Read the brief %s and follow it: "+
+	return fmt.Sprintf("Restart the work on PR #%d (%s), review round %d (%s). Read the brief %s and follow it: "+
 		"apply the round's change requests, answer its questions, commit as %s, push, then reply on each GitHub thread "+
 		"with what was done and the commit.", req.Number, req.HeadRef, roundNumber, shortId(roundId), briefPath, commit)
 }
@@ -868,7 +868,7 @@ func renderBrief(state State, round Round, roundNumber int, req RestartRequest, 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Restart work: PR #%d, review round %d\n\n", req.Number, roundNumber)
 	b.WriteString("MoltenTerm wrote this brief when the developer clicked Restart work in the Review tab. ")
-	b.WriteString("You work under the developer's usual permissions.\n\n")
+	b.WriteString(agentrequest.Provenance + "You work under the developer's usual permissions.\n\n")
 	fmt.Fprintf(&b, "- Pull request: #%d", req.Number)
 	if req.Title != "" {
 		fmt.Fprintf(&b, " %s", req.Title)

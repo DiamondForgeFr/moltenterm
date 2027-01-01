@@ -116,13 +116,19 @@ func aboutReceipt(kind string, from Party, to Party) agentrequest.Request {
 	return agentrequest.Request{Kind: kind, Params: map[string]string{"from": from.FirstName, "to": to.callName()}, Click: true}
 }
 
+// describedBy is what the caller says of a request MoltenTerm wrote, with an empty kind when it says nothing.
+func describedBy(ctx context.Context, req AppRequest) agentrequest.Request {
+	if req.About.Kind != "" {
+		return req.About
+	}
+	about, _ := agentrequest.From(ctx)
+	return about
+}
+
 // aboutApp completes the description of a request MoltenTerm wrote with its folder: the brief, the outcome line when it
 // is asked for, and the pictures, which are kept there and swept with it.
 func aboutApp(ctx context.Context, req AppRequest, b Brief, briefPath string) agentrequest.Request {
-	about := req.About
-	if about.Kind == "" {
-		about, _ = agentrequest.From(ctx)
-	}
+	about := describedBy(ctx, req)
 	if about.Kind == "" {
 		about = agentrequest.Request{Kind: agentrequest.KindPlain, Whole: &agentrequest.Detail{Asked: b.Goal, Context: b.Context}}
 	}

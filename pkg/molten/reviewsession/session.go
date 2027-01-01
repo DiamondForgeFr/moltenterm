@@ -452,7 +452,7 @@ func (m *Manager) Start(ctx context.Context, callerTab string, req mcpreview.Sta
 	}
 	prompt := ""
 	if req.Brief {
-		prompt = mcpreview.BriefingPrompt(head, false)
+		prompt = agentrequest.Signed(aboutReview(ctx, rec), mcpreview.BriefingPrompt(head, false))
 	}
 	rec.Command, err = m.agentCommand(agent, moltenPath, prompt, []string{rec.Worktree, rec.ProjectDir})
 	if err != nil {
@@ -495,7 +495,7 @@ func (m *Manager) typeCommand(s *session, first string) {
 		return
 	}
 	rec := m.recOf(s)
-	opening := agentrequest.Opening(about(ctx, rec, agentrequest.KindReview, nil, nil, agentrequest.Detail{}), rec.Agent, first)
+	opening := agentrequest.Opening(aboutReview(ctx, rec), rec.Agent, first)
 	if err := m.env.StartAndType(ctx, s.tabId, s.blockId, rec.Command); err != nil {
 		// The window words it with the session's Command (review.session.reason.notstarted); the message is its detail.
 		m.setState(s, mcpreview.StateFailed, mcpreview.ReasonNotStarted, err.Error())

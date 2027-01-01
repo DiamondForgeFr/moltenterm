@@ -249,13 +249,14 @@ type BriefResult struct {
 	Program string `json:"program,omitempty"`
 }
 
-// BriefingPrompt is what MoltenTerm asks the agent, as its first prompt or typed into its terminal after a push.
+// BriefingPrompt is what MoltenTerm asks the agent, as its first prompt or typed into its terminal after a push. Its
+// opening is added where it is sent (agentrequest.Signed).
 func BriefingPrompt(headOid string, moved bool) string {
 	if moved {
-		return "MoltenTerm: the pull request moved to the head " + shortOid(headOid) + ". Read review_context again and " +
+		return "The pull request moved to the head " + shortOid(headOid) + ". Read review_context again and " +
 			"post a new briefing of the whole PR with review_post_briefing, following the briefing section of the review guide."
 	}
-	return "MoltenTerm: brief this pull request. Read review_context, then post the briefing with review_post_briefing, " +
+	return "Brief this pull request. Read review_context, then post the briefing with review_post_briefing, " +
 		"following the briefing section of the review guide, in the developerlanguage it names."
 }
 

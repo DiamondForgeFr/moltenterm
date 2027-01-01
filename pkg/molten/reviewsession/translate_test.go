@@ -17,7 +17,7 @@ import (
 func TestTranslateLine(t *testing.T) {
 	req := mcpreview.TranslateRequest{Lang: "en", Items: []mcpreview.TranslateItem{{Id: "a", Text: "x"}, {Id: "b", Text: "y"}}}
 	got := TranslateLine(req)
-	if !strings.HasPrefix(got, "MoltenTerm: translate 2 review comments into English (en)") || !strings.Contains(got, "review_set_translation") || len(got) > maxAskLine {
+	if !strings.HasPrefix(got, "Translate 2 review comments into English (en)") || !strings.Contains(got, "review_set_translation") || len(got) > maxAskLine {
 		t.Errorf("line %q", got)
 	}
 }
@@ -62,7 +62,7 @@ func TestTranslateRequestAndTool(t *testing.T) {
 		t.Error("an empty request was typed")
 	}
 	result, err := m.Translate(ctx, req)
-	if err != nil || !result.Sent || len(typed) != 1 || !strings.Contains(typed[0], "translate 2 review comments into English (en)") {
+	if err != nil || !result.Sent || len(typed) != 1 || !strings.Contains(typed[0], "Translate 2 review comments into English (en)") {
 		t.Fatalf("translate %+v %v %v", result, err, typed)
 	}
 	r := call(mcpreview.ToolContext, "{}")

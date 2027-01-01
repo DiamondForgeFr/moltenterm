@@ -11,11 +11,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -418,20 +420,34 @@ func (r *Restarter) securityWorking(ctx context.Context, fix secfix.Fix) {
 	}
 }
 
+// securityMoreLine names the advisories one line holds, and gives the ones it names: no brief holds the others, so they
+// stay to be told once the agent took these.
+func securityMoreLine(ids []string) (string, []string) {
+	line := func(ids []string) string {
+		return fmt.Sprintf("More advisories join this security fix: %s. Take them into the same fix and the same pull request, "+
+			"then write your outcome line again.", strings.Join(ids, ", "))
+	}
+	n := len(ids)
+	for n > 1 && len(line(ids[:n])) > agentrequest.MaxSaid {
+		n--
+	}
+	return line(ids[:n]), ids[:n]
+}
+
 // securityTellExtra types the advisories that joined the set while the agent works into its prompt, when it can take them;
 // true when it did (the agent works on them now).
 func (r *Restarter) securityTellExtra(ctx context.Context, fix secfix.Fix) bool {
 	if r.env.TypePrompt == nil || fix.BlockId == "" {
 		return false
 	}
-	line := fmt.Sprintf("MoltenTerm: more advisories join this security fix: %s. Take them into the same fix and the same pull request, "+
-		"then write your outcome line again.", strings.Join(fix.Extra, ", "))
-	out := r.env.TypePrompt(describe(ctx, aboutSecurityMore(fix.Extra)), fix.BlockId, line)
+	line, told := securityMoreLine(fix.Extra)
+	out := r.env.TypePrompt(describe(ctx, aboutSecurityMore(told)), fix.BlockId, line)
 	if !out.Sent {
 		return false
 	}
 	r.fixStore().Update(fix.Dir, fix.Fingerprint, func(f *secfix.Fix) bool {
-		f.Ids, f.Extra = secfix.NormalizeIds(append(append([]string{}, f.Ids...), f.Extra...)), nil
+		f.Ids = secfix.NormalizeIds(append(append([]string{}, f.Ids...), told...))
+		f.Extra = slices.DeleteFunc(slices.Clone(f.Extra), func(id string) bool { return slices.Contains(told, id) })
 		f.State, f.Reason = secfix.FixWorking, ""
 		return true
 	})

@@ -680,7 +680,7 @@ func TestHandoffStartWritesTheBriefAndStartsTheAgent(t *testing.T) {
 	if len(tabs) != 1 || tabs[0] != (fakeTab{workspace: testWorkspace, name: "First step"}) {
 		t.Fatalf("tabs %+v", tabs)
 	}
-	wantLine := reviewsession.CommandLine("claude", []string{"--", HandoffLine(briefPath)})
+	wantLine := reviewsession.CommandLine("claude", []string{"--", "[From Brokk (MoltenTerm), on the developer's click] " + HandoffLine(briefPath)})
 	if len(terminals) != 1 || terminals[0].line != wantLine {
 		t.Fatalf("typed %q, want %q", terminals[0].line, wantLine)
 	}

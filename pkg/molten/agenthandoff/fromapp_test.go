@@ -11,13 +11,15 @@ import (
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 )
 
 // MoltenTerm's own request (#1143) asks no approval, is typed at the receiver's idle prompt, says it comes from
 // MoltenTerm, and asks for the outcome line next to the brief.
 func TestSendFromAppTypesWithoutApproval(t *testing.T) {
 	m, env, _, _ := makeFixture(t)
-	sent, err := m.SendFromApp(context.Background(), AppRequest{ToBlockId: "blockA", Goal: "Remove the worktree /w.", Context: "Project: /p."})
+	sent, err := m.SendFromApp(context.Background(), AppRequest{ToBlockId: "blockA", Goal: "Remove the worktree /w.", Context: "Project: /p.",
+		About: agentrequest.Request{Kind: agentrequest.KindWorktree, Click: true}})
 	if err != nil || sent.Status != StatusDelivered || sent.To != "Camille" || sent.OutcomePath != OutcomePathOf(sent.BriefPath) {
 		t.Fatalf("sent: %+v %v", sent, err)
 	}
@@ -25,7 +27,7 @@ func TestSendFromAppTypesWithoutApproval(t *testing.T) {
 		t.Fatalf("no approval is asked: %+v", env.notifications())
 	}
 	lines := env.typedLines()
-	if len(lines) != 1 || lines[0].blockId != "blockA" || !strings.HasPrefix(lines[0].line, "[From MoltenTerm] Remove the worktree /w.") ||
+	if len(lines) != 1 || lines[0].blockId != "blockA" || !strings.HasPrefix(lines[0].line, byClick+"Remove the worktree /w.") ||
 		!strings.Contains(lines[0].line, sent.BriefPath) {
 		t.Fatalf("typed: %+v", lines)
 	}
@@ -34,10 +36,44 @@ func TestSendFromAppTypesWithoutApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	brief := string(data)
-	for _, want := range []string{"# Request from MoltenTerm to Camille", "on the developer's click", "no other agent and no page wrote it",
+	for _, want := range []string{"# Request from Brokk (MoltenTerm) to Camille", "- **From:** Brokk, the voice of MoltenTerm, on the developer's click\n",
+		"when the developer clicked in its window: no agent, no page and no model wrote it.",
 		"Remove the worktree /w.", "Project: /p.", sent.OutcomePath, "`needs you:`"} {
 		if !strings.Contains(brief, want) {
 			t.Fatalf("brief lacks %q:\n%s", want, brief)
+		}
+	}
+}
+
+// The brief says how the request came, as its line does: a request sent without a click never claims one (#2149).
+func TestABriefSaysWhetherTheDeveloperClicked(t *testing.T) {
+	cases := []struct {
+		name  string
+		about agentrequest.Request
+		want  string
+		line  string
+	}{
+		{"without a click", agentrequest.Request{Kind: agentrequest.KindRebaseSecurity},
+			"- **From:** Brokk, the voice of MoltenTerm, without a click of the developer's\n", agentrequest.SignedStart + ", sent without a click] "},
+		{"described by nobody", agentrequest.Request{}, "- **From:** Brokk, the voice of MoltenTerm\n", agentrequest.SignedStart + "] "},
+	}
+	for _, c := range cases {
+		m, env, _, _ := makeFixture(t)
+		sent, err := m.SendFromApp(agentrequest.With(context.Background(), c.about), AppRequest{ToBlockId: "blockA", Goal: "Rebase it."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(sent.BriefPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		brief := string(data)
+		if !strings.Contains(brief, c.want) || !strings.Contains(brief, "no agent, no page and no model wrote it") || strings.Contains(brief, "clicked") ||
+			strings.Contains(brief, "on the developer's click") {
+			t.Fatalf("%s:\n%s", c.name, brief)
+		}
+		if line := env.typedLines()[0].line; !strings.HasPrefix(line, c.line+"Rebase it.") {
+			t.Fatalf("%s: %q", c.name, line)
 		}
 	}
 }

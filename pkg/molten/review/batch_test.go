@@ -17,8 +17,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
@@ -448,8 +450,10 @@ func (a *fakeBatchAgent) handle(line string) {
 	}
 	number, _ := strconv.Atoi(m[1])
 	branch, base, tree, result := m[2], m[3], m[4], m[5]+".result"
-	if len(line) > 600 {
-		a.t.Errorf("the prompt does not fit the typing path: %d characters", len(line))
+	// The first line comes as the quoted prompt of the command that starts the agent.
+	prompt := strings.TrimSuffix(strings.TrimPrefix(strings.ReplaceAll(line, `'"'"'`, "'"), "claude -- '"), "'")
+	if n := utf8.RuneCountInString(prompt); n > agentrequest.MaxLine {
+		a.t.Errorf("the prompt does not fit the typing path: %d characters", n)
 	}
 	write := func(text string) {
 		if err := os.WriteFile(result, []byte(text+"\n"), 0600); err != nil {

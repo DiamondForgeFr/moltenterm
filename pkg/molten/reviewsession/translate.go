@@ -20,7 +20,7 @@ import (
 // accepted only for an item of the latest request.
 
 const (
-	translateLinePrefix = "MoltenTerm: translate"
+	translateLinePrefix = "Translate"
 	translateNote       = "Translate each item's text into the publication language for the PR's author and give it " +
 		"with review_set_translation (commentid = the item's id). Keep code identifiers, paths, quoted code and markdown " +
 		"unchanged; keep the meaning, the tone and the kind (a change request stays one). Translate only, add nothing."

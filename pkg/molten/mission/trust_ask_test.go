@@ -123,7 +123,7 @@ func TestTrustAskFromTerminal(t *testing.T) {
 	if len(rec.resolved) != 1 || rec.resolved[0] != TrustNotificationKey(dir) {
 		t.Fatalf("the trust closes the question: %+v", rec.resolved)
 	}
-	if line := rec.told[routetest.TerminalBlock]; !strings.HasPrefix(line, trustReceiptPrefix) || !strings.Contains(line, dir) {
+	if line := rec.told[routetest.TerminalBlock]; !strings.HasPrefix(line, "The developer trusted the commands of ") || !strings.Contains(line, dir) {
 		t.Fatalf("the refused agent is told to run again: %q", line)
 	}
 	if again, _ := r.Untrusted(dir); again != nil {
@@ -165,7 +165,7 @@ func TestTrustIsPerFolder(t *testing.T) {
 
 func TestTrustReceipt(t *testing.T) {
 	t.Parallel()
-	if got := trustReceipt("/p/App", "molten ci run"); got != "[MoltenTerm] The developer trusted the commands of App (/p/App): run `molten ci run` again." {
+	if got := trustReceipt("/p/App", "molten ci run"); got != "The developer trusted the commands of App (/p/App): run `molten ci run` again." {
 		t.Errorf("receipt: %q", got)
 	}
 	if got := trustReceipt("/p/App", ""); !strings.HasSuffix(got, "run the refused command again.") {

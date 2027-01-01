@@ -824,7 +824,7 @@ func HandoffFile(brief string, dir string, agentName string) string {
 
 // HandoffLine is the agent's first prompt: one fixed sentence naming MoltenTerm's own file.
 func HandoffLine(briefPath string) string {
-	return fmt.Sprintf("MoltenTerm hand-off: read the brief %s and take the first step of the project in this folder.", briefPath)
+	return fmt.Sprintf("Read the brief %s and take the first step of the project in this folder.", briefPath)
 }
 
 // pruneHandoffs takes away the hand-off briefs older than handoffKeepFor: an agent reads its brief when it starts, and
@@ -927,10 +927,11 @@ func (s *Service) HandoffStart(req HandoffRequest) HandoffResult {
 		return HandoffResult{Preview: preview, Error: ReasonFailed}
 	}
 	pruneHandoffs(env.HandoffDir, now)
-	line := HandoffLine(briefPath)
+	about := agentrequest.With(ctx, agentrequest.Request{Kind: agentrequest.KindBrainstorm, Click: true,
+		Whole: &agentrequest.Detail{}, BriefPath: briefPath})
+	line := agentrequest.Signed(about, HandoffLine(briefPath))
 	command := reviewsession.CommandLine(preview.Agent, []string{"--", line})
-	opening := agentrequest.Opening(agentrequest.With(ctx, agentrequest.Request{Kind: agentrequest.KindBrainstorm, Click: true,
-		Whole: &agentrequest.Detail{}, BriefPath: briefPath}), preview.Agent, line)
+	opening := agentrequest.Opening(about, preview.Agent, line)
 	launch := Launch{Step: StepHandoff, At: at, Dir: preview.Dir, Workspace: preview.Workspace, Command: command, Agent: preview.Agent, AgentName: preview.AgentName}
 	opened, refusal := s.openTerminal(ctx, env, id, launch, cleanTabName(req.TabName, DefaultHandoffTabName), command)
 	if refusal != "" {

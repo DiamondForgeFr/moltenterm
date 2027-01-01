@@ -15,6 +15,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthandoff"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 )
@@ -61,17 +62,17 @@ func (s *securityRebase) ref(base string) string {
 
 func (s *securityRebase) briefIntro(req RebaseRequest) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "MoltenTerm wrote this brief after the security fix PR #%d merged into %s", s.fixPr, req.BaseRef)
+	fmt.Fprintf(&b, "MoltenTerm wrote this brief by itself, without a click of the developer's, once the security fix PR #%d was merged into %s", s.fixPr, req.BaseRef)
 	if s.ids != "" {
 		fmt.Fprintf(&b, " (advisories %s)", s.ids)
 	}
 	fmt.Fprintf(&b, ". The pull request's dependency scan fails on its head, which holds none of the fix: it cannot pass until its branch is rebased on %s. "+
-		"You work under the developer's usual permissions.\n\n", req.BaseRef)
+		"%sYou work under the developer's usual permissions.\n\n", req.BaseRef, agentrequest.Provenance)
 	return b.String()
 }
 
 func (s *securityRebase) promptLine(req RebaseRequest, briefPath string) string {
-	return fmt.Sprintf("MoltenTerm: security fix PR #%d merged into %s; PR #%d (%s) needs it to pass the dependency scan. Rebase it on origin/%s "+
+	return fmt.Sprintf("Security fix PR #%d merged into %s; PR #%d (%s) needs it to pass the dependency scan. Rebase it on origin/%s "+
 		"(never merge %s into the branch), re-run the project's checks, then push with git push --force-with-lease. Brief: %s",
 		s.fixPr, req.BaseRef, req.Number, req.HeadRef, req.BaseRef, req.BaseRef, briefPath)
 }
@@ -79,7 +80,7 @@ func (s *securityRebase) promptLine(req RebaseRequest, briefPath string) string 
 // request is the hand-off to an agent that is busy on the branch (or to the lead whose sub-agent is): typed when its prompt
 // is idle, queued until then.
 func (s *securityRebase) request(req RebaseRequest, leadName string, row ownerRow) (string, string, string) {
-	goal := fmt.Sprintf("MoltenTerm: security fix PR #%d merged into %s, and PR #%d (%s) needs it to pass the dependency scan. When your current task is "+
+	goal := fmt.Sprintf("Security fix PR #%d merged into %s, and PR #%d (%s) needs it to pass the dependency scan. When your current task is "+
 		"done, rebase the branch on origin/%s (never merge %s into it), re-run the project's checks, then push with git push --force-with-lease. "+
 		"Never merge the pull request.", s.fixPr, req.BaseRef, req.Number, req.HeadRef, req.BaseRef, req.BaseRef)
 	var b strings.Builder

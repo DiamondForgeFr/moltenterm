@@ -49,8 +49,6 @@ const (
 
 	// A late answer and its delivery run apart from the window's answer call, which returns at once.
 	lateDeliveryTimeout = 30 * time.Second
-	// What MoltenTerm types in the sender's terminal starts with this, so the agent tells it from the developer's words.
-	receiptPrefix = "[MoltenTerm]"
 )
 
 // Location is where a pane is now.
@@ -487,7 +485,7 @@ func (m *Manager) send(ctx context.Context, req SendRequest, fromName *string) (
 func pendingMessage(to Party) string {
 	return fmt.Sprintf("Pending: waiting for the developer's approval. MoltenTerm asked them in its notifications; nothing "+
 		"is sent to %s until they allow it. When they answer, MoltenTerm types the outcome in your terminal, starting "+
-		"with %s. Do not send it again: carry on with other work or end your turn.", to.callName(), receiptPrefix)
+		"with %s. Do not send it again: carry on with other work or end your turn.", to.callName(), agentrequest.SignedStart)
 }
 
 // complete writes the brief of an allowed handoff and delivers its prompt.
@@ -741,7 +739,7 @@ func (m *Manager) answerLate(p *pendingAnswer, decision string) {
 	m.env.ResolveNotification(p.notifKey)
 	if err := m.applyDecision(p.pair, decision, p.from, p.to); err != nil {
 		m.logf("%s from=%q to=%q refused late: %v\n", logPrefix, p.from.callName(), p.to.callName(), err)
-		m.tellSender(p.from, fmt.Sprintf("%s Your handoff to %s: %s", receiptPrefix, p.to.callName(), err.Error()),
+		m.tellSender(p.from, fmt.Sprintf("Your handoff to %s: %s", p.to.callName(), err.Error()),
 			aboutReceipt(agentrequest.KindSentRefused, p.from, p.to))
 		return
 	}
@@ -750,18 +748,18 @@ func (m *Manager) answerLate(p *pendingAnswer, decision string) {
 	res, err := m.complete(ctx, p.from, p.to, p.brief)
 	if err != nil {
 		m.logf("%s from=%q to=%q late delivery failed: %v\n", logPrefix, p.from.callName(), p.to.callName(), err)
-		m.tellSender(p.from, fmt.Sprintf("%s The developer allowed your handoff to %s, but it failed: %s", receiptPrefix,
+		m.tellSender(p.from, fmt.Sprintf("The developer allowed your handoff to %s, but it failed: %s",
 			p.to.callName(), err.Error()), aboutReceipt(agentrequest.KindSentFailed, p.from, p.to))
 		return
 	}
-	m.tellSender(p.from, fmt.Sprintf("%s The developer allowed your handoff to %s. %s", receiptPrefix, p.to.callName(), res.Message),
+	m.tellSender(p.from, fmt.Sprintf("The developer allowed your handoff to %s. %s", p.to.callName(), res.Message),
 		aboutReceipt(agentrequest.KindSentAllowed, p.from, p.to))
 }
 
 // tellSender types MoltenTerm's line in the sender's terminal, as a handoff's prompt is: now when its prompt is idle,
 // else queued. A pane without an agent (a shell's `molten agent send`) cannot take it: that is only logged.
 func (m *Manager) tellSender(sender Party, line string, about agentrequest.Request) {
-	d := &delivery{from: sender, to: sender, line: cutBytes(cleanLine(line), maxPromptBytes), queuedAt: m.now(), receipt: true, about: about}
+	d := &delivery{from: sender, to: sender, line: cutBytes(cleanLine(line), agentrequest.MaxSaid), queuedAt: m.now(), receipt: true, about: about}
 	ctx, cancel := context.WithTimeout(context.Background(), lateDeliveryTimeout)
 	defer cancel()
 	if _, err := m.deliver(ctx, d); err != nil {

@@ -480,7 +480,7 @@ func TestAskSecurityFixStartsOneAgentInTheBackground(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("one terminal: %v", lines)
 	}
-	for _, part := range []string{"claude -- ", "security fix, ticket #101, advisories GHSA-aaaa-bbbb-cccc, GO-2026-1", "fixed version",
+	for _, part := range []string{"claude -- ", "Security fix, ticket #101, advisories GHSA-aaaa-bbbb-cccc, GO-2026-1", "fixed version",
 		"applicability review with evidence", "never an exception", "resolves #101", "never merge", res.BriefPath} {
 		if !strings.Contains(lines[0], part) {
 			t.Errorf("the prompt misses %q: %s", part, lines[0])

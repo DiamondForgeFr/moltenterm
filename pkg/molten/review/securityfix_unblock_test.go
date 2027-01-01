@@ -359,7 +359,7 @@ func TestSecurityMergeHandsTheRebaseToTheAgentThatWorksOnTheBranch(t *testing.T)
 	if len(sent) != 1 || sent[0].ToBlockId != "work-block" {
 		t.Fatalf("the request goes through the handoffs, which queue it for the agent's prompt: %+v", sent)
 	}
-	for _, part := range []string{"security fix PR #150 merged into develop", "PR #9 (feature/9-fix-x)", "When your current task is done", "git push --force-with-lease", "Never merge the pull request"} {
+	for _, part := range []string{"Security fix PR #150 merged into develop", "PR #9 (feature/9-fix-x)", "When your current task is done", "git push --force-with-lease", "Never merge the pull request"} {
 		if !strings.Contains(sent[0].Goal, part) {
 			t.Errorf("the goal misses %q: %s", part, sent[0].Goal)
 		}
@@ -427,7 +427,7 @@ func TestSecurityMergeTypesTheRebaseInTheIdleAgentOfTheBranch(t *testing.T) {
 		t.Fatalf("#9: %+v", got)
 	}
 	line := f.typed["idle-block"]
-	for _, part := range []string{"security fix PR #150 merged into develop", "PR #9 (feature/9-fix-x) needs it to pass the dependency scan", "git push --force-with-lease"} {
+	for _, part := range []string{"Security fix PR #150 merged into develop", "PR #9 (feature/9-fix-x) needs it to pass the dependency scan", "git push --force-with-lease"} {
 		if !strings.Contains(line, part) {
 			t.Errorf("the prompt misses %q: %s", part, line)
 		}

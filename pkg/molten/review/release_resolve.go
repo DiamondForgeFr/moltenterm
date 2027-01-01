@@ -15,6 +15,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoice"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -115,7 +116,7 @@ func releasePromptLine(req ReleaseResolveRequest, briefPath string) string {
 	if req.Mode == AgentModeTogether {
 		what = "The developer is with you: find the cause with them and resolve it"
 	}
-	return fmt.Sprintf("MoltenTerm: release %s failed at %s (%s). %s: rerun the failed jobs when the code is not the cause, "+
+	return fmt.Sprintf("Release %s failed at %s (%s). %s: rerun the failed jobs when the code is not the cause, "+
 		"or fix it on a ticket branch with a PR into %s. Never push %s or main, never merge, tag, publish or run the release. "+
 		"Brief: %s", req.Tag, req.Step, req.Phase, what, req.Trunk, req.Trunk, briefPath)
 }
@@ -130,11 +131,11 @@ func renderReleaseBrief(req ReleaseResolveRequest, tree string, logPath string, 
 	if req.Mode == AgentModeTogether {
 		b.WriteString("MoltenTerm wrote this brief when the developer clicked Investigate together on the release card: a step " +
 			"of the release failed. The developer is in this tab with you, the failing logs beside your terminal: explain what " +
-			"you find as you go and agree with them before you change anything. You work under the developer's usual permissions.\n\n")
+			"you find as you go and agree with them before you change anything. " + agentrequest.Provenance + "You work under the developer's usual permissions.\n\n")
 	} else {
 		b.WriteString("MoltenTerm wrote this brief when the developer clicked Analyze and resolve on the release card: a step " +
 			"of the release failed. The developer asks you to find the cause and resolve what you can on your own, within the " +
-			"release rules below; MoltenTerm tells them what you did. You work under the developer's usual permissions.\n\n")
+			"release rules below; MoltenTerm tells them what you did. " + agentrequest.Provenance + "You work under the developer's usual permissions.\n\n")
 	}
 	fmt.Fprintf(&b, "- Release: %s\n- Failed phase: %s\n- Failed step: %s\n", req.Tag, req.Phase, req.Step)
 	if req.Repo != "" {
@@ -333,7 +334,6 @@ func (r *Restarter) AskReleaseResolve(ctx context.Context, req ReleaseResolveReq
 		return result, nil
 	}
 	line := releasePromptLine(req, briefPath)
-	command := reviewsession.CommandLine(agent, []string{"--", line})
 	meta := waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: "shell",
@@ -341,7 +341,7 @@ func (r *Restarter) AskReleaseResolve(ctx context.Context, req ReleaseResolveReq
 		molten.WorktreeMetaKey:     tree,
 		OriginMetaKey:              origin,
 	}
-	blockId, err := r.openAgent(describe(ctx, aboutRelease(req, briefPath)), tabId, meta, agent, line, command)
+	blockId, command, err := r.openAgent(describe(ctx, aboutRelease(req, briefPath)), tabId, meta, agent, nil, line)
 	result.BlockId, result.Agent, result.AgentName = blockId, agent, molten.AgentDisplayName(agent)
 	result.TabId, result.Hidden = tabId, req.Mode == AgentModeBackground
 	if blockId == "" {

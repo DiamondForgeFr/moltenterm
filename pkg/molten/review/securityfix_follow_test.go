@@ -436,7 +436,7 @@ func TestSecurityFixTakesInAdvisoriesThatJoinWhileItIsInFlight(t *testing.T) {
 	}
 	f.agent(molten.AgentStateIdle, true)
 	f.step()
-	if line := f.typed["new-block"]; !strings.Contains(line, "more advisories join this security fix: GHSA-dddd-eeee-ffff") {
+	if line := f.typed["new-block"]; !strings.Contains(line, "More advisories join this security fix: GHSA-dddd-eeee-ffff") {
 		t.Fatalf("typed %q", line)
 	}
 	fix := f.fix(f.block)

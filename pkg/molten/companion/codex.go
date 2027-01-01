@@ -170,7 +170,7 @@ func codexDiscoveryHead(path string) headFacts {
 		case "event_msg":
 			if h.prompt == "" {
 				if text, ok := codexPromptEvent(payload); ok {
-					h.prompt = preview(cleanTitleText(text))
+					h.prompt = titleOf(cleanTitleText(text))
 				}
 			}
 		}

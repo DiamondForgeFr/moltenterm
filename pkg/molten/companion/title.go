@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 )
 
 const maxCommandRunes = 60
@@ -100,6 +102,12 @@ func commandOutputEmpty(text string) bool {
 		}
 	}
 	return strings.TrimSpace(commandOutputRegex.ReplaceAllString(text, "")) == ""
+}
+
+// titleOf names a session by what its first prompt asks. The opening of a line MoltenTerm wrote (#2149) is left out: it is
+// the same for every session MoltenTerm starts, and would take most of the title.
+func titleOf(prompt string) string {
+	return preview(agentrequest.WithoutOpening(prompt))
 }
 
 // titlePrompt is the text of a record fit to name a session: empty for commands, caveats, hook output, an

@@ -9,6 +9,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentqueue"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
+	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
@@ -64,7 +65,7 @@ func aboutFinish(req FinishRequest) agentrequest.Request {
 	return about
 }
 
-// aboutRebase: asked by a click, or by the step after a security fix merged, without one.
+// aboutRebase: asked by a click, or without one by the step after a security fix merged and by the cleanup after a merge.
 func aboutRebase(req RebaseRequest) agentrequest.Request {
 	if req.security != nil {
 		about := aboutPr(agentrequest.KindRebaseSecurity, req.Number, req.Title, 0, false)
@@ -72,7 +73,7 @@ func aboutRebase(req RebaseRequest) agentrequest.Request {
 		about.Marks = append(about.Marks, agentrequest.Mark{Kind: agentrequest.MarkSecurity, Label: pullLabel(req.security.fixPr), Title: req.security.ids})
 		return about
 	}
-	about := aboutPr(agentrequest.KindRebase, req.Number, req.Title, restartTicket(req.restartRequest()), true)
+	about := aboutPr(agentrequest.KindRebase, req.Number, req.Title, restartTicket(req.restartRequest()), !req.byItself)
 	if req.MergedPr > 0 {
 		about.Params["merged"] = agentrequest.Number(req.MergedPr)
 	}
@@ -173,14 +174,17 @@ func aboutLeftover(req LeftoverAskRequest) agentrequest.Request {
 }
 
 // openAgent opens a terminal on the command that starts an agent on line, its first prompt, and keeps what ctx says of
-// that prompt once the command really went in.
-func (r *Restarter) openAgent(ctx context.Context, tabId string, meta waveobj.MetaMapType, agent string, line string, command string) (string, error) {
+// that prompt once the command really went in. It makes the command itself, with args before the prompt, so that no agent
+// starts on a line without its opening (#2149), and gives it back for the caller to show when it did not go in.
+func (r *Restarter) openAgent(ctx context.Context, tabId string, meta waveobj.MetaMapType, agent string, args []string, line string) (string, string, error) {
+	line = agentrequest.Signed(ctx, line)
+	command := reviewsession.CommandLine(agent, append(append([]string{}, args...), "--", line))
 	opening := agentrequest.Opening(ctx, agent, line)
 	blockId, err := r.env.OpenTerminal(ctx, tabId, "", meta, command)
 	if err == nil {
 		opening.In(blockId)
 	}
-	return blockId, err
+	return blockId, command, err
 }
 
 // withBrief adds the brief of the line to what ctx says of it, and the outcome line an investigation asks for.

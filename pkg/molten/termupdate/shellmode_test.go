@@ -149,7 +149,7 @@ var submitPaths = []struct {
 		return st.u.typeOwnMessage(context.Background(), "b1", cleanMessage(text), OwnPromptFacts{})
 	}},
 	{"hand-off", func(st *shellTerm, text string) AgentInputResult {
-		return st.u.typeLine(context.Background(), "b1", text, true)
+		return st.u.typeLine(fromCamille(), "b1", text, true)
 	}},
 	{"message line", func(st *shellTerm, text string) AgentInputResult {
 		return st.u.typeTextUpTo(context.Background(), "b1", cleanMessage(text), true, MaxTypedMessage)
@@ -227,7 +227,7 @@ func TestAShareLineLeavesTheShellModeFirst(t *testing.T) {
 	if out := st.u.TypeLine(context.Background(), "b1", "[Shared tab] example.test"); out.Result != InputSent || out.Submitted {
 		t.Fatalf("%+v", out)
 	}
-	if st.sim.shell || st.sim.text != "[Shared tab] example.test" {
+	if st.sim.shell || st.sim.text != plainOpening+"[Shared tab] example.test" {
 		t.Fatalf("the line is in the shell mode: %+v, typed %q", st.sim, st.f.input)
 	}
 }
@@ -284,7 +284,7 @@ func TestTheNormalCaseKeepsItsKeys(t *testing.T) {
 	// Backspace on an empty prompt in the normal mode changes nothing: the message is the same.
 	st := makeShellTerm(t, molten.AgentIdClaude)
 	st.human("\x15")
-	if out := st.u.typeLine(context.Background(), "b1", "[From Camille] look at #12", true); out.Result != InputSent {
+	if out := st.u.typeLine(fromCamille(), "b1", "[From Camille] look at #12", true); out.Result != InputSent {
 		t.Fatalf("%+v", out)
 	}
 	if got := st.lastSubmitted(t); got.shell || got.text != "[From Camille] look at #12" {
@@ -299,7 +299,7 @@ func TestAHumansDraftKeepsEveryCharacter(t *testing.T) {
 		st := makeShellTerm(t, molten.AgentIdClaude)
 		st.human("\x15")
 		st.human(draft)
-		out := st.u.typeLine(context.Background(), "b1", "[From Camille] look", true)
+		out := st.u.typeLine(fromCamille(), "b1", "[From Camille] look", true)
 		if out.Result != InputSent || out.Submitted || strings.Contains(strings.Join(st.f.input, ""), keyBackspace) {
 			t.Errorf("%q: %+v, typed %q", draft, out, st.f.input)
 		}
@@ -357,7 +357,7 @@ func TestATextStartingWithABangStaysAMessage(t *testing.T) {
 			}
 		}
 	}
-	if out := makeShellTerm(t, molten.AgentIdCodex).u.TypeLine(context.Background(), "b1", "!x"); out.Reason != InputReasonShellText {
+	if out := makeShellTerm(t, molten.AgentIdCodex).u.TypeLine(fromCamille(), "b1", "!x"); out.Reason != InputReasonShellText {
 		t.Fatalf("a line without Enter: %+v", out)
 	}
 }

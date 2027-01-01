@@ -240,7 +240,7 @@ func TestEnterIsNotSentWhenTheAgentChangesStateMeanwhile(t *testing.T) {
 // The hand-off's path is the same one: it asks again too.
 func TestAHandoffAsksAgainRightBeforeEnter(t *testing.T) {
 	f := givenTerm("claude", "claude")
-	f.exitOn = pasteStart + "do it" + pasteEnd
+	f.exitOn = pasteStart + plainOpening + "do it" + pasteEnd
 	setRunningUpdater(MakeUpdater(f.env()))
 	out := TypeHandoffLine(context.Background(), "b1", "do it")
 	setRunningUpdater(nil)

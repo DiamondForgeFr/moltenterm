@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentrequest"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 )
 
@@ -335,8 +337,8 @@ func investigateNames(checks []InvestigateCheck, limit int) string {
 	return strings.Join(names, ", ")
 }
 
-// promptBlockers: the blockers in the brief's order, in the prompt's few words.
-func promptBlockers(req InvestigateRequest, b blockers) []string {
+// promptBlockers: the blockers in the brief's order, in the prompt's few words, with at most names checks of each CI.
+func promptBlockers(req InvestigateRequest, b blockers, names int) []string {
 	var parts []string
 	switch b.rebase {
 	case InvestigateMergeConflicts:
@@ -347,10 +349,10 @@ func promptBlockers(req InvestigateRequest, b blockers) []string {
 		parts = append(parts, "behind "+req.BaseRef+": rebase on origin/"+req.BaseRef)
 	}
 	if len(b.remote) > 0 {
-		parts = append(parts, "CI failed: "+investigateNames(b.remote, maxPromptNames))
+		parts = append(parts, "CI failed: "+investigateNames(b.remote, names))
 	}
 	if len(b.local) > 0 {
-		parts = append(parts, "local CI failed: "+investigateNames(b.local, maxPromptNames)+" (molten ci run)")
+		parts = append(parts, "local CI failed: "+investigateNames(b.local, names)+" (molten ci run)")
 	} else if b.localMissing {
 		parts = append(parts, "local CI not run on the head (molten ci run)")
 	}
@@ -368,12 +370,19 @@ func promptBlockers(req InvestigateRequest, b blockers) []string {
 	return parts
 }
 
-// investigatePromptLine holds the rules that must hold even if the brief is not read; it fits the guarded typing path.
+// investigatePromptLine holds the rules that must hold even if the brief is not read; it fits the guarded typing path, with
+// fewer checks named when they take the rules' room (the brief names them all).
 func investigatePromptLine(req InvestigateRequest, b blockers, briefPath string) string {
-	return fmt.Sprintf("MoltenTerm: PR #%d (%s) is blocked, resolve in this order: %s. Fix on %s and push; rebase with "+
-		"push --force-with-lease, never over commits by others; rerun a flaky job and ticket it. Never merge. Ask me "+
-		"only for a real decision. Brief: %s", req.Number, req.HeadRef, strings.Join(promptBlockers(req, b), "; "),
-		req.HeadRef, briefPath)
+	line := ""
+	for names := maxPromptNames; names > 0; names-- {
+		line = fmt.Sprintf("PR #%d (%s) is blocked, resolve in this order: %s. Fix on that branch and push; rebase with "+
+			"push --force-with-lease, never over commits by others; rerun a flaky job and ticket it. Never merge. Ask the "+
+			"developer only for a real decision. Brief: %s", req.Number, req.HeadRef, strings.Join(promptBlockers(req, b, names), "; "), briefPath)
+		if utf8.RuneCountInString(line) <= agentrequest.MaxSaid {
+			break
+		}
+	}
+	return line
 }
 
 func writeChecks(sb *strings.Builder, req InvestigateRequest, checks []InvestigateCheck) {
@@ -409,7 +418,7 @@ func renderInvestigateBrief(req InvestigateRequest, b blockers, tree string, tic
 	fmt.Fprintf(&sb, "# Analyze and resolve what blocks PR #%d\n\n", req.Number)
 	sb.WriteString("MoltenTerm wrote this brief when the developer clicked Analyze and resolve in the Integration panel (the PR panel): the pull " +
 		"request cannot be merged yet. The developer asks you to find the cause of each blocker below and resolve it, not " +
-		"only to diagnose it, in the order listed. You work under the developer's usual permissions.\n\n")
+		"only to diagnose it, in the order listed. " + agentrequest.Provenance + "You work under the developer's usual permissions.\n\n")
 	fmt.Fprintf(&sb, "- Pull request: #%d", req.Number)
 	if req.Title != "" {
 		fmt.Fprintf(&sb, " %s", req.Title)
@@ -425,7 +434,7 @@ func renderInvestigateBrief(req InvestigateRequest, b blockers, tree string, tic
 		fmt.Fprintf(&sb, "- Ticket: #%d (it stays in its current status)\n", ticket)
 	}
 	fmt.Fprintf(&sb, "- Worktree: %s\n\n## What blocks the PR, in order\n\n", tree)
-	for _, part := range promptBlockers(req, b) {
+	for _, part := range promptBlockers(req, b, maxPromptNames) {
 		sb.WriteString(part + "\n")
 	}
 	sb.WriteString("\n## First\n\n")
