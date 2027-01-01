@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoices"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 )
 
@@ -29,6 +31,7 @@ func TestMoltenRewriteArgsForLaunchers(t *testing.T) {
 		{[]string{"/d/bin/claude-wrapper", "x"}, []string{"/d/bin/claude-wrapper", "x"}},
 		{[]string{"Claude", "x"}, []string{"Claude", "molten", "agent", "launch", "--agent", "claude", "--", "x"}},
 		{[]string{`C:\d\CLAUDE.EXE`}, []string{`C:\d\CLAUDE.EXE`, "molten", "agent", "launch", "--agent", "claude", "--"}},
+		{[]string{"/c/bin/molten-editor", "+3", "--", "f.md"}, []string{"/c/bin/molten-editor", "molten", "editor", "--", "+3", "--", "f.md"}},
 	}
 	for _, c := range cases {
 		if got := moltenRewriteArgs(c.in); !slices.Equal(got, c.want) {
@@ -125,6 +128,64 @@ func TestPlanMoltenAgentLaunchBrowser(t *testing.T) {
 	report, args, _ = planMoltenAgentLaunch(agentlaunch.FindAdapter("claude"), "/real/claude", []string{"--strict-mcp-config", "x"}, getenv, time.Now())
 	if report.McpConfig != "" || args[0] != "--settings" || !strings.Contains(formatMoltenIntegrationStatus(MoltenIntegrationStatus{Agent: "claude", Running: true, Report: &report}), "MoltenTerm browser: you passed --strict-mcp-config") {
 		t.Fatalf("strict: %q %+v", args, report)
+	}
+}
+
+// #3197: the run alone gets the helper as its VISUAL, with the developer's own kept beside it, and the report says so. A run
+// that gets nothing added, or whose helper is not installed, keeps the developer's environment.
+func TestPlanMoltenAgentLaunchGivesThePromptEditor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no prompt is read on Windows")
+	}
+	env, data := launchEnv(t)
+	interactive := moltenLaunchInteractive
+	t.Cleanup(func() { moltenLaunchInteractive = interactive })
+	moltenLaunchInteractive = func() bool { return true }
+	getenv := func(name string) string { return env[name] }
+	t.Setenv("VISUAL", "my-editor --wait")
+	visual := func(procEnv []string) []string {
+		var rtn []string
+		for _, kv := range procEnv {
+			if strings.HasPrefix(kv, "VISUAL=") || strings.HasPrefix(kv, "MOLTENTERM_EDITOR_") {
+				rtn = append(rtn, kv)
+			}
+		}
+		return rtn
+	}
+	plan := func(agent string, gate func() string) (molten.AgentIntegrationReport, []string) {
+		report, _, procEnv := planMoltenAgentLaunchWith(agentlaunch.FindAdapter(agent), "/real/"+agent, []string{"hi"}, getenv, time.Now(), gate)
+		return report, visual(procEnv)
+	}
+	mine := []string{"VISUAL=my-editor --wait"}
+	if report, got := plan("claude", nil); report.ReadsPrompt || !slices.Equal(got, mine) {
+		t.Fatalf("no helper installed: %v %q", report.ReadsPrompt, got)
+	}
+	helper := filepath.Join(data, "bin", agenteditor.ProgramName)
+	if err := os.WriteFile(helper, []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"MOLTENTERM_EDITOR_VISUAL=my-editor --wait", "VISUAL=" + helper, "MOLTENTERM_EDITOR_AGENTPID=" + strconv.Itoa(os.Getpid())}
+	if agenteditor.HelperPath(filepath.Join(data, "bin")) == "" {
+		t.Skip("the temporary folder's path has a blank")
+	}
+	if report, got := plan("claude", nil); !report.ReadsPrompt || !slices.Equal(got, want) {
+		t.Errorf("claude: %v %q, want %q", report.ReadsPrompt, got, want)
+	}
+	if report, got := plan("codex", nil); report.ReadsPrompt || !slices.Equal(got, mine) {
+		t.Errorf("codex: %v %q", report.ReadsPrompt, got)
+	}
+	if report, got := plan("claude", func() string { return "turned off" }); report.ReadsPrompt || !slices.Equal(got, mine) {
+		t.Errorf("the integration is off: %v %q", report.ReadsPrompt, got)
+	}
+	// The generated files cannot be written: nothing is added.
+	if err := os.RemoveAll(agentlaunch.LaunchDir(data)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(agentlaunch.LaunchDir(data), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if report, got := plan("claude", nil); report.StepAside == "" || report.ReadsPrompt || !slices.Equal(got, mine) {
+		t.Errorf("nothing could be written: %q %v %q", report.StepAside, report.ReadsPrompt, got)
 	}
 }
 

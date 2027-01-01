@@ -8,12 +8,14 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"text/template"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 )
@@ -177,9 +179,9 @@ var MoltenProgramPath = func() string {
 // InstallMoltenCommand makes `molten` and `molten-open` available wherever wsh is: a relative symlink to wsh, so that
 // they follow every wsh update, or a copy on Windows, where symlinks need extra rights. Where the small molten program
 // exists, molten is a copy of it instead: it runs the agents' hook commands without starting wsh and hands wsh, next to
-// it, every other command (FR-PERF-012). The agent launchers and the inhibitor shims go in their own folder
-// (agents/claude -> ../wsh), which only local shells put on PATH; the opener shims go there too, and in the openers
-// folder for the panels that only get that one.
+// it, every other command (FR-PERF-012). molten-editor, the editor of the Claude Code runs, is a link to molten. The agent
+// launchers and the inhibitor shims go in their own folder (agents/claude -> ../wsh), which only local shells put on PATH;
+// the opener shims go there too, and in the openers folder for the panels that only get that one.
 func InstallMoltenCommand(binDir string, wshPath string) error {
 	if program := MoltenProgramPath(); program != "" {
 		if err := utilfn.AtomicRenameCopy(filepath.Join(binDir, MoltenCommandName), program, 0755); err != nil {
@@ -189,6 +191,9 @@ func InstallMoltenCommand(binDir string, wshPath string) error {
 		return err
 	}
 	if err := installWshAlias(binDir, wshPath, MoltenOpenCommandName, filepath.Base(wshPath)); err != nil {
+		return err
+	}
+	if err := installMoltenEditor(binDir, wshPath); err != nil {
 		return err
 	}
 	agentDir := filepath.Join(binDir, AgentBinDirName)
@@ -213,6 +218,27 @@ func InstallMoltenCommand(binDir string, wshPath string) error {
 		if err := installWshAlias(openerDir, wshPath, name, parentWsh); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// installMoltenEditor installs the editor of the Claude Code runs (pkg/molten/agenteditor, #3197): a link to molten, so it
+// follows every update, and a path to it with no blank, in MoltenTerm's own part of the configuration folder when the data
+// folder's has one. Windows has none: its processes cannot be read, so no prompt is read there.
+func installMoltenEditor(binDir string, wshPath string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	if err := installWshAlias(binDir, wshPath, agenteditor.ProgramName, MoltenCommandName); err != nil {
+		return err
+	}
+	linkDir := ""
+	if configDir := wavebase.GetWaveConfigDir(); configDir != "" {
+		linkDir = filepath.Join(configDir, "molten", "bin")
+	}
+	if err := agenteditor.InstallLink(binDir, linkDir); err != nil {
+		// The agents then start without the helper; the rest of the install does not depend on it.
+		log.Printf("molten: linking %s: %v\n", agenteditor.ProgramName, err)
 	}
 	return nil
 }

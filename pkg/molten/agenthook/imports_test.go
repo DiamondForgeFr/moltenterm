@@ -12,11 +12,12 @@ import (
 	"testing"
 )
 
-// Every hook run starts what the molten program links: this package, cmd/molten and the line reader this package uses
-// (pkg/molten/jobline, #2583) import the standard library only (FR-PERF-012, DS-PERF-011), and none compiles a regular
-// expression at start.
+// Every hook run starts what the molten program links: this package, cmd/molten, the line reader this package uses
+// (pkg/molten/jobline, #2583) and the agents' editor (pkg/molten/agenteditor, #3197) import the standard library only
+// (FR-PERF-012, DS-PERF-011), and none compiles a regular expression at start.
 func TestImportsTheStandardLibraryOnly(t *testing.T) {
-	for _, dir := range []string{".", "../../../cmd/molten", "../jobline"} {
+	const pkg = "github.com/wavetermdev/waveterm/pkg/molten/"
+	for _, dir := range []string{".", "../../../cmd/molten", "../jobline", "../agenteditor"} {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)
@@ -31,13 +32,13 @@ func TestImportsTheStandardLibraryOnly(t *testing.T) {
 			}
 			for _, imp := range f.Imports {
 				path, _ := strconv.Unquote(imp.Path.Value)
-				if path == "github.com/wavetermdev/waveterm/pkg/molten/agenthook" || path == "github.com/wavetermdev/waveterm/pkg/molten/jobline" {
+				if path == pkg+"agenthook" || path == pkg+"jobline" || path == pkg+"agenteditor" {
 					continue
 				}
 				if first := strings.Split(path, "/")[0]; strings.Contains(first, ".") {
 					t.Errorf("%s/%s imports %s", dir, e.Name(), path)
 				}
-				if dir == "../jobline" && path == "regexp" {
+				if (dir == "../jobline" || dir == "../agenteditor") && path == "regexp" {
 					t.Errorf("%s/%s imports regexp: it would compile at every hook run", dir, e.Name())
 				}
 			}

@@ -14,8 +14,10 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoices"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentconfig"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
+	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
@@ -264,7 +266,7 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 	if execKeepsPid {
 		report.Pid = os.Getpid()
 	}
-	env := moltenLaunchIdentityEnv(append(os.Environ(), agentlaunch.LaunchedVarName+"="+adapter.Id()), adapter.Id(), getenv)
+	env := moltenLaunchIdentityEnv(append(agenteditor.DeveloperEnv(os.Environ()), agentlaunch.LaunchedVarName+"="+adapter.Id()), adapter.Id(), getenv)
 	plan, dataDir, err := moltenLaunchPlanWithin(adapter, real, args, getenv, moltenAgentLaunchPlanTimeout, project)
 	if err != nil {
 		report.StepAside, report.StepAsideText = err.Error(), uimsg.TextOf(err)
@@ -283,12 +285,16 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 		}
 	}
 	report.TurnedOff, report.KeptOn = plan.TurnedOff, plan.KeptOn
+	runEnv := env
+	if helper := moltenLaunchEditor(plan, dataDir); helper != "" {
+		runEnv, report.ReadsPrompt = agenteditor.LaunchEnv(env, helper, report.Pid), true
+	}
 	if plan.MakeArgs == nil {
-		return report, args, env, plan.StartDir
+		return report, args, runEnv, plan.StartDir
 	}
 	report.Args = plan.ShownArgs
 	if len(plan.Files) == 0 {
-		return report, plan.MakeArgs(nil), env, plan.StartDir
+		return report, plan.MakeArgs(nil), runEnv, plan.StartDir
 	}
 	dir := agentlaunch.LaunchDir(dataDir)
 	var paths []string
@@ -298,7 +304,7 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 		if err != nil {
 			report.StepAside, report.Added, report.Args = "the integration could not be written: "+err.Error(), nil, nil
 			report.StepAsideText = uimsg.Make("integration.stepaside.notwritten", "detail", err.Error())
-			report.TurnedOff, report.KeptOn = nil, nil
+			report.TurnedOff, report.KeptOn, report.ReadsPrompt = nil, nil, false
 			return report, args, env, ""
 		}
 		paths = append(paths, path)
@@ -308,7 +314,16 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 		agentlaunch.SweepLaunchFiles(dir, now)
 	}
 	setReportFiles(&report, plan.Files, paths)
-	return report, plan.MakeArgs(paths), env, plan.StartDir
+	return report, plan.MakeArgs(paths), runEnv, plan.StartDir
+}
+
+// moltenLaunchEditor is the helper this run gets as its editor (#3197), "" for none. The helper knows its agent by the
+// launcher's process, which the agent must take over.
+func moltenLaunchEditor(plan agentlaunch.LaunchPlan, dataDir string) string {
+	if !plan.PromptEditor || !execKeepsPid {
+		return ""
+	}
+	return agenteditor.HelperPath(filepath.Join(dataDir, shellutil.WaveHomeBinDir))
 }
 
 // setReportFiles names the generated files in the report, by what they are.

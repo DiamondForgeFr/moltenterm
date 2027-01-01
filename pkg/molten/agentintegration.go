@@ -142,8 +142,11 @@ type AgentIntegrationReport struct {
 	HoldsApprovals bool `json:"holdsapprovals,omitempty"`
 	// ApprovalBudget: the seconds the run's settings give that hook when its dialog stays in the terminal while the hook
 	// waits (#3203), so that a permission request is held with no window showing the terminal. 0: held only while one does.
-	ApprovalBudget int    `json:"approvalbudget,omitempty"`
-	StepAside      string `json:"stepaside,omitempty"`
+	ApprovalBudget int `json:"approvalbudget,omitempty"`
+	// ReadsPrompt: the run's editor is MoltenTerm's helper, so its prompt can be read and rewritten (#3197). A run started
+	// before it existed has none.
+	ReadsPrompt bool   `json:"readsprompt,omitempty"`
+	StepAside   string `json:"stepaside,omitempty"`
 	// StepAsideText: StepAside's code for the companion (#656).
 	StepAsideText *uimsg.Text `json:"stepasidetext,omitempty"`
 	// At, in Unix milliseconds: set by wavesrv when it receives the report.

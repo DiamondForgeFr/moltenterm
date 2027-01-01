@@ -26,7 +26,8 @@ import (
 const (
 	controlRoute       = "$control"
 	authenticateCmd    = "authenticate"
-	maxResponseLineLen = 1 << 20
+	// Room for the longest text of a prompt (agenteditor.MaxTextBytes) written as JSON, where a character may take six.
+	maxResponseLineLen = 4 << 20
 )
 
 // TokenClaims are the claims of a terminal's token (pkg/wavejwt.WaveJwtClaims) that the client reads, unverified as

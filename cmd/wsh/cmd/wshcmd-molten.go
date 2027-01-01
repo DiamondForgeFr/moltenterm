@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
 	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
@@ -357,6 +358,9 @@ func moltenRewriteArgs(args []string) []string {
 	base = strings.TrimSuffix(base, ".exe")
 	if base == MoltenOpenProgramName {
 		return moltenBrowserEnvArgs(args)
+	}
+	if agenteditor.IsHelper(base) {
+		return moltenEditorArgs(args)
 	}
 	if shim := moltenOpenerShimArgs(args, base); shim != nil {
 		return shim

@@ -6,6 +6,8 @@ package envutil
 import (
 	"slices"
 	"testing"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 )
 
 func TestStripAgentSessionMarkers(t *testing.T) {
@@ -36,6 +38,18 @@ func TestStripAgentSessionMarkers(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("StripAgentSessionMarkers() = %v, want %v", got, want)
+	}
+}
+
+// #3197: a MoltenTerm started from an agent that has the prompt helper gives its terminals the developer's own editor.
+func TestStripAgentSessionMarkersRestoresTheEditor(t *testing.T) {
+	launched := agenteditor.LaunchEnv([]string{"HOME=/h", "VISUAL=code --wait"}, "/data/bin/molten-editor", 42)
+	if got, want := StripAgentSessionMarkers(launched), []string{"HOME=/h", "VISUAL=code --wait"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	got := StripAgentSessionMarkersMap(map[string]string{"HOME": "/h", "VISUAL": "/data/bin/molten-editor", "MOLTENTERM_EDITOR_AGENTPID": "42"})
+	if len(got) != 1 || got["HOME"] != "/h" {
+		t.Errorf("without a VISUAL of the developer's: %v", got)
 	}
 }
 

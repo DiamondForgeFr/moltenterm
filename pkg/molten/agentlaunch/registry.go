@@ -86,7 +86,9 @@ type LaunchPlan struct {
 	// ApprovalBudget: that hook's timeout in seconds when the agent draws its dialog while the hook waits (#3203), 0
 	// when it is not known to.
 	ApprovalBudget int
-	StepAside      string
+	// PromptEditor: the run may have MoltenTerm's helper as its editor, which reads and rewrites its prompt (#3197).
+	PromptEditor bool
+	StepAside    string
 	// StepAsideText: StepAside's code for the companion (#656).
 	StepAsideText *uimsg.Text
 	// StartDir: the folder the real binary starts in when it is not the terminal's (the project's repository).
