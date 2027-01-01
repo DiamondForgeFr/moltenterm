@@ -233,15 +233,16 @@ func (u *Updater) followsDoubt(blockId string) {
 }
 
 func (u *Updater) background(name string, does func()) {
-	run := func() {
-		defer func() { panichandler.PanicHandler("molten:termupdate:"+name, recover()) }()
-		does()
-	}
 	if u.spawn != nil {
-		u.spawn(run)
+		u.spawn(func() { runsRecovered(name, does) })
 		return
 	}
-	go run()
+	go runsRecovered(name, does)
+}
+
+func runsRecovered(name string, does func()) {
+	defer func() { panichandler.PanicHandler("molten:termupdate:"+name, recover()) }()
+	does()
 }
 
 func (u *Updater) pollsRecord(found func() bool) bool {
