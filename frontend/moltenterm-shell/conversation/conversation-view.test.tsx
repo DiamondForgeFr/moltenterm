@@ -64,20 +64,38 @@ const turnOf = (items: ConvItem[], extra: Partial<ConvTurn> = {}): ConvTurn => (
 // A turn drawn the way the list draws it. folds: what the developer already unfolded or folded.
 function draw(
     turn: ConvTurn,
-    options: { open?: boolean; folds?: Record<string, boolean>; env?: Partial<ConversationEnv> } = {}
+    options: {
+        open?: boolean;
+        waits?: boolean;
+        last?: boolean;
+        folds?: Record<string, boolean>;
+        env?: Partial<ConversationEnv>;
+    } = {}
 ): string {
     const env: ConversationEnv = { folds: makeFoldStore(options.folds ?? {}), ...options.env };
     return renderToStaticMarkup(
         <ConversationEnvContext.Provider value={env}>
-            <TurnView turn={turn} open={options.open === true} />
+            <TurnView turn={turn} open={options.open === true} waits={options.waits} last={options.last} />
         </ConversationEnvContext.Provider>
     );
 }
 
-// The key under which a turn's work folds, as the list gives it.
-function workKey(turn: ConvTurn, open = false): string {
-    const block = planTurn(turn, open).blocks.find((b): b is WorkBlock => b.kind === "work");
+// The key under which the first group of a turn's calls folds, or its plan.
+function workKey(turn: ConvTurn, open = false, source: WorkBlock["source"] = "calls"): string {
+    const block = planTurn(turn, open).blocks.find((b): b is WorkBlock => b.kind === "work" && b.source === source);
     return block.key;
+}
+
+// The folds of a turn whose developer unfolded every group, and these steps of any of them.
+function unfolded(turn: ConvTurn, ...steps: string[]): Record<string, boolean> {
+    const folds: Record<string, boolean> = {};
+    for (const block of planTurn(turn, false).blocks) {
+        if (block.kind === "work") {
+            folds[`${block.key}:list`] = true;
+            steps.forEach((step) => (folds[`${block.key}/${step}`] = true));
+        }
+    }
+    return folds;
 }
 
 const bash = (key: string, extra: Partial<ConvToolCall> = {}) =>
@@ -224,9 +242,81 @@ describe("the messages", () => {
         expect(html).toContain('aria-label="The agent&#x27;s reply"');
         expect(html).toContain("<strong>done</strong>");
         expect(html).toContain("<code>a.go</code>");
-        expect(html).toContain('data-testid="conversation-answer"');
+        expect(html).toContain('data-testid="conversation-said"');
         expect(html).toContain('aria-label="Copy this text"');
         expect(html).toContain('aria-label="Copy the answer"');
+    });
+});
+
+// The elements of each text of the agent's, as drawn: what a text being written must keep.
+const SaidOf = /<div class="mt-conv-block" data-kind="text">[\s\S]*?(?=<div class="mt-conv-block"|<div class="mt-conv-answerbar"|$)/g;
+
+describe("what the agent says among its calls (#3220)", () => {
+    const Words = [
+        "Yes: the **date**. See [the page](https://example.com/date).\n\n- one\n- two",
+        "Found it, in `total.go`. It is the order.",
+        "Done.",
+    ];
+    const items = (calls: Partial<ConvItem> = {}) => [
+        item("u", "user", { text: "Why does it fail?" }),
+        item("a", "text", { text: Words[0], at: 2000 }),
+        item("b", "tool", { ...calls, at: 3000, tool: call({ target: "ls", done: true }) }),
+        item("c", "text", { text: Words[1], at: 4000 }),
+        item("d", "tool", { ...calls, at: 5000, tool: call({ target: "go test", done: true }) }),
+        item("e", "text", { text: Words[2], at: 6000 }),
+    ];
+    const env = { onLink: () => {} };
+
+    it("is drawn whole, as the answer is: its Markdown, its links and a way to copy it, while the turn goes on and after", () => {
+        for (const html of [
+            draw(turnOf(items()), { open: true, env }),
+            draw(turnOf(items(), { ended: true }), { env }),
+        ]) {
+            expect(html.match(SaidOf)).toHaveLength(3);
+            expect(html).toContain("<strong>date</strong>");
+            expect(html).toContain("the page");
+            expect(html).toMatch(/href="https:\/\/example\.com\/date"/);
+            expect(html).toContain("<li>two</li>");
+            expect(html).toContain("<code>total.go</code>");
+            expect(html).toContain("It is the order.");
+            expect(html.match(/aria-label="Copy this text"/g)).toHaveLength(3);
+        }
+    });
+
+    it("does not change form when a call starts after it, when the next text comes, or when the turn ends", () => {
+        const records = items();
+        let before: string[] = [];
+        for (let count = 2; count <= records.length; count++) {
+            const now = draw(turnOf(records.slice(0, count)), { open: true, env }).match(SaidOf);
+            expect(now.slice(0, before.length), `after ${count} records`).toEqual(before);
+            before = now;
+        }
+        expect(draw(turnOf(records, { ended: true }), { env }).match(SaidOf)).toEqual(before);
+    });
+
+    it("is never in a step nor behind a fold, whatever the developer folded", () => {
+        const turn = turnOf(items(), { ended: true });
+        const folded = Object.fromEntries(Object.keys(unfolded(turn)).map((key) => [key, false]));
+        for (const folds of [{}, folded, unfolded(turn, "step:b", "step:d")]) {
+            const html = draw(turn, { folds, env });
+            expect(html.match(SaidOf)).toHaveLength(3);
+            expect(html.match(/mt-conv-step-title">[^<]*/g) ?? []).not.toContain('mt-conv-step-title">Found it');
+            expect(html.match(/It is the order\./g)).toHaveLength(1);
+        }
+    });
+
+    it("is drawn the same from the record of Claude Code, which names the message of a call, and of Codex, which does not", () => {
+        for (const open of [true, false]) {
+            const claude = draw(turnOf(items({ msgid: "msg_1" }), { ended: !open }), { open, env });
+            const codex = draw(turnOf(items(), { ended: !open }), { open, env });
+            expect(codex).toBe(claude);
+        }
+    });
+
+    it("has the whole answer's copy only for what comes after the last call", () => {
+        const over = (count: number) => draw(turnOf(items().slice(0, count), { ended: true }), { env });
+        expect(over(6)).toContain('aria-label="Copy the answer"');
+        expect(over(5)).not.toContain('aria-label="Copy the answer"');
     });
 });
 
@@ -332,31 +422,78 @@ describe("the images of a message (AC-6)", () => {
 });
 
 describe("the steps of the agent's work (AC-2, AC-9)", () => {
-    it("lists every step with its time and lines, the detail folded, and the whole list in one line that counts them", () => {
-        const html = draw(worked());
-        expect(html).toContain('data-testid="conversation-work"');
-        expect(html).toContain("2 steps");
-        expect(html).toContain("I read the file first");
-        expect(html).toContain("Now the edit");
-        expect(html.match(/data-testid="conversation-step"/g)).toHaveLength(2);
+    it("names every step by its call, with its time and lines, the detail folded, under a line that counts them", () => {
+        const turn = worked();
+        const html = draw(turn, { folds: unfolded(turn) });
+        expect(html.match(/data-testid="conversation-work"/g)).toHaveLength(2);
+        expect(html).toContain("1 step<");
+        expect(html).toContain("2 steps<");
+        const names = [...html.matchAll(/mt-conv-step-title">([^<]*)<span class="mt-conv-step-target"> ([^<]*)</g)];
+        expect(names.map((m) => [m[1], m[2]])).toEqual([
+            ["Read", "src/secret-name.go"],
+            ["Edit", "src/secret-name.go"],
+            ["Run", "go test ./..."],
+        ]);
         expect(html).toContain('data-testid="conversation-step-lines"');
         expect(html).toContain("+3");
         expect(html).toContain("−1");
         // A step that ended says how long it took.
-        expect(html).toContain('mt-conv-time">2 s');
+        expect(html).toContain('mt-conv-time">3 s');
         expect(html).toContain("<ol");
-        // The detail is folded: nothing of the calls shows, and the whole list stays unfolded.
+        // The detail is folded: what the command printed does not show.
         expect(html).not.toContain("conversation-step-detail");
-        expect(html).not.toContain("src/secret-name.go");
-        expect(html).not.toContain("go test");
+        expect(html).not.toContain("example/pkg");
         expect(html).toContain('aria-expanded="false"');
         expect(html).toContain('aria-expanded="true"');
     });
 
-    it("unfolds a step to what the agent said, the files it read, the diffs and the commands with their results", () => {
+    it("folds a group the agent has spoken after to one line, which says what its steps did", () => {
+        const html = draw(worked());
+        expect(html).not.toContain('data-testid="conversation-step"');
+        const lines = [...html.matchAll(/<button[^>]*data-testid="conversation-work-toggle"[\s\S]*?<\/button>/g)].map(
+            (m) =>
+                m[0]
+                    .replace(/<[^>]*>/g, "")
+                    .replace(/\s+/g, " ")
+                    .trim()
+        );
+        expect(lines).toEqual(["1 step 1 s", "2 steps +3−1 4 s"]);
+        expect(html).not.toContain('aria-expanded="true"');
+    });
+
+    it("lists the group the agent is on, and the one it was stopped in", () => {
         const turn = worked();
-        const key = workKey(turn);
-        const html = draw(turn, { folds: { [`${key}/step:o3`]: true } });
+        const atWork = { ...turn, items: turn.items.slice(0, -1), ended: false, end: undefined as number };
+        const live = draw(atWork, { open: true });
+        expect(live.match(/data-testid="conversation-step"/g)).toHaveLength(2);
+        expect(live.match(/aria-expanded="true"/g)).toHaveLength(1);
+        const stopped = draw({ ...atWork, ended: true, interrupted: true });
+        expect(stopped.match(/data-testid="conversation-step"/g)).toHaveLength(2);
+    });
+
+    it("marks a call that failed in place of the ring of a step done, but no question the developer declined", () => {
+        const turn = turnOf(
+            [
+                item("o1", "tool", { at: 1000, tool: call({ target: "go test", done: true, error: true }) }),
+                item("o2", "tool", {
+                    at: 2000,
+                    tool: call({ name: "AskUserQuestion", family: "question", done: true, error: true }),
+                }),
+                item("o3", "text", { text: "Done.", at: 4000 }),
+            ],
+            { ended: true }
+        );
+        const html = draw(turn, { folds: unfolded(turn) });
+        const marks = [...html.matchAll(/<span class="mt-conv-step-mark">(.*?)<\/span>/g)].map((m) => m[1]);
+        expect(marks[0]).toContain('data-state="blocked"');
+        expect(marks[0]).toContain('aria-label="Failed"');
+        expect(marks[1]).toContain('aria-label="Done"');
+        expect(marks[1]).toContain("mt-conv-ring");
+    });
+
+    it("unfolds a step to the diff of its change or to its command with its result", () => {
+        const turn = worked();
+        const html = draw(turn, { folds: unfolded(turn, "step:o4", "step:o5") });
         expect(html).toContain('data-testid="conversation-step-detail"');
         expect(html).toContain("src/secret-name.go");
         expect(html).toContain('data-testid="conversation-diff"');
@@ -368,32 +505,17 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(html).toContain("go test ./...");
         expect(html).toContain("ok  example/pkg 0.2s");
         expect(html).toContain('aria-label="Copy the command"');
-        // The other step stays folded.
-        expect(html.match(/data-testid="conversation-step-detail"/g)).toHaveLength(1);
+        // The step of the first group stays folded.
+        expect(html.match(/data-testid="conversation-step-detail"/g)).toHaveLength(2);
     });
 
-    it("says a step's first sentence once: its title is not the first line of its unfolded text again", () => {
-        const turn = worked();
-        const key = workKey(turn);
-        // "Now the edit." is only the title of its step: no text is drawn under it.
-        const only = draw(turn, { folds: { [`${key}/step:o3`]: true } });
-        expect(only.match(/Now the edit/g)).toHaveLength(1);
-        // The only text copy control left is the answer's own.
-        expect(only.match(/data-testid="conversation-copy-text"/g)).toHaveLength(1);
-        // "I read the file first. Then I change it.": the title says the first sentence, the detail the rest.
-        const more = draw(turn, { folds: { [`${key}/step:o1`]: true } });
-        expect(more.match(/I read the file first/g)).toHaveLength(1);
-        expect(more).toContain("Then I change it.");
-        expect(more.match(/data-testid="conversation-copy-text"/g)).toHaveLength(2);
-    });
-
-    it("has no control to unfold a step that has nothing to say beyond its title", () => {
-        const turn = turnOf(
-            [item("o0", "user", { text: "go" }), item("o1", "text", { text: "Looking around.", at: 2000 })],
-            {}
-        );
+    it("has no control to unfold a step of the plan, whose work is in the groups", () => {
+        const turn = turnOf([
+            item("o0", "user", { text: "go" }),
+            item("p1", "plan", { at: 2000, plan: [{ text: "Look around", status: "in_progress" }] }),
+        ]);
         const html = draw(turn, { open: true });
-        expect(html).toContain("Looking around");
+        expect(html).toContain("Look around");
         expect(html).not.toContain('data-testid="conversation-step-toggle"');
     });
 
@@ -408,7 +530,8 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
                 ],
                 { ended: true }
             );
-            return draw(turn, { folds: { [`${workKey(turn)}/step:o1`]: true } });
+            const html = draw(turn, { folds: unfolded(turn, "step:o2") });
+            return html.slice(html.indexOf('data-testid="conversation-step-detail"'));
         };
         // A short command on one line, whole in the line, with no output: the line is all there is, and it carries the copy.
         const short = draws({ target: "go vet ./...", input: '{"command":"go vet ./..."}' });
@@ -446,22 +569,14 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
             ],
             { ended: true }
         );
-        const html = draw(turn, { folds: { [`${workKey(turn)}/step:o1`]: true } });
+        const html = draw(turn, { folds: unfolded(turn, "step:o2") });
         expect(html).toContain("rm report&lt;U+202E&gt;fdp");
         expect(html).not.toContain("\u202E");
     });
 
-    it("folds the whole list into its one line, which keeps counting the steps", () => {
-        const turn = worked();
-        const html = draw(turn, { folds: { [`${workKey(turn)}:list`]: false } });
-        expect(html).toContain("2 steps");
-        expect(html).not.toContain('data-testid="conversation-step"');
-        expect(html).toContain('aria-expanded="false"');
-    });
-
     it("leaves a long diff's marks out of the text and draws them instead", () => {
         const turn = worked();
-        const html = draw(turn, { folds: { [`${workKey(turn)}/step:o3`]: true } });
+        const html = draw(turn, { folds: unfolded(turn, "step:o4") });
         const lines = [...html.matchAll(/mt-conv-diff-line" data-kind="(\w+)">([^<]*)</g)].map((m) => [m[1], m[2]]);
         expect(lines).toEqual([
             ["hunk", "@@ -1,2 +1,4 @@"],
@@ -484,8 +599,14 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
             ],
             {}
         );
-        const html = draw(turn, { open: true });
-        expect(html).toContain("1 of 3 steps done");
+        const planIn = (html: string) => html.slice(html.indexOf('data-source="plan"'));
+        const whole = draw(turn, { open: true });
+        // The work of the step in progress is over the plan, in a group of its own.
+        expect(whole.indexOf('data-source="calls"')).toBeGreaterThan(0);
+        expect(whole.indexOf('data-source="calls"')).toBeLessThan(whole.indexOf('data-source="plan"'));
+        expect(whole.slice(0, whole.indexOf('data-source="plan"'))).toContain("+4");
+        const html = planIn(whole);
+        expect(html).toContain("Plan: 1 of 3 steps done");
         expect(html).toContain("Read the code");
         expect(html).toContain("Rename");
         expect(html).toContain("Add a test");
@@ -496,7 +617,16 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(html).toContain('data-status="doing"');
         expect(html).toContain('data-status="todo"');
         expect(html).toContain("df-domino-loader");
-        expect(html).toContain("+4");
+        // While the agent waits for the developer, its plan does not say it works.
+        const waiting = planIn(draw(turn, { open: true, waits: true }));
+        expect(waiting).toContain('aria-label="Waiting for you"');
+        expect(waiting).not.toContain("df-domino-loader");
+        // Its turn over, the plan keeps its place and its form; it is one line once the conversation has gone on.
+        const over = { ...turn, ended: true };
+        expect(planIn(draw(over)).match(/data-testid="conversation-step"/g)).toHaveLength(3);
+        const earlier = planIn(draw(over, { last: false }));
+        expect(earlier).toContain("Plan: 1 of 3 steps done");
+        expect(earlier).not.toContain('data-testid="conversation-step"');
     });
 
     it("gives a done step of the plan the time it took, and none when two steps ended in the same instant", () => {
@@ -534,14 +664,15 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(html).not.toContain("Later c");
         expect(html).toContain("3 more to come");
         expect(html).toContain('data-testid="conversation-come-toggle"');
-        const key = workKey(turn, true);
+        const key = workKey(turn, true, "plan");
         const opened = draw(turn, { open: true, folds: { [`${key}:come`]: true } });
         expect(opened).toContain("Later c");
         expect(opened).toContain("Later e");
     });
 
-    it("keeps no step to come and no total when the steps are read from what the agent says", () => {
-        const html = draw(worked());
+    it("keeps no step to come and no total without a plan", () => {
+        const turn = worked();
+        const html = draw(turn, { folds: unfolded(turn) });
         expect(html).not.toContain('data-status="todo"');
         expect(html).not.toContain(" of 2 steps");
     });
@@ -560,8 +691,7 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         const html = draw(turn, { open: true });
         expect(html).toContain('data-status="doing"');
         expect(html).toContain("df-domino-loader");
-        expect(html).toContain("Now I change the code");
-        expect(html).not.toContain('data-testid="conversation-answer"');
+        expect(html.indexOf('data-status="doing"')).toBeGreaterThan(html.indexOf("Now I change the code."));
         expect(html).not.toContain("conversation-answerbar");
     });
 
@@ -631,8 +761,8 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
             /Can a promo code offer delivery\?<\/span> <strong[^>]*data-testid="conversation-asked-answer"[^>]*>No, never<\/strong>/
         );
         expect(answered).toContain("An expired code, Two codes in a row</strong>");
-        // The step is folded, and the lines are still there.
-        expect(answered).not.toContain('data-testid="conversation-step-detail"');
+        // The agent has spoken since: the group is one line, and the question and its answer are still under it.
+        expect(answered).not.toContain('data-testid="conversation-step"');
         const declined = asked({
             error: true,
             asked: [{ question: "Can a promo code offer delivery?" }, { question: "Which cases do I test?" }],
@@ -765,9 +895,9 @@ describe("the answer, and what it changed (AC-7)", () => {
             ],
             {}
         );
-        const key = workKey(turn, true);
-        const html = draw(turn, { open: true, folds: { [`${key}/plan:0`]: true } });
+        const html = draw(turn, { open: true });
         expect(html).not.toContain("TodoWrite");
+        expect(html.match(/data-testid="conversation-step"/g)).toHaveLength(1);
     });
 });
 
@@ -1054,9 +1184,8 @@ describe("the languages", () => {
     it("speaks French, with no key left bare", async () => {
         await inFrench();
         const turn = worked();
-        const key = workKey(turn);
         const html = draw(turn, {
-            folds: { [`${key}/step:o1`]: true, [`${key}/step:o3`]: true },
+            folds: unfolded(turn, "step:o2", "step:o4", "step:o5"),
             env: { onReview: () => {} },
         });
         const more = draw(
@@ -1094,7 +1223,7 @@ describe("the languages", () => {
             "Modification",
             "Lecture",
             "3 autres à venir",
-            "0 étape faite sur 6",
+            "Plan\u00a0: 0 étape faite sur 6",
             "Aller au terminal",
             "Conversation effacée ici",
             "Conversation compactée ici",

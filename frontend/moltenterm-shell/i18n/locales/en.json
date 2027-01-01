@@ -2491,8 +2491,8 @@
         "steps": {
             "list": "Steps",
             "plan": {
-                "one": "{count} of {total} steps done",
-                "other": "{count} of {total} steps done"
+                "one": "Plan: {count} of {total} steps done",
+                "other": "Plan: {count} of {total} steps done"
             },
             "count": {
                 "one": "{count} step",

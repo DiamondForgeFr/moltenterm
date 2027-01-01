@@ -1,9 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// One turn of the conversation (FR-CONV-002, #3069): the developer's message, the steps of the agent's work, its answer and
-// what it leaves to the terminal. A turn is one row of the list, so that the list's heights are those of the turns, and it
-// is drawn again only when its own items change.
+// One turn of the conversation (FR-CONV-002, #3069): the developer's message, what the agent says, each text whole at its place
+// (#3220), the steps of its work between two texts, its plan, and what it leaves to the terminal. A turn is one row of the
+// list, so that the list's heights are those of the turns, and it is drawn again only when its own items change.
 
 import { CircleSlash, GitCompareArrows, SquareTerminal } from "lucide-react";
 import { memo, useRef } from "react";
@@ -18,8 +18,19 @@ import { MessageText } from "./conversation-images";
 import { ConvItem, ConvTurn } from "./conversation-model";
 import { AgentText, CopyButton, CutNote } from "./conversation-parts";
 import { RequestEntry } from "./conversation-request";
-import { LiveTime, WorkView } from "./conversation-step";
-import { Block, hasChanges, plannedTurn, reusePlan, turnLines, TurnPlan } from "./conversation-steps";
+import { callsWait, LiveTime, WorkView } from "./conversation-step";
+import {
+    answerOf,
+    Block,
+    blockKeyOf,
+    hasChanges,
+    plannedTurn,
+    reusePlan,
+    TextBlock,
+    turnLines,
+    TurnPlan,
+} from "./conversation-steps";
+import { TurnSection } from "./conversation-steps-hold";
 import { isBrokks, useRequestSaysWorking, useRequestsEnv, useRequestsOf } from "./request-context";
 
 function UserMessage({ item }: { item: ConvItem }) {
@@ -139,33 +150,59 @@ function Note({ item }: { item: ConvItem }) {
     );
 }
 
-function BlockView({ block, turn, open }: { block: Block; turn: ConvTurn; open: boolean }) {
+// What the agent says, the same while it works and once it is done.
+function SaidView({ block }: { block: TextBlock }) {
+    return (
+        <div className="mt-conv-said" data-testid="conversation-said">
+            {block.items.map((item) => (
+                <AgentText key={item.key} item={item} />
+            ))}
+        </div>
+    );
+}
+
+type BlockProps = {
+    block: Block;
+    // Of a message alone: its line says what became of it since, so it is drawn with each record of the turn.
+    turn: ConvTurn;
+    open: boolean;
+    planWaits: boolean;
+    last: boolean;
+};
+
+function blockBody({ block, turn, open, planWaits, last }: BlockProps) {
     switch (block.kind) {
         case "message":
             return <MessageView item={block.item} turn={turn} open={open} />;
         case "note":
             return <Note item={block.item} />;
         case "work":
-            return <WorkView block={block} open={open} />;
-        case "answer":
-            return (
-                <div className="mt-conv-answer" data-testid="conversation-answer">
-                    {block.items.map((item) => (
-                        <AgentText key={item.key} item={item} />
-                    ))}
-                </div>
+            return block.source === "plan" ? (
+                <WorkView block={block} open={open} listed={last} waits={planWaits} />
+            ) : (
+                <WorkView block={block} open={open} />
             );
+        case "text":
+            return <SaidView block={block} />;
     }
 }
+
+// A long turn holds hundreds of texts and groups, and each record that comes changes the last of them: the others are not
+// drawn again.
+const BlockView = memo(function BlockView(props: BlockProps) {
+    return (
+        <div className="mt-conv-block" data-kind={props.block.kind}>
+            {blockBody(props)}
+        </div>
+    );
+});
 
 // Under the answer of a turn that is over: the whole answer in one gesture, and the changes it made for review, never a list
 // of files in the answer itself.
 function AnswerBar({ turn, blocks }: { turn: ConvTurn; blocks: Block[] }) {
     const t = useT();
     const { onReview } = useConversationEnv();
-    const answer = [...blocks]
-        .reverse()
-        .find((block): block is Extract<Block, { kind: "answer" }> => block.kind === "answer");
+    const answer = answerOf(blocks);
     const changed = onReview != null && hasChanges(turn);
     if (answer == null && !changed) {
         return null;
@@ -224,28 +261,34 @@ function useTurnPlan(turn: ConvTurn, open: boolean): TurnPlan {
 // waits: the agent waits for the developer. Claude Code writes the calls of a message only once they are answered, so a turn
 // that waits on a question may hold nothing yet: its "Working" would contradict the agent's state (point 13 of the review of
 // #3102).
+// last: no turn comes after this one. Its plan stays listed when it ends, so that nothing moves, and folds once the
+// conversation goes on.
 export const TurnView = memo(function TurnView({
     turn,
     open,
     waits = false,
+    last = true,
 }: {
     turn: ConvTurn;
     open: boolean;
     waits?: boolean;
+    last?: boolean;
 }) {
     const t = useT();
     const plan = useTurnPlan(turn, open);
     const said = useRequestSaysWorking(turn);
+    const planWaits = waits || (open && callsWait(plan.blocks));
     return (
-        <div className="mt-conv-turn" data-testid="conversation-turn" data-open={open ? "" : undefined}>
+        <TurnSection open={open}>
             {plan.blocks.map((block) => (
-                <div
-                    key={block.kind === "message" || block.kind === "note" ? block.item.key : block.key}
-                    className="mt-conv-block"
-                    data-kind={block.kind}
-                >
-                    <BlockView block={block} turn={turn} open={open} />
-                </div>
+                <BlockView
+                    key={blockKeyOf(block)}
+                    block={block}
+                    turn={block.kind === "message" ? turn : null}
+                    open={open}
+                    planWaits={planWaits}
+                    last={last}
+                />
             ))}
             {plan.idle && !waits && !said ? (
                 <div className="mt-conv-block" data-kind="working">
@@ -261,7 +304,7 @@ export const TurnView = memo(function TurnView({
                 </div>
             ) : null}
             {open ? null : <AnswerBar turn={turn} blocks={plan.blocks} />}
-        </div>
+        </TurnSection>
     );
 });
 

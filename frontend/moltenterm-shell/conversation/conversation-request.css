@@ -22,7 +22,7 @@
     margin-top: 14px;
 }
 
-.mt-conv-block:has(> .mt-conv-req) + .mt-conv-block[data-kind="answer"] {
+.mt-conv-block:has(> .mt-conv-req) + .mt-conv-block[data-kind="text"] {
     margin-top: 6px;
 }
 

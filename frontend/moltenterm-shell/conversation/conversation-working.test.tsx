@@ -21,7 +21,7 @@ import { listFoldOf, makeFoldStore } from "./conversation-folds";
 import type { Folds } from "./conversation-kept";
 import { agentWorks, lineShown, LiveStrip, turnSaysWorking, turnWaits, type TurnInView } from "./conversation-live";
 import { ConversationState, ConvItem, ConvToolCall, ConvTurn, emptyConversation } from "./conversation-model";
-import { plannedTurn } from "./conversation-steps";
+import { plannedTurn, WorkBlock } from "./conversation-steps";
 import { TurnView } from "./conversation-turn";
 import { ConversationView } from "./conversation-view";
 
@@ -68,7 +68,7 @@ function screen(
     const open = !turn.ended && agentWorks(info);
     const folds = makeFoldStore(options.folded ? { [listFoldOf(workKeyOf(turn))]: false } : {});
     const inView = {
-        listed: (key: string) => folds.get(listFoldOf(key)) ?? true,
+        listed: (block: WorkBlock) => folds.get(listFoldOf(block.key)) ?? block.listed,
         stepShown: options.stepShown ?? true,
     };
     const list = renderToStaticMarkup(
@@ -181,6 +181,27 @@ describe("the conversation says once that the agent works (#3070, #3159)", () =>
         expect(html).not.toContain('data-testid="conversation-working"');
         expect(html).not.toContain('data-testid="conversation-strip"');
         expect(loaders(html)).toBe(1);
+    });
+
+    // #3220: the plan stands under the groups of calls, and the step the agent is on shows in both.
+    it("leaves it to the step of its plan while the agent speaks, and to both while it calls, never in words", () => {
+        const withPlan = (...more: ConvItem[]) =>
+            turnOf([
+                item("o0", "user", { text: "Check the invoice" }),
+                item("p1", "plan", { at: 2000, plan: [{ text: "Read the cart", status: "in_progress" }] }),
+                item("o1", "text", { text: "I read the cart.", at: 3000 }),
+                ...more,
+            ]);
+        const speaks = screen(withPlan(), working);
+        expect(speaks).toMatch(/data-source="plan"[\s\S]*df-domino-loader[\s\S]*class="mt-conv-time"/);
+        expect([says(speaks), loaders(speaks)]).toEqual([0, 1]);
+        const calls = screen(withPlan(item("o2", "tool", { at: 4000, tool: call({ done: false }) })), working);
+        expect([says(calls), loaders(calls)]).toEqual([0, 2]);
+        expect(speaks + calls).not.toContain('data-testid="conversation-strip"');
+        // Its one call waits for a permission: the plan does not say the agent works over it.
+        const waits = withPlan(item("o2", "tool", { at: 4000, tool: call({ approval: true }) }));
+        expect(loaders(screen(waits, agent({ state: "waiting", since: 5000 })))).toBe(0);
+        expect(turnSaysWorking(waits, false, working, InView)).toBe(false);
     });
 
     it("says it in the strip when the steps are folded in one line", () => {
