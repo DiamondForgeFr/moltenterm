@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#3220 Ce que dit l'agent reste visible</title>
+<style>
+:root{
+  --s0:#141210;--s1:#1a1815;--t1:#f2ede6;--t2:#c3bbb1;--t3:#a0968b;--l2:rgba(242,237,230,.14);
+  --action:#ff7c0d;--run:#ffb547;--ok:#4cc38a;--draft:#8e8780;--bad:#ff8a9a;--badline:#ee4f6b;--veil:#fff;--sink:#000;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+html[data-theme=light]{
+  --s0:#efeae3;--s1:#f8f5f0;--t1:#1f1a15;--t2:#4d453d;--t3:#6b6158;--l2:rgba(31,26,21,.16);
+  --run:#b86e00;--ok:#1e7f52;--draft:#77706a;--bad:#b42e4a;--badline:#b42e4a;--veil:#1f1a15;--sink:#b5aca2;
+}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--s0);color:var(--t1);font:13px/1.55 "IBM Plex Sans",Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:left}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--action) 65%,transparent);outline-offset:-2px}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Outils de la maquette, hors de l'app */
+.lab{flex:none;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 16px;border-bottom:1px dashed var(--l2);font-size:12px;color:var(--t3)}
+.lab div{display:flex;flex-wrap:wrap;gap:2px;align-items:center}
+.lab b{color:var(--t2);font-weight:500;margin-right:4px}
+.lab button{padding:3px 8px;border-radius:4px}
+.lab button[aria-pressed=true]{background:color-mix(in srgb,var(--veil) 10%,transparent);color:var(--t1)}
+.why{flex:none;margin:0;padding:8px 16px;font-size:12px;color:var(--t3);border-bottom:1px dashed var(--l2)}
+
+/* La conversation, aux mesures de l'app */
+.pane{flex:1;min-height:0;overflow:auto;width:100%;margin:0 auto;padding:28px 20px 60px;background:var(--s1)}
+.pane.narrow{max-width:430px;border-inline:1px solid var(--l2)}
+.col{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.me{margin-left:auto;max-width:82%;padding:9px 14px;border-radius:8px;background:color-mix(in srgb,var(--veil) 8%,transparent);font-size:15px;line-height:1.6}
+.ai{font-size:15px;line-height:1.65}
+.ai p{margin:0 0 10px}.ai p:last-child{margin:0}
+.ai ul{margin:0 0 10px;padding-left:20px}
+.work{display:flex;flex-direction:column;gap:2px;margin-left:-6px}
+.line{display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;min-height:34px;padding:0 8px 0 6px;border-radius:4px;color:var(--t2);font-size:13px}
+button.line:hover{background:color-mix(in srgb,var(--veil) 6%,transparent)}
+.head{min-height:28px;color:var(--t3);font-size:12px;font-weight:500;gap:8px}
+.head .meta{font-weight:400}
+.steps{list-style:none;margin:0;padding:0}
+.step{--rail:var(--l2);position:relative}
+.step.done,.step.before{--rail:color-mix(in srgb,var(--ok) 55%,transparent)}
+.step::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:2px;background:linear-gradient(to bottom,var(--rail) 0 11px,transparent 11px 23px,var(--rail) 23px)}
+.steps>.step:first-child::before{top:23px;background:var(--rail)}
+.steps>.step:last-child::before{bottom:auto;height:11px;background:var(--rail)}
+.steps>.step:only-child::before{display:none}
+.mark{width:12px;height:12px;flex:none;display:grid;place-items:center}
+.ring{width:12px;height:12px;border:2px solid var(--draft);border-radius:50%}
+.done .ring{border-color:var(--ok)}
+.fail{width:10px;height:10px;border-radius:50%;background:var(--badline)}
+.title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.title span{color:var(--t3);font:12px var(--mono)}
+.todo .title{color:var(--t3)}
+.meta{flex:none;display:inline-flex;align-items:center;gap:10px;color:var(--t3);font-size:12px;font-variant-numeric:tabular-nums}
+.plus{color:var(--ok);font-family:var(--mono)}.minus{color:var(--bad);font-family:var(--mono)}.bad{color:var(--bad)}
+.doing .line{width:100%;background:color-mix(in srgb,var(--run) 9%,transparent);color:var(--t1);font-weight:500}
+.doing .title{flex:1 1 auto}.doing .meta{font-weight:400}
+.detail{margin:0 0 0 28px;padding:0 0 12px;color:var(--t2)}
+.detail pre{margin:0;padding:8px 12px;border-radius:4px;background:color-mix(in srgb,var(--sink) 25%,transparent);font:12px/1.6 var(--mono);overflow-x:auto}
+.before .line{color:var(--t3);font-size:12px}
+.dots{display:flex;flex-direction:column;gap:2px;align-items:center}
+.dots i{width:2px;height:2px;border-radius:50%;background:var(--ok)}
+.dom{display:inline-flex;gap:2px;align-items:flex-end;height:11px}
+.dom i{width:2px;height:10px;background:var(--run);border-radius:1px;transform-origin:bottom;animation:fall 1.2s infinite}
+.dom i:nth-child(2){animation-delay:.15s}.dom i:nth-child(3){animation-delay:.3s}
+@keyframes fall{0%,50%,100%{transform:rotate(0)}25%{transform:rotate(28deg)}}
+@media (prefers-reduced-motion:reduce){.dom i{animation:none}}
+</style>
+</head>
+<body>
+<div class="lab">
+  <div id="cases"><b>Cas</b>
+    <button data-case="ask">Une question</button><button data-case="live">En cours</button><button data-case="long">Long travail</button><button data-case="plan">Avec un plan</button>
+  </div>
+  <div id="modes"><b>Affichage</b>
+    <button data-mode="now">Aujourd'hui</button><button data-mode="A">A : travail fini replié</button><button data-mode="B">B : travail fini déplié</button>
+  </div>
+  <div id="views"><b>Vue</b>
+    <button data-narrow="0">Large</button><button data-narrow="1">Étroite</button><button id="theme">Clair / sombre</button>
+  </div>
+</div>
+<p class="why" id="why"></p>
+<main class="pane" id="pane"><div class="col" id="col"></div></main>
+<script>
+const Shown = 5;
+const cmd = (what, secs, extra = {}) => ({ label: "Commande", what, secs, ...extra });
+const read = (what) => ({ label: "Lecture", what, secs: 1 });
+const edit = (what, add, del) => ({ label: "Modification", what, secs: 1, add, del });
+const say = (html) => ({ say: html });
+const Cases = {
+  ask: {
+    me: "Pourquoi le panier me redemande l'adresse à chaque commande ?",
+    items: [
+      say("<p>Bonne question. L'adresse est gardée pour la session seulement, pas pour le compte : dès que tu fermes la page, elle est perdue.</p><p>Je vérifie dans le code que c'est bien la seule cause.</p>"),
+      cmd('grep -rn "address" src/cart', 1), read("src/cart/address.ts"), read("src/account/store.ts"),
+      say("<p>C'est confirmé. Il y a aussi un deuxième cas : si tu changes de pays, l'adresse est effacée exprès.</p>"),
+      cmd("git log --oneline src/cart/address.ts", 1), cmd("npm test -- address", 8),
+      say("<p><strong>En résumé :</strong> l'adresse n'est jamais enregistrée dans ton compte. Je peux la garder d'une commande à l'autre, et ne l'effacer que si le pays change.</p><p>Tu veux que je le fasse ?</p>"),
+    ],
+  },
+  live: {
+    me: "Le total du panier est faux quand il y a une remise, tu peux corriger ? Et au passage, on gère les remises cumulées ?",
+    items: [
+      say("<p>Oui, les remises cumulées sont gérées, mais dans le mauvais ordre : le pourcentage passe avant le montant fixe. C'est sûrement la même cause.</p>"),
+      read("src/cart/total.ts"), read("src/cart/total.test.ts"), cmd("npm test -- cart", 9, { fail: true }),
+      say("<p>J'ai reproduit l'erreur : 20 € de remise puis 10 % donnent 72 € au lieu de 70 €. Je corrige l'ordre et j'ajoute un test.</p>"),
+      edit("src/cart/total.ts", 12, 4), edit("src/cart/total.test.ts", 31, 2), cmd("npm test -- cart", 4, { doing: true }),
+    ],
+  },
+  long: {
+    me: "Peux-tu finir la page des prix et ouvrir la PR ?",
+    items: [
+      say("<p>Oui. Je commence par regarder ce qui manque.</p>"),
+      cmd("git status", 0), cmd("git fetch origin", 1), read("src/price/page.tsx"), read("src/price/page.css"), read("src/price.ts"), read("docs/prix.md"), cmd("npm run types", 11), cmd("npm run lint", 7),
+      say("<p>Il manque trois choses : l'affichage sur téléphone, le prix barré et les textes en anglais.</p>"),
+      edit("src/price/page.tsx", 48, 12), edit("src/price/page.css", 36, 3), edit("src/i18n/en.json", 9, 0), cmd("npm test -- price", 9, { fail: true }), edit("src/price.ts", 3, 1), cmd("npm test -- price", 8), cmd("npm run build", 21),
+      say("<p>La page est complète. Un point à savoir : le prix barré n'apparaît que si la remise dépasse 5 %, comme sur la page produit.</p>"),
+      cmd("git add src", 0), cmd("git commit -F message.txt", 2), cmd("git push origin feature/18-prix", 3), cmd("gh pr create --draft --body-file corps.md", 2), cmd("gh pr checks 21 --watch", 95),
+      say("<p>C'est prêt. La PR est ouverte en brouillon et tous les contrôles sont verts.</p><ul><li>Affichage sur téléphone</li><li>Prix barré à partir de 5 % de remise</li><li>Textes en anglais</li></ul>"),
+    ],
+  },
+  plan: {
+    me: "Ajoute l'export des commandes en CSV.",
+    plan: [["Lire l'écran des commandes", "done"], ["Écrire l'export", "done"], ["Ajouter le bouton", "doing"], ["Tester avec 10 000 commandes", "todo"], ["Ouvrir la PR", "todo"]],
+    items: [
+      say("<p>Je le fais en cinq étapes. L'export reprendra les colonnes affichées à l'écran, avec les dates au format français.</p>"),
+      read("src/orders/list.tsx"), read("src/orders/columns.ts"),
+      say("<p>Attention : la colonne « Client » contient des virgules. Je mets donc les valeurs entre guillemets.</p>"),
+      edit("src/orders/export.ts", 64, 0), edit("src/orders/export.test.ts", 41, 0), cmd("npm test -- export", 6), edit("src/orders/list.tsx", 7, 1), cmd("npm run types", 5, { doing: true }),
+    ],
+  },
+};
+const Why = {
+  now: "Aujourd'hui : ce que dit l'agent devient un titre d'étape, coupé à une ligne. Dans « Une question », la réponse n'apparaît qu'en dépliant.",
+  A: "Conseillé. Tout ce que dit l'agent se lit en entier. Le travail en cours est déplié ; dès que l'agent reparle, le travail d'avant se replie en une ligne, et un clic le rouvre.",
+  B: "Tout ce que dit l'agent se lit en entier. Le travail reste déplié partout (les 5 dernières étapes de chaque groupe), même quand il est fini : on voit tout, mais c'est plus long à parcourir.",
+};
+const PlanNote = " Le plan reste en bas tant que l'agent travaille, avec ce qui est fait et ce qui vient.";
+let view = "ask", mode = "A", folds = new Map(), all = new Set(), opened = new Set();
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const time = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+const many = (n, one, other) => `${n} ${n > 1 ? other : one}`;
+const chev = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${{ right: "m9 6 6 6-6 6", down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6" }[d]}"/></svg>`;
+const counts = (add, del) => (add ? `<span class="plus">+${add}</span>` : "") + (del ? `<span class="minus">−${del}</span>` : "");
+const domino = '<span class="dom"><i></i><i></i><i></i></span>';
+const plain = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d.textContent; };
+
+function sumHtml(list) {
+  const sum = (k) => list.reduce((n, s) => n + (s[k] ?? 0), 0), fails = list.filter((s) => s.fail).length;
+  return counts(sum("add"), sum("del")) + (fails ? `<span class="bad">${many(fails, "échec", "échecs")}</span>` : "") + `<span>${time(sum("secs"))}</span>`;
+}
+function stepHtml(s, id) {
+  const open = opened.has(id);
+  const mark = s.doing ? domino : s.fail ? '<span class="fail" role="img" aria-label="Échec"></span>' : '<span class="ring"></span>';
+  return `<li class="step ${s.doing ? "doing" : "done"}"><button class="line" data-step="${id}" aria-expanded="${open}"><span class="mark">${mark}</span>
+    <span class="title">${esc(s.label)}${s.what ? ` <span>${esc(s.what)}</span>` : ""}</span>
+    <span class="meta">${counts(s.add, s.del)}<span>${time(s.secs)}</span>${chev(open ? "down" : "right")}</span></button>
+    ${open ? `<div class="detail"><pre>${esc(s.full ?? s.what)}</pre></div>` : ""}</li>`;
+}
+function groupHtml(list, id, last) {
+  const working = list.some((s) => s.doing);
+  const open = folds.get(id) ?? (mode !== "A" || working);
+  const from = list.length > Shown + 1 && !all.has(id) ? list.length - Shown : 0;
+  const more = list.length > Shown + 1 ? `<li class="step before"><button class="line" data-all="${id}"><span class="mark"><span class="dots"><i></i><i></i><i></i></span></span>
+    ${from ? `<span>${many(from, "étape avant", "étapes avant")}</span><span class="meta">${sumHtml(list.slice(0, from))}${chev("right")}</span>` : `<span>Ne montrer que les ${Shown} dernières</span>${chev("up")}`}</button></li>` : "";
+  return `<section class="work"><button class="line head" data-group="${id}" data-open="${open}" aria-expanded="${open}">${many(list.length, "étape", "étapes")}${open ? "" : `<span class="meta">${sumHtml(list)}</span>`} ${chev(open ? "down" : "right")}</button>
+    ${open ? `<ol class="steps">${more}${list.map((s, i) => (i < from ? "" : stepHtml(s, `${id}.${i}`))).join("")}</ol>` : ""}</section>`;
+}
+function planHtml(plan) {
+  const done = plan.filter((p) => p[1] === "done").length;
+  return `<section class="work"><div class="line head">Plan : ${done} étapes faites sur ${plan.length}</div><ol class="steps">${plan.map(([label, st]) =>
+    `<li class="step ${st}"><div class="line"><span class="mark">${st === "doing" ? domino : '<span class="ring"></span>'}</span><span class="title">${esc(label)}</span></div></li>`).join("")}</ol></section>`;
+}
+function today(c) {
+  const items = [...c.items], live = items.some((s) => s.doing);
+  const answer = !live && items.at(-1).say ? items.pop() : null;
+  if (c.plan) return planHtml(c.plan).replace("Plan : ", "");
+  const steps = [];
+  items.forEach((s, i) => {
+    if (s.say) { steps.push({ label: plain(s.say.split("</p>")[0]).split(/[.:]/)[0], full: plain(s.say.replaceAll("</p>", "\n")), secs: 0, named: true }); return; }
+    const last = steps.at(-1);
+    if (last?.named) { Object.assign(last, { secs: s.secs, add: s.add, del: s.del, doing: s.doing, fail: s.fail, named: false, full: `${last.full}\n$ ${s.what}` }); return; }
+    steps.push({ ...s });
+  });
+  return groupHtml(steps, "now") + (answer ? `<div class="ai">${answer.say}</div>` : "");
+}
+function wanted(c) {
+  const out = []; let run = [], n = 0;
+  const close = () => { if (run.length) out.push(groupHtml(run, `g${n++}`)); run = []; };
+  for (const s of c.items) { if (s.say) { close(); out.push(`<div class="ai">${s.say}</div>`); } else run.push(s); }
+  close();
+  return out.join("") + (c.plan ? planHtml(c.plan) : "");
+}
+function draw() {
+  const c = Cases[view];
+  col.innerHTML = `<div class="me">${esc(c.me)}</div>${mode === "now" ? today(c) : wanted(c)}`;
+  why.textContent = Why[mode] + (view === "plan" && mode !== "now" ? PlanNote : "");
+  const press = (id, on) => document.querySelectorAll(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", String(on(b))));
+  press("cases", (b) => b.dataset.case === view);
+  press("modes", (b) => b.dataset.mode === mode);
+  press("views", (b) => b.dataset.narrow != null && (b.dataset.narrow === "1") === pane.classList.contains("narrow"));
+}
+function reset() { folds = new Map(); all = new Set(); opened = new Set(); draw(); pane.scrollTop = 0; }
+const flip = (set, v) => (set.has(v) ? set.delete(v) : set.add(v));
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.case) { view = d.case; return reset(); }
+  if (d.mode) { mode = d.mode; return reset(); }
+  if (d.narrow) { pane.classList.toggle("narrow", d.narrow === "1"); return draw(); }
+  if (b.id === "theme") { const r = document.documentElement; r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light"; return; }
+  if (d.group) folds.set(d.group, d.open !== "true");
+  if (d.all) flip(all, d.all);
+  if (d.step) flip(opened, d.step);
+  draw();
+});
+const asked = new URLSearchParams(location.search);
+view = Cases[asked.get("cas")] ? asked.get("cas") : view;
+mode = Why[asked.get("mode")] ? asked.get("mode") : mode;
+if (asked.get("vue") === "etroite") pane.classList.add("narrow");
+if (asked.get("theme") === "clair") document.documentElement.dataset.theme = "light";
+draw();
+</script>
+</body>
+</html>
