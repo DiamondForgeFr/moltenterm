@@ -12,6 +12,7 @@ import (
 //
 //	\n\n<pasted_content id="8cef">\n…\n</pasted_content id="8cef">\n
 //
+// and with an empty line after the closing tag too when words follow it.
 // The closing one repeats the id, and the next message of the session may have the same one. Earlier versions write none.
 var (
 	pasteOpens  = regexp.MustCompile(`^<pasted_content id="([^"]+)">$`)
@@ -48,7 +49,7 @@ func WithoutPasteTags(text string) string {
 		if closes[m[1]] = ends; len(ends) == 0 {
 			continue
 		}
-		// The line breaks on both sides of the block are Claude Code's: one empty line before it, and none after.
+		// One empty line on each side of the block is Claude Code's; any other is the developer's.
 		before := lines[from:i]
 		if len(before) > 0 && before[len(before)-1] == "" {
 			before = before[:len(before)-1]
@@ -56,7 +57,9 @@ func WithoutPasteTags(text string) string {
 		addLines(&b, before)
 		addLines(&b, lines[i+1:ends[0]])
 		i = ends[0]
-		from = i + 1
+		if from = i + 1; from < len(lines) && lines[from] == "" {
+			from++
+		}
 	}
 	if from == 0 {
 		return text
@@ -68,7 +71,7 @@ func WithoutPasteTags(text string) string {
 // addLines puts lines after what b has. A line break stays between two texts: nothing tells that they were one word.
 func addLines(b *strings.Builder, lines []string) {
 	text := strings.Join(lines, "\n")
-	if text == "" {
+	if len(lines) == 0 || (text == "" && b.Len() == 0) {
 		return
 	}
 	if b.Len() > 0 {

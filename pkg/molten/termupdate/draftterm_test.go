@@ -332,6 +332,9 @@ func (f *draftTerm) recorded358() string {
 			continue
 		}
 		block := "\n\n<pasted_content id=\"8cef\">\n" + strings.ReplaceAll(paste, "\t", "    ") + "\n</pasted_content id=\"8cef\">\n"
+		if after != "" {
+			block += "\n"
+		}
 		text, rest = text+before+block, after
 	}
 	return text + rest
