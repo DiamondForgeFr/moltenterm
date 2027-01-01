@@ -218,8 +218,8 @@ See `security/README.md` for coverage, exit states and the exact advisory review
 `.github/workflows/pr-review-sync.yml` comes from the SaaSFoundryAI harness, with one local change (#709): its
 `sync-review` job runs only for ticket branches (`feature/{N}-…`, `fix/{N}-…`) and is skipped for the others, such as
 release sync-backs and `rc-*` branches, which have no ticket to sync. Keep this change when a harness update rewrites
-the file, until the harness ships it. It runs from the default branch (`pull_request_target`), so it takes effect once
-it reaches `main`.
+the file, until the harness ships it. It listens to `pull_request` since #3228: GitHub blocks `pull_request_target` in public
+repositories since 2026-12-02.
 
 ### Affected tests (#2011)
 
@@ -289,7 +289,7 @@ again. The full run on that push to develop covers it.
 
 `.github/workflows/cla.yml` (#1870) fails a pull request when one of its authors has not signed `CLA.md`. It needs no secret
 and no repository setting: it runs `scripts/moltenterm-check-cla.mjs` with the job's own read-only token, reads the pull
-request through the API as data, and never checks out or runs the pull request's code. Like `pr-review-sync.yml`, it runs
+request through the API as data, and never checks out or runs the pull request's code. It runs
 from the base side (`pull_request_target`), so a pull request cannot change the rules it is judged by, and it takes
 effect once it reaches the default branch.
 

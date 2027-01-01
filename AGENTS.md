@@ -83,7 +83,7 @@ Moltenterm is a soft fork of Wave Terminal, so the toolchain and commands are Wa
 - **Tests while you work:** run `node scripts/moltenterm-affected.mjs --run`, not the full suites, after each change and each rebase. It runs only the Go and frontend tests your change affects against `origin/develop`, and `--print` lists them first.
   - When it falls back, it prints `Everything runs` and the reason (shared ground, a changed locale text…) and runs the full suites. Then run it once, at the end, rather than after every change.
   - The CI run on the ready pull request is the final check.
-  - **What this computer takes** (#2766, #2767, FR-SHELL-161). Inside MoltenTerm, read `molten resources --json` before you start a background agent and start no more than `agents.available`; when it is 0, do not wait: queue the launch with `molten agent queue add --ticket <n> --provider <agent> --route <id> --brief <file>` (#2985), which returns at once, and MoltenTerm starts the agent in the background, in its own worktree, as soon as this computer has room, for an open issue of the project on its own `feature/<n>-…` or `fix/<n>-…` branch, 20 launches per project and 100 in all (read the queue with `molten agent queue list --json`; never start a queued launch yourself: the developer starts one above the budget from MoltenTerm's window); run every full suite, build and browser test through `molten slot run -- <command>`: it waits for a heavy-work slot, sets `GOMAXPROCS` and `VITEST_MAX_WORKERS` to `slots.threads`, lowers the priority and exits with the command's code; if it waits, it waits for the computer, not for you. A run that names one or two test files exactly (`npx vitest run <file.test.ts>`, `go test ./pkg/x -run <TestName>`) waits for no slot (#3178): it starts beside the queue, two at once on the computer and two threads wide, so test the file you change as you go; a folder, a glob, a variable, `-count` above 1 or `-race` keeps the queue. `scripts/moltenterm-affected.mjs` does it for its own runs when `molten` answers. Without `molten`, run them at most `slots.ceiling` at a time, a second one only while `slots.open` is `true` (the first always starts), each no wider than `slots.threads`. An agent is refused for the computer's state only when it is a real risk (`agents.reason` `machinebusy`, `agents.cause` `memory` or `load`: a critical memory pressure, less memory available than a tenth of its total, 2 GiB at least, or 10 or more of load per core); a warning of the memory or a load alone refuses none (#3066). The same rule is in the mt-pipeline guide, "Running the local CI" (`pkg/molten/agentdocs/heavy-work.md`).
+  - **What this computer takes** (#2766, #2767, FR-SHELL-161). Inside MoltenTerm, read `molten resources --json` before you start a background agent and start no more than `agents.available`; when it is 0, do not wait: queue the launch with `molten agent queue add --ticket <n> --provider <agent> --route <id> --brief <file>` (#2985), which returns at once, and MoltenTerm starts the agent in the background, in its own worktree, as soon as this computer has room, for an open issue of the project on its own `feature/<n>-…` or `fix/<n>-…` branch, 20 launches per project and 100 in all (read the queue with `molten agent queue list --json`; never start a queued launch yourself: the developer starts one above the budget from MoltenTerm's window); run every full suite, build and browser test through `molten slot run -- <command>`: it waits for a heavy-work slot, sets `GOMAXPROCS` and `VITEST_MAX_WORKERS` to `slots.threads`, lowers the priority and exits with the command's code; if it waits, it waits for the computer, not for you. It is this project's one queue, for delegated agents too: never `sf ci queue run`, which does not know the other agents of this computer. A run that names one or two test files exactly (`npx vitest run <file.test.ts>`, `go test ./pkg/x -run <TestName>`) waits for no slot (#3178): it starts beside the queue, two at once on the computer and two threads wide, so test the file you change as you go; a folder, a glob, a variable, `-count` above 1 or `-race` keeps the queue. `scripts/moltenterm-affected.mjs` does it for its own runs when `molten` answers. Without `molten`, run them at most `slots.ceiling` at a time, a second one only while `slots.open` is `true` (the first always starts), each no wider than `slots.threads`. An agent is refused for the computer's state only when it is a real risk (`agents.reason` `machinebusy`, `agents.cause` `memory` or `load`: a critical memory pressure, less memory available than a tenth of its total, 2 GiB at least, or 10 or more of load per core); a warning of the memory or a load alone refuses none (#3066). The same rule is in the mt-pipeline guide, "Running the local CI" (`pkg/molten/agentdocs/heavy-work.md`).
 - **Performance budgets before the pull request** (#2354). CI's "Perf budgets" job skips draft pull requests, so a budget overrun (the startup JavaScript, `bundle.initialJsMB`, may grow by 2 % of its baseline) used to show only once the pull request was ready, and sent it back to its agent. The local CI has the same check as its `perf` job (`molten ci run`, which AI Testing runs on the pushed commit, or on its own `node scripts/moltenterm-affected.mjs --run --only perf`): it runs `task perf:bundle`, which builds the frontend and gates the bundle scenario of `scripts/perf/budgets.json` with the profile and the baseline CI uses, so there is one set of budgets. It builds only when the change touches what the bundle is built from (`frontend/`, `emain/`, `index.html`, `public/`, `scripts/perf/`, the settings JSON the renderer imports from `schema/` and `pkg/`, or shared ground such as `package.json`, the lock file and the build configuration); a Go-only change, a test or a document passes at once without a build. When it builds it costs one frontend build, 1 min 37 s measured on a loaded computer, without waiting for a slot (a longer wait for a slot is not counted in the check); CI's job still adds the start-up and leak scenarios, which need the whole app.
   - **A red check says what grew, by how much and against what** (`perf: bundle.initialJsMB … is 10.95 MB, +0.33 MB (+3.1 %) over the baseline …, which allows up to 10.83 MB`). The fix is to lazy-load what is not needed at first paint (`frontend/moltenterm-shell/lazy/`, `build/entry-guard.ts`). Never raise a budget, a tolerance or the baseline to get green: that needs a reason in the pull request and the developer's say (`scripts/perf/README.md`).
 - **CI:** `.github/workflows/ci.yml` runs these checks, ESLint and the builds on pull requests, and only the affected tests. Drafts get only the quick checks. The full suites run on every push to `develop` and every night (see `UPSTREAM.md`, "Continuous integration").
@@ -137,7 +137,7 @@ Images, recordings and validated mockups that a pull request body or a ticket co
 
 ## Frozen milestones: build the fix on the release line (FR-REL-008, #2912)
 
-The SaaSFoundryAI workflow does not know release lines yet: its branches and pull requests start from, and target, the working branch. Until it does, the base of a ticket is read from MoltenTerm.
+SaaSFoundryAI has branch lines too (since 1.6.0: `sf workflow line`, `workflow-cli.sh base-branch`). This project keeps MoltenTerm's release lines, so that one tool carries the fixes: read the base of a ticket from MoltenTerm, and never run `sf workflow line create|sync|move|land`.
 
 - **Before a ticket's worktree and its pull request**, run `molten release line --ticket <N>`. It prints `base` (branch the worktree starts from, `origin/rc-X.Y.Z` or `origin/<trunk>`) and `target` (the pull request's base branch). A ticket whose milestone is the frozen version is built from the line and targets it, every other ticket from the working branch. Use these two, whatever `workflow.workingBranch` says. Without a line, or off GitHub, it prints the trunk.
 - **Never carry by hand** what MoltenTerm carries: when a pull request merges into the line, MoltenTerm opens the carry pull request into the trunk (`fix/{N}-carry-to-<trunk>`), and `molten release carry <pr>` does it on demand. A fix made on the trunk for the frozen milestone goes to the line only by "Carry to rc-X.Y.Z" or `molten release carry --ticket <N> --to line`. `molten release plan` lists both ways.
@@ -198,8 +198,7 @@ nothing stops it, so follow the rule yourself.
 
 ## Reading the project status
 
-The report of `sf status --agent-friendly --no-network` states facts; these are the rules for acting
-on it:
+The report of `sf status --agent-friendly --no-network` states facts. Act on them:
 
 - A `fail` precondition is resolved before any project action: read its remediation.
 - A `warn` precondition can block a specific flow (workflow transitions, SRS drafters): treat its
@@ -210,16 +209,28 @@ on it:
 - A `harness` or `stack` project that can become `full` reports a full-profile preview: run it
   (`sf update --target-profile full --dry-run --json`) and read `flows/update.md` of the
   `tool-saasfoundry` skill. `sf new --profile full` never runs inside an existing repository.
+- For the CI (where it runs, a lent machine), follow `sf ci guide`, step by step.
 - Write every artefact in the `output language` the report gives: SRS pages, tickets and their comments,
-  code comments, commit messages. The language of the conversation is not the signal: a session held in
-  French still produces English artefacts when the project says `en`.
+  code comments, commit messages. The language of the conversation is not the signal.
+
+## An idea opens a spike first
+
+An idea is something new the project may gain (a feature, a process change, a module) that no
+ticket or SRS page holds yet, even when it is worded as a request. Before you draft, plan or code
+it, search the spikes: offer to revive a match, else open a spike, and record the brainstorm there
+(`reference/spikes.md` of the workflow skill). Never draft an SRS for an idea that has no spike or
+drafting ticket.
+
+Not an idea: a bug, or upkeep that changes no behaviour, gets its ticket directly; a question gets
+an answer; a detail of the ticket in hand stays on it; a change the developer asks for in a
+feature of the SRS goes to its pages. When you cannot tell, ask.
 
 ## Ticket first, and an unreachable tool
 
 The ticket exists before the first line of code: create it in the configured ticket tool, or
-ask the developer for it, then name its branch and every commit after its number
+ask the developer for it, then name its branch and every commit after it
 (`.saasfoundry.json` → `workflow.branchNaming` and `workflow.commitFormat`). A placeholder such
-as `#TBD` or `#XXX`, or a branch without the ticket number, is no ticket; the project's commit
+as `#TBD` or `#XXX`, or a branch that names no ticket, is no ticket; the project's commit
 hooks refuse both where it has them.
 
 When the ticket tool or the remote is unreachable (an expired token, no network, a refused
@@ -271,11 +282,11 @@ agent call that sets one (`escape-hatches.md` of the workflow skill lists them).
 ## Session orchestration and delegated ticket delivery
 
 The conversational session is the developer's interlocutor: it drafts the SRS, creates and
-triages tickets, plans, coordinates the work in flight, answers questions and reviews the result
-(on a complex ticket, the Examine phase). Before the first ticket of a session, read the
+triages tickets, plans, coordinates the work in flight, answers questions and reviews the result.
+Before the first ticket of a session, read the
 `delegation:` line of `sf status --agent-friendly --no-network` (or run
 `sf agents delegation status`): it reports the effective value, the team's shared default or
-this clone's own override.
+this clone's override.
 
 - `not-asked`: ask the developer once whether tickets may be built by background agents, one
   worktree each, then record the answer with `sf agents delegation allow` or
@@ -286,8 +297,8 @@ this clone's own override.
   a background agent in its own worktree. The session builds a trivial change itself (one known
   file, about 20 lines or fewer: a typo, a configuration value, a documentation line), in a
   worktree of its own. It keeps talking with the developer and never switches to coding a ticket
-  mid-delivery; a request that arrives meanwhile becomes a ticket of its own, handed to its own
-  agent.
+  mid-delivery; a request arriving meanwhile becomes a ticket of its own, handed to its own
+  agent (a spike stays in the session).
 - `declined`, or the current agent cannot delegate or run in the background: the session
   delivers the tickets one after the other, and says so. A host with no worktree support
   (`worktrees: none` in `sf agents catalog --json`) delegates sub-tasks only, and builds each
@@ -300,8 +311,9 @@ a model or an effort yourself, and when the route fails run the step in the sess
 another coding agent's CLI or a background session of another host. The brief, the delegation
 record and the hand-backs are in `reference/delegation.md` of the workflow skill. The agent that receives a ticket builds it itself and never hands it on again;
 it stops at the end of AI Testing with the pull request still a draft, and never merges, runs
-`ready-pr`, records the consent or labels the nature of a ticket (the guard hook of Claude Code
-and Codex refuses those calls).
+`ready-pr`, records the consent or labels the nature of a ticket (a guard hook refuses those
+calls). On its `pass` or `fail` hand-back, stop its task (Claude Code: `TaskStop`) and say
+so.
 
 ## Parallel implementation and Git worktrees
 
@@ -314,12 +326,12 @@ separate worktrees. The recorded delegation authorizes ticket delivery only: for
 parallel writing stream, and for tickets when it is not `allowed` or the current request says
 otherwise, propose this execution shape and wait for the answer.
 
-Open a worktree from the configured working branch (`workflow.workingBranch` in
-`.saasfoundry.json`; never hardcode a branch name). A host with native worktrees opens it for its
-delegate; any other runs `git fetch origin`, then
-`git worktree add <path> -b <branch> origin/<workingBranch>`, and hands the delegate its path.
+Open a worktree from the base of its ticket (`workflow-cli.sh base-branch <ticket>`: its line, else
+`workflow.workingBranch`; never hardcode a branch name). A host with native worktrees opens it for
+its delegate; any other runs `git fetch origin`, then
+`git worktree add <path> -b <branch> origin/<base>`, and hands the delegate its path.
 A new worktree has no installed dependencies, so the commit hooks fail or do not run there:
-whoever builds in it installs them first (`npm ci` in an npm project).
+whoever builds in it runs `sf worktree deps` (a clone, else `npm ci`).
 
 The primary checkout is shared: agents of several hosts and the developer may work in one folder.
 Never change its branch, which stays on the working branch, and never stash, restore or discard

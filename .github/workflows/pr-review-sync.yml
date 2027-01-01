@@ -1,9 +1,12 @@
 name: Sync PR review status
 
 on:
-  pull_request_target:
-    # A pull request opened ready for review never emits ready_for_review (#876);
-    # a merge into the PR target moves the ticket to Done (#845).
+  # pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
+  # pull_request_target in public repositories unless an Actions policy allows
+  # it, and every run then fails at startup (#1409).
+  # A pull request opened ready for review never emits ready_for_review (#876);
+  # a merge into the PR target moves the ticket to Done (#845).
+  pull_request:
     types: [opened, reopened, ready_for_review, closed]
 
 permissions:
@@ -15,12 +18,15 @@ concurrency:
 
 jobs:
   sync-review:
+    # Branches of this repository only: a fork pull request gets no secret and
+    # takes the manual CLI transition.
     # Moltenterm divergence from the SaaSFoundryAI template (#709): only ticket
     # branches (workflow.branchNaming feature/{N}-…, fix/{N}-…) have a ticket to
-    # sync. Release sync-backs and rc-* branches carry none, and the sync failed
-    # them red. Expressions have no regex, so the prefix check here makes those
-    # runs show as skipped and the first step checks the ticket number.
-    if: github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.event.pull_request.head.ref, 'feature/') || startsWith(github.event.pull_request.head.ref, 'fix/')) && (github.event.action == 'closed' && github.event.pull_request.merged == true || github.event.action != 'closed' && github.event.pull_request.draft == false)
+    # sync. Release sync-backs, rc-* and Dependabot branches carry none, and the
+    # sync failed them red. Expressions have no regex, so the prefix check here
+    # makes those runs show as skipped and the first step checks the ticket
+    # number.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && (startsWith(github.event.pull_request.head.ref, 'feature/') || startsWith(github.event.pull_request.head.ref, 'fix/')) && (github.event.action == 'closed' && github.event.pull_request.merged == true || github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -35,13 +41,16 @@ jobs:
           else
             echo "::notice::$HEAD_REF names no ticket under workflow.branchNaming: nothing to sync."
           fi
-      # workflow_sha is the trusted commit that supplied this default-branch
-      # workflow. github.sha would instead point at the PR base (master for an
-      # RC) and could load a stale lifecycle CLI.
+      # This workflow and the CLI it runs come from a branch of this repository,
+      # pushed by someone with write access, who can already run code with the
+      # repository secrets through any push workflow. github.sha is the pull
+      # request merged into its target, so an RC pull request into the release
+      # branch runs the RC's CLI, never the older one of its target (#808).
+      # Once merged, merge_commit_sha is the commit the target branch received.
       - if: steps.branch.outputs.ticket == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ github.event.pull_request.merged && github.event.pull_request.merge_commit_sha || github.sha }}
           persist-credentials: false
       - name: Sync the linked ticket through the guarded workflow
         if: steps.branch.outputs.ticket == 'true'
