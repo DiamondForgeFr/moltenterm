@@ -27,6 +27,8 @@ type DraftImage struct {
 	Height int    `json:"height,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Page   string `json:"page,omitempty"`
+	// Refused: why the agent did not take it (InputReasonImage*). Only what a window is shown has it (draftState.Refused).
+	Refused string `json:"refused,omitempty"`
 }
 
 // key tells an image from another. The number of one that is gone may be another image's since.
@@ -71,7 +73,7 @@ func (d draftText) same(o draftText) bool {
 // alike: the same words in the same order and the same images, wherever these are. A message MoltenTerm types has its images
 // before its words.
 func (d draftText) alike(o draftText) bool {
-	return slices.Equal(d.words(), o.words()) && len(d.Images) == len(o.Images) && d.holdsAll(o.Images)
+	return slices.Equal(d.words(), o.words()) && len(d.Images) == len(o.Images) && d.holdsAll(o.Images) && o.holdsAll(d.Images)
 }
 
 // goesOn: all of o is in d, and its words come first. Somebody who types after a text may go on with its last word.
@@ -126,7 +128,8 @@ var promptImage = regexp.MustCompile(`\[Image #([1-9]\d{0,6})\]`)
 func fromPrompt(raw string, shell bool, known []DraftImage, pasted []string) draftText {
 	text := strings.ReplaceAll(plainText(raw), imageMark, "")
 	for _, p := range pasted {
-		text = strings.ReplaceAll(text, p, "")
+		// What was typed on both sides of it is no one word.
+		text = strings.ReplaceAll(strings.ReplaceAll(text, " "+p, " "), p, " ")
 	}
 	var images []DraftImage
 	text = promptImage.ReplaceAllStringFunc(text, func(mark string) string {

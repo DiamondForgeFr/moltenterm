@@ -32,6 +32,8 @@ export type SharedImage = {
     height?: number;
     name?: string;
     page?: string;
+    // Why the agent did not take it: wavesrv says it, a window never does.
+    refused?: string;
 };
 
 // must match DraftText in pkg/molten/termupdate/draftdesk.go: one ImageSlot (composer-marks.ts) in text for each of images.
@@ -47,8 +49,8 @@ export type DraftBehind = "" | "unread" | "waiting" | "unsent";
 export type SharedView = SharedText & { rev: number; behind?: DraftBehind };
 
 export type DraftDeps = {
-    // Makes a change, says which display the terminal switched to, and gives the draft.
-    ask: (edit: SharedEdit, shows: Look) => Promise<SharedView>;
+    // Makes a change, says which display the terminal switched to, asks for a refused image to be laid again, and gives the draft.
+    ask: (edit: SharedEdit, shows: Look, retry?: string) => Promise<SharedView>;
     // heard is called with the revision of each change of the draft, until the returned function is.
     follow: (heard: (rev: number) => void) => () => void;
 };
@@ -215,6 +217,8 @@ export class SharedDraft {
     // The draft is to be read: it changed, or the field could not show it as it came.
     private stale = true;
     private shows: Look = null;
+    // The refused images to try again, by their ids: one a call.
+    private retries: string[] = [];
     private asking = false;
     // A message is on its way. leaves counts them: what was asked before one left says nothing of the field after it.
     private leaving: { seq: number; was: SharedText; message: SharedText } = null;
@@ -248,6 +252,12 @@ export class SharedDraft {
     // The terminal shows this from now on: the draft follows it there. What the field holds goes first.
     follows(look: Look) {
         this.shows = look;
+        this.now();
+    }
+
+    // The writer wants a refused image to be tried again.
+    retry(id: string) {
+        this.retries = [...this.retries.filter((other) => other !== id), id];
         this.now();
     }
 
@@ -314,10 +324,11 @@ export class SharedDraft {
         }
         const held = this.field.read();
         const { shows, leaves, lost } = this;
+        const [retry] = this.retries;
         const was = lost?.was ?? this.agreed;
         const now = lost == null ? held : joined(lost.message, held);
         const edits = this.unsure || !sameText(was, now);
-        if (!edits && !this.stale && shows == null) {
+        if (!edits && !this.stale && shows == null && retry == null) {
             return;
         }
         if (edits) {
@@ -325,6 +336,7 @@ export class SharedDraft {
         }
         const seq = this.seq;
         this.shows = null;
+        this.retries = this.retries.slice(1);
         this.stale = false;
         this.newest = 0;
         this.asking = true;
@@ -332,7 +344,8 @@ export class SharedDraft {
         try {
             view = await this.deps.ask(
                 edits ? { client: this.client, seq, heard: this.heard, was, now } : undefined,
-                shows
+                shows,
+                retry
             );
         } catch (e) {
             console.error("conversation draft", e);
@@ -343,6 +356,7 @@ export class SharedDraft {
         }
         if (view == null) {
             this.shows = this.shows ?? shows;
+            this.retries = retry == null ? this.retries : [retry, ...this.retries.filter((id) => id !== retry)];
         }
         if (leaves !== this.leaves) {
             this.stale = true;
@@ -369,7 +383,7 @@ export class SharedDraft {
         // The news of a change comes before the answer that holds it.
         const missed = this.newest > view.rev;
         this.show(view);
-        if (this.shows != null || missed) {
+        if (this.shows != null || this.retries.length > 0 || missed) {
             this.stale ||= missed;
             this.now();
         }

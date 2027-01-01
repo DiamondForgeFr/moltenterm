@@ -106,13 +106,27 @@ class Desk {
         return answer;
     }
 
-    ask = (edit: SharedEdit, shows: Look) =>
+    // Whether the agent takes an image that is tried again, and the ones that were.
+    takes = true;
+    retried: string[] = [];
+
+    refuse(id: string, reason: string) {
+        const images = (this.draft.images ?? []).map((i) => (i.id === id ? { ...i, refused: reason } : i));
+        this.draft = { ...this.draft, images };
+        this.tell();
+    }
+
+    ask = (edit: SharedEdit, shows: Look, retry?: string) =>
         this.pass(() => {
             if (edit != null) {
                 this.edit(edit);
             }
             if (shows != null) {
                 this.shows.push(shows);
+            }
+            if (retry != null) {
+                this.retried.push(retry);
+                this.refuse(retry, this.takes ? "" : "imagemissing");
             }
             return this.view();
         });
@@ -534,6 +548,87 @@ describe("the images and the agents of a shared draft", () => {
         expect(w.model.attach.images().map((i) => [i.id, i.url])).toEqual([["aa", "blob:picture"]]);
         expect(reads).toBe(0);
     });
+
+    it("marks an image the agent did not take in every window, and tries it again when the writer asks", async () => {
+        const desk = new Desk();
+        const read = { readImage: async () => ({ mime: "image/png", data: "iVBORw0KGgo=" }) };
+        const clock = new Clock();
+        const windows = [openWindow(desk, clock, read), openWindow(desk, clock, read)];
+        desk.change({ text: `see ${ImageSlot}`, images: [shared("aa")] });
+        await flush();
+        const refused = () => windows.map((w) => w.model.attach.images()[0].refused ?? "");
+        expect(refused()).toEqual(["", ""]);
+        desk.refuse("aa", "imagemissing");
+        await flush();
+        expect(refused()).toEqual(["imagemissing", "imagemissing"]);
+        // Saying so changes no text, so no window tells anything.
+        await windows[0].tells();
+        expect(desk.asks).toEqual([]);
+        const [w] = windows;
+        const [mark] = marksOf(w.model.text());
+        desk.fates = ["nocall"];
+        w.model.openImage(mark);
+        expect(refused()).toEqual(["", "imagemissing"]);
+        await flush();
+        await clock.pass(TellAfterMs * 2);
+        expect(desk.retried).toEqual(["aa"]);
+        expect(refused()).toEqual(["", ""]);
+        expect(globalStore.get(w.model.attach.viewerAtom)).toBe("");
+        // An image that is fine shows full size.
+        w.model.openImage(mark);
+        expect(globalStore.get(w.model.attach.viewerAtom)).toBe(mark);
+        // What a window says of an image never holds why it was refused.
+        desk.refuse("aa", "imagebase");
+        await flush();
+        w.model.edit(`${w.model.text()} there`);
+        await w.tells();
+        expect(desk.asks.at(-1).now.images[0]).not.toHaveProperty("refused");
+    });
+
+    it("shows what wavesrv says of an image after any sequence of refusals, tries and lost calls", async () => {
+        for (let seed = 1; seed <= 200; seed++) {
+            const pick = random(seed);
+            const desk = new Desk();
+            const clock = new Clock();
+            const windows = [openWindow(desk, clock), openWindow(desk, clock)];
+            desk.change({ text: ImageSlot, images: [shared("aa")] });
+            await flush();
+            let asked = 0;
+            for (let i = 0; i < 20; i++) {
+                const w = windows[pick(2)];
+                const action = pick(6);
+                const [image] = w.model.attach.images();
+                if (action === 0) {
+                    desk.refuse("aa", "imagemissing");
+                } else if (action === 1) {
+                    desk.takes = pick(2) === 0;
+                } else if (action === 2 && image?.refused) {
+                    asked = desk.retried.length + 1;
+                    w.model.openImage(image.mark);
+                } else if (action === 3) {
+                    w.model.edit(`${w.model.text()} w${seed}x${i}`);
+                } else if (action === 4) {
+                    desk.fates.push(pick(2) === 0 ? "nocall" : "noanswer");
+                } else {
+                    await clock.pass(pick(2) * TellAfterMs);
+                }
+                if (pick(2) === 0) {
+                    await flush();
+                }
+            }
+            desk.fates = [];
+            for (let i = 0; i < 8; i++) {
+                await clock.pass(30000);
+            }
+            const now = desk.draft.images[0].refused ?? "";
+            expect(
+                windows.map((w) => w.model.attach.images()[0].refused ?? ""),
+                `seed ${seed}`
+            ).toEqual([now, now]);
+            expect(desk.retried.length, `seed ${seed}`).toBeGreaterThanOrEqual(asked);
+            windows.forEach((w) => w.model.dispose());
+        }
+    }, 60000);
 
     it("tells of an image once it is kept, and the switch to the terminal waits for it", async () => {
         const desk = new Desk();

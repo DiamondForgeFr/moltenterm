@@ -145,7 +145,14 @@ func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState,
 	if answer.Result != PromptWritten {
 		return nil, promptRefusal(st.adapter.Name(), answer)
 	}
-	held := u.drafts.state(blockId).Prompt.Images
+	s := u.drafts.state(blockId)
+	held := s.Prompt.Images
+	if slices.ContainsFunc(left, func(i DraftImage) bool { return s.Refused[i.Id] == InputReasonImageMissing }) {
+		name := st.adapter.Name()
+		r := refused(InputReasonImageMissing, uimsg.Make("termupdate.conversation.image.refused", "agent", name),
+			fmt.Sprintf("%s did not take an image of this message, so nothing was sent: try that image again, or take it out.", name))
+		return nil, &r
+	}
 	if len(left) > 0 || len(held) != len(message.Images) {
 		return nil, imageGone()
 	}
@@ -205,10 +212,11 @@ func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m
 }
 
 // typesMessage: the message is typed from here on, in a prompt that holds nothing.
-func (u *Updater) typesMessage(blockId string, message draftText, trace *sendTrace) {
+func (u *Updater) typesMessage(blockId string, message draftText, paths []string, trace *sendTrace) {
 	at := u.env.Now().UnixMilli()
 	u.drafts.update(blockId, func(s *draftState) {
 		trace.out = s.leaving(message, at)
+		s.pastesFrom(paths)
 		s.Next, s.Pasted = &message, eachOnce(message.Images)
 		for i := range s.Pasted {
 			s.Pasted[i].N = 0

@@ -288,7 +288,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	if refusal != nil {
 		return convRefusal(*refusal, false)
 	}
-	if !u.begin(blockId) {
+	if !u.beginMessage(ctx, blockId) {
 		return convRefusal(refusedBusy(), false)
 	}
 	defer u.end(blockId)
@@ -443,7 +443,10 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	// typed by a person.
 	reads := u.promptHelper(blockId, st) == ""
 	if trace.reads = reads; reads {
-		brought, r := u.takePrompt(ctx, blockId, st, message, len(held) > 0)
+		// The images that were laid when they were added stay: the message goes around them.
+		prompt := u.drafts.state(blockId).Prompt
+		lays := len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, prompt.holds))
+		brought, r := u.takePrompt(ctx, blockId, st, message, lays)
 		trace.brought = brought
 		if r != nil {
 			return convRefusal(base(*r), false)
@@ -454,7 +457,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 				return convRefusal(*r, false)
 			}
 		}
-		if len(held) > 0 {
+		if lays {
 			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: laidText(text, lead), kind: kind, gate: gate, wrap: base, trace: trace})
 		}
 	} else if len(held) > 0 {
@@ -609,7 +612,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		}
 	}
 	if drafted {
-		u.typesMessage(blockId, message, trace)
+		u.typesMessage(blockId, message, paths, trace)
 	}
 	// The images go after the keys that leave the shell mode, so none of them is pasted in it.
 	inPrompt := false
@@ -623,6 +626,9 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			u.sawPasted(blockId, drawn)
 		}
 		if r != nil {
+			if images := eachOnce(message.Images); drafted && r.Reason == InputReasonImageMissing && len(drawn) < len(images) {
+				u.refusesImages(blockId, r.Reason, images[len(drawn)])
+			}
 			return imagesLeft(*r)
 		}
 		inPrompt, numbers = true, drawn

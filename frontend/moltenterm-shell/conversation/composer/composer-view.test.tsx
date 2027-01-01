@@ -355,7 +355,13 @@ describe("the field gives way", () => {
 });
 
 describe("the field of an agent whose terminal takes nothing from here (FR-CONV-004)", () => {
-    const Codex: Partial<ComposerFacts> = { agent: "codex", name: "Codex", run: "codex|1|1", readonly: true, answers: true };
+    const Codex: Partial<ComposerFacts> = {
+        agent: "codex",
+        name: "Codex",
+        run: "codex|1|1",
+        readonly: true,
+        answers: true,
+    };
 
     it("says where to write, with the way to the terminal, and draws no field, no send and no stop", () => {
         const { model } = makeModel(Codex);
@@ -515,7 +521,14 @@ describe("the field of an agent whose terminal takes nothing from here (FR-CONV-
         });
 
         it("keeps the way to the terminal for an agent the view neither writes to nor answers, its question answered", () => {
-            const { model } = makeModel({ ...Codex, agent: "kimi", name: "Kimi", run: "kimi|1|1", answers: false, waiting: true });
+            const { model } = makeModel({
+                ...Codex,
+                agent: "kimi",
+                name: "Kimi",
+                run: "kimi|1|1",
+                answers: false,
+                waiting: true,
+            });
             const answered = Asking("Which theme?");
             answered.turns[0].items[0].tool.done = true;
             expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
@@ -687,10 +700,33 @@ describe("the images in the text (AC-7, #3159)", () => {
     });
 
     it("says a mark the arrows stopped on, and how it goes", () => {
-        expect(pickedWords(t, 2, "")).toBe("Image 2. Enter shows it full size, Delete takes it out of the message.");
-        expect(pickedWords(t, 2, "cart.png")).toBe(
+        const image = { mark: markOf(0), id: "aa", mime: "image/png", bytes: 3, url: "blob:picture" };
+        expect(pickedWords(t, 2, image)).toBe("Image 2. Enter shows it full size, Delete takes it out of the message.");
+        expect(pickedWords(t, 2, { ...image, name: "cart.png" })).toBe(
             "Image 2, cart.png. Enter shows it full size, Delete takes it out of the message."
         );
+        expect(pickedWords(t, 2, { ...image, refused: "imagemissing" })).toBe(
+            "The agent did not take image 2. Enter tries again, Delete takes it out of the message."
+        );
+    });
+
+    it("says on its mark why the agent did not take an image, and the way out", () => {
+        const drawn = (refused: string) => {
+            const { model } = makeModel();
+            withPictures(model, markOf(0), { refused });
+            return marksDrawn(draw(model))[0];
+        };
+        expect(drawn("imagemissing")).toContain(
+            'data-tip="The agent did not take image 1. Click to try again, or take it out of the message."'
+        );
+        expect(drawn("imagemissing")).toContain("data-unread");
+        // An image whose copy is gone is not to be tried again.
+        expect(drawn("imagegone")).toContain(
+            'data-tip="MoltenTerm no longer has image 1: take it out and add it again."'
+        );
+        expect(drawn("imageunsafe")).toContain("cannot give image 1 to the agent safely");
+        expect(drawn("imagebase")).toContain("which images this session already holds");
+        expect(drawn("")).not.toContain("data-unread");
     });
 
     it("says under a refusal how many images are too many, and nothing of it for a message that holds its number", () => {

@@ -46,8 +46,29 @@ export function goneWords(t: Say, image: DraftImage, n: number): string {
     return image != null && !isKeptKey(image.id) ? t("conversation.composer.imageInTerminal", { n }) : undefined;
 }
 
-// The words said when the arrows stop on a mark: what it is, how it shows full size, and how it goes.
-export function pickedWords(t: Say, n: number, name: string): string {
+// Why the agent did not take an image, by what wavesrv says of it (InputReasonImage* in pkg/molten/termupdate).
+const RefusedKeys: Record<string, string> = {
+    imagemissing: "conversation.composer.imageRefusedMissing",
+    imagegone: "conversation.composer.imageRefusedGone",
+    imageunsafe: "conversation.composer.imageRefusedUnsafe",
+    imagebase: "conversation.composer.imageRefusedBase",
+};
+
+// Why, and what to do about it. An image whose copy is gone is only to be added again. "" for one that was not refused.
+function refusedWords(t: Say, image: DraftImage, n: number, howKey: string): string {
+    if (!image?.refused) {
+        return "";
+    }
+    const reason = t(RefusedKeys[image.refused] ?? RefusedKeys.imagemissing, { n });
+    return image.refused === "imagegone" ? reason : t(howKey, { reason });
+}
+
+// The words said when the arrows stop on a mark: what it is, what Enter does, and how it goes.
+export function pickedWords(t: Say, n: number, image: DraftImage): string {
+    if (image?.refused) {
+        return refusedWords(t, image, n, "conversation.composer.imageRefusedPicked");
+    }
+    const name = imageName(image);
     const what = name ? t("conversation.image.markNamed", { n, name }) : t("conversation.image.mark", { n });
     return t("conversation.composer.imagePicked", { image: what });
 }
@@ -113,8 +134,7 @@ export function FieldText({
     const t = useT();
     const at = images.findIndex((image) => image.mark === picked?.mark);
     const named = mentions.find((mention) => mention.mark === picked?.mark);
-    const said =
-        named != null ? pickedAgentWords(t, named) : at >= 0 ? pickedWords(t, at + 1, imageName(images[at])) : "";
+    const said = named != null ? pickedAgentWords(t, named) : at >= 0 ? pickedWords(t, at + 1, images[at]) : "";
     return (
         <div className="mt-composer-text">
             <textarea {...field} ref={fieldRef} className="mt-composer-field" rows={1} value={text} />
@@ -140,13 +160,16 @@ export function FieldText({
                                 {mark}
                                 <ImageMark
                                     n={n}
-                                    src={image?.url ?? ""}
+                                    src={image?.refused ? "" : (image?.url ?? "")}
                                     name={imageName(image)}
                                     gone={image?.gone}
                                     goneWords={goneWords(t, image, n)}
                                     picked={mark === picked?.mark}
                                     inField
+                                    unread={!!image?.refused}
+                                    unreadWords={refusedWords(t, image, n, "conversation.composer.imageRefusedTip")}
                                     onOpen={() => onOpenImage(mark)}
+                                    onRetry={() => onOpenImage(mark)}
                                 />
                             </span>
                         )}

@@ -196,29 +196,53 @@ func TestDraftDoubtLeft(t *testing.T) {
 		{"more behind it, before Enter", "do it", "do it now", 20, false},
 	} {
 		d := draftDoubt{Texts: []doubtText{{Text: drafted(c.message)}}, At: 1, Entered: c.entered}
-		if _, _, got := d.left([]companion.SentMessage{{At: 10, Text: c.recorded}}); got != c.want {
+		if _, _, got := d.left([]companion.SentMessage{{At: 10, Text: c.recorded}}, draftImageDir); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 	d := draftDoubt{Texts: []doubtText{{Text: drafted("do it now"), Rest: drafted("do it now")}}, At: 1, Entered: 5, Whole: true}
-	if rest, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "do it"}}); !ok || strings.TrimSpace(rest.Text) != "do it" {
+	if rest, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "do it"}}, draftImageDir); !ok || strings.TrimSpace(rest.Text) != "do it" {
 		t.Errorf("less its last word: %q, %v", rest.Text, ok)
 	}
 	// They took its end out and wrote another.
-	if rest, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "do it later please"}}); !ok || strings.TrimSpace(rest.Text) != "do it" {
+	if rest, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "do it later please"}}, draftImageDir); !ok || strings.TrimSpace(rest.Text) != "do it" {
 		t.Errorf("another end: %q, %v", rest.Text, ok)
 	}
-	if _, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "do nothing of this"}}); ok {
+	if _, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "do nothing of this"}}, draftImageDir); ok {
 		t.Errorf("one word of three alike is taken for the message")
 	}
 	// Only an image whose number is in the record left.
 	pair := drafted("see {a} and {b} there")
 	pair.Images[0].N, pair.Images[1].N = 7, 8
 	both := draftDoubt{Texts: []doubtText{{Text: pair, Rest: drafted("see {a} and {b} there")}}, At: 1}
-	if rest, _, ok := both.left([]companion.SentMessage{{At: 10, Text: "see and [Image #8] there [Image #9]"}}); !ok || shown(rest) != "see and {b} there" {
+	if rest, _, ok := both.left([]companion.SentMessage{{At: 10, Text: "see and [Image #8] there [Image #9]"}}, draftImageDir); !ok || shown(rest) != "see and {b} there" {
 		t.Errorf("one image of two: %q, %v", shown(rest), ok)
 	}
-	if _, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "no"}, {At: 11, Text: "do"}}); ok {
+	if _, _, ok := d.left([]companion.SentMessage{{At: 10, Text: "no"}, {At: 11, Text: "do"}}, draftImageDir); ok {
 		t.Errorf("a later message counts for the one Enter sent")
+	}
+}
+
+// A message left by hand with the path of an image the agent did not take: its words left, the image did not, whatever number a
+// person's own image has there.
+func TestDraftProofWithARefusedImage(t *testing.T) {
+	id := wireId("a")
+	text := draftText{Text: "see " + imageMark + " there", Images: []DraftImage{{Id: id, N: 7}}}
+	d := draftDoubt{Texts: []doubtText{{Text: text, Rest: text}}, At: 1}
+	recorded := "see " + draftImageDir + id + ".png there [Image #7]"
+	rest, _, ok := d.left([]companion.SentMessage{{At: 10, Text: recorded}}, draftImageDir)
+	if !ok || len(rest.Images) != 0 || strings.Join(rest.words(), " ") != "see there" {
+		t.Errorf("left: %q with %d images, %v", rest.Text, len(rest.Images), ok)
+	}
+
+	// Its path seen in the prompt takes back the number that was guessed for it.
+	s := draftState{Doubt: &d}
+	s.notTaken([]DraftImage{{Id: id}})
+	rest, _, ok = s.Doubt.left([]companion.SentMessage{{At: 10, Text: "see there [Image #7]"}}, draftImageDir)
+	if !ok || len(rest.Images) != 0 {
+		t.Errorf("another image's number takes it out of the draft: %d images, %v", len(rest.Images), ok)
+	}
+	if d.Texts[0].Text.Images[0].N != 7 {
+		t.Errorf("the doubt others hold was changed")
 	}
 }

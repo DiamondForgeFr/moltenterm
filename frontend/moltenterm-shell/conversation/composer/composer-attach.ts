@@ -92,6 +92,8 @@ export type DraftImage = {
     name?: string;
     // No picture of it can be shown: it was pasted in the agent's terminal, or its copy is gone.
     gone?: boolean;
+    // Why the agent did not take it when MoltenTerm laid it in its prompt (shared-draft.ts), "" or none for an image that is fine.
+    refused?: string;
 };
 
 export type PageCapture = { blob: Blob; name?: string } | { reason: "nopage" | "failed" };
@@ -323,6 +325,7 @@ export class AttachModel {
         const id = imageKey(shared);
         const known = this.read(this.heldAtom).find((image) => image.id === id);
         if (known != null) {
+            this.setRefused(known.mark, shared.refused);
             return known.mark;
         }
         const image: DraftImage = {
@@ -336,12 +339,23 @@ export class AttachModel {
             ...(shared.page ? { page: shared.page } : {}),
             ...(shared.name ? { name: shared.name } : {}),
             ...(isKeptKey(id) ? {} : { gone: true }),
+            ...(shared.refused ? { refused: shared.refused } : {}),
         };
         this.write(this.heldAtom, [...this.read(this.heldAtom), image]);
         if (isKeptKey(id)) {
             void this.readPicture(image);
         }
         return image.mark;
+    }
+
+    setRefused(mark: string, refused = "") {
+        if ((this.imageOf(mark)?.refused ?? "") === refused) {
+            return;
+        }
+        this.write(
+            this.heldAtom,
+            this.read(this.heldAtom).map((image) => (image.mark === mark ? { ...image, refused } : image))
+        );
     }
 
     private async readPicture({ mark, id }: DraftImage) {
