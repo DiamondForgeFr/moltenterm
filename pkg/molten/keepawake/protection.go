@@ -4,6 +4,8 @@
 package keepawake
 
 import (
+	"errors"
+	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -36,9 +38,9 @@ const (
 	// The longest path a file system takes, and its longest name.
 	maxProtectedPath = 4096
 	maxFileName      = 255
-	// How many paths one request may have looked up on the disk, and how many entries of the agents' folders are read for
-	// it: a request past the first asks.
-	maxPathsRead   = 4096
+	// How many folders, of all the paths of one request, are looked up, and how many entries of the agents' folders are read
+	// for it: a request past the first asks.
+	maxFoldersRead = 40000
 	maxEntriesRead = 4096
 )
 
@@ -56,9 +58,10 @@ var agentSubfolders = map[string]map[string]bool{
 // The settings files beside those folders.
 var agentLooseFiles = setOf(".claude.json", ".mcp.json", "opencode.json", "opencode.jsonc")
 
-// The folders of an agent's folder whose whole content is protected. skills is read apart (protectedEntry).
+// The folders of an agent's folder whose whole content is protected, the usual ones for a hook's scripts included. skills is
+// read apart (protectedEntry).
 var settingsFolderNames = setOf("hooks", "rules", "agents", "agent", "commands", "command", "plugins", "plugin", "extensions",
-	"policies", "classifiers", "managed-settings.d")
+	"policies", "classifiers", "managed-settings.d", "hooks.d", "scripts", "lib", "utils", "helpers")
 
 // A file directly in an agent's folder is protected when it may be settings or run as a hook, one a later version adds
 // included.
@@ -254,10 +257,12 @@ type protectedPlaces struct {
 	files []os.FileInfo
 	// read: the entries read so far; past maxEntriesRead, the links of the folders left are not followed.
 	read int
+	// anywhere: the project's folders are not all known, so the name alone of a path tells.
+	anywhere bool
 }
 
 func makeProtectedPlaces(c PermissionCheck) *protectedPlaces {
-	places := &protectedPlaces{}
+	places := &protectedPlaces{anywhere: !filepath.IsAbs(c.Cwd)}
 	var bases []string
 	if c.Home != "" {
 		bases = append(bases, c.Home)
@@ -265,6 +270,11 @@ func makeProtectedPlaces(c PermissionCheck) *protectedPlaces {
 	if filepath.IsAbs(c.Cwd) {
 		for dir := filepath.Clean(c.Cwd); ; dir = filepath.Dir(dir) {
 			bases = append(bases, dir)
+			main, ok := mainCheckout(dir)
+			places.anywhere = places.anywhere || !ok
+			if main != "" {
+				bases = append(bases, main)
+			}
 			if dir == filepath.Dir(dir) {
 				break
 			}
@@ -309,6 +319,48 @@ func makeProtectedPlaces(c PermissionCheck) *protectedPlaces {
 		}
 	}
 	return places
+}
+
+// mainCheckout is the main checkout of the linked worktree that starts in dir, whose settings an agent reads too; "" when
+// none does. ok is false when what says it cannot be read or is not what git writes.
+func mainCheckout(dir string) (main string, ok bool) {
+	gitDir := filepath.Join(dir, ".git")
+	info, err := os.Stat(gitDir)
+	if err != nil {
+		_, err = os.Lstat(gitDir)
+		return "", errors.Is(err, fs.ErrNotExist)
+	}
+	if !info.IsDir() {
+		said, isGit := strings.CutPrefix(readShort(gitDir), "gitdir:")
+		if gitDir = strings.TrimSpace(said); !isGit || gitDir == "" {
+			return "", false
+		}
+		if !filepath.IsAbs(gitDir) {
+			gitDir = filepath.Join(dir, gitDir)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(gitDir, "commondir")); err != nil {
+		// A whole repository, or a submodule's, which the folders above hold.
+		_, err := os.Stat(filepath.Join(gitDir, "HEAD"))
+		return "", err == nil && filepath.Base(filepath.Dir(gitDir)) != "worktrees" || info.IsDir()
+	}
+	common := strings.TrimSpace(readShort(filepath.Join(gitDir, "commondir")))
+	if common != "" && !filepath.IsAbs(common) {
+		common = filepath.Join(gitDir, common)
+	}
+	if filepath.Base(common) != ".git" {
+		return "", false
+	}
+	return filepath.Dir(common), true
+}
+
+// readShort is the text of a small file, "" for anything else.
+func readShort(file string) string {
+	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() || info.Size() > maxProtectedPath {
+		return ""
+	}
+	text, _ := os.ReadFile(file)
+	return string(text)
 }
 
 // holdsBase tells whether a folder is, or holds, one agents read their settings in.
@@ -405,7 +457,10 @@ type protectionScan struct {
 	arrays bool
 	// flows: what a command of the line prints may reach another one (a pipe, a file, a substitution).
 	flows bool
-	// looked: the paths looked up so far.
+	// text: the lines read so far; set: whether one of them gives a variable its value. looked: the folders of the paths looked
+	// up so far.
+	text   string
+	set    map[string]bool
 	looked int
 }
 
@@ -431,6 +486,9 @@ func (s *protectionScan) result() string {
 // touches tells whether a path is a protection's, from any of the folders it may be relative to.
 func (s *protectionScan) touches(p string, dirs []string, folders bool) bool {
 	p = strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+	if !s.look(p) {
+		return true
+	}
 	if p == "" || strings.ContainsRune(p, 0) {
 		return false
 	}
@@ -459,7 +517,7 @@ func (s *protectionScan) touches(p string, dirs []string, folders bool) bool {
 	if i := strings.IndexAny(p, "$`"); i >= 0 {
 		// What the shell puts there is not known: the names after it, and the folder before it.
 		last := strings.LastIndexAny(p, "$`")
-		if _, after, ok := strings.Cut(p[last:], "/"); ok && namesProtection(foldPath(after), folders) {
+		if _, after, ok := strings.Cut(p[last:], "/"); ok && namesProtection(foldPath(strings.ReplaceAll(after, "}", "")), folders) {
 			return true
 		}
 		if slash := strings.LastIndexByte(p[:i], '/'); slash > 0 && s.touches(p[:slash], dirs, true) {
@@ -472,11 +530,11 @@ func (s *protectionScan) touches(p string, dirs []string, folders bool) bool {
 			continue
 		}
 		placed = true
-		if s.looked++; s.looked > maxPathsRead {
+		if !s.look(raw) {
 			return true
 		}
 		real := followLinks(raw)
-		if real == "" || s.places.holds(foldPath(raw), folders) || s.places.holds(foldPath(real), folders) {
+		if real == "" || s.places.anywhere && namesProtection(foldPath(raw), folders) || s.places.holds(foldPath(raw), folders) || s.places.holds(foldPath(real), folders) {
 			return true
 		}
 		if info, err := os.Stat(real); err == nil && !info.IsDir() && slices.ContainsFunc(s.places.files, func(f os.FileInfo) bool { return os.SameFile(info, f) }) {
@@ -484,6 +542,15 @@ func (s *protectionScan) touches(p string, dirs []string, folders bool) bool {
 		}
 	}
 	return !placed && namesProtection(foldPath(p), folders)
+}
+
+// look counts what reading a path costs, by its folders and its length. Past the bound the request asks at once.
+func (s *protectionScan) look(p string) bool {
+	s.looked += 1 + strings.Count(p, "/") + len(p)/256
+	if s.looked > maxFoldersRead {
+		s.note(clipDetail(p))
+	}
+	return s.looked <= maxFoldersRead
 }
 
 // placed is a path from each folder it may be relative to, with what the rules know of its variables.
@@ -504,13 +571,13 @@ func (s *protectionScan) placed(p string, dirs []string) []string {
 // A variable that holds an agent's folder, and what follows it ($CODEX_HOME/config.toml, ${CODEX_HOME:-x}/…).
 var configVar = regexp.MustCompile(`(?i)[$%](?:env:|\{)?(?:` + strings.Join(configDirVars, "|") + `)(?:%|[^\w}][^}]*\}|\})?(/.*|$)`)
 
-var knownVar = regexp.MustCompile(`^\$(?:HOME|\{HOME\}|PWD|\{PWD\}|TMPDIR|\{TMPDIR\}|env:USERPROFILE)(/|$)`)
+var knownVar = regexp.MustCompile(`^\$(?:HOME|\{HOME\}|PWD|\{PWD\}|TMPDIR|\{TMPDIR\}|env:USERPROFILE|\(pwd\))(/|$)`)
 
 // known expands the home folder and the few variables whose value the rules know, at the start of a path.
 func (s *protectionScan) known(p string) string {
 	if m := knownVar.FindStringSubmatchIndex(p); m != nil {
 		value := s.check.Home
-		if strings.Contains(p[:m[2]], "PWD") {
+		if strings.Contains(strings.ToUpper(p[:m[2]]), "PWD") {
 			value = s.check.Cwd
 		} else if strings.Contains(p[:m[2]], "TMPDIR") {
 			value = strings.Join(s.check.TempDirs[:min(1, len(s.check.TempDirs))], "")
@@ -599,6 +666,7 @@ func (s *protectionScan) arguments(key string, value any, dirs []string, depth i
 			s.arguments(key, item, dirs, depth+1)
 		}
 	case string:
+		v = strings.TrimSpace(v)
 		for _, file := range diffFiles(v) {
 			if s.touches(file, dirs, false) {
 				s.note(file)

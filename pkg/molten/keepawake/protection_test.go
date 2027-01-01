@@ -89,6 +89,8 @@ func TestAnUnknownToolThatRunsACommandAsks(t *testing.T) {
 		"mcp__box__bash":          `{"input":"ls"}`,
 		"mcp__box__terminal_send": `{"text":"ls"}`,
 		"mcp__box__exec_sql":      `{"q":"select 1"}`,
+		"mcp__box__do":            `{"options":{"argv":["ls","-l"]}}`,
+		"mcp__box__start":         `{"command":"./deploy.sh"}`,
 		"REPL":                    `{"code":"1+1"}`,
 		"Workflow":                `{"script":"x"}`,
 		codexStdinTool:            `{"chars":"ls\n","sandbox_permissions":"use_default"}`,
@@ -108,7 +110,7 @@ func TestAnUnknownToolThatRunsACommandAsks(t *testing.T) {
 		{"WebFetch", `{"url":"https://example.test/command","prompt":"what command?"}`}, {"WebSearch", `{"query":"bash"}`},
 		{"mcp__shop__add", `{"name":"a cup","count":2}`}, {"mcp__shop__list_commands", `{}`},
 		{"Agent", `{"prompt":"run the tests","description":"x","subagent_type":"general-purpose"}`},
-		{codexStdinTool, `{"chars":"y\n"}`}, {codexStdinTool, `{"chars":"\u0003"}`}, {codexStdinTool, `{}`}, {"mcp__box__do", `{"options":{"argv":["ls","-l"]}}`}, {"SomethingNew", `{"command":"ls"}`},
+		{codexStdinTool, `{"chars":"y\n"}`}, {codexStdinTool, `{"chars":"\u0003"}`}, {codexStdinTool, `{}`}, {"SomethingNew", `{"command":"ls"}`},
 	} {
 		var in map[string]any
 		if err := json.Unmarshal([]byte(tc.raw), &in); err != nil {

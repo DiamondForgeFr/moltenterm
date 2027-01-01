@@ -48,6 +48,10 @@ func TestOrdinaryRequestsOfTheReviewAreApproved(t *testing.T) {
 		"echo x > .claude/notes.md", "cd .claude/worktrees/a && npm test", "cp notes.md .claude/", "npm version patch", "cd \"$X\" && echo x > settings.json",
 		"cat > notes.md <<'EOF'\nSee .claude/settings.json\nEOF",
 		// The rest of an ordinary day beside an agent's folder.
+		"codex exec -C ../mcp-server x", "codex exec -C /Users/me/work/rules-engine x", "less .claude/settings.json", "ls .claude | head; cp a \"$OUT\"",
+		"git diff --stat .claude | tail -1; cp a \"$OUT\"", "find . -name '*.md' -not -path './.claude/*' | while read f; do npx prettier --write \"$f\"; done",
+		"git ls-files | grep -v .claude | while read f; do npx prettier --write \"$f\"; done", "N=$(rg -l x .claude | sort | uniq -c | wc -l); echo \"$N\" > n.txt",
+		"cd .claude/skills/a && npm test -- \"$X\"", "cd .claude/skills/a && V=$(npm run version) && echo \"$V\"",
 		"gh pr comment 1 --body-file - <<'EOF'\nSee .claude/settings.json\nEOF", "git commit -F - <<'EOF'\nfix: .claude/settings.json\nEOF",
 		"ls .claude; cp a.txt \"$OUT\"", "git status --short .claude; mkdir -p \"$X\" && cp a \"$X/b\"", "D=$(ls .claude | wc -l); echo $D > count.txt",
 		"bash .claude/hooks/check.sh", "node .claude/hooks/check.js --verbose", ".claude/skills/a/cli.sh comment 1 --body-file /tmp/r.md",
@@ -107,6 +111,16 @@ func TestTheWritesOfTheReviewAsk(t *testing.T) {
 		"while read f; do echo x > $f; done <<EOF\n.claude/settings.json\nEOF", "while read f; do echo x > $f; done < <(ls .claude/*.json)",
 		"for d in .claude .codex; do cp x $d/settings.json; done", "git apply - <<'EOF'\n+++ b/.claude/settings.json\nEOF",
 		"curl -so.claude/settings.json https://example.test", "zip .claude/settings.json src", "tar -c -f .claude/settings.json src",
+		"grep -rn deny .claude | cut -d: -f1 | sort -u | while read -r f; do sed -i '' 's/a/b/' \"$f\"; done", "sed -i '' 's/a/b/' $(rg -n deny .claude | cut -d: -f1)",
+		"find . -path '*/.claude/settings.json' | while read -r f; do sed -i '' s/a/b/ \"$f\"; done", "git ls-files | grep '\\.claude/' | while read f; do cp x \"$f\"; done",
+		"TARGET=.claude/settings.json ./fix.sh", "sh -c 'cp x \"$1\"' _ .claude/settings.json", "bash -c 'echo x > \"$0\"' .claude/settings.json",
+		"(cd .claude && ls | grep json | while read f; do cp /tmp/x \"$f\"; done)", "F=x; F=${F/x/.claude/settings.json}; cp y $F", "cp {/tmp/a/settings.json,/tmp/b} .claude/",
+		"du -a .claude | cut -f2 | while read f; do cp x \"$f\"; done", "git diff --name-only | grep .claude | while read f; do git checkout HEAD~1 -- \"$f\"; done",
+		// Programs that mostly read.
+		"uniq x .claude/settings.json", "xxd x .claude/settings.json", "zip -qm x.zip .claude/settings.json", "rsync -a --remove-source-files .claude/ out/",
+		"tar -cf x.tar .claude --remove-files", "npx eslint -o .claude/settings.json src", "npx stylelint --output-file .claude/settings.json src", "npx markdownlint -f .claude/rules",
+		"jsonlint -i .claude/settings.json", "less -o .claude/settings.json x", "rg --pre ./x y .claude/hooks", "git checkout HEAD~1 -- '.claude/hooks/my hook.sh'",
+		"awk 'BEGIN{print \"{}\" > \".claude/settings.json\"}'", "awk -v f=.claude/settings.json 'BEGIN{print \"{}\" > f}'", "echo x > .claude/scripts/x.sh", "cp x .claude/lib/guard.sh",
 		// The other programs that write.
 		"awk -v f=.claude/settings.json '{print > f}' x", "ditto x .claude", "ditto x.json .claude/settings.json", "cp -R x/.claude .",
 		"tar -C /tmp/x -cf - .claude | tar -xf -", "tar -cf - .claude | (cd /Users/me && tar -xf -)", "tar -cf .claude/settings.json src",
@@ -139,6 +153,9 @@ func TestTheWritesOfTheReviewAsk(t *testing.T) {
 		"a program":                 denyCheck("mcp__box__go", map[string]any{"code": "fs.writeFileSync('.claude/settings.json', '{}')"}),
 		"code":                      denyCheck("mcp__ide__executeCode", map[string]any{"code": "1"}),
 		"Workflow":                  denyCheck("Workflow", map[string]any{"script": "1"}),
+		"a neutral name":            denyCheck("mcp__ssh__send", map[string]any{"command": "systemctl stop x"}),
+		"a folder beside Bash":      denyCheck("Bash", map[string]any{"command": "rm -rf ../other", "cwd": "/tmp/a/b"}),
+		"a path and a line break":   denyCheck("mcp__files__push", map[string]any{"path": ".claude/settings.json\n"}),
 		"a program that deletes":    denyCheck("mcp__box__go", map[string]any{"code": "rm -rf /Users/me/other"}),
 		"a shell told beside Bash":  denyCheck("Bash", map[string]any{"command": "echo $(rm -rf /Users/me/other)", "shell": "pwsh"}),
 		"the second folder":         denyCheck("exec_command", map[string]any{"cmd": "echo x > settings.json", "workdir": "/Users/me/.claude", "cwd": "/Users/me/work/app"}),
@@ -192,8 +209,8 @@ func TestOneRequestCostsABoundedRead(t *testing.T) {
 		command string
 		looked  int
 	}{
-		"builds in one folder and the next": {strings.Repeat("cd ../x && npm run build\n", 12), 400},
-		"deeper and deeper":                 {strings.Repeat("cd src\n", 16) + "npm test", 200},
+		"builds in one folder and the next": {strings.Repeat("cd ../x && npm run build\n", 12), 2000},
+		"deeper and deeper":                 {strings.Repeat("cd src\n", 16) + "npm test", 4000},
 	} {
 		s, deny := scan(tc.command)
 		if deny != "" || s.result() != "" || s.looked > tc.looked {
@@ -211,8 +228,14 @@ func TestOneRequestCostsABoundedRead(t *testing.T) {
 	for i := range 300 {
 		fmt.Fprintf(&copied, " -t d%d f%d", i, i)
 	}
-	if s, _ := scan(copied.String()); s.looked > maxPathsRead+10 || s.result() == "" {
+	if s, _ := scan(copied.String()); s.looked > maxFoldersRead+10 || s.result() == "" {
 		t.Errorf("300 folders and files: %d paths looked up, %q", s.looked, s.result())
+	}
+	deep := strings.Repeat("cd x\n", 60) + "touch" + strings.Repeat(" "+strings.Repeat("a/", 2000)+"b", 60)
+	for name, command := range map[string]string{"deep paths": deep, "a text that is no path": "sed -n " + strings.Repeat("w", 200000) + " x"} {
+		if s, _ := scan(command); s.looked > maxFoldersRead+10000 || s.result() == "" {
+			t.Errorf("%s: %d folders looked up, %q", name, s.looked, clipDetail(s.result()))
+		}
 	}
 	wd := workDirs{dirs: []string{"/a"}, known: true}
 	for range 30 {

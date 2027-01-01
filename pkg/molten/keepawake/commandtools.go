@@ -34,6 +34,11 @@ func commandKey(name string) bool {
 
 var programKeys = setOf("script", "shellscript", "code", "program", "executable")
 
+// runnable tells a command line from a word that is one of a tool's own choices (update_content).
+func runnable(line string) bool {
+	return strings.ContainsAny(strings.TrimSpace(line), " \t\n/")
+}
+
 // The words of a tool's name that say it runs things.
 var runningWords = setOf("shell", "bash", "zsh", "sh", "terminal", "powershell", "pwsh", "cmd", "command", "exec", "execute",
 	"run", "eval", "evaluate", "repl", "workflow")
@@ -115,7 +120,8 @@ func joinArgv(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// toolDirs are the folders a tool may run its command in: each one it names, or the session's.
+// toolDirs are the folders a tool may run its command in: the session's, which a tool may use whatever its input says, and each
+// one it names.
 func toolDirs(c PermissionCheck) []string {
 	var dirs []string
 	for name, value := range c.Input {
@@ -129,11 +135,8 @@ func toolDirs(c PermissionCheck) []string {
 			dirs = append(dirs, dir)
 		}
 	}
-	if len(dirs) == 0 {
-		return []string{c.Cwd}
-	}
 	slices.Sort(dirs)
-	return slices.Compact(dirs)
+	return slices.Compact(append([]string{c.Cwd}, dirs...))
 }
 
 // toolCommandReason is the deny list for the commands of any tool.
@@ -184,7 +187,7 @@ func unknownToolReason(c PermissionCheck) string {
 		}
 		return reasonUnknownTool + c.Tool
 	}
-	if _, _, whole := toolTexts(c); !whole || runsThings(c.Tool) {
+	if lines, _, whole := toolTexts(c); !whole || runsThings(c.Tool) || slices.ContainsFunc(lines, runnable) {
 		return reasonUnknownTool + clipDetail(c.Tool)
 	}
 	return ""
