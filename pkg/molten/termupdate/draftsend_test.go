@@ -285,7 +285,7 @@ func (d *draftRun) note(format string, args ...any) {
 
 func (d *draftRun) does() {
 	f, w := d.f, d.windows[d.r.Intn(len(d.windows))]
-	what := d.r.Intn(21)
+	what := d.r.Intn(22)
 	types := what < 3 || what > 5 && what < 10
 	if types || d.r.Intn(4) == 0 {
 		// What is typed in an editor is the editor's.
@@ -386,6 +386,19 @@ func (d *draftRun) does() {
 			f.restartApp()
 			d.openWindows()
 		}
+	case 21:
+		d.readsAll()
+		if f.asks || f.run.State == molten.AgentStateWorking {
+			// It presses Ctrl+C at the prompt only: in a turn, that key stops it.
+			return
+		}
+		d.note("MoltenTerm empties the prompt for a command: %s", d.look())
+		// What the draft had not read yet goes with it, as the developer who asked for the command was told.
+		draft := d.wordsOf(f.u.drafts.state("b1").Draft)
+		for _, word := range runWord.FindAllString(f.holds(), -1) {
+			d.out[word] = d.out[word] || !slices.Contains(draft, word)
+		}
+		f.clears()
 	}
 	if d.r.Intn(3) > 0 {
 		try := d.r.Intn(2)

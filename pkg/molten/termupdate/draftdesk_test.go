@@ -39,7 +39,7 @@ func TestDraftDeskFile(t *testing.T) {
 			t.Errorf("%s: mode %v, want %v", filepath.Base(name), info.Mode().Perm(), want)
 		}
 	}
-	again := draftDeskIn(dir)
+	again := makeDraftDesk(dir, func() time.Time { return time.Now().Add(time.Minute) }, nil)
 	if got := again.state("b1").Draft; got.Text != "two\nlines "+imageMark || !again.images.has("b1", wireId("a")) {
 		t.Errorf("after a restart the draft is %+v", got)
 	}
@@ -122,10 +122,10 @@ func TestDraftDeskRefusesWhatIsNoDraft(t *testing.T) {
 	u := MakeUpdater(Env{Now: time.Now})
 	edit := func(now DraftText) *DraftEdit { return &DraftEdit{Client: "w1", Seq: 1, Now: now} }
 	for name, req := range map[string]DraftRequest{
-		"no terminal":            {BlockId: "", Edit: edit(DraftText{Text: "a"})},
-		"a path":                 {BlockId: "../b1", Edit: edit(DraftText{Text: "a"})},
-		"another display":        {BlockId: "b1", Shows: "elsewhere"},
-		"a text with no end":     {BlockId: "b1", Edit: edit(DraftText{Text: strings.Repeat("a", maxDraftBytes+1)})},
+		"no terminal":             {BlockId: "", Edit: edit(DraftText{Text: "a"})},
+		"a path":                  {BlockId: "../b1", Edit: edit(DraftText{Text: "a"})},
+		"another display":         {BlockId: "b1", Shows: "elsewhere"},
+		"a text with no end":      {BlockId: "b1", Edit: edit(DraftText{Text: strings.Repeat("a", maxDraftBytes+1)})},
 		"an image that is a file": {BlockId: "b1", Edit: edit(DraftText{Text: imageMark, Images: []DraftImage{{Id: "../../x"}}})},
 	} {
 		if _, err := u.ConversationDraft(req); err == nil || !u.drafts.state("b1").bare() {

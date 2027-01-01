@@ -292,6 +292,15 @@ func (f *draftTerm) types(chunks ...string) {
 	}
 }
 
+// clears is MoltenTerm emptying the prompt for something else than a draft, as the command panel does before it types a command.
+func (f *draftTerm) clears() {
+	f.u.env.Sleep(f.takes)
+	f.watch.expectOwn("b1", []byte(keyClearInput))
+	f.watch.input("b1", []byte(keyClearInput))
+	f.takesKey(keyClearInput)
+	f.u.env.Sleep(f.takes)
+}
+
 // pastes: a person pastes an image at the terminal.
 func (f *draftTerm) pastes(name string) {
 	f.u.env.Sleep(f.takes)
