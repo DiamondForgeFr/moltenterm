@@ -5,7 +5,7 @@
 
 import type { Terminal } from "@xterm/xterm";
 import { describe, expect, it } from "vitest";
-import { type PromptSeenAnswer, PromptProof } from "./live-proof";
+import { MostAfterMs, PromptProof, type PromptSeenAnswer, ProofAfterMs, QuickRounds } from "./live-proof";
 import { type LiveTerm, onceDrawn } from "./live-term";
 
 function make() {
@@ -15,6 +15,7 @@ function make() {
     let timers: (() => void)[] = [];
     let draws: ((whole: boolean) => void)[] = [];
     const screen = { stands: true };
+    const waited: number[] = [];
     const proof = new PromptProof({
         ask: (mark) => {
             asked.push(mark);
@@ -25,7 +26,8 @@ function make() {
         },
         stands: () => screen.stands,
         drawn: (run) => draws.push(run),
-        after: (_, run) => {
+        after: (ms, run) => {
+            waited.push(ms);
             timers.push(run);
             return () => (timers = timers.filter((t) => t !== run));
         },
@@ -34,6 +36,7 @@ function make() {
     return {
         proof,
         asked,
+        waited,
         screen,
         answer: async (answer: PromptSeenAnswer) => {
             answers.shift()(answer);
@@ -56,6 +59,7 @@ function make() {
             due.forEach((run) => run(whole));
         },
         waits: () => timers.length,
+        pending: () => answers.length,
     };
 }
 
@@ -121,6 +125,37 @@ describe("the prompt that is back", () => {
         drawing.proof.see("");
         drawing.drawn();
         expect(drawing.asked).toEqual([""]);
+    });
+
+    it("is asked of less and less often while the terminal prints without end, and at once after a refused message", async () => {
+        for (const whole of [true, false]) {
+            const t = make();
+            t.proof.see("r1");
+            for (let i = 0; i < 40; i++) {
+                await t.answer({ open: true, mark: `m${i}` });
+                t.pass();
+                t.drawn(whole);
+                if (t.pending() === 0) {
+                    t.pass();
+                }
+            }
+            expect(t.waited.slice(0, QuickRounds)).toEqual(Array(QuickRounds).fill(ProofAfterMs));
+            const pauses = t.waited.filter((ms) => ms !== ProofAfterMs);
+            expect(pauses.length).toBeGreaterThan(5);
+            expect(pauses).toEqual([...pauses].sort((a, b) => a - b));
+            expect(pauses.at(-1)).toBe(MostAfterMs);
+            const { length } = t.asked;
+            t.proof.again();
+            expect(t.asked.length).toBe(length + 1);
+            // The answer to the round before, which nobody waits for any more.
+            await t.answer({ open: true, mark: "old" });
+            await t.answer({ open: true, mark: "last" });
+            expect(t.waited.at(-1)).toBe(ProofAfterMs);
+            t.pass();
+            t.drawn();
+            await t.answer({});
+            expect(t.waits()).toBe(0);
+        }
     });
 
     it("is told again after a message refused for a menu, and after a wavesrv that did not answer", async () => {

@@ -35,13 +35,53 @@ describe("the agent's prompt", () => {
 
     it("is the last thing on the screen, or is not said to be back", () => {
         expect(read([...Past, Rule, "❯ ", Rule, "  ? for shortcuts"]).atPrompt).toBe(true);
-        expect(read([...Past, Rule, "❯ half a message", Rule, "  a status line", "  manual mode on"]).atPrompt).toBe(true);
+        expect(read([...Past, Rule, "❯ half a message", Rule, "  a status line", "  manual mode on"]).atPrompt).toBe(
+            true
+        );
         // A prompt that a text quotes, over a menu whose footer nothing here knows.
         const quoted = [Rule, "❯ ", Rule, "  a footer", ""];
         expect(read([...quoted, "  Settings", "❯ 1. Theme", "  2. Model"]).atPrompt).toBe(false);
         expect(read([...quoted, Rule, "  Settings", "  Theme"]).atPrompt).toBe(false);
         expect(read([...Past, Rule, ...Menu]).atPrompt).toBe(false);
         expect(read(["  Something else"]).atPrompt).toBe(false);
+    });
+
+    // A menu with no choice mark, whose footer is none of the marks.
+    const Unknown = ["  Settings  Config", "", "  ⌕ compact", "  Auto-compact   true", "", "  Type to filter"];
+
+    it("is not one that a text quotes, or that a resize left, above a menu nothing here knows", () => {
+        const quoted = ["⏺ It draws this:", `  ${"─".repeat(40)}`, "  ❯ hello", ""];
+        expect(read([...quoted, Rule, ...Unknown]).atPrompt).toBe(false);
+        for (const left of [
+            [Rule, "❯ ", Rule, "  ? for shortcuts", "", Rule, ...Unknown],
+            [Rule, "❯ ", Rule, ...Array.from({ length: 7 }, (_, i) => `  Setting ${i}`)],
+        ]) {
+            expect(read(left)).toMatchObject({ kind: "other", atPrompt: false });
+        }
+    });
+
+    it("says when it holds nothing", () => {
+        const line = "─".repeat(Cols - 2);
+        for (const [rows, empty] of [
+            [[Rule, "❯ ", Rule], true],
+            [[`╭${line}╮`, `│ >${" ".repeat(Cols - 4)}│`, `╰${line}╯`], true],
+            [[Rule, "❯ a", Rule], false],
+            [[Rule, "❯", "  a second line", Rule], false],
+            [[Rule, "! ", Rule], false],
+            [[Rule, ...Menu], false],
+        ] as [string[], boolean][]) {
+            expect(read(rows).promptEmpty).toBe(empty);
+        }
+    });
+
+    it("keeps the developer's own status line under it", () => {
+        for (const lines of [
+            ["  main • 42% • $1.20", "  ⏸ plan mode on (shift+tab to cycle)"],
+            ["  Opus │ ctx 12%", "  ~/project ⎇ main ✔", "  ⏵⏵ accept edits on"],
+            ["  ▁▂▃ 30% ━━━━━━━───", "  ⏸ manual mode on"],
+        ]) {
+            expect(read([...Past, Rule, "❯ ", Rule, ...lines])).toMatchObject({ kind: "prompt", atPrompt: true });
+        }
     });
 
     it("is not taken for a menu by the words of one in the conversation above it", () => {

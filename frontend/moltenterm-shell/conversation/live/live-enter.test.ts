@@ -56,9 +56,29 @@ describe("an Enter on the agent's screen", () => {
     });
 });
 
+describe("a letter or a digit on the agent's menu", () => {
+    it("does nothing while the menu has just come, nor until the hands rested", () => {
+        for (const name of ["1", "s", "y", " "]) {
+            const guard = new EnterGuard(Opened);
+            expect(guard.passes(key(name, Opened + 20), true, true), name).toBe(false);
+            expect(guard.passes(key(name, Later - 1), true, true), name).toBe(false);
+            // Still the same sentence.
+            expect(guard.passes(key(name, Later + 100), true, true), name).toBe(false);
+            expect(guard.passes(key(name, Later + 100 + SettleMs), true, true), name).toBe(true);
+        }
+    });
+
+    it("passes at once on a menu in hand, and where there is no choice", () => {
+        const moved = new EnterGuard(Opened);
+        moved.passes(key("ArrowDown", Opened + 500), true, true);
+        expect(moved.passes(key("2", Opened + 510), true, true)).toBe(true);
+        expect(new EnterGuard(Opened).passes(key("a", Opened + 1), true, false)).toBe(true);
+    });
+});
+
 it("keeps no other key from the screen", () => {
-    const guard = new EnterGuard(Opened);
-    for (const name of ["a", "2", "ArrowUp", "Escape", "Backspace", "Tab"]) {
-        expect(guard.passes(key(name, Opened + 1), true, true)).toBe(true);
+    for (const name of ["ArrowUp", "Escape", "Backspace", "Tab", "PageDown"]) {
+        expect(new EnterGuard(Opened).passes(key(name, Opened + 1), true, true), name).toBe(true);
     }
+    expect(new EnterGuard(Opened).passes(key("c", Opened + 1, { ctrlKey: true }), true, true)).toBe(true);
 });

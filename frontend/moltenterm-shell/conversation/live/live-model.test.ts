@@ -17,6 +17,8 @@ const Prompt = [Rule, "❯ ", Rule, "  ? for shortcuts"];
 const Menu = [Rule, "  Select model", "❯ 1. Default", "  Enter to confirm · Esc to cancel"];
 const Exit = [Rule, "  Select model", "❯ 1. Default", "  Enter to confirm · Esc to exit"];
 const Trust = [Rule, "  Quick safety check", "❯ 1. Yes", "  Enter to confirm · Esc to cancel"];
+const Left = [Rule, "❯ ", Rule, "  a footer", "", "  Settings", "  Theme"];
+const Marked = [Rule, "❯ ", Rule, "  ❯ my own status line"];
 const Other = ["  Something else"];
 
 function makeTerm() {
@@ -92,8 +94,8 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
     const told: string[] = [];
     const answer = { next: {} as PromptSeenAnswer };
     const model = new LiveScreenModel({
-        tellPrompt: async (mark) => {
-            told.push(mark);
+        tellPrompt: async (mark, empty) => {
+            told.push(mark + (empty ? " empty" : ""));
             return answer.next;
         },
         term: atom(term.live),
@@ -164,6 +166,36 @@ describe("the live screen opens", () => {
         expect(t.state()).toBe("reads");
         t.clock.pass(200);
         expect(t.state()).toBe("open");
+    });
+
+    it("for a screen under a prompt that was left above it, when one is expected, and for no such prompt otherwise", () => {
+        const menu = make(Prompt);
+        menu.model.start();
+        globalStore.set(menu.menu, true);
+        menu.term.draw(Left);
+        expect(menu.model.holdsField()).toBe(true);
+        menu.clock.pass(OpenAfterMs + 150);
+        expect(menu.state()).toBe("open");
+        const waits = make(Left, { waiting: true });
+        waits.model.start();
+        waits.clock.pass(OpenAfterMs);
+        expect(waits.state()).toBe("open");
+        const rests = make(Left);
+        rests.model.start();
+        rests.clock.pass(60_000);
+        expect(rests.state()).toBe("reads");
+    });
+
+    it("and leaves all the same where the developer's own status line looks like a screen's", () => {
+        const t = make(Marked);
+        t.model.start();
+        globalStore.set(t.menu, true);
+        t.term.draw(Menu);
+        t.clock.pass(OpenAfterMs + 150);
+        expect(t.state()).toBe("open");
+        t.term.draw(Marked);
+        t.clock.pass(CloseAfterMs + 20);
+        expect(t.state()).toBe("reads");
     });
 
     it("never while the agent works on a screen that asks nothing", () => {
@@ -312,7 +344,7 @@ describe("the prompt that wavesrv is told of", () => {
         await Settled();
         t.clock.pass(1000);
         t.term.drawn();
-        expect(t.told).toEqual(["", "m1"]);
+        expect(t.told).toEqual(["", "m1 empty"]);
     });
 
     it("is not one that left since it was first read, whether the terminal said so or not", async () => {
@@ -324,7 +356,7 @@ describe("the prompt that wavesrv is told of", () => {
             t.term.set(late);
             t.clock.pass(1000);
             t.term.drawn();
-            expect(t.told).not.toContain("m1");
+            expect(t.told.some((mark) => mark.startsWith("m1"))).toBe(false);
         }
     });
 

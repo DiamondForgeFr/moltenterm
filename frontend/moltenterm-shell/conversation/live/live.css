@@ -59,6 +59,8 @@
     margin-top: 0;
 }
 
+.mt-live:not([data-slim]) .mt-live-short,
+.mt-live[data-slim] .mt-live-long,
 .mt-live[data-slim] .mt-live-words > p {
     display: none;
 }

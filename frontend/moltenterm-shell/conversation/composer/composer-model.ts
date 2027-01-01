@@ -125,7 +125,7 @@ export type ComposerDeps = {
     send: (req: ConversationSendRequest) => Promise<ConversationSendResult>;
     interrupt: (agent: string) => Promise<StopResult>;
     // Says that the agent's prompt is back on the terminal's screen (../live/live-proof.ts).
-    tellPrompt?: (mark: string) => Promise<PromptSeenAnswer>;
+    tellPrompt?: (mark: string, empty: boolean) => Promise<PromptSeenAnswer>;
     now: () => number;
     // Runs run once after ms; the returned function cancels it.
     after: (ms: number, run: () => void) => () => void;

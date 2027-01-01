@@ -10,7 +10,13 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, type Atom, type PrimitiveAtom } from "jotai";
-import { type AgentScreen, type AgentScreenProfile, readAgentScreen } from "../../agent-screen/agent-screen";
+import {
+    type AgentScreen,
+    type AgentScreenKind,
+    type AgentScreenProfile,
+    readAgentScreen,
+} from "../../agent-screen/agent-screen";
+import { LiveKeyboard } from "./live-keyboard";
 import { PromptProof, type PromptSeenAnswer } from "./live-proof";
 import { type LiveTerm, onceDrawn, rowsOf } from "./live-term";
 
@@ -57,7 +63,7 @@ export type LiveHost = {
     menu: Atom<boolean>;
     forgetMenu: () => void;
     // Tells wavesrv that the prompt is back on the screen (live-proof.ts).
-    tellPrompt?: (mark: string) => Promise<PromptSeenAnswer>;
+    tellPrompt?: (mark: string, empty: boolean) => Promise<PromptSeenAnswer>;
     profile: (agent: string) => AgentScreenProfile;
     now: () => number;
     after: (ms: number, run: () => void) => () => void;
@@ -69,6 +75,8 @@ export class LiveScreenModel {
     host: LiveHost;
     viewAtom = atom(NoLive) as PrimitiveAtom<LiveView>;
     proof: PromptProof;
+    // Whether the screen has the keyboard, over the views that come and go.
+    keyboard = new LiveKeyboard();
     private stops: (() => void)[] = null;
     private offTerm: () => void = null;
     private pending: { target: Target; at: number } = null;
@@ -78,13 +86,20 @@ export class LiveScreenModel {
     private cancelForget: () => void = null;
     // The run whose prompt was recognised.
     private promptSeenIn = "";
+    // The run whose own prompt has something under it that reads as a screen's (a status line that starts with the choice mark):
+    // in it, such a prompt is the prompt all the same.
+    private doubtIn = "";
     // The run of the screen that was open when the view left, and since when.
     private kept = { run: "", since: 0 };
 
     constructor(host: LiveHost) {
         this.host = host;
         this.proof = new PromptProof({
-            ask: host.tellPrompt,
+            // The screen was read whole in the same turn, when there is a mark to give back.
+            ask:
+                host.tellPrompt == null
+                    ? null
+                    : (mark) => host.tellPrompt(mark, mark !== "" && this.read()?.promptEmpty === true),
             stands: () => this.read()?.atPrompt === true,
             drawn: (run) => onceDrawn(globalStore.get(host.term), run),
             after: host.after,
@@ -160,15 +175,24 @@ export class LiveScreenModel {
         return readAgentScreen(rowsOf(terminal), terminal.cols, terminal.buffer.active.type === "alternate", profile);
     }
 
+    // A prompt with more than its footer under it, when a screen is expected, is one that a text quotes or that was left above
+    // that screen.
+    private kindOf(screen: AgentScreen, facts: LiveFacts): AgentScreenKind {
+        const expected = facts.waiting || globalStore.get(this.host.menu);
+        const covered = screen.kind === "prompt" && !screen.atPrompt && expected && this.doubtIn !== facts.run;
+        return covered ? "other" : screen.kind;
+    }
+
     // What the field's place holds for this screen, and how long the screen stands before it does.
     private wants(screen: AgentScreen, facts: LiveFacts): { target: Target; after: number } {
-        if (screen.kind === "prompt") {
+        const kind = this.kindOf(screen, facts);
+        if (kind === "prompt") {
             return { target: "field", after: CloseAfterMs };
         }
-        if (screen.kind === "asks") {
+        if (kind === "asks") {
             return { target: "open", after: OpenAfterMs };
         }
-        if (screen.kind === "blank") {
+        if (kind === "blank") {
             return { target: "keep", after: 0 };
         }
         if (facts.waiting || globalStore.get(this.host.menu)) {
@@ -192,10 +216,15 @@ export class LiveScreenModel {
             this.show(NoLive);
             return;
         }
-        if (screen.kind === "prompt") {
+        const kind = this.kindOf(screen, facts);
+        if (kind === "prompt") {
             this.promptSeenIn = facts.run;
+            const expected = facts.waiting || globalStore.get(this.host.menu);
+            if (!expected && this.view().state !== "open") {
+                this.doubtIn = screen.atPrompt ? "" : facts.run;
+            }
         }
-        this.expectMenu(screen);
+        this.expectMenu(kind);
         const reads: LiveView = { ...NoLive, state: "reads" };
         if (globalStore.get(this.host.asked)) {
             this.settle(null);
@@ -262,8 +291,8 @@ export class LiveScreenModel {
     }
 
     // A command that showed no menu (it answered at once) leaves none to expect.
-    private expectMenu(screen: AgentScreen) {
-        const expected = globalStore.get(this.host.menu) && screen.kind === "prompt" && this.view().state !== "open";
+    private expectMenu(kind: AgentScreenKind) {
+        const expected = globalStore.get(this.host.menu) && kind === "prompt" && this.view().state !== "open";
         if (!expected) {
             this.cancelForget?.();
             this.cancelForget = null;
@@ -288,7 +317,8 @@ export class LiveScreenModel {
             return null;
         }
         const screen = this.read();
-        const comes = screen?.kind === "asks" || (screen?.kind === "other" && globalStore.get(this.host.menu));
+        const kind = screen == null ? "" : this.kindOf(screen, globalStore.get(this.host.facts));
+        const comes = kind === "asks" || (kind === "other" && globalStore.get(this.host.menu));
         return comes ? screen : null;
     }
 

@@ -62,9 +62,11 @@ export type AgentScreenKind = "prompt" | "asks" | "other" | "blank";
 
 export type AgentScreen = {
     kind: AgentScreenKind;
-    // The prompt is the last thing on the screen, with its footer alone under it: a prompt that a text quotes, over a menu
-    // nothing here knows, is not one.
+    // The prompt is the last thing on the screen, with its footer alone under it, in one piece: a prompt that a text quotes, or
+    // that a menu left above it, is not one.
     atPrompt: boolean;
+    // That prompt holds nothing. What the agent suggests in it reads as a text.
+    promptEmpty: boolean;
     // The rows the screen takes, end excluded.
     top: number;
     bottom: number;
@@ -82,6 +84,9 @@ const RuleChars = "─━▔▁";
 const CornerChars = "╭╮╰╯┌┐└┘";
 // The words of a footer are in the last lines of a screen.
 const FooterRows = 6;
+// A footer, with the developer's own status line and what the agent lists under its prompt, has at most this many rows. More,
+// or a line across, is another screen under a prompt that was quoted or left there.
+const MaxFooterRows = 6;
 // A line that names the subject of a screen is cut in at most this many rows.
 const SubjectRows = 4;
 // The tallest prompt that is looked for: above it, a rule is something else's.
@@ -127,9 +132,9 @@ function startsPrompt(row: string, marks: string[]): boolean {
     return marks.some((mark) => line.startsWith(mark) && /^(\s|$)/.test(line.slice(mark.length)));
 }
 
-// The row under the agent's prompt, -1 when its prompt is not on screen: a line across, the prompt's own line, and a line
-// across again.
-function promptEnd(rows: string[], bottom: number, cols: number, marks: string[]): number {
+// The row of the agent's prompt and the row under it, -1 when its prompt is not on screen: a line across, the prompt's own line,
+// and a line across again.
+function promptAt(rows: string[], bottom: number, cols: number, marks: string[]): { start: number; end: number } {
     const rules: number[] = [];
     for (let y = bottom - 1; y >= 0 && y >= bottom - MaxPromptRows; y--) {
         if (isRule(rows[y], cols, true)) {
@@ -138,10 +143,10 @@ function promptEnd(rows: string[], bottom: number, cols: number, marks: string[]
     }
     for (let i = 0; i + 1 < rules.length; i++) {
         if (rules[i] - rules[i + 1] >= 2 && startsPrompt(rows[rules[i + 1] + 1], marks)) {
-            return rules[i] + 1;
+            return { start: rules[i + 1] + 1, end: rules[i] + 1 };
         }
     }
-    return -1;
+    return { start: -1, end: -1 };
 }
 
 // Where the screen starts: its first line across, or what stands under it when the line says nothing. Everything from there is
@@ -184,6 +189,7 @@ export function readAgentScreen(
         return {
             kind: "blank",
             atPrompt: false,
+            promptEmpty: false,
             top: 0,
             bottom: 0,
             topKnown: false,
@@ -197,7 +203,7 @@ export function readAgentScreen(
     while (rows[bottom - 1].trim() === "") {
         bottom--;
     }
-    const prompt = promptEnd(rows, bottom, cols, profile.promptMarks);
+    const { start, end: prompt } = promptAt(rows, bottom, cols, profile.promptMarks);
     const footer: string[] = [];
     let said = 0;
     for (let y = bottom - 1; y >= Math.max(first, prompt) && said < FooterRows; y--) {
@@ -226,11 +232,19 @@ export function readAgentScreen(
         const words = joined(rows.slice(y, Math.min(bottom, y + SubjectRows)).map(wordsOf));
         subject ||= profile.subjects.find((s) => s.lines.some((start) => words.startsWith(start)))?.subject ?? "";
     }
-    const kind = asks ? "asks" : prompt >= 0 ? "prompt" : "other";
-    const ruled = rows.slice(Math.max(0, prompt), bottom).some((row) => isRule(row, cols, true));
+    const under = rows.slice(Math.max(0, prompt), bottom);
+    const last =
+        prompt >= 0 &&
+        under.filter((row) => row.trim() !== "").length <= MaxFooterRows &&
+        !under.some((row) => isRule(row, cols, true));
+    const parted = under.some((row, y) => row.trim() === "" && under.slice(0, y).some((r) => r.trim() !== ""));
+    const kind = asks ? "asks" : last ? "prompt" : "other";
+    const atPrompt = kind === "prompt" && choice < prompt && !parted;
     return {
         kind,
-        atPrompt: kind === "prompt" && choice < prompt && !ruled,
+        atPrompt,
+        // A shell command's mark is no empty prompt of the agent's.
+        promptEmpty: atPrompt && prompt - start === 2 && ["❯", ">"].includes(wordsOf(rows[start])),
         top,
         bottom,
         topKnown: found >= 0 || alternate,
