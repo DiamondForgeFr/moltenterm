@@ -49,6 +49,49 @@ func TestTheEditorKeyIsKnown(t *testing.T) {
 	}
 }
 
+// The draft is told when a person emptied the prompt, and then only: MoltenTerm's own keys leave its words where they were (#3197).
+func TestAPromptEmptiedByHandIsTold(t *testing.T) {
+	run := molten.AgentRunInfo{BlockId: "b1", Agent: "claude", Running: true, Started: 10, State: molten.AgentStateIdle}
+	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, run.Running }, func(string) bool { return true })
+	var told []string
+	w.onEmptied = func(blockId string) {
+		// Outside the watch's lock: who hears it may ask the watch.
+		w.state(blockId)
+		told = append(told, blockId)
+	}
+	own := func(keys string) {
+		w.expectOwn("b1", []byte(keys))
+		w.input("b1", []byte(keys))
+	}
+	for _, tc := range []struct {
+		name string
+		do   func()
+		want int
+	}{
+		{"letters", func() { w.input("b1", []byte("hello")) }, 0},
+		{"Enter", func() { w.input("b1", []byte("\r")) }, 1},
+		{"a line cleared", func() { w.input("b1", []byte("again\x15")) }, 1},
+		{"a text and its Enter at once", func() { w.input("b1", []byte("again\r")) }, 1},
+		{"MoltenTerm's own message", func() { own("hello\r") }, 0},
+		{"MoltenTerm's own clearing", func() { w.input("b1", []byte("a")); own("\x15") }, 0},
+		{"an answer to the agent's question", func() {
+			run.State = molten.AgentStateWaiting
+			w.input("b1", []byte("1\r"))
+			run.State = molten.AgentStateIdle
+		}, 0},
+		{"an Enter in a shell", func() {
+			run.Running = false
+			w.input("b1", []byte("ls\r"))
+			run.Running = true
+		}, 0},
+	} {
+		told = nil
+		if tc.do(); len(told) != tc.want {
+			t.Errorf("%s: told %d times, want %d", tc.name, len(told), tc.want)
+		}
+	}
+}
+
 func TestWhatWasLastTypedAndDrawn(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return molten.AgentRunInfo{}, false }, nil)
