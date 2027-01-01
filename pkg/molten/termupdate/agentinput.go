@@ -71,6 +71,23 @@ var (
 	ErrTerminalGone = errors.New("the terminal is closed or its shell ended")
 )
 
+// InputUnsure marks an error of Shell.SendInput that came once the input was on its way: the program may get it all the same.
+// With any other error, nothing left.
+func InputUnsure(err error) error {
+	return inputUnsureError{err}
+}
+
+type inputUnsureError struct {
+	error
+}
+
+func (e inputUnsureError) Unwrap() error { return e.error }
+
+func IsInputUnsure(err error) bool {
+	var unsure inputUnsureError
+	return errors.As(err, &unsure)
+}
+
 // agentLeftError: the agent left the foreground between two steps: the rest was not typed.
 type agentLeftError struct {
 	name string
@@ -159,7 +176,8 @@ type AgentInputState struct {
 	ShellKnown bool
 	// Holds: the watch saw text go into the prompt and no key since that could have taken it all out (#3152).
 	Holds bool
-	// Pasting: a paste, or a string of the terminal's, began and did not end (#3197).
+	// Pasting: a paste began and did not end, or a string of the terminal's just did (#3197): Alt+] starts like one, and ends
+	// nowhere.
 	Pasting bool
 	// MayAsk: a Codex that just started and reported nothing yet may still ask to trust the folder or to update (#3152).
 	MayAsk bool

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
+	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
@@ -56,15 +58,17 @@ type promptTerm struct {
 
 	due     []time.Time
 	nextPid int32
-	// editors: the developer's editors that opened; open: the one still there, which the agent waits for.
+	// editors: the developer's editors that opened; open: the one still there, which the agent waits for. ended: who waits for
+	// the end of a process.
 	editors int
 	open    int32
+	ended   map[int32]func()
 }
 
-const promptDraft = "first line\n\nlook at [Image #2] and \"this\"\n# not a header\n"
+const promptDraft = "first line\n\nlook at [Image #2] and \"this\"\n# not a header"
 
 func makePromptTerm(tweak ...func(env *Env)) *promptTerm {
-	f := &promptTerm{inputTerm: convTerm(), prompt: promptDraft, takes: 40 * time.Millisecond, nextPid: 300, meta: waveobj.MetaMapType{}}
+	f := &promptTerm{inputTerm: convTerm(), prompt: promptDraft, takes: 40 * time.Millisecond, nextPid: 300, meta: waveobj.MetaMapType{}, ended: map[int32]func(){}}
 	report := holdingReport()
 	report.ReadsPrompt, report.Pid = true, 200
 	f.u = convUpdater(f.inputTerm, append([]func(env *Env){func(env *Env) {
@@ -75,10 +79,15 @@ func makePromptTerm(tweak ...func(env *Env)) *promptTerm {
 			defer f.lock.Unlock()
 			return slices.ContainsFunc(f.procs, func(p proctree.Proc) bool { return p.Pid == pid && p.Name == agenteditor.ProgramName })
 		}
-		env.KeepPromptEditor = func(_ string, pid int32, startMs int64) {
-			// The store hands meta numbers back as float64.
-			f.meta[PromptEditorMetaKey], f.meta[PromptEditorAtMetaKey] = float64(pid), float64(startMs)
+		env.KeepPrompt = func(_ string, kept keptPrompt) error {
+			f.meta = waveobj.MetaMapType{}
+			// The store hands it back as it reads JSON.
+			if meta := kept.meta(); meta[PromptMetaKey] != nil {
+				return utilfn.ReUnmarshal(&f.meta, meta)
+			}
+			return nil
 		}
+		env.WhenEnded = func(pid int32, ended func()) { f.ended[pid] = ended }
 		loadJob := env.LoadJob
 		env.LoadJob = func(ctx context.Context, blockId string) (*waveobj.Block, *waveobj.Job, error) {
 			block, job, err := loadJob(ctx, blockId)
@@ -128,13 +137,29 @@ func (f *promptTerm) readKeys() {
 
 // types is a person at the terminal.
 func (f *promptTerm) types(keys string) {
+	if f.typesInEditor(keys) {
+		f.due = append(f.due, f.u.env.Now().Add(f.takes))
+	}
+}
+
+// typesInEditor: the agent does not get these keys, an editor in the terminal does.
+func (f *promptTerm) typesInEditor(keys string) bool {
 	w := &inputWatch{typed: map[string]heardKeys{}, now: f.u.env.Now}
 	w.noteTypedLocked("b1", []byte(keys))
 	at := w.typed["b1"].PromptKeys
 	f.keys.Typed, f.keys.Control, f.keys.Editor = at.Typed, max(f.keys.Control, at.Control), max(f.keys.Editor, at.Editor)
-	if at.Editor != 0 {
-		f.due = append(f.due, f.u.env.Now().Add(f.takes))
-	}
+	return at.Editor != 0
+}
+
+// draws: the agent prints something, a moment later.
+func (f *promptTerm) draws() {
+	f.pass(50 * time.Millisecond)
+	f.keys.Drawn = f.nowMs()
+}
+
+// restart is a new wavesrv: what was typed is forgotten with the rest.
+func (f *promptTerm) restart() {
+	f.u, f.keys, f.ended = MakeUpdater(f.u.env), PromptKeys{}, map[int32]func(){}
 }
 
 func (f *promptTerm) pass(d time.Duration) {
@@ -143,11 +168,15 @@ func (f *promptTerm) pass(d time.Duration) {
 	f.fakeTerm.now = f.fakeTerm.now.Add(d)
 }
 
-// closeEditor ends the developer's editor, and gives the keys back to the agent.
+// closeEditor ends the developer's editor, and gives the keys back to the agent. MoltenTerm hears of the end after the agent.
 func (f *promptTerm) closeEditor() {
-	f.endProc(f.open)
+	pid := f.open
+	f.endProc(pid)
 	f.open = 0
 	f.readKeys()
+	if ended := f.ended[pid]; ended != nil {
+		ended()
+	}
 }
 
 func (f *promptTerm) setProcs(procs []proctree.Proc) {
@@ -185,6 +214,10 @@ func (f *promptTerm) openEditor() {
 		return
 	}
 	f.endProc(helper.Pid)
+	// Claude Code drops a final line break that is the only one, whether the file changed or not (measured on 2.1.358).
+	if strings.HasSuffix(back, "\n") && !strings.HasSuffix(back, "\n\n") {
+		back = back[:len(back)-1]
+	}
 	if back != file {
 		f.prompt = strings.TrimPrefix(back, f.head)
 		f.was = append(f.was, f.prompt)
@@ -262,7 +295,7 @@ const contextHead = "# ─── Claude's last response (for reference; removed 
 // AC-2, AC-3: one call replaces the text, and the prompt never holds anything else.
 func TestRewritePromptInOneCall(t *testing.T) {
 	for _, tc := range []struct{ head, text string }{
-		{"", "another text\nwith [Image #2] moved\n"},
+		{"", "another text\nwith [Image #2] moved"},
 		{"", "the image is dropped on purpose"},
 		{"", ""},
 		{contextHead, "after the answer [Image #2]"},
@@ -279,6 +312,60 @@ func TestRewritePromptInOneCall(t *testing.T) {
 	f := makePromptTerm()
 	if out := f.rewrite(promptDraft, promptDraft); out.Result != PromptWritten || len(f.was) != 0 {
 		t.Errorf("the same text: %s, %q", out, f.was)
+	}
+}
+
+// Claude Code drops a final line break that is the only one: what MoltenTerm answers and records is what the prompt holds then,
+// and such a line break is no change of the prompt.
+func TestTheFinalLineBreaks(t *testing.T) {
+	for _, tc := range []struct{ ends, held string }{{"", ""}, {"\n", ""}, {"\n\n", "\n\n"}, {"\n\n\n", "\n\n\n"}} {
+		f := makePromptTerm()
+		f.prompt = "alpha\nbeta" + tc.ends
+		for range 2 {
+			if out := f.read(); out.Result != PromptText || out.Text != "alpha\nbeta"+tc.held || out.Text != f.prompt {
+				t.Errorf("read with %q: %s, %q, the prompt is %q", tc.ends, out, out.Text, f.prompt)
+			}
+		}
+		f = makePromptTerm()
+		for _, text := range []string{"one" + tc.ends, tc.ends, "two" + tc.ends} {
+			was := f.prompt
+			if out := f.rewrite(was, text); out.Result != PromptWritten {
+				t.Errorf("rewritten with %q: %s", text, out)
+			}
+			want := strings.TrimSuffix(text, tc.ends) + tc.held
+			if f.prompt != want || f.became[len(f.became)-1] != want {
+				t.Errorf("rewritten with %q: the prompt is %q, the watch was told %q", text, f.prompt, f.became)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		prompt, expected string
+		same             bool
+	}{
+		{"alpha\n", "alpha", true},
+		{"alpha", "alpha\n", true},
+		{"alpha\n", "alpha\n", true},
+		{"\n", "", true},
+		{"alpha\n\n", "alpha", false},
+		{"alpha", "alpha\n\n", false},
+		{"alpha\n\n", "alpha\n", false},
+		{"alpha\n\n\n", "alpha\n\n", false},
+	} {
+		f := makePromptTerm()
+		f.prompt = tc.prompt
+		out := f.rewrite(tc.expected, "new")
+		if tc.same && (out.Result != PromptWritten || f.prompt != "new") {
+			t.Errorf("%q expected, the prompt is %q: %s", tc.expected, tc.prompt, out)
+		}
+		if !tc.same && (out.Reason != PromptReasonChanged || out.Text != f.prompt || f.prompt != tc.prompt) {
+			t.Errorf("%q expected, the prompt is %q: %s, %q", tc.expected, tc.prompt, out, out.Text)
+		}
+	}
+	// Nothing but that line break is asked for: there is nothing to write.
+	f := makePromptTerm()
+	f.prompt = "alpha"
+	if out := f.rewrite("alpha", "alpha\n"); out.Result != PromptWritten || len(f.was) != 0 || !slices.Equal(f.became, []string{"alpha"}) {
+		t.Errorf("one more line break: %s, the prompt went through %q, the watch was told %q", out, f.was, f.became)
 	}
 }
 
@@ -490,18 +577,24 @@ func TestTheCallOfAnExpiredKey(t *testing.T) {
 	}
 }
 
-// A key that nothing answered may still wait in the terminal: no other one is pressed behind it, so an agent that stalled for
-// long opens nothing when it goes on.
+// A key that nothing answered may still wait in the terminal: no other one is pressed behind it but one every ten minutes, and
+// an agent that stalled for long opens nothing when it goes on.
 func TestUnansweredKeysDoNotPileUp(t *testing.T) {
 	f := expiredKey(t)
-	for range 20 {
-		f.pass(3 * time.Minute)
+	start, pressed := f.nowMs(), 1
+	for range 60 {
+		f.pass(time.Minute)
 		if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer {
 			t.Fatalf("while the key waits: %s", out)
 		}
+		keys := strings.Count(typedKeys(f.inputTerm), keyEditor)
+		if most := 1 + int((f.nowMs()-start)/keyRetry.Milliseconds()); keys > most {
+			t.Fatalf("%d keys after %d ms", keys, f.nowMs()-start)
+		}
+		pressed = keys
 	}
-	if typedKeys(f.inputTerm) != keyEditor {
-		t.Fatalf("typed %q", typedKeys(f.inputTerm))
+	if pressed < 2 {
+		t.Fatal("no other key was tried in an hour")
 	}
 	f.wakes()
 	if f.editors != 0 || f.prompt != promptDraft {
@@ -550,6 +643,235 @@ func TestUnansweredKeysDoNotPileUp(t *testing.T) {
 	}
 }
 
+// An agent at rest prints nothing: the key that took its editor key for nothing must not hold the next ones for ever. Each
+// case ends with an agent that reads its keys, and with no key left.
+func TestNothingHoldsTheKeyOnceItWasRead(t *testing.T) {
+	menuTakes := func(f *promptTerm, press func()) {
+		f.swallows = true
+		press()
+		f.pass(time.Second)
+		f.readKeys()
+		f.swallows = false
+	}
+	theirKey := func(f *promptTerm) func() { return func() { f.types(keyEditor) } }
+	ourKey := func(f *promptTerm) func() {
+		return func() {
+			if out := f.read(); out.Reason != PromptReasonNoAnswer {
+				t.Errorf("a menu that takes the key: %s", out)
+			}
+		}
+	}
+	inTheirEditor := func(f *promptTerm, keys string, close string) {
+		f.takes = 0
+		f.types(keyEditor)
+		f.readKeys()
+		f.takes = 40 * time.Millisecond
+		f.pass(5 * time.Second)
+		f.typesInEditor(keys)
+		f.pass(5 * time.Second)
+		f.typesInEditor(close)
+		f.closeEditor()
+	}
+	for _, tc := range []struct {
+		name string
+		// after: how long the next reading may have to wait.
+		after time.Duration
+		do    func(f *promptTerm)
+	}{
+		{"Ctrl+G in vim, then :q", readSignQuiet, func(f *promptTerm) { inTheirEditor(f, keyEditor, ":q\r") }},
+		{"Ctrl+G in vim, then ZQ", readSignQuiet, func(f *promptTerm) { inTheirEditor(f, keyEditor, "ZQ") }},
+		{"Ctrl+X Ctrl+E in emacs, closed by its window", readSignQuiet, func(f *promptTerm) { inTheirEditor(f, "\x18\x05", "") }},
+		{"Ctrl+G on a menu, then Escape", typingQuiet, func(f *promptTerm) {
+			menuTakes(f, theirKey(f))
+			f.types("\x1b")
+		}},
+		{"Ctrl+G on a menu, then a digit", readSignQuiet, func(f *promptTerm) {
+			menuTakes(f, theirKey(f))
+			f.types("1")
+			f.draws()
+		}},
+		{"Ctrl+G on a menu, then a message of theirs", typingQuiet, func(f *promptTerm) {
+			menuTakes(f, theirKey(f))
+			f.types("1")
+			f.types("go on\r")
+		}},
+		{"MoltenTerm's key on a menu, then a digit", readSignQuiet, func(f *promptTerm) {
+			menuTakes(f, ourKey(f))
+			f.types("1")
+			f.draws()
+		}},
+		{"MoltenTerm's key on a menu, then a line MoltenTerm sends", readSignQuiet, func(f *promptTerm) {
+			menuTakes(f, ourKey(f))
+			now := f.nowMs()
+			f.setRun(func(run *molten.AgentRunInfo) {
+				run.State, run.StateByHook, run.StateSince = molten.AgentStateWorking, true, now
+			})
+		}},
+		{"MoltenTerm's key on a menu, then a turn that ends", readSignQuiet, func(f *promptTerm) {
+			menuTakes(f, ourKey(f))
+			f.pass(20 * time.Second)
+			now := f.nowMs()
+			f.setRun(func(run *molten.AgentRunInfo) { run.EndedAt = now })
+		}},
+		{"MoltenTerm's key on a menu, and nothing since", keyRetry, func(f *promptTerm) { menuTakes(f, ourKey(f)) }},
+		{"Ctrl+G on a menu, and nothing since", keyRetry, func(f *promptTerm) { menuTakes(f, theirKey(f)) }},
+		{"a terminal with no controller", 0, func(f *promptTerm) {
+			f.sendErr = ErrNoController
+			if out := f.read(); out.Result != PromptNotNow || out.Reason != InputReasonTerminalGone {
+				t.Errorf("no controller: %s", out)
+			}
+			f.sendErr = nil
+		}},
+		{"a terminal whose job is not connected", 0, func(f *promptTerm) {
+			f.sendErr = errors.New("job is not connected")
+			f.read()
+			f.sendErr = nil
+		}},
+	} {
+		f := makePromptTerm()
+		tc.do(f)
+		editors := f.editors
+		// The first look may be what sees the sign.
+		if out := f.read(); out.Result == PromptText {
+			continue
+		}
+		f.pass(tc.after)
+		if out := f.read(); out.Result != PromptText || out.Text != promptDraft || f.editors != editors {
+			t.Errorf("%s: %s, %d editors opened", tc.name, out, f.editors-editors)
+		}
+	}
+}
+
+// An agent that stalled reads all its keys at once. The ones that a person's keys, a restart or the time let through behind
+// the first open no editor of their own: one opens at most, when the developer's keys ask for it.
+func TestOneEditorAtMostBehindAStalledAgent(t *testing.T) {
+	theyGoOn := func(f *promptTerm) {
+		f.types("\x1b")
+		f.pass(2 * time.Second)
+	}
+	for _, tc := range []struct {
+		name    string
+		between func(f *promptTerm)
+		last    string
+		keys    int
+		editors int
+	}{
+		{"Escape between two readings", theyGoOn, "", 4, 0},
+		{"Escape between two readings, then Enter", theyGoOn, "\r", 4, 1},
+		{"Escape between two readings, then Ctrl+G", theyGoOn, keyEditor, 4, 1},
+		{"wavesrv restarts", func(f *promptTerm) { f.restart() }, "", 1, 0},
+		{"wavesrv restarts, then Enter", func(f *promptTerm) { f.restart() }, "\r", 1, 1},
+		{"wavesrv restarts for an hour", func(f *promptTerm) {
+			f.pass(20 * time.Minute)
+			f.restart()
+		}, "", 4, 0},
+		{"wavesrv restarts for an hour, then Enter", func(f *promptTerm) {
+			f.pass(20 * time.Minute)
+			f.restart()
+		}, "\r", 4, 1},
+	} {
+		f := expiredKey(t)
+		for range 3 {
+			tc.between(f)
+			if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonNoAnswer {
+				t.Errorf("%s: %s", tc.name, out)
+			}
+		}
+		if keys := strings.Count(typedKeys(f.inputTerm), keyEditor); keys != tc.keys {
+			t.Errorf("%s: %d keys, want %d", tc.name, keys, tc.keys)
+		}
+		if tc.last != "" {
+			f.types(tc.last)
+			f.pass(time.Second)
+		}
+		f.wakes()
+		if f.open != 0 {
+			// It stays open for long, and wavesrv restarts meanwhile.
+			f.pass(time.Hour)
+			if out := f.read(); out.Reason != PromptReasonEditorOpen {
+				t.Errorf("%s: while the editor is open: %s", tc.name, out)
+			}
+			f.restart()
+			f.read()
+			f.closeEditor()
+		}
+		if f.editors != tc.editors || f.open != 0 || len(f.due) != 0 || f.prompt != promptDraft {
+			t.Errorf("%s: %d editors, %d keys unread, the prompt is %q", tc.name, f.editors, len(f.due), f.prompt)
+		}
+		f.pass(time.Minute)
+		if out := f.read(); out.Result != PromptText {
+			t.Errorf("%s: then %s", tc.name, out)
+		}
+		f.types(keyEditor)
+		f.wakes()
+		if f.editors != tc.editors+1 {
+			t.Errorf("%s: the developer's next key opened %d editors", tc.name, f.editors-tc.editors)
+		}
+	}
+}
+
+// The developer opens another file than the prompt while a reading waits for its call (/memory, a plan): it is theirs, and
+// MoltenTerm's key, which the agent reads once they close it, opens nothing.
+func TestAnotherFileTheyOpenDuringAReading(t *testing.T) {
+	f := makePromptTerm()
+	f.takes = 500 * time.Millisecond
+	at := f.nowMs() + 200
+	f.ticks = func() {
+		if at != 0 && f.nowMs() >= at {
+			at = 0
+			f.types("\r")
+			f.fileAge = 48 * time.Hour
+			f.openEditor()
+			f.fileAge = 0
+		}
+	}
+	if out := f.read(); out.Result != PromptNotNow || out.Reason != PromptReasonEditorOpen || f.editors != 1 {
+		t.Fatalf("%s, %d editors", out, f.editors)
+	}
+	f.pass(time.Minute)
+	f.closeEditor()
+	if f.editors != 1 || len(f.due) != 0 {
+		t.Fatalf("once it is closed: %d editors, %d keys unread", f.editors, len(f.due))
+	}
+	f.pass(readSignQuiet)
+	if out := f.read(); out.Result != PromptText {
+		t.Fatalf("then: %s", out)
+	}
+}
+
+// An agent that ended leaves its editor open: it holds nothing of the next one's prompt, after a restart of wavesrv too.
+func TestTheEditorOfAnAgentThatIsGone(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		f := makePromptTerm()
+		f.takes = 0
+		f.types(keyEditor)
+		f.readKeys()
+		f.takes = 40 * time.Millisecond
+		if out := f.read(); out.Reason != PromptReasonEditorOpen {
+			t.Fatalf("while its agent waits: %s", out)
+		}
+		left := f.open
+		f.open = 0
+		f.procs[1].StartMs = f.nowMs()
+		f.pass(time.Minute)
+		if restart {
+			f.restart()
+		}
+		if out := f.read(); out.Result != PromptText {
+			t.Errorf("restart %v: the next agent: %s", restart, out)
+		}
+		// Its end, later, says nothing of the next agent's own editor.
+		f.openEditor()
+		f.endProc(left)
+		if ended := f.ended[left]; ended != nil {
+			ended()
+		}
+		if out := f.read(); out.Reason != PromptReasonEditorOpen || f.editors != 2 {
+			t.Errorf("restart %v: the next agent's editor: %s", restart, out)
+		}
+	}
+}
+
 // A graphical editor open on the prompt is not seen in the terminal: it is known after a restart of wavesrv too.
 func TestAnEditorOpenThroughARestart(t *testing.T) {
 	f := makePromptTerm()
@@ -557,8 +879,7 @@ func TestAnEditorOpenThroughARestart(t *testing.T) {
 	f.types(keyEditor)
 	f.readKeys()
 	f.pass(time.Minute)
-	// What was typed is forgotten with the rest.
-	f.u, f.keys = MakeUpdater(f.u.env), PromptKeys{}
+	f.restart()
 	if out := f.read(); f.editors != 1 || out.Result != PromptNotNow || out.Reason != PromptReasonEditorOpen || typedKeys(f.inputTerm) != "" {
 		t.Fatalf("after the restart: %s, typed %q", out, typedKeys(f.inputTerm))
 	}
@@ -645,7 +966,7 @@ func TestTheDevelopersKeyWins(t *testing.T) {
 // A key reported as failed may have reached the agent: its call opens nothing, and no other key goes behind it.
 func TestAKeyReportedAsFailed(t *testing.T) {
 	f := makePromptTerm()
-	f.takes, f.lostKey = time.Hour, errors.New("the connection ended")
+	f.takes, f.lostKey = time.Hour, InputUnsure(errors.New("the connection ended"))
 	if out := f.read(); out.Result != PromptNotNow || out.Text != "" {
 		t.Fatalf("%s", out)
 	}
@@ -1003,5 +1324,81 @@ func TestTheInputWatchFollowsARewrite(t *testing.T) {
 	w.input("b1", []byte(pasteEnd))
 	if in := w.state("b1"); in.Pasting {
 		t.Errorf("a paste that ended: %+v", in)
+	}
+}
+
+// Alt+] and Alt+Shift+P start like a string of the terminal's that has no end. They hold the prompt's key for a moment only,
+// and a paste for as long as it lasts.
+func TestAltKeysAreNoPaste(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		start string
+		more  string
+		end   string
+		long  bool
+	}{
+		{name: "Alt+]", start: "\x1b]"},
+		{name: "Alt+Shift+P", start: "\x1bP"},
+		{name: "Alt+] and text", start: "\x1b]", more: "text"},
+		{name: "an answer of the terminal's cut in two", start: "\x1b]11;rgb:00", end: "00/0000/0000\x1b\\"},
+		{name: "a paste", start: pasteStart + "cut", more: "more", end: pasteEnd, long: true},
+	} {
+		now := time.Unix(1_800_000_000, 0)
+		run := molten.AgentRunInfo{BlockId: "b1", Agent: "claude", Running: true, State: molten.AgentStateIdle, Started: 1, Pid: 200, PidStartMs: 1}
+		w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, true }, func(string) bool { return true })
+		w.now = func() time.Time { return now }
+		w.input("b1", []byte(tc.start))
+		if !w.state("b1").Pasting {
+			t.Errorf("%s: no paste as it starts", tc.name)
+		}
+		if tc.more != "" {
+			now = now.Add(typingQuiet)
+			w.input("b1", []byte(tc.more))
+			if !w.state("b1").Pasting {
+				t.Errorf("%s: no paste as it goes on", tc.name)
+			}
+		}
+		if tc.end != "" && !tc.long {
+			w.input("b1", []byte(tc.end))
+		}
+		now = now.Add(typingQuiet)
+		if got := w.state("b1").Pasting; got != tc.long {
+			t.Errorf("%s: a paste in progress later: %v", tc.name, got)
+		}
+		if tc.long {
+			w.input("b1", []byte(tc.end))
+			if w.state("b1").Pasting {
+				t.Errorf("%s: a paste once it ended", tc.name)
+			}
+		}
+	}
+}
+
+// whenEnded follows a real process to its end.
+func TestWhenEnded(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer write.Close()
+	cmd := exec.Command("cat")
+	cmd.Stdin = read
+	if err := cmd.Start(); err != nil {
+		t.Skipf("no cat: %v", err)
+	}
+	read.Close()
+	ended := make(chan struct{})
+	whenEnded(int32(cmd.Process.Pid), func() { close(ended) })
+	select {
+	case <-ended:
+		t.Error("it ended while the process runs")
+	default:
+	}
+	write.Close()
+	cmd.Wait()
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		t.Fatal("the end was not seen")
 	}
 }

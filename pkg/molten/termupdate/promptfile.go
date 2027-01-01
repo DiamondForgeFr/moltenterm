@@ -47,6 +47,15 @@ func splitPromptFile(content string) (head string, text string, ok bool) {
 	return content[:at], content[at:], true
 }
 
+// heldBack is what the prompt holds once Claude Code took text back from its editor: it drops a final line break that is the
+// only one, read or rewritten, and keeps two or more (measured on 2.1.358). So no prompt can be given exactly one.
+func heldBack(text string) string {
+	if strings.HasSuffix(text, "\n") && !strings.HasSuffix(text, "\n\n") {
+		return text[:len(text)-1]
+	}
+	return text
+}
+
 // promptMark matches what stands in the text for a thing the prompt holds apart: an image, or a paste Claude Code folded.
 var promptMark = regexp.MustCompile(`\[(Image|Pasted text|\.\.\.Truncated text) #(\d+)[^\]\n]*\]`)
 

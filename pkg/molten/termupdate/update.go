@@ -170,10 +170,11 @@ type Env struct {
 	SettingsSetEditor func(report molten.AgentIntegrationReport, cwd string) bool
 	PromptKeys        func(blockId string) PromptKeys
 	PromptBecame      func(blockId string, text string, since int64)
-	// IsPromptHelper tells whether a process is the helper MoltenTerm installed; nil: none is. KeepPromptEditor records the
-	// process of an editor open on an agent's prompt in the terminal's job, where a later wavesrv finds it (keptPromptEditor).
-	IsPromptHelper   func(pid int32) bool
-	KeepPromptEditor func(blockId string, pid int32, startMs int64)
+	// IsPromptHelper tells whether a process is the helper MoltenTerm installed; nil: none is. KeepPrompt records in the
+	// terminal's job what a later wavesrv must know of its prompt. WhenEnded calls ended, once, when a process is gone.
+	IsPromptHelper func(pid int32) bool
+	KeepPrompt     func(blockId string, kept keptPrompt) error
+	WhenEnded      func(pid int32, ended func())
 	// Current is the app's shell generation (shellutil.MoltenShellGeneration when 0).
 	Current int
 	Sleep   func(d time.Duration)
