@@ -5,6 +5,7 @@
 // screen: the request is allowed only then. Each is a mark, before the first character and after the last, and it counts once
 // the page shows it, whatever cuts the box (its own scroll, a panel, a short window). A box that changes size wraps the text
 // again, so its end has to be seen again. A box belongs to one request: the next one has a box of its own, at its beginning.
+// A box that holds its whole text, with nothing to scroll, and that is itself whole on screen, needs no mark.
 //
 // The text stands in the order it runs in: each run of letters that are written from right to left is set apart, so that it
 // moves nothing around it.
@@ -14,6 +15,11 @@ import "./companion-permit.css";
 
 // How much of the mark, which is one line high, has to show.
 const EndShown = 0.5;
+// How much of a box that holds its whole text has to: all of it, but for what a part of a pixel takes off.
+const BoxShown = 0.99;
+
+const holdsAll = (box: HTMLElement) =>
+    box.clientHeight > 0 && box.scrollHeight <= box.clientHeight && box.scrollWidth <= box.clientWidth;
 
 // told: whether the beginning and the end were on screen; null until the page drew the box, which takes a frame.
 export function watchEnds(
@@ -24,6 +30,7 @@ export function watchEnds(
 ): () => void {
     let startSeen = false;
     let endSeen = false;
+    let wholeSeen = false;
     let size = "";
     let over = false;
     const tell = (seen: boolean) => {
@@ -38,16 +45,17 @@ export function watchEnds(
     }
     const ends = new IntersectionObserver(
         (entries) => {
-            if (startSeen && endSeen) {
+            if (wholeSeen || (startSeen && endSeen)) {
                 return;
             }
-            const shown = (mark: HTMLElement) =>
-                entries.some((e) => e.target === mark && e.isIntersecting && e.intersectionRatio >= EndShown);
-            startSeen ||= shown(start);
-            endSeen ||= shown(end);
-            tell(startSeen && endSeen);
+            const shown = (part: HTMLElement, ratio: number) =>
+                entries.some((e) => e.target === part && e.isIntersecting && e.intersectionRatio >= ratio);
+            startSeen ||= shown(start, EndShown);
+            endSeen ||= shown(end, EndShown);
+            wholeSeen = shown(box, BoxShown) && holdsAll(box);
+            tell(wholeSeen || (startSeen && endSeen));
         },
-        { threshold: [EndShown, 1] }
+        { threshold: [EndShown, BoxShown, 1] }
     );
     const sizes = new ResizeObserver(() => {
         const now = `${box.offsetWidth}x${box.offsetHeight}`;
@@ -56,12 +64,13 @@ export function watchEnds(
         }
         size = now;
         endSeen = false;
+        wholeSeen = false;
         tell(null);
         // Observed anew, they say where they stand now; what was noted of the box before is dropped.
-        const marks = [start, end];
-        marks.forEach((mark) => ends.unobserve(mark));
+        const parts = [start, end, box];
+        parts.forEach((part) => ends.unobserve(part));
         ends.takeRecords();
-        marks.forEach((mark) => ends.observe(mark));
+        parts.forEach((part) => ends.observe(part));
     });
     sizes.observe(box);
     return () => {
