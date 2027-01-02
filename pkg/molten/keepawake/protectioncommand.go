@@ -570,7 +570,7 @@ func (s *protectionScan) file(text string, dirs []string, folders bool, found fu
 		hit := s.touches(p, dirs, folders)
 		if !hit && isPattern(p) && len(p) <= maxProtectedPath {
 			for _, place := range s.placed(p, dirs) {
-				matches, _ := globPaths(place)
+				matches, _ := globPaths(place, s.check.work)
 				hit = hit || slices.ContainsFunc(matches, func(m string) bool { return s.touches(m, nil, true) })
 			}
 		}

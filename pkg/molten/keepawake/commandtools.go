@@ -71,8 +71,15 @@ func toolTexts(c PermissionCheck) (lines []string, programs []string, whole bool
 			if isCommand && allText {
 				lines = append(lines, joinArgv(words))
 			}
+			if programKeys[name] && !known && len(words) > 1 {
+				// The lines of one program, or the words of a command. Each text is read by itself too.
+				programs = append(programs, strings.Join(words, "\n"), joinArgv(words))
+			}
 			for _, item := range v {
 				if text, isText := item.(string); isText {
+					if programKeys[name] {
+						read(name, text, depth+1)
+					}
 					// A list of commands, or one command's words: nothing tells which for a tool nobody here knows.
 					if isCommand && !known && strings.ContainsAny(text, " \t\n") {
 						lines = append(lines, text)
@@ -101,16 +108,15 @@ func toolTexts(c PermissionCheck) (lines []string, programs []string, whole bool
 	return lines, programs, whole && (!known || len(lines) > 0 || c.Input["ws"] != nil)
 }
 
+// textsOf are the texts of a list, and whether it holds nothing else.
 func textsOf(items []any) ([]string, bool) {
 	texts := make([]string, 0, len(items))
 	for _, item := range items {
-		text, isText := item.(string)
-		if !isText {
-			return nil, false
+		if text, isText := item.(string); isText {
+			texts = append(texts, text)
 		}
-		texts = append(texts, text)
 	}
-	return texts, len(texts) > 0
+	return texts, len(texts) > 0 && len(texts) == len(items)
 }
 
 // joinArgv writes a command given as a list of words as the line a shell reads the same.
@@ -161,18 +167,20 @@ func toolCommandReason(c PermissionCheck) string {
 			return reason
 		}
 	}
-	// A program of another language, or a text that is none: only what the list names in it counts, never what it cannot read.
+	// A program of another language, or a text that is none: only what the list names in it counts, never a command it cannot
+	// follow. What it did not read counts.
 	counts := func(reason string) bool {
-		return reason == reasonOpaque+reasonTooMuch || reason != "" && !strings.HasPrefix(reason, reasonOpaque) && reason != reasonKeychain
+		return reason == reasonOpaque+reasonTooMuch || reason == reasonOpaque+reasonTooDeep ||
+			!strings.HasPrefix(reason, reasonOpaque) && reason != reasonKeychain
 	}
 	for _, program := range programs {
 		c.scan.program(program, dirs)
-		// Its words are no command line: only the program's own scan reads them for the protections.
-		read := c.apart()
-		read.scan = nil
-		reason := commandDenyReason(program, dirs, read)
-		c.notedApart(read, counts)
-		if counts(reason) && c.stops(reason) {
+		reason := c.readApart(counts, func(part PermissionCheck) string {
+			// Its words are no command line: only the program's own scan reads them for the protections.
+			part.scan = nil
+			return scriptDenyReason(program, part, workDirs{dirs: dirs, known: true}, 0)
+		})
+		if reason != "" {
 			return reason
 		}
 	}
@@ -283,11 +291,8 @@ func powerShellReason(line string, dirs []string, c PermissionCheck) string {
 	// A backtick escapes the next letter (Remove-`Item); nothing else here needs it. A backslash is its slash.
 	line = strings.ReplaceAll(strings.ReplaceAll(line, "`", ""), "\\", "/")
 	// $x = Get-Date: a variable set, which the common rules read as a command nobody can name.
-	counts := func(reason string) bool { return reason != "" && !strings.HasPrefix(reason, reasonOpaque+"$") }
-	read := c.apart()
-	reason := commandDenyReason(line, dirs, read)
-	c.notedApart(read, counts)
-	if counts(reason) && c.stops(reason) {
+	counts := func(reason string) bool { return !strings.HasPrefix(reason, reasonOpaque+"$") }
+	if reason := c.readApart(counts, func(part PermissionCheck) string { return commandDenyReason(line, dirs, part) }); reason != "" {
 		return reason
 	}
 	if psOpaque.MatchString(line) && c.stops(reasonOpaque+"PowerShell") {

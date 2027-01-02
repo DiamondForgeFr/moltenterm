@@ -5,6 +5,7 @@ package keepawake
 
 import (
 	"cmp"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -36,11 +37,18 @@ const (
 	// How many folders a command may run in before the line stays with the person (#3217): each is looked at in turn.
 	maxWorkDirs    = 64
 	reasonManyDirs = "too many folders"
-	// How many characters the rules read of one request, each as many times as they come back to it (readWork). An ordinary
-	// command is read a few times whatever its length; one that makes the rules read its end again and again stays with the
-	// person, in less than a second.
-	maxReadWork   = 8_000_000
+	// How many characters the rules read of one request, each as many times as they come back to it (readWork), what they look
+	// up on the disk being counted in characters too. An ordinary command is read a few times whatever its length; one that
+	// makes the rules read its end again and again, or look up thousands of paths, stays with the person, in about a second.
+	maxReadWork   = 6_000_000
 	reasonTooMuch = "a text too long to be read whole"
+	// What a look at one file or folder counts for, and the name of one in a folder that is listed.
+	lookUpWork = 60
+	nameWork   = 12
+	// What comparing one path with the session's folder and the temporary ones counts for, its look-ups aside.
+	pathWork = 250
+	// What asking git for the branch of a folder counts for: it starts a program.
+	branchWork = 100_000
 )
 
 // reasonQuestionUnread is a question the conversation view cannot show in full (a text past the limits of
@@ -135,15 +143,34 @@ type PermissionCheck struct {
 
 type readWork struct {
 	spent int
+	// refused: how many times the bound was met.
+	refused int
+	// dirs: where the folders a path is compared with lead, each looked up once.
+	dirs map[string]string
 }
 
-// affords counts what the rules are about to read, and tells whether it stays within the bound. Past it nothing more of the
-// request is read, and it asks.
+// affords counts what the rules are about to read, and tells whether it stays within the bound. What does not is not read, and
+// the request asks (readWhole); what was found before it is still read, as long as it fits.
 func (w *readWork) affords(characters int) bool {
-	if w.spent <= maxReadWork {
-		w.spent += characters
+	if w.spent+characters > maxReadWork {
+		w.refused++
+		return false
 	}
-	return w.spent <= maxReadWork
+	w.spent += characters
+	return true
+}
+
+// physicalDir is physicalDir for one of the folders every path of a request is compared with.
+func (w *readWork) physicalDir(dir string) string {
+	known, ok := w.dirs[dir]
+	if !ok {
+		if w.dirs == nil {
+			w.dirs = map[string]string{}
+		}
+		known = physicalDir(dir)
+		w.dirs[dir] = known
+	}
+	return known
 }
 
 // lineWork is what reading a line once costs: a substitution is read again with each one that it may stand in.
@@ -159,9 +186,14 @@ func lineWork(line string) int {
 type ruleNotes struct {
 	reasons []string
 	risks   map[string]bool
+	// counts tells which reasons are kept; nil: all.
+	counts func(reason string) bool
 }
 
 func (n *ruleNotes) note(reason string) {
+	if n.counts != nil && !n.counts(reason) {
+		return
+	}
 	risk := riskText(reason)
 	key := risk.Code + " " + risk.Vars["branch"]
 	if n.risks[key] {
@@ -183,28 +215,24 @@ func (c PermissionCheck) stops(reason string) bool {
 	return false
 }
 
-// notedApart hands on the reasons a part of a request gives, but those its reader does not count.
-func (c PermissionCheck) notedApart(part PermissionCheck, counts func(reason string) bool) {
-	if c.notes == nil {
-		return
-	}
+// readApart reads a part of a request some of whose reasons do not count. It is read to its end: a reason that does not count
+// stands before none that does.
+func (c PermissionCheck) readApart(counts func(reason string) bool, read func(part PermissionCheck) string) string {
+	part := c
+	part.notes = &ruleNotes{counts: counts}
+	part.stops(read(part))
 	for _, reason := range part.notes.reasons {
-		if counts(reason) {
-			c.notes.note(reason)
+		if c.stops(reason) {
+			return reason
 		}
 	}
-}
-
-func (c PermissionCheck) apart() PermissionCheck {
-	if c.notes != nil {
-		c.notes = &ruleNotes{}
-	}
-	return c
+	return ""
 }
 
 // DenyReason says why a request stays with the person, "" when nothing here keeps it. AskReason adds what else no mode
 // approves.
 func DenyReason(c PermissionCheck) string {
+	c.work = &readWork{}
 	return denyReason(c)
 }
 
@@ -220,12 +248,14 @@ type verdict struct {
 }
 
 func judge(c PermissionCheck) verdict {
+	c.work = &readWork{}
 	c.scan = &protectionScan{check: c}
 	if deny := denyReason(c); deny != "" {
 		return verdict{deny: deny, denied: everyReason(c, deny)}
 	}
 	v := verdict{sandbox: sandboxReason(SandboxOf(c.Provider, c.Tool, c.Input)), tool: unknownToolReason(c)}
 	c.scan.tool()
+
 	if said := c.scan.result(); said != "" {
 		v.protection = reasonProtection + clipDetail(said)
 	}
@@ -235,7 +265,8 @@ func judge(c PermissionCheck) verdict {
 // everyReason reads a request the deny list keeps once more, to its end, for what an allow in a window risks. It judges
 // nothing: the request is the developer's already.
 func everyReason(c PermissionCheck, deny string) []string {
-	c.scan, c.notes = &protectionScan{check: c}, &ruleNotes{}
+	c.work, c.notes = &readWork{}, &ruleNotes{}
+	c.scan = &protectionScan{check: c}
 	c.notes.note(deny)
 	if questionTools[c.Tool] {
 		return c.notes.reasons
@@ -269,7 +300,21 @@ func firstOf(reasons []string) string {
 }
 
 func denyReason(c PermissionCheck) string {
-	c.work = &readWork{}
+	if reason := ruleReason(c); c.stops(reason) {
+		return reason
+	}
+	return readWhole(c)
+}
+
+// readWhole is why a request asks whose reading went past the bound, whatever the rule that was reading it found.
+func readWhole(c PermissionCheck) string {
+	if c.work.refused > 0 {
+		return reasonOpaque + reasonTooMuch
+	}
+	return ""
+}
+
+func ruleReason(c PermissionCheck) string {
 	if questionTools[c.Tool] {
 		return reasonQuestion
 	}
@@ -355,17 +400,7 @@ func deletesOutsideSession(p string, c PermissionCheck) bool {
 		p = sessionDir + "/" + p
 	}
 	// The links on the way are followed (#2888): a link in the session's folder may lead out of it.
-	p = physicalPath(p, false)
-	if p == "" {
-		return true
-	}
-	if inTempDir(p, c.TempDirs) {
-		return false
-	}
-	if sessionDir != "" {
-		sessionDir = physicalDir(sessionDir)
-	}
-	return sessionDir == "" || !within(p, sessionDir) || p == sessionDir
+	return !removablePath(p, false, sessionDir, c)
 }
 
 // DenyReasonText is the code of a DenyReason for the windows (#656), nil for "". The reason itself stays English: it
@@ -2456,9 +2491,6 @@ func removeTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck
 	if sessionDir == "/" || (c.Home != "" && sessionDir == filepath.Clean(c.Home)) {
 		sessionDir = ""
 	}
-	if sessionDir != "" {
-		sessionDir = physicalDir(sessionDir)
-	}
 	for _, op := range operands {
 		if op.dynamic || c.linked || strings.HasPrefix(op.text, "~") || dotPattern(op) {
 			return op.text
@@ -2470,58 +2502,111 @@ func removeTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCheck
 			}
 			raw = curDir + "/" + raw
 		}
-		paths := []string{raw}
-		if op.glob {
-			// rm -rf ln?/sub: the names a pattern matches are followed one by one, as the shell will find them (#2888
-			// review, round 2). zsh's **/ and ***/ walk folders (***/ through links): they ask.
-			matches, ok := globPaths(raw)
-			if !ok {
-				return op.text
-			}
-			paths = append(paths, matches...)
+		last := strings.HasSuffix(op.text, "/")
+		if !removablePath(raw, last, sessionDir, c) {
+			return op.text
 		}
-		for _, raw := range paths {
-			if !removablePath(raw, strings.HasSuffix(op.text, "/"), sessionDir, c) {
-				return op.text
-			}
+		if !op.glob {
+			continue
+		}
+		// rm -rf ln?/sub: the names a pattern matches are followed one by one, as the shell will find them (#2888
+		// review, round 2). zsh's **/ and ***/ walk folders (***/ through links): they ask.
+		matches, ok := globPaths(raw, c.work)
+		if !ok || slices.ContainsFunc(matches, func(m string) bool { return !removablePath(m, last, sessionDir, c) }) {
+			return op.text
 		}
 	}
 	return ""
 }
 
 // removablePath tells whether rm -r may remove raw: with its links followed, it is in a temporary folder or inside the
-// session's own folder.
+// session's own folder. Past the bound it is not looked up, and the request asks by itself (readWhole).
 func removablePath(raw string, last bool, sessionDir string, c PermissionCheck) bool {
-	p := physicalPath(raw, last)
+	refused := c.work.refused
+	if !c.work.affords(pathWork) {
+		return true
+	}
+	p := physicalPath(raw, last, c.work)
+	if c.work.refused > refused {
+		return true
+	}
 	if p == "" {
 		return false
 	}
-	if inTempDir(p, c.TempDirs) {
+	if inTempDir(p, c) {
 		return true
+	}
+	if sessionDir != "" {
+		sessionDir = c.work.physicalDir(sessionDir)
 	}
 	return sessionDir != "" && within(p, sessionDir) && p != sessionDir
 }
 
-// globPaths returns the paths a pattern matches now, ok false when the rules cannot list them.
-func globPaths(pattern string) ([]string, bool) {
+// globPaths returns the paths a pattern matches now, ok false when the rules cannot list them. Each folder it lists is
+// counted: past the bound it stops, and the request asks by itself (readWhole).
+func globPaths(pattern string, work *readWork) ([]string, bool) {
 	if strings.Contains(pattern, "**") {
 		return nil, false
 	}
-	pattern = strings.TrimRight(strings.ReplaceAll(pattern, "[!", "[^"), "/")
-	matches, err := filepath.Glob(pattern)
-	if err != nil {
+	pattern = strings.ReplaceAll(pattern, "[!", "[^")
+	if _, err := filepath.Match(pattern, ""); err != nil {
 		return nil, false
 	}
-	return matches, true
+	found := []string{""}
+	if !filepath.IsAbs(pattern) {
+		found = []string{"."}
+	}
+	for _, part := range strings.Split(pattern, "/") {
+		if part == "" {
+			continue
+		}
+		var next []string
+		for _, dir := range found {
+			if !work.affords(lookUpWork) {
+				return nil, true
+			}
+			if !strings.ContainsAny(part, `*?[\`) {
+				if _, err := os.Lstat(dir + "/" + part); err == nil {
+					next = append(next, dir+"/"+part)
+				}
+				continue
+			}
+			for _, name := range namesIn(dir+"/", work) {
+				if ok, _ := filepath.Match(part, name); ok {
+					next = append(next, dir+"/"+name)
+				}
+			}
+		}
+		found = next
+	}
+	return found, true
+}
+
+// namesIn lists a folder a part at a time, so that a huge one is not read past the bound.
+func namesIn(dir string, work *readWork) []string {
+	const atOnce = 1024
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var names []string
+	for {
+		more, err := f.Readdirnames(atOnce)
+		names = append(names, more...)
+		if !work.affords(nameWork*len(more)) || err != nil {
+			return names
+		}
+	}
 }
 
 // inTempDir tells whether p, with its links followed, is inside one of the temporary folders, theirs followed too.
-func inTempDir(p string, temps []string) bool {
-	for _, t := range temps {
+func inTempDir(p string, c PermissionCheck) bool {
+	for _, t := range c.TempDirs {
 		if t == "" {
 			continue
 		}
-		dir := physicalDir(t)
+		dir := c.work.physicalDir(t)
 		if within(p, dir) && p != dir {
 			return true
 		}
@@ -2619,7 +2704,7 @@ func forcePushTarget(args []shellWord, cwd string, cwdKnown bool, c PermissionCh
 		}
 	}
 	current := func() string {
-		if !dirKnown || c.Branch == nil {
+		if !dirKnown || c.Branch == nil || !c.work.affords(branchWork) {
 			return ""
 		}
 		return c.Branch(dir)

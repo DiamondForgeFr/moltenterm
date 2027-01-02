@@ -64,7 +64,8 @@ var rulesRead = map[string]string{
 	"pkg/molten/keepawake/gateconfirm.go: Confirm":           "answerableLocked",
 	"pkg/molten/keepawake/gateconfirm.go: judgeEntry":        "asksTwice risksOf",
 	"pkg/molten/keepawake/denylist.go: judge":                "SandboxOf denyReason everyReason unknownToolReason protectionScan",
-	"pkg/molten/keepawake/denylist.go: denyReason":           "toolCommandReason",
+	"pkg/molten/keepawake/denylist.go: denyReason":           "ruleReason readWhole",
+	"pkg/molten/keepawake/denylist.go: ruleReason":           "toolCommandReason",
 }
 
 // readsBefore tells whether a function names an identifier, before the first approval it writes when it writes one.

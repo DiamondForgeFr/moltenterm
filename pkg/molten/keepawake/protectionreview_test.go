@@ -210,6 +210,7 @@ func TestOneRequestCostsABoundedRead(t *testing.T) {
 	t.Parallel()
 	scan := func(command string) (*protectionScan, string) {
 		c := bash(command)
+		c.work = &readWork{}
 		c.scan = &protectionScan{check: c}
 		return c.scan, denyReason(c)
 	}
