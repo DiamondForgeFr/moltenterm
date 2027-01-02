@@ -309,6 +309,26 @@ func TestChainedAnInterruptionDatedAhead(t *testing.T) {
 	}
 }
 
+// A footer on the screen, and a record dated ahead: nothing tells that it came after the footer.
+func TestJoinedARecordDatedAheadEndsNoDialog(t *testing.T) {
+	t.Parallel()
+	for what, writes := range map[string]func(j *joined, at int64){
+		"the end of a dialog": func(j *joined, at int64) { j.endsAt(companion.RestAtRest, at) },
+		"a result":            func(j *joined, at int64) { j.resultAt(companion.RestAtRest, at) },
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			j := joinedTerm(t)
+			j.started(false)
+			j.hook(molten.AgentStateWorking)
+			j.hook(molten.AgentStateDone)
+			j.out(jDialogWhole)
+			writes(j, j.r.Now().Add(time.Minute).UnixMilli())
+			j.refuses(what, "Now the receipts", InputReasonMenuOpen)
+		})
+	}
+}
+
 func TestChainedAnEscapeNothingConfirms(t *testing.T) {
 	t.Parallel()
 	c := chainedTerm(t)

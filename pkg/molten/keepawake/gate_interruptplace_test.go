@@ -88,12 +88,48 @@ func TestStatesAnInterruptionWrittenBeforeTheRequest(t *testing.T) {
 			now := g.r.Now()
 			g.writeAt(g.path, interruptedForTool, now.Add(late))
 			requestBegins["the terminal's alone"](g)
+			// The first read comes once that date has passed.
+			g.tick()
 			g.waits()
 			g.mustAsk("the request")
 			g.key("\x1b[B")
 			g.mustAsk("the request, after a key")
 		})
 	}
+}
+
+// A turn is never over later than now: the next request still ends with its own interruption.
+func TestStatesAnInterruptionDatedAheadHidesNoLaterOne(t *testing.T) {
+	t.Parallel()
+	g := makeInterruptedGate(t)
+	g.prompt()
+	g.key("\x1b")
+	g.refusedAt(g.r.Now().Add(time.Hour))
+	g.tick()
+	g.prompt()
+	g.asksAlone()
+	g.mustAsk("the next request")
+	g.interruptsAndMustEnd()
+}
+
+// Two requests of the session, one after the other while the pane waits: the interruption of the first is read after the
+// second began.
+func TestStatesAnInterruptionReadWhileTheNextRequestWaits(t *testing.T) {
+	t.Parallel()
+	g := makeInterruptedGate(t)
+	g.prompt()
+	g.asksAlone()
+	g.pass(time.Second)
+	g.r.Input("block-1", []byte("\x1b"))
+	interrupted := g.r.Now()
+	g.pass(100 * time.Millisecond)
+	g.asksAlone()
+	g.refusedAt(interrupted)
+	g.tick()
+	if flying := g.s.gate.openOf("block-1", 0); flying.First == 0 || flying.First != flying.Last {
+		t.Fatalf("only the second request stays: %+v", flying)
+	}
+	g.mustAsk("the second request")
 }
 
 func (g *interruptedGate) cutTo(text string) {
