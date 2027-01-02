@@ -241,6 +241,12 @@ func TestACodexHookSeenInOneRunSaysNothingOfAnotherRun(t *testing.T) {
 	untrusted("a Codex in another terminal", "block-2")
 }
 
+func (g *Gate) cutForTest(id string) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.pending[id].view.Clipped = true
+}
+
 // What the developer cannot read in full is never held for a window, and the deny list's requests go to Codex's own prompt at
 // once, with their reason: it draws no dialog while its hook waits, which is a few seconds.
 func TestGateNeverHoldsWhatCodexsOwnPromptMustAsk(t *testing.T) {
@@ -251,6 +257,20 @@ func TestGateNeverHoldsWhatCodexsOwnPromptMustAsk(t *testing.T) {
 	}
 	if shown := requestsOf(long.s.gate, "block-1"); len(shown) != 1 || shown[0].State != RequestTerminal || !shown[0].Clipped {
 		t.Fatalf("a text past the bound: %d shown", len(shown))
+	}
+
+	// One that were held cut all the same is never allowed, and goes back to Codex's own prompt with no answer.
+	cut := makeCodexGateService(t)
+	out, held := cut.heldForTheView(codexRequest("Bash", map[string]any{"command": "ls"}))
+	cut.s.gate.cutForTest(held.Id)
+	if got := cut.click(held.Id, GateAllow); got != GateInvalid {
+		t.Fatalf("a cut command was allowed from the view: %s", got)
+	}
+	if got := cut.click(held.Id, GateTerminal); got != GateAnswered {
+		t.Fatalf("a cut command cannot be given back to the terminal: %s", got)
+	}
+	if a := recvAnswer(t, out); a.Decision != "" || a.Message != "" {
+		t.Fatalf("giving the request back to the terminal answered the hook: %+v", a)
 	}
 
 	cases := []struct {

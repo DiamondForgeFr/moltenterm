@@ -73,8 +73,9 @@ type PermissionRequest struct {
 	Provider string `json:"-"`
 	// Coffee: a coffee covered the session when the request came, and left it to the developer (#3205). Set by wavesrv.
 	Coffee bool `json:"-"`
-	// Kept: why no automatic mode approves it though a window may (Judge), "" when one may or when none is on (#3217).
-	Kept string `json:"-"`
+	// Kept: why no automatic mode approves it though a window may (judge), the reason that comes first before the others. A tool
+	// MoltenTerm does not know is among them only when a mode is on, for it takes one step like any other (#3217, #3221).
+	Kept []string `json:"-"`
 	// ConfigDirs: the folders the agents keep their settings in, when the environment of the agent moves them (#3217): what
 	// the hook reads in its own, and what wavesrv knows of them. They only add to what asks.
 	ConfigDirs []string `json:"configdirs,omitempty"`
@@ -367,11 +368,11 @@ func AskReason(check PermissionCheck) string {
 	return ask
 }
 
-// Judge is AskReason, and what a window says of it, the sandbox aside, which a card words by itself. It reads the disk: once
-// a request, and only when a mode could approve it.
+// Judge is AskReason, and what a window says of it first, the sandbox aside, which a card words by itself. It reads the disk:
+// once a request.
 func Judge(check PermissionCheck) (ask string, kept string) {
 	said := judge(check)
-	return said.reason(), said.kept()
+	return said.reason(), firstOf(said.kept())
 }
 
 // branchOnce is gitBranch, asked once for each folder of a request.

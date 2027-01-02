@@ -496,30 +496,32 @@ func TestAModeTurnedOnLeavesWhatIsTheDevelopersHeld(t *testing.T) {
 	for name, req := range keptRequests() {
 		g := makeBesideService(t)
 		out, shown := g.heldUnseen(context.Background(), req)
-		if shown.Automatic || shown.Reason != "" {
+		twice := name != "an unknown tool"
+		if shown.Automatic || shown.Confirm != twice {
 			t.Fatalf("%s: shown %+v", name, shown)
+		}
+		word := ""
+		if twice {
+			word = g.openStep(shown.Id)
 		}
 		g.advance(time.Second)
 		g.autonomous(gateSession, ModeFor, PeriodHour)
 		left := g.only()
-		if left.Id != shown.Id || !left.Automatic || left.Reason == "" || left.Confirm != !strings.HasPrefix(left.Reason, reasonUnknownTool) {
+		if left.Id != shown.Id || !left.Automatic || left.Reason == "" || left.Confirm != twice {
 			t.Fatalf("%s: shown %+v", name, left)
 		}
-		if got := g.click(shown.Id, GateAllow); left.Confirm && got != GateInvalid {
-			t.Fatalf("%s: a card drawn before the mode allowed it in one step: %s", name, got)
-		} else if !left.Confirm {
-			if got != GateAnswered {
-				t.Fatalf("%s: the developer's click: %s", name, got)
+		g.stillAsked(name, out)
+		if twice {
+			if got := g.click(shown.Id, GateAllow); got != GateInvalid {
+				t.Fatalf("%s: one click under the mode: %s", name, got)
 			}
-			continue
+			g.stillAsked(name, out)
 		}
-		select {
-		case a := <-out:
-			t.Fatalf("%s: the mode answered it: %+v", name, a)
-		default:
+		// The mode changes nothing of what the developer was saying yes to.
+		if got := g.say(shown.Id, word); got != GateAnswered {
+			t.Fatalf("%s: the developer's yes: %s", name, got)
 		}
-		g.click(shown.Id, GateDeny)
-		if a := recvAnswer(t, out); a.Decision != PermissionDeny {
+		if a := recvAnswer(t, out); a.Decision != PermissionAllow {
 			t.Fatalf("%s: the hook got %+v", name, a)
 		}
 	}

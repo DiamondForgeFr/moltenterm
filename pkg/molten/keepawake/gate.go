@@ -356,7 +356,7 @@ type gateEntry struct {
 	coffee bool
 	// req: a held request as it came, which a mode turned on later judges; kept: no mode gets past what it does (#3217).
 	req  PermissionRequest
-	kept bool
+	kept []string
 	// long: a text of the input is longer than maxShownText, so no mode turned on later allows it.
 	long bool
 	// words: the second steps the windows opened (Gate.Confirm).
@@ -365,7 +365,7 @@ type gateEntry struct {
 
 // onlyAClick: no automatic mode answers the request, because of the sandbox (#3205) or of what it does (#3217).
 func (e *gateEntry) onlyAClick() bool {
-	return e.view.Sandbox != "" || e.kept
+	return e.view.Sandbox != "" || len(e.kept) > 0
 }
 
 // companionHolder is the companion's holder of a terminal's claims: its windows cannot be told apart, and no view id can be
@@ -942,8 +942,12 @@ func answerOfDecision(e *gateEntry, d gateDecision) PermissionAnswer {
 	return PermissionAnswer{Decision: PermissionDeny, Message: gateDenyMessage}
 }
 
-// NoteTerminalOnly shows a request the developer answers in the terminal only, with the reason, until the agent goes on.
+// NoteTerminalOnly shows a request the developer answers in the terminal only, with the reason, until the agent goes on. One of
+// a session that refuses what it would ask waits for nobody: nothing is shown of it.
 func (g *Gate) NoteTerminalOnly(req PermissionRequest, reason string) {
+	if asksNobody(req) {
+		return
+	}
 	g.add(g.makeEntry(req, RequestTerminal, reason))
 	g.changed()
 }
@@ -1404,9 +1408,9 @@ func (g *Gate) heldOf(m *gateMode) []*gateEntry {
 //
 // Each is judged now, on the disk as it is now, and outside the lock: the files a path leads to may have changed since it came.
 func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
-	judged := map[*gateEntry]string{}
+	judged := map[*gateEntry][]string{}
 	for _, e := range g.heldOf(m) {
-		_, judged[e] = Judge(CheckOf(e.req))
+		judged[e] = judge(CheckOf(e.req)).kept()
 	}
 	g.lock.Lock()
 	defer g.lock.Unlock()
@@ -1421,7 +1425,7 @@ func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 			continue
 		}
 		keptBy, known := judged[e]
-		if keptBy != "" {
+		if len(keptBy) > 0 {
 			e.judgeEntry(keptBy)
 		}
 		// One that came while the others were judged waits for its click.

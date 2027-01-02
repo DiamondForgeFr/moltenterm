@@ -35,7 +35,7 @@ var approvalPlaces = map[string]struct {
 	// TestAnAutonomousSessionNeverApprovesWhatLeavesTheSandbox, TestNoModeApprovesWhatIsTheDevelopers.
 	"pkg/molten/keepawake/approveroute.go: answerPermission": {1, "judge", "kept"},
 	// TestAModeTurnedOnLeavesWhatLeavesTheSandboxHeld, TestAModeTurnedOnLeavesWhatIsTheDevelopersHeld.
-	"pkg/molten/keepawake/gate.go: setMode": {1, "Judge, and the entry's sandbox", "Judge"},
+	"pkg/molten/keepawake/gate.go: setMode": {1, "judge, and the entry's sandbox", "judge"},
 	// What the developer clicked, or setMode: the answer to one request, with no rule for the next.
 	"pkg/molten/keepawake/gate.go: answerOfDecision": {2, "the developer's click", ""},
 	"pkg/molten/keepawake/gate.go: answer":           {1, "the developer's click, the second one when the request takes two", "confirmed"},
@@ -58,12 +58,12 @@ var rulesRead = map[string]string{
 	"pkg/molten/keepawake/approve.go: Judge":                 "judge",
 	"pkg/molten/keepawake/approve.go: DecidePermission":      "AskReason",
 	"pkg/molten/keepawake/approveroute.go: answerPermission": "judge",
-	"pkg/molten/keepawake/gate.go: setMode":                  "Judge judgeEntry long onlyAClick",
+	"pkg/molten/keepawake/gate.go: setMode":                  "judge judgeEntry long onlyAClick",
 	"pkg/molten/keepawake/gate.go: answer":                   "answerableLocked Clipped confirmed",
 	"pkg/molten/keepawake/gate.go: Open":                     "Clipped judgeEntry",
 	"pkg/molten/keepawake/gateconfirm.go: Confirm":           "answerableLocked",
 	"pkg/molten/keepawake/gateconfirm.go: judgeEntry":        "asksTwice risksOf",
-	"pkg/molten/keepawake/denylist.go: judge":                "SandboxOf denyReason unknownToolReason protectionScan",
+	"pkg/molten/keepawake/denylist.go: judge":                "SandboxOf denyReason everyReason unknownToolReason protectionScan",
 	"pkg/molten/keepawake/denylist.go: denyReason":           "toolCommandReason",
 }
 

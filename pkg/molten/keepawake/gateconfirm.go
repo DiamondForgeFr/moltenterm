@@ -5,6 +5,7 @@ package keepawake
 
 import (
 	"crypto/subtle"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,21 +49,25 @@ type confirmWord struct {
 }
 
 // asksTwice tells whether a request takes the two steps: the deny list, the sandbox or the protections keep it for the
-// developer. kept is the reason no automatic mode gets past (PermissionRequest.Kept). A command of a tool MoltenTerm does not
+// developer. kept are the reasons no automatic mode gets past (PermissionRequest.Kept). A command of a tool MoltenTerm does not
 // know is an ordinary request that no mode takes: one step. A reason nobody told apart here takes two.
-func asksTwice(kept string, sandbox string) bool {
-	return sandbox != "" || kept != "" && !strings.HasPrefix(kept, reasonUnknownTool)
+func asksTwice(kept []string, sandbox string) bool {
+	return sandbox != "" || slices.ContainsFunc(kept, keptTwice)
+}
+
+func keptTwice(reason string) bool {
+	return !strings.HasPrefix(reason, reasonUnknownTool)
 }
 
 // judgeEntry writes what the rules say of a held request on it. Any second step opened before is void when that changes: what
 // the developer said yes to is what the window shows now.
-func (e *gateEntry) judgeEntry(kept string) {
-	confirm := asksTwice(kept, e.view.Sandbox)
-	if kept != e.view.Reason || confirm != e.view.Confirm {
+func (e *gateEntry) judgeEntry(kept []string) {
+	if !slices.Equal(kept, e.kept) {
 		e.words = nil
 	}
-	e.kept = kept != ""
-	e.view.Reason, e.view.ReasonText, e.view.Confirm = kept, DenyReasonText(kept), confirm
+	confirm, first := asksTwice(kept, e.view.Sandbox), firstOf(kept)
+	e.kept = kept
+	e.view.Reason, e.view.ReasonText, e.view.Confirm = first, DenyReasonText(first), confirm
 	e.view.Risks = nil
 	if confirm {
 		e.view.Risks = risksOf(kept, e.view.Sandbox)
@@ -119,10 +124,12 @@ func (e *gateEntry) confirmed(word string, now time.Time) bool {
 // risksOf says what an allow risks, one sentence for each rule that keeps the request. The sentences are ours, by the rule
 // that matched: they hold no word of the agent, neither its description nor a path or a name it gave, which could be made to
 // read as a reassurance. The command itself is on the card, whole.
-func risksOf(kept string, sandbox string) []*uimsg.Text {
+func risksOf(kept []string, sandbox string) []*uimsg.Text {
 	var risks []*uimsg.Text
-	if kept != "" && !strings.HasPrefix(kept, reasonUnknownTool) {
-		risks = append(risks, riskText(kept))
+	for _, reason := range kept {
+		if keptTwice(reason) {
+			risks = append(risks, riskText(reason))
+		}
 	}
 	if sandbox != "" {
 		risks = append(risks, riskText(sandboxReason(sandbox)))

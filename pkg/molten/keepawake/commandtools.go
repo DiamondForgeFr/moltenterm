@@ -155,20 +155,25 @@ func toolCommandReason(c PermissionCheck) string {
 		} else {
 			reason = commandDenyReason(line, dirs, c)
 		}
-		if reason != "" {
+		if c.stops(reason) {
 			return reason
 		}
 	}
 	// A program of another language, or a text that is none: only what the list names in it counts, never what it cannot read.
+	counts := func(reason string) bool {
+		return reason != "" && !strings.HasPrefix(reason, reasonOpaque) && reason != reasonKeychain
+	}
 	for _, program := range programs {
 		c.scan.program(program, dirs)
 		c.scan = nil
-		reason := commandDenyReason(program, dirs, c)
-		if reason != "" && !strings.HasPrefix(reason, reasonOpaque) && reason != reasonKeychain {
+		read := c.apart()
+		reason := commandDenyReason(program, dirs, read)
+		c.notedApart(read, counts)
+		if counts(reason) && c.stops(reason) {
 			return reason
 		}
 	}
-	if shellTools[strings.ToLower(c.Tool)] && !whole {
+	if shellTools[strings.ToLower(c.Tool)] && !whole && c.stops(reasonOpaque+c.Tool) {
 		return reasonOpaque + c.Tool
 	}
 	return ""
@@ -274,12 +279,15 @@ var psOpaque = regexp.MustCompile(`(?i)(^|[;|({\n=]|&)\s*[&.]\s*[$({"']|\[[\w.]+
 func powerShellReason(line string, dirs []string, c PermissionCheck) string {
 	// A backtick escapes the next letter (Remove-`Item); nothing else here needs it. A backslash is its slash.
 	line = strings.ReplaceAll(strings.ReplaceAll(line, "`", ""), "\\", "/")
-	reason := commandDenyReason(line, dirs, c)
 	// $x = Get-Date: a variable set, which the common rules read as a command nobody can name.
-	if reason != "" && !strings.HasPrefix(reason, reasonOpaque+"$") {
+	counts := func(reason string) bool { return reason != "" && !strings.HasPrefix(reason, reasonOpaque+"$") }
+	read := c.apart()
+	reason := commandDenyReason(line, dirs, read)
+	c.notedApart(read, counts)
+	if counts(reason) && c.stops(reason) {
 		return reason
 	}
-	if psOpaque.MatchString(line) {
+	if psOpaque.MatchString(line) && c.stops(reasonOpaque+"PowerShell") {
 		return reasonOpaque + "PowerShell"
 	}
 	entered := ""
@@ -292,12 +300,12 @@ func powerShellReason(line string, dirs []string, c PermissionCheck) string {
 			continue
 		}
 		verb := strings.ToLower(words[0])
-		if psRunners[verb] {
+		if psRunners[verb] && c.stops(reasonOpaque+words[0]) {
 			return reasonOpaque + words[0]
 		}
 		if psRemovers[verb] {
 			for _, dir := range dirs {
-				if target := psRemoveTarget(words[1:], dir, c); target != "" {
+				if target := psRemoveTarget(words[1:], dir, c); target != "" && c.stops(reasonRemove+clipDetail(target)) {
 					return reasonRemove + clipDetail(target)
 				}
 			}

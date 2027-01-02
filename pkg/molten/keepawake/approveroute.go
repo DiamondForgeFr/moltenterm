@@ -109,12 +109,11 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	}
 	coffee := s.keeper.HasCoffee(info.WorkspaceId)
 	judged := coffee || s.gate != nil && s.autonomous(req)
-	// Only what a mode could approve is judged whole. The deny list's own takes two steps in a window with no mode too.
-	said := verdict{}
-	if judged {
-		said = judge(CheckOf(req))
-	} else {
-		said.deny = DenyReason(CheckOf(req))
+	// What a window asks twice is read with no mode too. A tool nobody here knows is only kept from a mode: without one it is a
+	// request like any other, with nothing to say of it.
+	said := judge(CheckOf(req))
+	if !judged {
+		said.tool = ""
 	}
 	ask, deny := said.reason(), said.deny
 	dialogOnly := deny != "" && !holdsDenied(req)

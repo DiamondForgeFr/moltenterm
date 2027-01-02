@@ -9,9 +9,11 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +23,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute/routetest"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // #3221: what the rules keep for the developer is answered from a window, an allow in two steps that wavesrv holds itself.
@@ -143,23 +146,90 @@ func TestWordsDoNotPileUp(t *testing.T) {
 // second step starts again.
 func TestAWordIsVoidWhenTheRiskChanges(t *testing.T) {
 	t.Parallel()
-	g := makeBesideService(t)
-	out, shown := g.heldUnseen(context.Background(), outsideRequest("echo '{}' > .claude/settings.json"))
-	if !shown.Confirm || len(shown.Risks) != 1 || shown.Risks[0].Code != "keepawake.risk.sandbox" {
-		t.Fatalf("shown %+v", shown)
+	for name, tc := range map[string]struct {
+		req           PermissionRequest
+		before, after string
+	}{
+		"a risk before the others": {outsideRequest("echo '{}' > notes/settings.json"), "sandbox", "protection sandbox"},
+		"a risk after the first":   {besideRequest("rm -rf /srv/data; echo '{}' > notes/settings.json"), "remove", "remove protection"},
+	} {
+		work, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(work, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		g := makeBesideService(t)
+		tc.req.Cwd = work
+		out, shown := g.heldUnseen(context.Background(), tc.req)
+		if got := codesOfRisks(shown.Risks); got != tc.before || !shown.Confirm {
+			t.Fatalf("%s: shown %q, %+v", name, got, shown)
+		}
+		word := g.openStep(shown.Id)
+		if err := os.Symlink(".claude", filepath.Join(work, "notes")); err != nil {
+			t.Fatal(err)
+		}
+		g.autonomous(gateSession, ModeFor, PeriodHour)
+		left := g.only()
+		if got := codesOfRisks(left.Risks); got != tc.after || left.Id != shown.Id {
+			t.Fatalf("%s: shown %q, %+v", name, got, left)
+		}
+		if got := g.say(shown.Id, word); got != GateInvalid {
+			t.Errorf("%s: the yes to another risk: %s", name, got)
+		}
+		g.stillAsked(name, out)
+		if got := g.say(shown.Id, g.openStep(shown.Id)); got != GateAnswered {
+			t.Errorf("%s: the yes to this one: %s", name, got)
+		}
+		recvAnswer(t, out)
 	}
-	word := g.openStep(shown.Id)
-	g.autonomous(gateSession, ModeFor, PeriodHour)
-	left := g.only()
-	if left.Id != shown.Id || len(left.Risks) != 2 || left.Risks[0].Code != "keepawake.risk.protection" {
-		t.Fatalf("shown %+v", left)
+}
+
+// codesOfRisks lists what the risks say, by their codes.
+func codesOfRisks(risks []*uimsg.Text) string {
+	var codes []string
+	for _, risk := range risks {
+		codes = append(codes, strings.TrimPrefix(risk.Code, "keepawake.risk."))
 	}
-	if got := g.say(shown.Id, word); got != GateInvalid {
-		t.Errorf("the yes to another risk: %s", got)
+	return strings.Join(codes, " ")
+}
+
+// Every rule that matches says its risk, each sentence once, and reading them all changes nothing of the judgement: the reason
+// that comes first is the one the deny list gives alone.
+func TestEveryRiskIsSaid(t *testing.T) {
+	t.Parallel()
+	patch := func(lines ...string) PermissionCheck {
+		return denyCheck(codexPatchTool, map[string]any{"command": "*** Begin Patch\n" + strings.Join(lines, "\n") + "\n*** End Patch"})
 	}
-	g.stillAsked("the yes to another risk", out)
-	if got := g.say(shown.Id, g.openStep(shown.Id)); got != GateAnswered {
-		t.Errorf("the yes to this one: %s", got)
+	outside := bash("rm -rf /srv/data; echo '{}' > .claude/settings.json")
+	outside.Input[testSandboxOption] = true
+	for name, tc := range map[string]struct {
+		check PermissionCheck
+		want  string
+	}{
+		"a credential file and a deletion":     {bash("cat ./.env; rm -rf /srv/data"), "credential remove"},
+		"a credential file and a forced push":  {bash("cat ./.env; git push --force origin main"), "credential forcepush"},
+		"a deletion and an agent's settings":   {bash("rm -rf /srv/data; echo '{}' > .claude/settings.json"), "remove protection"},
+		"three rules":                          {bash("security list-keychains; rm -rf /srv/data; git push --force origin main"), "keychain remove forcepush"},
+		"two deletions":                        {bash("rm -rf /srv/data /srv/more; rm -rf /srv/other"), "remove"},
+		"two branches":                         {bash("git push --force origin main; git push --force origin master"), "forcepush forcepush"},
+		"one in a shell, one after":            {bash("sh -c 'rm -rf /srv/data; cat ./.env'; security list-keychains"), "credential remove keychain"},
+		"one in a substitution":                {bash("security list-keychains; echo \"$(rm -rf /srv/data)\""), "keychain remove"},
+		"a program nobody can read, then more": {bash("eval \"$X\"; git push --force origin main"), "opaque forcepush"},
+		"words read at run time, then more":    {bash("xargs rm; rm -rf /srv/data"), "opaque remove"},
+		"out of the sandbox too":               {outside, "remove protection sandbox"},
+		"PowerShell":                           {denyCheck("PowerShell", map[string]any{"command": "$x = 1; Remove-Item -Recurse /srv/data; Get-Content ./.env; git push --force origin main"}), "credential forcepush remove"},
+		"a patch":                              {patch("*** Delete File: ../other/file.go", "*** Update File: .env", "*** Update File: .claude/settings.json"), "remove credential protection"},
+		"a program in a tool's input":          {denyCheck("mcp__box__render", map[string]any{"path": ".env", "script": "security x; rm -rf /srv/data"}), "credential remove"},
+	} {
+		said := judge(tc.check)
+		if got := codesOfRisks(risksOf(said.kept(), SandboxOf(tc.check.Provider, tc.check.Tool, tc.check.Input))); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+		if first := firstOf(said.kept()); first != DenyReason(tc.check) || first != said.reason() {
+			t.Errorf("%s: judged %q, the deny list alone says %q", name, first, DenyReason(tc.check))
+		}
 	}
 }
 
@@ -242,6 +312,8 @@ func TestWhatTheAgentReceives(t *testing.T) {
 	unread := askRequest(map[string]any{"questions": []any{}})
 	nobodyAsked := besideRequest(alwaysAsked)
 	nobodyAsked.PermissionMode = claudeModeDontAsk
+	nobodyReads := tooLong
+	nobodyReads.PermissionMode = claudeModeDontAsk
 
 	const held, dialog = true, false
 	kinds := []struct {
@@ -258,10 +330,14 @@ func TestWhatTheAgentReceives(t *testing.T) {
 		{"a deletion out of the folder", besideRequest("rm -rf /srv/data"), held, held, true},
 		{"a command nobody can read", besideRequest("eval \"$X\""), held, held, true},
 		{"out of the sandbox", outsideRequest("go test ./..."), held, held, true},
+		{"an agent's settings", settings, held, held, true},
+		{"an agent's settings, by a command", besideRequest("echo '{}' > .claude/settings.json"), held, held, true},
+		{"a tool nobody here knows", keptRequests()["an unknown tool"], held, held, false},
 		{"a question", askRequest(questionInput()), held, dialog, false},
 		{"a question the gate cannot read", unread, dialog, dialog, false},
 		{"a plan", plan, dialog, dialog, false},
 		{"the deny list's in a session that asks nobody", nobodyAsked, dialog, dialog, false},
+		{"a command past the bound in a session that asks nobody", nobodyReads, dialog, dialog, false},
 	}
 	for _, kind := range kinds {
 		for _, seen := range []bool{true, false} {
@@ -280,6 +356,9 @@ func TestWhatTheAgentReceives(t *testing.T) {
 				}
 				if !wantHeld {
 					for _, r := range requestsOf(g.s.gate, "block-1") {
+						if asksNobody(req) {
+							t.Errorf("%s: it is shown as waiting: %s", name, r.Reason)
+						}
 						if r.State == RequestHeld || g.click(r.Id, decision) != GateGone {
 							t.Errorf("%s: a window may answer it", name)
 						}
@@ -438,11 +517,11 @@ func TestEveryRuleSaysItsRisk(t *testing.T) {
 				t.Errorf("%s shows the agent's words: %s %q", code, name, value)
 			}
 		}
-		if !asksTwice(reason, "") {
+		if !asksTwice([]string{reason}, "") {
 			t.Errorf("%s is allowed in one step", code)
 		}
 	}
-	if !asksTwice("a rule nobody told apart here", "") {
+	if !asksTwice([]string{"a rule nobody told apart here"}, "") {
 		t.Error("a new rule is allowed in one step")
 	}
 	for branch := range mainBranches {
@@ -480,12 +559,78 @@ func codesOf(t *testing.T, file string, name string, prefix string) []string {
 	return codes
 }
 
+// gateNames: what answers the gate, opens a second step or carries either, and every function that names it. A new place,
+// whatever it calls its variables, fails TestOnlyTheWindowsRouteAnswersAndConfirms until it is written here.
+var gateNames = map[string][]string{
+	// The two methods, called or handed on, and the fields of the same name. Brokk's own session has an Answer and a channel of
+	// its own (brokksession), which are not the gate's.
+	"Answer": {"brokksession/live.go: handle", "keepawake/gateroute.go: handle"},
+	"Confirm": {"keepawake/gate.go: Open", "keepawake/gate.go: answer", "keepawake/gate.go: replaceExpired", "keepawake/gateconfirm.go: Confirm",
+		"keepawake/gateconfirm.go: confirmed", "keepawake/gateconfirm.go: judgeEntry", "keepawake/gateroute.go: handle"},
+	"GateAnswer":         {"keepawake/gate.go: Answer", "keepawake/gate.go: answer", "keepawake/gateroute.go: handle"},
+	"GateConfirmRequest": {"keepawake/gateconfirm.go: Confirm", "keepawake/gateroute.go: handle"},
+	"confirmWord":        {"keepawake/gateconfirm.go: Confirm"},
+	"gateDecision":       {"keepawake/gate.go: Open", "keepawake/gate.go: answer", "keepawake/gate.go: answerOfDecision", "keepawake/gate.go: setMode"},
+	// What a function gives a value to: the words themselves, and the answer a hook awaits.
+	"words =":   {"keepawake/gateconfirm.go: Confirm", "keepawake/gateconfirm.go: judgeEntry"},
+	"answer <-": {"brokksession/permit.go: answer", "keepawake/gate.go: answer", "keepawake/gate.go: setMode"},
+}
+
+// placesOfNames reads a file for the names above, by the function that holds them.
+func placesOfNames(file string, parsed *ast.File, found map[string]map[string]bool) {
+	note := func(name string, fn string) {
+		if _, watched := gateNames[name]; watched {
+			if found[name] == nil {
+				found[name] = map[string]bool{}
+			}
+			found[name][file+": "+fn] = true
+		}
+	}
+	for _, decl := range parsed.Decls {
+		fn, isFunc := decl.(*ast.FuncDecl)
+		if !isFunc {
+			// A variable made outside any function; the types themselves only say what they hold.
+			if gen, ok := decl.(*ast.GenDecl); !ok || gen.Tok != token.VAR {
+				continue
+			}
+		}
+		name := "a variable"
+		if isFunc {
+			name = fn.Name.Name
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			switch v := n.(type) {
+			case *ast.SelectorExpr:
+				note(v.Sel.Name, name)
+			case *ast.Ident:
+				if strings.HasPrefix(v.Name, "Gate") || v.Name == "confirmWord" || v.Name == "gateDecision" {
+					note(v.Name, name)
+				}
+			case *ast.AssignStmt:
+				for _, left := range v.Lhs {
+					if field, ok := left.(*ast.SelectorExpr); ok {
+						note(field.Sel.Name+" =", name)
+					}
+				}
+			case *ast.SendStmt:
+				if field, ok := v.Chan.(*ast.SelectorExpr); ok {
+					note(field.Sel.Name+" <-", name)
+				}
+			}
+			return true
+		})
+	}
+}
+
 // The gate is answered from one place, the windows' route, and a second step is opened from one place: anything else that
-// reached for either would be a way round the developer's click.
+// reached for either would be a way round the developer's click. Every file that can name the gate is read, whatever its
+// variables are called.
 func TestOnlyTheWindowsRouteAnswersAndConfirms(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
-	found := map[string][]string{}
+	found := map[string]map[string]bool{}
+	commands := map[string][]string{}
+	const gatePackage = "github.com/wavetermdev/waveterm/pkg/molten/keepawake"
 	for _, dir := range []string{"pkg", "cmd"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -499,34 +644,63 @@ func TestOnlyTheWindowsRouteAnswersAndConfirms(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			for _, word := range []string{"gate.Answer(", "gate.Confirm(", "GateAnswer{", "GateConfirmRequest{", "confirmWord{", "e.words = ", GateAnswerCommand, GateConfirmCommand} {
-				for range strings.Count(string(data), word) {
-					found[word] = append(found[word], filepath.ToSlash(rel))
+			rel = filepath.ToSlash(rel)
+			for _, command := range []string{GateAnswerCommand, GateConfirmCommand} {
+				if strings.Contains(string(data), `"`+command+`"`) {
+					commands[command] = append(commands[command], rel)
 				}
 			}
+			if filepath.ToSlash(filepath.Dir(rel)) != "pkg/molten/keepawake" && !strings.Contains(string(data), `"`+gatePackage+`"`) {
+				return nil
+			}
+			parsed, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+			if err != nil {
+				return err
+			}
+			placesOfNames(strings.TrimPrefix(rel, "pkg/molten/"), parsed, found)
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	const gate, route, confirm = "pkg/molten/keepawake/gate.go", "pkg/molten/keepawake/gateroute.go", "pkg/molten/keepawake/gateconfirm.go"
-	for word, want := range map[string]string{
-		"gate.Answer(": route, "gate.Confirm(": route, "GateAnswer{": "", "GateConfirmRequest{": "",
-		"confirmWord{": confirm, "e.words = ": strings.Join([]string{confirm, confirm, confirm}, " "),
-		GateAnswerCommand: gate, GateConfirmCommand: confirm,
-	} {
-		got := strings.Join(found[word], " ")
-		if word == "confirmWord{" {
-			// The copy that drops the oldest writes none.
-			got = strings.Join(found[word][:min(1, len(found[word]))], " ")
+	for name, want := range gateNames {
+		if got := slices.Sorted(maps.Keys(found[name])); !slices.Equal(got, want) {
+			t.Errorf("%s is in %q, known in %q", name, got, want)
 		}
-		if got != want {
-			t.Errorf("%s is in %q, known in %q", word, got, want)
+	}
+	for command, want := range map[string]string{GateAnswerCommand: "pkg/molten/keepawake/gate.go", GateConfirmCommand: "pkg/molten/keepawake/gateconfirm.go"} {
+		if got := strings.Join(commands[command], " "); got != want {
+			t.Errorf("%s is in %q, known in %q", command, got, want)
 		}
 	}
 }
 
+// The scan sees a call for what it is, whatever the gate and the word are called there, and one that is only handed on.
+func TestTheScanOfTheGateSeesAnyName(t *testing.T) {
+	t.Parallel()
+	const source = `package x
+import "github.com/wavetermdev/waveterm/pkg/molten/keepawake"
+func one(box *keepawake.Gate) { box.Answer(keepawake.GateAnswer{}) }
+func two(box *keepawake.Gate) { open := box.Confirm; open(keepawake.GateConfirmRequest{}) }
+func three(held *gateEntry) { held.words = nil; held.answer <- gateDecision{} }
+var four = (*keepawake.Gate).Answer
+`
+	parsed, err := parser.ParseFile(token.NewFileSet(), "x.go", source, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]map[string]bool{}
+	placesOfNames("x.go", parsed, found)
+	for name, want := range map[string][]string{
+		"Answer": {"x.go: a variable", "x.go: one"}, "GateAnswer": {"x.go: one"}, "Confirm": {"x.go: two"}, "GateConfirmRequest": {"x.go: two"},
+		"words =": {"x.go: three"}, "answer <-": {"x.go: three"}, "gateDecision": {"x.go: three"},
+	} {
+		if got := slices.Sorted(maps.Keys(found[name])); !slices.Equal(got, want) {
+			t.Errorf("%s is seen in %q, not %q", name, got, want)
+		}
+	}
+}
 func TestCodexKeepsItsSandboxCardInTwoSteps(t *testing.T) {
 	t.Parallel()
 	g := makeCodexGateService(t)
