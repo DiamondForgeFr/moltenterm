@@ -116,3 +116,44 @@ func TestOutboxBehindACompact(t *testing.T) {
 	f.runsBox(20)
 	expectBox(t, f, "another conversation", "for a: asking("+InputReasonOtherSession+")", "", "/compact")
 }
+
+// MoltenTerm's own stop gives the message back where the prompt cannot be read: its writer is asked.
+func TestOutboxGivenBackUnread(t *testing.T) {
+	f := makeOutTerm(t, t.TempDir())
+	f.noHelper()
+	f.works()
+	w := f.window("w1")
+	w.puts("1", "go on")
+	f.runsBox(4)
+	f.goesUp()
+	f.rests()
+	f.quiet()
+	f.runsBox(40)
+	if got := f.box(); got != "go on: asking("+InputReasonHumanDraft+")" || len(f.sent) > 0 || f.holds() != "go on" {
+		t.Errorf("the outbox is %q, sent %q, the prompt holds %q", got, f.sent, f.holds())
+	}
+	w.asks(DraftRequest{Resend: "1"})
+	f.runsBox(20)
+	expectBox(t, f, "sent again", "", "", "go on")
+}
+
+// The same, and something that nothing tells of holds the screen: the keys that read the prompt are counted.
+func TestOutboxGivenBackBehindADialog(t *testing.T) {
+	f := makeOutTerm(t, t.TempDir())
+	f.works()
+	w := f.window("w1")
+	w.puts("1", "go on")
+	f.runsBox(4)
+	f.goesUp()
+	f.rests()
+	f.asks = true
+	f.quiet()
+	for range 2000 {
+		_, wait := f.u.outStep("b1", 0)
+		f.u.env.Sleep(max(wait, time.Second))
+		f.watch.output("b1", []byte("."))
+	}
+	if got := f.box(); got != "go on: asking("+InputReasonNoAnswer+")" || len(f.answered) > handTriesInAll {
+		t.Errorf("%d keys, the outbox is %q", len(f.answered), got)
+	}
+}
