@@ -156,6 +156,8 @@ func promptRefusal(name string, answer PromptAnswer) *AgentInputResult {
 		fmt.Sprintf("%s did not answer in its terminal just now: send again in a moment, or look there. Nothing was typed.", name))
 	r.Offer = OfferGoto
 	switch {
+	case answer.Reason == InputReasonNotKept:
+		r = refusedNotKept()
 	case answer.Reason == handReasonRounds:
 		r = refused(InputReasonPromptStuck, uimsg.Make("termupdate.conversation.promptstuck", "agent", name),
 			fmt.Sprintf("MoltenTerm cannot empty the prompt of %s's terminal: empty it there, then send again. Nothing was sent.", name))
@@ -289,10 +291,11 @@ func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m
 	return ConversationResult{AgentInputResult: m.wrap(rtn), Kind: m.kind, SentAt: enterAt, ImageNumbers: numbers}
 }
 
-// typesMessage: the message is typed from here on, in a prompt that holds nothing. false: its writer took it back.
-func (u *Updater) typesMessage(blockId string, box *boxed, message draftText, paths []string, trace *sendTrace) bool {
+// typesMessage: the message is typed from here on, in a prompt that holds nothing. It gives why it is not to be: its writer took it
+// back, or the disk does not take it. After a stop, the words of a message of the outbox would then be taken for a person's.
+func (u *Updater) typesMessage(blockId string, box *boxed, message draftText, paths []string, trace *sendTrace) *ConversationResult {
 	at := u.env.Now().UnixMilli()
-	u.drafts.update(blockId, func(s *draftState) {
+	types := func(s *draftState) {
 		if trace.out = s.leavesFrom(box, message, at); trace.out == nil {
 			return
 		}
@@ -301,8 +304,18 @@ func (u *Updater) typesMessage(blockId string, box *boxed, message draftText, pa
 		for i := range s.Pasted {
 			s.Pasted[i].N = 0
 		}
-	})
-	return trace.out != nil
+	}
+	if box == nil {
+		u.drafts.update(blockId, types)
+	} else if _, err := u.drafts.changeKept(blockId, func(p *draftPane) { types(&p.state) }); err != nil {
+		trace.out = nil
+		res := convRefusal(refusedNotKept(), false)
+		return &res
+	}
+	if trace.out == nil {
+		return refusedCancelled()
+	}
+	return nil
 }
 
 // draftWent settles the draft once the message of this send left, or did not. It runs in the terminal's turn, and a send that took

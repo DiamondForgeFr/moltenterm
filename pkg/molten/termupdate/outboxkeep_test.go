@@ -64,42 +64,52 @@ func TestOutboxOnAFullDisk(t *testing.T) {
 // The disk fills at any moment of a message's way: it leaves once all the same. Another one waits, without which the file would be
 // removed, and not written.
 func TestOutboxWhenTheDiskFills(t *testing.T) {
-	for at := 1; ; at++ {
-		dir := t.TempDir()
-		f := makeOutTerm(t, dir)
-		w := f.window("w1")
-		w.puts("1", "one\ntwo")
-		w.puts("2", "three")
-		f.spawned = nil
-		n, filled := 0, false
-		changed := f.u.env.DraftChanged
-		mayFill := func() {
-			if n++; n == at {
-				filled = true
-				fills(t, dir)
+	for _, s := range []struct{ mine, first string }{{"", "one\ntwo"}, {"mine", "one\ntwo"}, {"", "{a} one"}, {"mine", "{a} one"}} {
+		for at := 1; ; at++ {
+			dir := t.TempDir()
+			f := makeOutTerm(t, dir)
+			if s.mine != "" {
+				f.types(s.mine)
+				f.quiet()
 			}
-		}
-		f.stops = mayFill
-		f.u.drafts.changed = func(c DraftChange) { changed(c); mayFill() }
-		f.runsBox(12)
-		f.stops, f.u.drafts.changed = nil, changed
-		if !filled {
-			if at < 6 {
-				t.Errorf("only %d moments", at)
+			w := f.window("w1")
+			w.puts("1", s.first)
+			w.puts("2", "three")
+			f.spawned = nil
+			n, filled := 0, false
+			changed := f.u.env.DraftChanged
+			mayFill := func() {
+				if n++; n == at {
+					filled = true
+					fills(t, dir)
+				}
 			}
-			break
-		}
-		// The app stops before the disk has room again.
-		os.RemoveAll(filepath.Join(dir, "b1.json.tmp"))
-		f.restartApp()
-		for range 3 {
-			f.runsBox(20)
-			f.readAll()
-			f.ends()
-			f.quiet()
-		}
-		if !slices.Equal(f.sent, []string{"one\ntwo", "three"}) || f.box() != "" {
-			t.Errorf("full from moment %d: sent %q, the outbox is %q", at, f.sent, f.box())
+			f.stops = mayFill
+			f.u.drafts.changed = func(c DraftChange) { changed(c); mayFill() }
+			f.runsBox(12)
+			f.stops, f.u.drafts.changed = nil, changed
+			if !filled {
+				if at < 6 {
+					t.Errorf("only %d moments", at)
+				}
+				break
+			}
+			// The app stops before the disk has room again.
+			os.RemoveAll(filepath.Join(dir, "b1.json.tmp"))
+			f.restartApp()
+			for range 3 {
+				f.runsBox(20)
+				f.readAll()
+				f.ends()
+				f.quiet()
+			}
+			if f.box() == "{a} one: asking("+InputReasonPromptImage+") | three: waiting" && len(f.sent) == 0 && strings.HasSuffix(f.draft(), s.mine) {
+				// The image was in the prompt, and its number on no disk: nobody can tell whose it is, and the writer is asked.
+				continue
+			}
+			if !slices.Equal(f.sent, []string{s.first, "three"}) || f.box() != "" || f.draft() != s.mine {
+				t.Errorf("%+v, full from moment %d: sent %q, the outbox is %q, the draft %q", s, at, f.sent, f.box(), f.draft())
+			}
 		}
 	}
 }

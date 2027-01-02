@@ -483,6 +483,11 @@ func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellSta
 	}
 	at := u.env.Now().UnixMilli() - 1
 	u.drafts.update(blockId, func(s *draftState) { s.Next = &want })
+	if len(s.Outbox) > 0 && u.drafts.keeps(blockId) != nil {
+		// After a stop, a message's words in the prompt would be taken for a person's, and join the draft.
+		u.drafts.update(blockId, func(s *draftState) { s.Next = nil })
+		return PromptAnswer{Result: PromptNotNow, Reason: InputReasonNotKept}
+	}
 	answer := u.askWhenQuiet(ctx, blockId, st, &promptChange{expected: expected, text: text}, wait)
 	if answer.Result == PromptUnsure {
 		return answer

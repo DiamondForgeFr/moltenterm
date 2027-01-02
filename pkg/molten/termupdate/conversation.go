@@ -690,8 +690,10 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			return *r
 		}
 	}
-	if drafted && !u.typesMessage(blockId, req.box, message, paths, trace) {
-		return *refusedCancelled()
+	if drafted {
+		if r := u.typesMessage(blockId, req.box, message, paths, trace); r != nil {
+			return *r
+		}
 	}
 	// The images go after the keys that leave the shell mode, so none of them is pasted in it.
 	inPrompt := false
