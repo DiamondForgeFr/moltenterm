@@ -40,6 +40,9 @@ import (
 // Notification for the request comes seconds after it, maybe after the cancellation: a main session's wait reported
 // after a cancellation is that late one, unless the transcript holds a turn written since the interruption.
 //
+// This file reads for a pane that shows waiting; a request still in flight whose pane shows something else is read for in
+// agentaskedturn.go (#3250).
+//
 // Codex and Kimi keep their own ways (Kimi's Interrupt and PermissionResult hooks report; Codex's rollout is another
 // format): this reads Claude Code's transcripts only.
 
@@ -206,7 +209,9 @@ func (a *agentStates) settleCancelled() {
 		if c.back && claudeTurnAfter(c.path, end) {
 			continue
 		}
-		a.cancelled(c, end, at)
+		if a.cancelled(c, end, at) {
+			tellAnswerListener(c.blockId)
+		}
 	}
 }
 
@@ -234,18 +239,24 @@ func (a *agentStates) cancelChecks() []cancelCheck {
 
 // cancelled applies a read interruption, unless the wait moved meanwhile: a hook reported a state, or a report of
 // another dialog came (a sub-agent's question, another transcript).
-func (a *agentStates) cancelled(c cancelCheck, end int64, interruptedAt int64) {
+func (a *agentStates) cancelled(c cancelCheck, end int64, interruptedAt int64) bool {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[c.blockId]
 	if rec == nil || !rec.running || rec.state != molten.AgentStateWaiting || rec.stateSeq != c.seq || rec.waitDisarmed || rec.waitTranscript != c.path {
-		return
+		return false
 	}
+	a.turnInterruptedLocked(c.blockId, rec, c.path, end, interruptedAt)
+	return true
+}
+
+// turnInterruptedLocked ends the main session's turn, which its transcript says was interrupted.
+func (a *agentStates) turnInterruptedLocked(blockId string, rec *agentRecord, path string, end int64, interruptedAt int64) {
 	// The interrupted turn's sub-agents may never report their stop (#1771), as after an interrupt while working.
-	a.forgetSubagentsLocked(c.blockId, rec)
-	a.setStateLocked(c.blockId, rec, molten.AgentStateIdle, "")
+	a.forgetSubagentsLocked(blockId, rec)
+	a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")
 	now := a.now().UnixMilli()
-	rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = c.path, end, now, interruptedAt
+	rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = path, end, now, interruptedAt
 	// The interrupted stretch is over, and so are the keys typed in it: a later wait never reads back to this
 	// interruption, already applied.
 	rec.hookTurnAt, rec.cancelKeyAt = 0, 0

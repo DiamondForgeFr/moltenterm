@@ -45,6 +45,9 @@ func (a *agentStates) setOpenRequests(blockId string, requests OpenRequests) {
 	if rec == nil || rec.agent != molten.AgentIdClaude {
 		return
 	}
+	if !requests.InFlight {
+		rec.asked = nil
+	}
 	if requests.Over && rec.state == molten.AgentStateWaiting {
 		// The wait was for the sub-agent that ended (killed, or its lead interrupted): no hook says so.
 		a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")

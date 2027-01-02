@@ -230,6 +230,7 @@ func (a *agentStates) runSettle() {
 	for range ticker.C {
 		a.settleActivity()
 		a.settleCancelled()
+		a.settleAsked()
 		a.settleRollouts()
 	}
 }

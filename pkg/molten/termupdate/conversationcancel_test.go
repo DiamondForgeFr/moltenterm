@@ -39,7 +39,7 @@ func chainedTerm(t *testing.T) *chained {
 	}
 	c := &chained{joined: j, path: filepath.Join(dir, cancelSession+".jsonl")}
 	adapter := companion.MakeClaudeAdapter([]string{root})
-	c.g = keepawake.MakeGate(keepawake.GateEnv{Now: j.r.Now, AgentRun: j.r.Run})
+	c.g = keepawake.MakeGate(keepawake.GateEnv{Now: j.r.Now, AgentRun: j.r.Run, Open: j.r.SetOpenRequests})
 	j.u.env.RequestInFlight = c.g.RequestInFlight
 	j.u.env.RequestsFollowed = func() bool { return true }
 	j.u.env.ConversationRest = func(string) string { return companion.TranscriptLookOf(adapter, c.path).Rest }
@@ -88,6 +88,7 @@ func (c *chained) askPermission(id string) {
 func (c *chained) opens() {
 	c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1"})
 	c.report(molten.AgentStateRequest{State: molten.AgentStateWaiting, Transcript: c.path, Opened: true})
+	c.g.SettleBlock("b1")
 	c.out(jPermWhole)
 }
 
@@ -152,6 +153,71 @@ func TestChainedAPermissionCancelledInTheTerminal(t *testing.T) {
 			})
 		}
 	}
+}
+
+// #3250: a tool that ran beside the dialog ends, so the pane says working, and the developer presses Escape in the dialog. The
+// message waits while nothing says that the dialog closed, and is sent once the transcript does, with or without /clear.
+func TestChainedAnEscapeAfterAToolBesideTheDialog(t *testing.T) {
+	t.Parallel()
+	for _, question := range []bool{false, true} {
+		for _, clear := range []bool{false, true} {
+			t.Run(fmt.Sprintf("question %v, clear %v", question, clear), func(t *testing.T) {
+				t.Parallel()
+				forBothRedraws(t, func(t *testing.T, cut bool) {
+					c := chainedTerm(t)
+					c.started()
+					if question {
+						// The call of an open question is not in the transcript yet.
+						c.write(`"type":"assistant","uuid":"a-0","message":{"id":"msg-0","role":"assistant","content":[{"type":"text","text":"One thing first."}]}`)
+						c.opens()
+					} else {
+						c.askPermission("toolu_1")
+					}
+					c.r.Advance(time.Second)
+					c.hook(molten.AgentStateWorking)
+					c.r.Advance(time.Second)
+					if !c.g.RequestInFlight("b1") {
+						t.Fatal("the dialog is still open")
+					}
+					c.cancels("\x1b", "toolu_1", cut)
+					if c.g.RequestInFlight("b1") {
+						t.Fatal("the request is still in flight")
+					}
+					c.quiet()
+					if clear {
+						c.key("/clear")
+						c.key("\r")
+						c.report(molten.AgentStateRequest{State: molten.AgentStateIdle, Start: true, SessionId: "s2"})
+						c.redraws(cut)
+						c.quiet()
+					}
+					if run := c.run(); run.State != molten.AgentStateIdle {
+						t.Fatalf("the cancellation: %+v", run)
+					}
+					if clear {
+						c.sendsAlone("after Escape and /clear", "Now the receipts")
+						return
+					}
+					c.sendsAfterAStop("after Escape", "Now the receipts")
+				})
+			})
+		}
+	}
+}
+
+func TestChainedAnEscapeNothingConfirms(t *testing.T) {
+	t.Parallel()
+	c := chainedTerm(t)
+	c.started()
+	c.opens()
+	c.r.Advance(time.Second)
+	c.hook(molten.AgentStateWorking)
+	c.key("\x1b")
+	c.quiet()
+	if run := c.run(); run.State != molten.AgentStateIdle {
+		t.Fatalf("the pane went quiet: %+v", run)
+	}
+	c.refuses("nothing says that the dialog closed", "Now the receipts", InputReasonRequestPending)
 }
 
 // A sub-agent's dialog still open when the main session's request is cancelled: the cancellation is disarmed, and the
