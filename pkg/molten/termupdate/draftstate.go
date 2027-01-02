@@ -55,9 +55,11 @@ type draftState struct {
 	Refused map[string]string `json:"refused,omitempty"`
 	// Folder: where the copies are that MoltenTerm pasted last, as their paths are typed.
 	Folder string `json:"folder,omitempty"`
-	// Outbox: the messages that wait for the agent, in their order (outbox.go). OutId: Out is this one of them.
-	Outbox []outMessage `json:"outbox,omitempty"`
-	OutId  string       `json:"outid,omitempty"`
+	// Outbox: the messages that wait for the agent, in their order (outbox.go). OutId: Out is this one of them. Renewed: the agent's
+	// conversation that a command of the outbox ended (inSession).
+	Outbox  []outMessage `json:"outbox,omitempty"`
+	OutId   string       `json:"outid,omitempty"`
+	Renewed string       `json:"renewed,omitempty"`
 }
 
 type draftAgent struct {

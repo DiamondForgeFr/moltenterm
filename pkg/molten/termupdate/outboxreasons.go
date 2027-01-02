@@ -25,6 +25,14 @@ const (
 	InputReasonHeld = "held"
 	// InputReasonShared: the agent's queue holds a message written elsewhere too, and the key that takes one back takes them all.
 	InputReasonShared = "queueshared"
+	// InputReasonNotKept: the disk does not take what MoltenTerm writes, and a message that left could be sent twice after a stop.
+	InputReasonNotKept = "notkept"
+	// InputReasonOtherSession: the agent shows another conversation than the one the message was written in.
+	InputReasonOtherSession = "othersession"
+	// InputReasonNoAnswer: the agent answered none of the keys that read its prompt.
+	InputReasonNoAnswer = "noanswer"
+	// InputReasonForeign: the message came in a file that MoltenTerm did not write.
+	InputReasonForeign = "foreign"
 
 	// outCancelled: the writer took the message back while it was being typed. It is never shown.
 	outCancelled = "cancelled"
@@ -57,6 +65,7 @@ var outReasons = map[string]outReason{
 	InputReasonEditorOpen:     {Way: OutWaits, Ends: "the editor is closed", Stuck: true},
 	InputReasonAgentList:      {Way: OutWaits, Ends: "the keyboard is back in the prompt", Stuck: true},
 	InputReasonImageReading:   {Way: OutWaits, Ends: "the session is read"},
+	InputReasonNotKept:        {Way: OutWaits, Ends: "the disk takes what MoltenTerm writes", Stuck: true},
 
 	// What is in the prompt is brought to the field, or is MoltenTerm's own: it empties the prompt itself.
 	InputReasonLeftover:    {Way: OutRepairs, Ends: "the turn ends: the prompt is then emptied"},
@@ -75,6 +84,9 @@ var outReasons = map[string]outReason{
 	InputReasonOtherRun:      {Way: OutAsks, Act: OutSend},
 	InputReasonUnproven:      {Way: OutAsks, Act: OutSend},
 	InputReasonImageMissing:  {Way: OutAsks, Act: OutSend},
+	InputReasonOtherSession:  {Way: OutAsks, Act: OutSend},
+	InputReasonNoAnswer:      {Way: OutAsks, Act: OutSend},
+	InputReasonForeign:       {Way: OutAsks, Act: OutSend},
 
 	// The message itself: told before it leaves the field, or here when only the agent's session could tell.
 	InputReasonTooLong:       {Way: OutAsks},

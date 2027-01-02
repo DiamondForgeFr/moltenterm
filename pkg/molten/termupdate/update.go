@@ -212,8 +212,10 @@ func MakeUpdater(env Env) *Updater {
 	if env.Current == 0 {
 		env.Current = shellutil.MoltenShellGeneration
 	}
-	return &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk(), waits: defaultPromptWaits,
+	u := &Updater{env: env, running: map[string]bool{}, prompts: makePromptDesk(), waits: defaultPromptWaits,
 		drafts: makeDraftDesk(env.DraftDir, env.Now, env.DraftChanged)}
+	u.drafts.notKept = u.keepsTrying
+	return u
 }
 
 func (u *Updater) begin(blockId string) bool {

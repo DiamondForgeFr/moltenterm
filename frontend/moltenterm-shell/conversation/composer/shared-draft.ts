@@ -53,6 +53,8 @@ export type SharedView = SharedText & {
     behind?: DraftBehind;
     // The agent recorded other words than those of the message sent at that time (ConversationSendResult.sentat).
     differs?: number;
+    // What was kept for this terminal could not be read: its file is put aside.
+    aside?: boolean;
     // The messages that wait for the agent, in their order, and those it took last (outbox.ts).
     outbox?: OutboxItem[];
     read?: OutboxRead[];
@@ -81,6 +83,8 @@ export type DraftField = {
     found: (inDraft: boolean) => void;
     // See SharedView.differs: said again with each answer.
     differs: (sentAt: number) => void;
+    // See SharedView.aside: said again with each answer.
+    aside: () => void;
 };
 
 export const TellAfterMs = 400;
@@ -431,6 +435,9 @@ export class SharedDraft {
         this.show(view);
         if (view.differs > 0) {
             this.field.differs(view.differs);
+        }
+        if (view.aside) {
+            this.field.aside();
         }
         if (this.shows != null || this.retries.length > 0 || this.outs.length > 0 || missed) {
             this.stale ||= missed;

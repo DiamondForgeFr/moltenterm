@@ -336,6 +336,7 @@ export class ComposerModel {
     // said left.
     private differed: PendingMessage = null;
     private saidDiffers = 0;
+    private saidAside = false;
     private noticeSequence = 0;
     private timers = new Map<string, () => void>();
     private misses = new Map<string, number>();
@@ -478,6 +479,7 @@ export class ComposerModel {
                 waits: (view) => this.showOutbox(view),
                 found: (inDraft) => this.foundLost(inDraft),
                 differs: (sentAt) => this.foundDiffers(sentAt),
+                aside: () => this.foundAside(),
             },
             this.deps.after
         );
@@ -796,6 +798,23 @@ export class ComposerModel {
         this.differed = message;
     }
 
+    // What the terminal's file held may be messages that wait: the writer hears that they are not here.
+    private foundAside() {
+        if (this.saidAside) {
+            return;
+        }
+        this.saidAside = true;
+        this.say({
+            reason: "aside",
+            message: "What was written here before could not be read.",
+            localKey: "conversation.composer.keptAside",
+            offer: "",
+            typed: false,
+            pasted: false,
+            run: this.read(this.deps.facts).run,
+        });
+    }
+
     // Nothing offers to send that message again any more.
     private letDifferedGo() {
         const message = this.differed;
@@ -886,9 +905,9 @@ export class ComposerModel {
         }
         this.attach.writes();
         this.shared?.changed();
-        // What the agent made of a message that left is not about the field.
+        // What the agent made of a message that left is not about the field, and neither is what an earlier file held.
         const notice = this.read(this.noticeAtom);
-        if (notice != null && notice.reason !== "differs") {
+        if (notice != null && notice.reason !== "differs" && notice.reason !== "aside") {
             this.clearNotice();
         }
     }

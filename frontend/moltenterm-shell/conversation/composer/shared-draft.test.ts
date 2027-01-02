@@ -52,6 +52,7 @@ class Desk {
     rev = 100;
     behind: DraftBehind = "";
     differs = 0;
+    aside = false;
     shows: Look[] = [];
     asks: SharedEdit[] = [];
     sent: string[] = [];
@@ -83,7 +84,7 @@ class Desk {
     }
 
     view(): SharedView {
-        return { ...this.draft, rev: this.rev, behind: this.behind, differs: this.differs };
+        return { ...this.draft, rev: this.rev, behind: this.behind, differs: this.differs, aside: this.aside };
     }
 
     edit(e: SharedEdit) {
@@ -722,6 +723,29 @@ describe("what does not follow", () => {
         expect(w.notice()).toMatchObject({ reason: "typing" });
         w.model.dismissNotice();
         expect(w.notice()).toMatchObject({ reason: "draftwaiting" });
+    });
+});
+
+describe("a file of drafts that could not be read", () => {
+    it("is said once in each window, and stays said while the writer writes", async () => {
+        const desk = new Desk();
+        const w = openWindow(desk);
+        await flush();
+        expect(w.notice()).toBeNull();
+        desk.aside = true;
+        desk.tell();
+        await flush();
+        expect(w.notice()).toMatchObject({ reason: "aside", localKey: "conversation.composer.keptAside", offer: "" });
+        w.model.edit("the next one");
+        await w.tells();
+        expect(w.notice()).toMatchObject({ reason: "aside" });
+        w.model.dismissNotice();
+        desk.tell();
+        await flush();
+        expect(w.notice()).toBeNull();
+        const other = openWindow(desk);
+        await flush();
+        expect(other.notice()).toMatchObject({ reason: "aside" });
     });
 });
 

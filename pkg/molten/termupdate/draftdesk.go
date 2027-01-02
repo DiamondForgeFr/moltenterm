@@ -4,7 +4,6 @@
 package termupdate
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"log"
@@ -16,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agenteditor"
@@ -97,6 +97,8 @@ type DraftView struct {
 	// Outbox: the messages that wait, in their order (outbox.go). Read: those the agent took last.
 	Outbox []OutboxItem `json:"outbox,omitempty"`
 	Read   []OutboxRead `json:"read,omitempty"`
+	// Aside: the draft and the messages kept for this terminal could not be read. Their file is put aside, and never written over.
+	Aside bool `json:"aside,omitempty"`
 	// Refused: why a message that was to be sent stays in the field (InputReason*), with its words.
 	Refused *AgentInputResult `json:"refused,omitempty"`
 }
@@ -137,6 +139,10 @@ type draftPane struct {
 	// reading sets it without: nothing writes before it).
 	saving sync.Mutex
 	saved  []byte
+	// unread: the file is there and could not be read (draftkeep.go). failed: the last write did. retrying: it is being tried again.
+	unread   bool
+	failed   atomic.Bool
+	retrying atomic.Bool
 
 	// lock guards what follows. loaded: the file was read. closed: the terminal is gone, and nothing is kept for it any more.
 	lock    sync.Mutex
@@ -177,6 +183,8 @@ type draftPane struct {
 	refusal  string
 	// shown: the display the draft was last brought to.
 	shown string
+	// aside: what was kept for the terminal could not be read.
+	aside bool
 }
 
 type draftDesk struct {
@@ -184,6 +192,9 @@ type draftDesk struct {
 	dir     string
 	now     func() time.Time
 	changed func(DraftChange)
+	// notKept is called after a write that failed. started: the terminals whose file was there when this wavesrv started.
+	notKept func(blockId string)
+	started map[string]bool
 	// since: when this wavesrv started (Unix milliseconds). It heard no key typed before.
 	since int64
 	// lock guards panes, and nothing of what a pane holds. A terminal that closed keeps its pane (draftPane.closed).
@@ -218,6 +229,10 @@ func (d *draftImages) has(blockId string, id string) bool {
 func makeDraftDesk(dir string, now func() time.Time, changed func(DraftChange)) *draftDesk {
 	d := &draftDesk{dir: dir, now: now, changed: changed, since: now().UnixMilli(), panes: map[string]*draftPane{}, images: draftImages{ids: map[string][]string{}}}
 	d.dropCutFiles()
+	d.started = map[string]bool{}
+	for _, blockId := range d.files(draftFileSuffix) {
+		d.started[blockId] = true
+	}
 	return d
 }
 
@@ -241,7 +256,10 @@ func (d *draftDesk) with(blockId string, fn func(p *draftPane)) *draftPane {
 		p.loaded = true
 		// A revision is never one that a window heard of before a restart.
 		p.rev = d.now().UnixMilli()
-		p.state, p.saved = d.load(blockId)
+		p.state, p.saved, p.unread = d.load(blockId)
+		if p.aside = p.unread; !d.started[blockId] {
+			p.state.doubtsOutbox()
+		}
 		// The message that was leaving when MoltenTerm stopped: nothing says that it left.
 		p.state.cameBack(true, false)
 		d.images.set(blockId, imageIds(p.state))
@@ -286,31 +304,42 @@ func viewOf(p *draftPane) DraftView {
 		images[i].Refused = p.state.Refused[images[i].Id]
 	}
 	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: images, Behind: p.behind, Differs: p.differs,
-		Outbox: itemsOf(p.state.Outbox), Read: p.read}
+		Outbox: itemsOf(p.state.Outbox), Read: p.read, Aside: p.aside}
 }
 
 // change is the one way to change a draft: it is kept before anyone is told. The draft of a terminal that closed changes no more.
 func (d *draftDesk) change(blockId string, fn func(p *draftPane)) (view DraftView) {
 	told := false
 	p := d.with(blockId, func(p *draftPane) {
-		if !p.closed {
-			was, behind, refused, differs := p.state.Draft, p.behind, p.state.Refused, p.differs
-			box, read := itemsOf(p.state.Outbox), p.read
-			fn(p)
-			p.state.refusals()
-			d.images.set(blockId, imageIds(p.state))
-			if told = !was.same(p.state.Draft) || behind != p.behind || differs != p.differs || !maps.Equal(refused, p.state.Refused) ||
-				!reflect.DeepEqual(box, itemsOf(p.state.Outbox)) || !reflect.DeepEqual(read, p.read); told {
-				p.rev++
-			}
-		}
+		told = d.applies(p, fn)
 		view = viewOf(p)
 	})
-	d.save(p)
-	if told && d.changed != nil {
-		d.changed(DraftChange{BlockId: blockId, Rev: view.Rev})
-	}
+	d.afterSave(blockId, d.save(p))
+	d.tells(blockId, told, view.Rev)
 	return view
+}
+
+// applies runs fn under the lock of p. told: the windows are to hear of it.
+func (d *draftDesk) applies(p *draftPane, fn func(p *draftPane)) (told bool) {
+	if p.closed {
+		return false
+	}
+	was, behind, refused, differs := p.state.Draft, p.behind, p.state.Refused, p.differs
+	box, read := itemsOf(p.state.Outbox), p.read
+	fn(p)
+	p.state.refusals()
+	d.images.set(p.blockId, imageIds(p.state))
+	if told = !was.same(p.state.Draft) || behind != p.behind || differs != p.differs || !maps.Equal(refused, p.state.Refused) ||
+		!reflect.DeepEqual(box, itemsOf(p.state.Outbox)) || !reflect.DeepEqual(read, p.read); told {
+		p.rev++
+	}
+	return told
+}
+
+func (d *draftDesk) tells(blockId string, told bool, rev int64) {
+	if told && d.changed != nil {
+		d.changed(DraftChange{BlockId: blockId, Rev: rev})
+	}
 }
 
 func (d *draftDesk) update(blockId string, fn func(s *draftState)) {
@@ -323,17 +352,21 @@ func (d *draftDesk) setBehind(blockId string, behind string) {
 
 // edit makes a window's change; false: it cannot be a draft's.
 func (d *draftDesk) edit(blockId string, e DraftEdit) (DraftView, bool) {
-	return d.editThen(blockId, e, nil)
+	fn, ok := edits(e, nil)
+	if !ok {
+		return d.view(blockId), false
+	}
+	return d.change(blockId, fn), true
 }
 
-// editThen is edit, with what then does to the draft in the same write, whether or not the change was made already.
-func (d *draftDesk) editThen(blockId string, e DraftEdit, then func(p *draftPane)) (DraftView, bool) {
+// edits is the change of a window, with what then does to the draft in the same write, whether or not it was made already.
+func edits(e DraftEdit, then func(p *draftPane)) (fn func(p *draftPane), ok bool) {
 	was, ok := e.Was.cleaned()
 	now, fits := e.Now.cleaned()
 	if !ok || !fits {
-		return d.view(blockId), false
+		return nil, false
 	}
-	return d.change(blockId, func(p *draftPane) {
+	return func(p *draftPane) {
 		if then != nil {
 			defer then(p)
 		}
@@ -361,7 +394,7 @@ func (d *draftDesk) editThen(blockId string, e DraftEdit, then func(p *draftPane
 			// The worker may have nothing left to bring.
 			p.nudge()
 		}
-	}), true
+	}, true
 }
 
 // emptied settles the draft after a key that empties the prompt. It runs on the terminal's input path: with nothing known of the
@@ -379,7 +412,7 @@ func (d *draftDesk) forget(blockId string) {
 	p := d.pane(blockId)
 	p.close()
 	d.images.set(blockId, nil)
-	d.save(p)
+	d.afterSave(blockId, d.save(p))
 }
 
 func (p *draftPane) close() {
@@ -510,24 +543,24 @@ func (d *draftDesk) path(blockId string) string {
 	return filepath.Join(d.dir, blockId+draftFileSuffix)
 }
 
-func (d *draftDesk) load(blockId string) (draftState, []byte) {
+// load reads the file of a terminal. unread: it is there, and something keeps it from being read.
+func (d *draftDesk) load(blockId string) (s draftState, data []byte, unread bool) {
 	path := d.path(blockId)
 	if path == "" {
-		return draftState{}, nil
+		return draftState{}, nil, false
 	}
 	data, err := readPrivate(path)
-	var s draftState
 	if err == nil {
 		err = json.Unmarshal(data, &s)
 	}
 	if err != nil {
-		if !os.IsNotExist(err) {
+		if unread = !os.IsNotExist(err); unread {
 			log.Printf("molten: the draft of block %s could not be read\n", blockId)
 		}
-		return draftState{}, nil
+		return draftState{}, nil, unread
 	}
 	s.Draft, s.Prompt = makeDraftText(s.Draft.Text, s.Draft.Images), makeDraftText(s.Prompt.Text, s.Prompt.Images)
-	return s, data
+	return s, data, false
 }
 
 // readPrivate reads a regular file, never what a link leads to.
@@ -547,46 +580,15 @@ func readPrivate(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, maxDraftFile))
 }
 
-// latest is the state the file is to hold.
-func (p *draftPane) latest() (s draftState, closed bool) {
-	p.lock.Lock()
-	defer p.lock.Unlock()
-	return p.state, p.closed
+// kept lists the terminals with a file, be it one that was put aside.
+func (d *draftDesk) kept() []string {
+	rtn := d.files(draftFileSuffix)
+	for n := range maxAside {
+		rtn = append(rtn, d.files(asideName(draftFileSuffix, n))...)
+	}
+	slices.Sort(rtn)
+	return slices.Compact(rtn)
 }
-
-// save writes the last state, which may be a later one than the caller's: the file holds it once save returns.
-func (d *draftDesk) save(p *draftPane) {
-	path := d.path(p.blockId)
-	if path == "" {
-		return
-	}
-	p.saving.Lock()
-	defer p.saving.Unlock()
-	state, closed := p.latest()
-	if closed || state.bare() {
-		if closed || p.saved != nil {
-			os.Remove(path)
-			p.saved = nil
-		}
-		return
-	}
-	data, err := json.Marshal(state)
-	if err != nil || bytes.Equal(data, p.saved) {
-		return
-	}
-	err = os.MkdirAll(d.dir, 0700)
-	if err == nil {
-		err = fileutil.AtomicWriteFile(path, data, 0600)
-	}
-	if err != nil {
-		log.Printf("molten: the draft of block %s could not be kept: %v\n", p.blockId, err)
-		return
-	}
-	p.saved = data
-}
-
-// kept lists the terminals with a file.
-func (d *draftDesk) kept() []string { return d.files(draftFileSuffix) }
 
 // dropCutFiles removes what a write that the app's end cut left behind. Nothing writes yet.
 func (d *draftDesk) dropCutFiles() {
