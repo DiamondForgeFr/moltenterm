@@ -2192,7 +2192,7 @@
                 "notforeground": "Another program runs in {agent}'s terminal. The message leaves once it has ended.",
                 "typing": "Leaves once nobody types in the terminal any more",
                 "editoropen": "{agent}'s prompt is open in an editor. The message leaves once it is closed.",
-                "agentlist": "The keyboard is in {agent}'s list of background agents. The message leaves once it is back in the prompt.",
+                "agentlist": "The keyboard is in {agent}'s list of background agents. MoltenTerm brings it back to the prompt, then the message leaves.",
                 "imageturn": "{agent} did not take the image while it works. The message leaves once it has finished.",
                 "imagereading": "MoltenTerm is still reading the images of this session. The message leaves right after.",
                 "leftover": "Leaves once {agent} has finished",

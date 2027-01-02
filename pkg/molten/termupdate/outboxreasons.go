@@ -65,7 +65,7 @@ var outReasons = map[string]outReason{
 	InputReasonNotForeground:  {Way: OutWaits, Ends: "the other program ends", Stuck: true},
 	InputReasonTyping:         {Way: OutWaits, Ends: "nobody types for three seconds"},
 	InputReasonEditorOpen:     {Way: OutWaits, Ends: "the editor is closed", Stuck: true},
-	InputReasonAgentList:      {Way: OutWaits, Ends: "the keyboard is back in the prompt", Stuck: true},
+	InputReasonAgentList:      {Way: OutRepairs, Ends: "the Up key brought the keyboard back to the prompt", Stuck: true},
 	InputReasonImageReading:   {Way: OutWaits, Ends: "the session is read"},
 	InputReasonImageTurn:      {Way: OutWaits, Ends: "the turn ends"},
 	InputReasonNotKept:        {Way: OutWaits, Ends: "the disk takes what MoltenTerm writes", Stuck: true},

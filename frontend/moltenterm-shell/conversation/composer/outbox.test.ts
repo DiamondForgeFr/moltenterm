@@ -218,6 +218,23 @@ describe("a message that is sent", () => {
         expect(w.notice()).toBeNull();
     });
 
+    it("has the list of background agents read on the screen while it waits for it", async () => {
+        const desk = new Desk();
+        const w = openWindow(desk);
+        const read = () => globalStore.get(w.model.live.host.outbox);
+        await flush();
+        expect(read()).toBe("");
+        w.write("first");
+        await w.pass();
+        expect(read()).toBe("waits");
+        desk.change(desk.outbox[0].id, { reason: "agentlist" });
+        await w.pass();
+        expect(read()).toBe("held");
+        desk.takes(5);
+        await w.pass();
+        expect(read()).toBe("");
+    });
+
     it("has no limit of its own", async () => {
         const desk = new Desk();
         const w = openWindow(desk);

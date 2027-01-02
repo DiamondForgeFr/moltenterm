@@ -48,6 +48,8 @@ type PromptSeen struct {
 	BlockId string `json:"blockid"`
 	Mark    string `json:"mark,omitempty"`
 	Empty   bool   `json:"empty,omitempty"`
+	// List: the word is about the list of background agents instead (agentlist.go).
+	List *AgentListWord `json:"list,omitempty"`
 }
 
 // PromptSeenAnswer: open tells that a menu still counts as open, or that what its keys left in the prompt is not known; mark is what the window gives back after it read the screen

@@ -92,6 +92,8 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
     const facts = atom({ agent, run: "r1", working: false, waiting: false, ...patch }) as PrimitiveAtom<LiveFacts>;
     const asked = atom(false) as PrimitiveAtom<boolean>;
     const menu = atom(false) as PrimitiveAtom<boolean>;
+    const outbox = atom("") as PrimitiveAtom<"" | "waits" | "held">;
+    const listed: [string, unknown][] = [];
     const told: string[] = [];
     const answer = { next: {} as PromptSeenAnswer };
     const model = new LiveScreenModel({
@@ -103,6 +105,11 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
         facts,
         asked,
         menu,
+        outbox,
+        tellList: async (mark, word) => {
+            listed.push([mark, word]);
+            return { open: true, mark: "l1" };
+        },
         forgetMenu: () => globalStore.set(menu, false),
         profile: agentScreenProfile,
         now: clock.now,
@@ -110,7 +117,7 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
     });
     const state = () => model.view().state;
     const tell = (next: Partial<LiveFacts>) => globalStore.set(facts, { ...globalStore.get(facts), ...next });
-    return { term, clock, asked, menu, model, state, tell, told, answer };
+    return { term, clock, asked, menu, outbox, model, state, tell, told, listed, answer };
 }
 
 describe("the live screen opens", () => {
@@ -419,6 +426,52 @@ describe("the prompt that wavesrv is told of", () => {
         t.clock.pass(60_000);
         t.term.drawn();
         expect(t.told).toEqual([""]);
+    });
+});
+
+describe("the list of background agents that has the keyboard (#3212)", () => {
+    const Settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const Second = AgentListScreens["keyboard in the list, second row: x stops that agent"];
+    const AtPrompt = AgentListScreens["two, the main turn works, keyboard in the prompt"];
+
+    it("is told of while a message waits, until wavesrv waits for it no more", async () => {
+        const t = make(Second);
+        t.model.start();
+        t.clock.pass(5000);
+        t.term.drawn();
+        expect(t.listed).toEqual([]);
+        globalStore.set(t.outbox, "waits");
+        t.term.drawn();
+        await Settled();
+        globalStore.set(t.outbox, "held");
+        t.term.draw(AtPrompt);
+        t.clock.pass(1000);
+        t.term.drawn();
+        await Settled();
+        expect(t.listed).toEqual([
+            ["", { row: 1, rows: 2 }],
+            ["l1", { left: true }],
+        ]);
+        globalStore.set(t.outbox, "waits");
+        t.clock.pass(60_000);
+        t.term.drawn();
+        expect(t.listed).toHaveLength(2);
+        expect(t.term.typed).toEqual([]);
+    });
+
+    it("is not told of a menu, nor after the view left", async () => {
+        const t = make(Menu);
+        globalStore.set(t.outbox, "held");
+        const stop = t.model.start();
+        t.term.drawn();
+        t.clock.pass(1000);
+        t.term.drawn();
+        stop();
+        t.term.set(Second);
+        t.clock.pass(60_000);
+        t.term.drawn();
+        await Settled();
+        expect(t.listed).toEqual([]);
     });
 });
 

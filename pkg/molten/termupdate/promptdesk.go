@@ -312,6 +312,9 @@ func (p *promptPane) unread(at int64, keys PromptKeys, tookAt int64, now int64) 
 func readSign(at int64, keys PromptKeys, tookAt int64) int64 {
 	drawn := keys.Drawn >= at+lateKeyLife.Milliseconds() || (keys.Typed > at && keys.Drawn > keys.Typed)
 	took := tookAt > at
+	if keys.Answered > at {
+		return keys.Answered
+	}
 	switch {
 	case drawn && took:
 		return min(keys.Drawn, tookAt)

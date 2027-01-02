@@ -17,6 +17,9 @@ import type { SharedImage } from "./shared-draft";
 // must match the outPhase constants in pkg/molten/termupdate/outbox.go
 export type OutboxPhase = "waiting" | "typing" | "entered" | "asking";
 
+// must match InputReasonAgentList in pkg/molten/termupdate/outboxreasons.go
+export const AgentListReason = "agentlist";
+
 // must match OutboxItem in pkg/molten/termupdate/outbox.go. way, act, stuck: see outReason in outboxreasons.go.
 export type OutboxItem = {
     id: string;

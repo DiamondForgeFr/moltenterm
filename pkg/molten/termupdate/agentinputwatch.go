@@ -909,6 +909,10 @@ func (w *inputWatch) takeOwnLocked(blockId string, data []byte) bool {
 		if len(w.own[blockId]) == 0 {
 			delete(w.own, blockId)
 		}
+		k := w.typed[blockId]
+		k.Seen = AgentListRead{}
+		k.keys, k.upped = k.keys+1, string(data) == keyUp
+		w.typed[blockId] = k
 		return true
 	}
 	return false

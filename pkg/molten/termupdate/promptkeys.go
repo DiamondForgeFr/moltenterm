@@ -26,6 +26,10 @@ type PromptKeys struct {
 	// Listed: the footer of Claude Code's list of background agents. Arrow: the last key typed was an arrow, up or down.
 	Listed int64
 	Arrow  bool
+	// Seen: what a window read of that list since the last key (agentlist.go).
+	Seen AgentListRead
+	// Answered: when an Up of MoltenTerm's was seen to have left that list, so the agent read all that was typed before it.
+	Answered int64
 }
 
 // The footers Claude Code 2.1.358 draws under its prompt while the keyboard is in the list of its background agents, less their
@@ -50,6 +54,10 @@ type heardKeys struct {
 	PromptKeys
 	// chord: the last input ended with the first key of Ctrl+X Ctrl+E.
 	chord bool
+	// keys counts what was typed there, by a person or by MoltenTerm.
+	keys int64
+	// upped: the last of them was an Up of MoltenTerm's.
+	upped bool
 }
 
 const (
@@ -116,7 +124,8 @@ func (w *inputWatch) noteTypedLocked(blockId string, data []byte) {
 		return
 	}
 	now, k := w.now().UnixMilli(), w.typed[blockId]
-	k.Typed = now
+	k.Typed, k.Seen = now, AgentListRead{}
+	k.keys, k.upped = k.keys+1, false
 	k.Arrow = slices.Contains([]string{"\x1b[A", "\x1b[B", "\x1bOA", "\x1bOB"}, string(data[max(0, len(data)-3):]))
 	if bytes.ContainsFunc(data, unicode.IsControl) {
 		k.Control = now

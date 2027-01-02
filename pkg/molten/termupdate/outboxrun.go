@@ -16,8 +16,8 @@ import (
 // agent took the first, so the agent never holds two of them: they arrive in their order, and taking one back concerns that one.
 //
 // A message is typed by the conversation's one path (conversation.go), with its checks before each key. That path refuses, and this
-// one waits: outReasons says for what. Nothing here answers a dialog: the two keys it presses itself (the editor's, and Up in
-// pullsBack) go behind the same checks.
+// one waits: outReasons says for what. Nothing here answers a dialog: the keys it presses itself (the editor's, Up in
+// pullsBack, and Up in the list of background agents, agentlist.go) go behind the same checks.
 //
 // What was written to the file before a key tells what to do after a stop. A message is typed again only where Enter was not pressed
 // for sure, or where the prompt still holds it. Otherwise the agent's own record tells, and where it tells nothing, the writer does.
@@ -190,6 +190,9 @@ func (u *Updater) typesOut(blockId string, m outMessage, try int) time.Duration 
 		}
 	}
 	u.outWaits(blockId, m.Id, res.Reason, res.Program)
+	if res.Reason == InputReasonAgentList {
+		u.leavesAgentList(blockId)
+	}
 	switch {
 	case outReasonOf(res.Reason).Way == OutAsks:
 		return 0
@@ -420,6 +423,10 @@ func (u *Updater) turnTells(blockId string, m outMessage, waited time.Duration) 
 
 // withPrompt runs does in the terminal's turn, when its agent is the one the message went to and its prompt can be read now.
 func (u *Updater) withPrompt(blockId string, m outMessage, does func(ctx context.Context, st shellState)) bool {
+	if u.promptKeys(blockId).inAgentList() {
+		u.leavesAgentList(blockId)
+		return false
+	}
 	if !u.begin(blockId) {
 		return false
 	}

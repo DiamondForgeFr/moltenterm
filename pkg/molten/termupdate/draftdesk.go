@@ -181,6 +181,8 @@ type draftPane struct {
 	sentId   string
 	sentLine int
 	refusal  string
+	// ups: see listUps.
+	ups listUps
 	// shown: the display the draft was last brought to.
 	shown string
 	// aside: what was kept for the terminal could not be read.

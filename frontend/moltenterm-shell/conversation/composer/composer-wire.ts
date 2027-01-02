@@ -13,6 +13,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { AgentInputRoute, InterruptAction } from "../../command-panel/agent-commands";
 import { AgentInputs } from "../../command-panel/agent-input-store";
+import type { ListWord } from "../live/live-list";
 import type { PromptSeenAnswer } from "../live/live-proof";
 import type { Look } from "../look-model";
 import type {
@@ -124,6 +125,15 @@ export function tellConversationPrompt(blockId: string, mark: string, empty: boo
     return TabRpcClient.wshRpcCall(
         ConversationPromptCommand,
         { blockid: blockId, mark: mark || undefined, empty: empty || undefined },
+        { route: ConversationSendRoute, timeout: ListTimeoutMs }
+    );
+}
+
+// Where the keyboard is in the agent's list of background agents, while a message waits (live-list.ts).
+export function tellConversationList(blockId: string, mark: string, word: ListWord): Promise<PromptSeenAnswer> {
+    return TabRpcClient.wshRpcCall(
+        ConversationPromptCommand,
+        { blockid: blockId, mark: mark || undefined, list: word },
         { route: ConversationSendRoute, timeout: ListTimeoutMs }
     );
 }

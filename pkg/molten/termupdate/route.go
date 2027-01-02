@@ -592,6 +592,13 @@ func (s *service) handle(_ context.Context, command string, caller localroute.Ca
 		if req.BlockId == "" {
 			return nil, fmt.Errorf("no terminal given")
 		}
+		if req.List != nil {
+			answer, kept := s.inputs.agentListSeen(req)
+			if kept {
+				s.updater.agentListRead(req.BlockId)
+			}
+			return answer, nil
+		}
 		return s.inputs.promptSeen(req), nil
 	case ConversationFilesCommand:
 		var req ConversationFilesRequest
