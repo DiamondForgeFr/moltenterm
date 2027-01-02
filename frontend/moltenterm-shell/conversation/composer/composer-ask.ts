@@ -11,7 +11,7 @@ import { copyText } from "../conversation-copy";
 import type { ShownWhy } from "./composer-model";
 
 // must match the limits of pkg/molten/agentquestion: a question past them is not held by wavesrv, so one that reaches the card
-// past them is cut on screen and is answered in the terminal.
+// past them is cut on screen and is answered on the agent's own screen (../live/live-model.ts).
 export const MaxQuestions = 4;
 export const MinChoices = 2;
 export const MaxChoices = 10;

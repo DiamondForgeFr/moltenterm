@@ -251,7 +251,7 @@ export type ShownWhy = "" | "question" | "permission" | "live" | "waiting" | "me
 
 // What a line of the field's place says: the same three; a request whose time to answer here has passed (expired), which the
 // gate goes on holding for a moment before it gives it back to the agent's own prompt; and a question the card cannot show in
-// full (cut), which is answered in the terminal. The read-only field has a box of its own (composer-view.tsx).
+// full (cut). Each is said only where the window cannot read the agent's screen (live). The read-only field has a box of its own (composer-view.tsx).
 export type ShownLine = "waiting" | "menu" | "off" | "expired" | "cut";
 
 // The controls at the right of the field's foot: null for one that is not there. The stop stands as long as the agent works,
