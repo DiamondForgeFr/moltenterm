@@ -72,6 +72,16 @@ func (a *agentStates) interruptionReadLocked(rec *agentRecord, path string, end 
 	return at, true
 }
 
+// spendAnswerLocked forgets the key typed for a request that the interruption at ended, in a pane that a newer turn holds. The
+// gate takes each answer a hook confirms for its oldest request (keepawake/flight.go), so the next hook would end the newer
+// turn's with it. Only a key typed since the newest request began may answer that one.
+func spendAnswerLocked(rec *agentRecord, at int64) {
+	if rec.requests.Last >= at && rec.answerKeyAt > rec.requests.Last {
+		return
+	}
+	rec.answerPending, rec.answerChar = false, false
+}
+
 // readFromLocked is where a read of the transcript may start, and the earliest date that counts: past the last interruption
 // read, or after its date in a file that no longer holds it.
 func readFromLocked(rec *agentRecord, path string) (from int64, since int64) {

@@ -198,9 +198,7 @@ func (a *agentStates) askedRead(blockId string, was askedTurn, next askedTurn, e
 		return true
 	}
 	rec.endedAt = max(rec.endedAt, at)
-	if rec.answerKeyAt <= at {
-		rec.answerPending, rec.answerChar = false, false
-	}
+	spendAnswerLocked(rec, at)
 	return true
 }
 

@@ -54,6 +54,10 @@ func (a *agentStates) setOpenRequests(blockId string, requests OpenRequests) {
 	}
 	markRequestsLocked(rec, requests, path, size)
 	rec.gated = rec.gated || requests.First > 0
+	if requests.First > 0 && requests.First >= rec.answerKeyAt && !requests.Subagents {
+		// A key typed before every request in flight began answers none of them: the next hook must not confirm it as one's (#3250).
+		rec.answerPending, rec.answerChar = false, false
+	}
 	a.followRequestsLocked(rec, requests)
 	if requests.Over && rec.state == molten.AgentStateWaiting {
 		// The wait was for the sub-agent that ended (killed, or its lead interrupted): no hook says so.
