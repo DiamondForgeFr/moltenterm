@@ -179,15 +179,8 @@ func (u *Updater) typesOut(blockId string, m outMessage, try int) time.Duration 
 		u.follows(blockId, func(f *boxFollow) { *f = boxFollow{} })
 		return recordPollMin
 	}
-	if res.Reason == InputReasonPromptBusy && u.prompts.pressed(blockId) > pressed {
-		vain := 0
-		u.drafts.update(blockId, func(s *draftState) {
-			s.editOut(m.Id, func(m *outMessage) { m.Vain++; vain = m.Vain })
-		})
-		if vain >= handTriesInAll {
-			// Something that no sign tells of may hold the screen: no more keys go there before the writer looked.
-			res.Reason = InputReasonNoAnswer
-		}
+	if res.Reason == InputReasonPromptBusy && u.pressedInVain(blockId, m.Id, pressed) {
+		res.Reason = InputReasonNoAnswer
 	}
 	u.outWaits(blockId, m.Id, res.Reason, res.Program)
 	if res.Reason == InputReasonAgentList {
@@ -201,6 +194,19 @@ func (u *Updater) typesOut(blockId string, m outMessage, try int) time.Duration 
 		return handSeldom
 	}
 	return later
+}
+
+// pressedInVain counts the keys that read the prompt since pressed, and that nothing answered. true: something that no sign tells of
+// may hold the screen, and no more keys go there for this message before its writer looked.
+func (u *Updater) pressedInVain(blockId string, id string, pressed int) bool {
+	if u.prompts.pressed(blockId) <= pressed {
+		return false
+	}
+	vain := 0
+	u.drafts.update(blockId, func(s *draftState) {
+		s.editOut(id, func(m *outMessage) { m.Vain++; vain = m.Vain })
+	})
+	return vain >= handTriesInAll
 }
 
 // outWaits keeps why the message did not leave.
@@ -356,18 +362,32 @@ func (u *Updater) quietSinceEnter(blockId string, m outMessage) bool {
 
 // followsBack: the agent's queue put the message back in its prompt. Where a person typed since, they may have taken it back to
 // change it, or stopped the agent for it not to go: it is their text from then on, in the draft, and nothing sends it but them.
-// Otherwise MoltenTerm stopped the turn: it goes again, if the prompt holds that message and nothing else.
+// Otherwise MoltenTerm stopped the turn: it goes again, if the prompt holds that message and nothing else. Where the prompt cannot be
+// read, it waits as one that did not leave, and its writer is asked.
 func (u *Updater) followsBack(blockId string, m outMessage) time.Duration {
-	there, looked := false, false
+	there, looked, pressed := false, false, u.prompts.pressed(blockId)
 	if u.quietSinceEnter(blockId, m) {
-		u.withPrompt(blockId, m, func(ctx context.Context, st shellState) {
+		unread := u.withPrompt(blockId, m, func(ctx context.Context, st shellState) {
 			message, at := m.numbered(), u.env.Now().UnixMilli()
 			u.drafts.update(blockId, func(s *draftState) { s.maybeBack(m, at) })
 			if looked = u.lookAtPrompt(ctx, blockId, st, true, 0).Result == PromptText; looked {
 				there = u.quietSinceEnter(blockId, m) && u.drafts.state(blockId).Prompt.alike(message)
 			}
 		})
-		if !looked {
+		switch {
+		case looked:
+		case unread:
+			if run, ok := u.agentRun(blockId); ok && u.env.PromptBecame != nil && m.wentTo(draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}) {
+				// It lies in the prompt, which the watch may take for empty: nothing is typed after it before the writer agrees.
+				u.env.PromptBecame(blockId, m.written(), 0)
+			}
+			u.drafts.update(blockId, func(s *draftState) { s.editOut(m.Id, (*outMessage).waitsAgain) })
+			return -1
+		case u.pressedInVain(blockId, m.Id, pressed):
+			u.drafts.update(blockId, func(s *draftState) { s.editOut(m.Id, (*outMessage).waitsAgain) })
+			u.outWaits(blockId, m.Id, InputReasonNoAnswer, "")
+			return -1
+		default:
 			return heldPoll
 		}
 	}
@@ -404,7 +424,7 @@ func (u *Updater) follows(blockId string, fn func(f *boxFollow)) {
 // turnTells: no record has the message, and the agent's own hooks say that it took it. A transcript that can be read is waited for.
 func (u *Updater) turnTells(blockId string, m outMessage, waited time.Duration) bool {
 	run, ok := u.agentRun(blockId)
-	if !ok || !run.Running || (m.Process != draftAgent{} && m.Process != draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}) || u.promptKeys(blockId).Typed > m.EnteredAt {
+	if !ok || !run.Running || !m.wentTo(draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}) || u.promptKeys(blockId).Typed > m.EnteredAt {
 		return false
 	}
 	readable := false
@@ -422,7 +442,8 @@ func (u *Updater) turnTells(blockId string, m outMessage, waited time.Duration) 
 }
 
 // withPrompt runs does in the terminal's turn, when its agent is the one the message went to and its prompt can be read now.
-func (u *Updater) withPrompt(blockId string, m outMessage, does func(ctx context.Context, st shellState)) bool {
+// unread: that agent is gone, or its prompt is one that MoltenTerm never reads.
+func (u *Updater) withPrompt(blockId string, m outMessage, does func(ctx context.Context, st shellState)) (unread bool) {
 	if u.promptKeys(blockId).inAgentList() {
 		u.leavesAgentList(blockId)
 		return false
@@ -434,11 +455,17 @@ func (u *Updater) withPrompt(blockId string, m outMessage, does func(ctx context
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	st, out := u.inspect(ctx, blockId)
-	if out != nil || st.adapter == nil || draftAgentOf(st.agent) != m.Process || u.promptHelper(blockId, st) != "" || u.promptHeld(blockId, st) != "" {
+	if out != nil || st.adapter == nil {
+		return false
+	}
+	if !m.wentTo(draftAgentOf(st.agent)) || u.promptHelper(blockId, st) != "" {
+		return true
+	}
+	if u.promptHeld(blockId, st) != "" {
 		return false
 	}
 	does(ctx, st)
-	return true
+	return false
 }
 
 // stillThere reads the prompt for a message with no record. there: its Enter did nothing, and it is typed again.

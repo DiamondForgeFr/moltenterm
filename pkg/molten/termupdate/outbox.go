@@ -180,6 +180,11 @@ func (s *draftState) dropOut(id string) (m outMessage, ok bool) {
 	return m, true
 }
 
+// wentTo: the message was typed for this process, as far as is known: where no prompt is read, the process is not kept.
+func (m outMessage) wentTo(agent draftAgent) bool {
+	return m.Process == draftAgent{} || m.Process == agent
+}
+
 // waitsAgain: nothing of the message left.
 func (m *outMessage) waitsAgain() {
 	m.Phase, m.EnteredAt, m.Queued, m.Numbers = outPhaseWaiting, 0, false, nil
