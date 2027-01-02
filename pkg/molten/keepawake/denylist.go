@@ -122,6 +122,55 @@ type PermissionCheck struct {
 	linked bool
 	// scan looks for a write to an agent's own protections in each command the rules read; nil: nobody does.
 	scan *protectionScan
+	// notes gathers every reason of the deny list; nil: the reading ends at the first one, which is enough to judge.
+	notes *ruleNotes
+}
+
+// ruleNotes are the reasons of every rule that matched a request, one for each risk a window says (riskText).
+type ruleNotes struct {
+	reasons []string
+	risks   map[string]bool
+}
+
+func (n *ruleNotes) note(reason string) {
+	risk := riskText(reason)
+	key := risk.Code + " " + risk.Vars["branch"]
+	if n.risks[key] {
+		return
+	}
+	if n.risks == nil {
+		n.risks = map[string]bool{}
+	}
+	n.risks[key] = true
+	n.reasons = append(n.reasons, reason)
+}
+
+// stops tells whether the reading ends at a reason, "" being none: unless every one is gathered, it does.
+func (c PermissionCheck) stops(reason string) bool {
+	if reason == "" || c.notes == nil {
+		return reason != ""
+	}
+	c.notes.note(reason)
+	return false
+}
+
+// notedApart hands on the reasons a part of a request gives, but those its reader does not count.
+func (c PermissionCheck) notedApart(part PermissionCheck, counts func(reason string) bool) {
+	if c.notes == nil {
+		return
+	}
+	for _, reason := range part.notes.reasons {
+		if counts(reason) {
+			c.notes.note(reason)
+		}
+	}
+}
+
+func (c PermissionCheck) apart() PermissionCheck {
+	if c.notes != nil {
+		c.notes = &ruleNotes{}
+	}
+	return c
 }
 
 // DenyReason says why a request stays with the person, "" when nothing here keeps it. AskReason adds what else no mode
@@ -137,12 +186,14 @@ type verdict struct {
 	protection string
 	sandbox    string
 	tool       string
+	// denied: every reason of the deny list and of the protections, deny first, when deny has something to say.
+	denied []string
 }
 
 func judge(c PermissionCheck) verdict {
 	c.scan = &protectionScan{check: c}
 	if deny := denyReason(c); deny != "" {
-		return verdict{deny: deny}
+		return verdict{deny: deny, denied: everyReason(c, deny)}
 	}
 	v := verdict{sandbox: sandboxReason(SandboxOf(c.Provider, c.Tool, c.Input)), tool: unknownToolReason(c)}
 	c.scan.tool()
@@ -152,13 +203,40 @@ func judge(c PermissionCheck) verdict {
 	return v
 }
 
+// everyReason reads a request the deny list keeps once more, to its end, for what an allow in a window risks. It judges
+// nothing: the request is the developer's already.
+func everyReason(c PermissionCheck, deny string) []string {
+	c.scan, c.notes = &protectionScan{check: c}, &ruleNotes{}
+	c.notes.note(deny)
+	if questionTools[c.Tool] {
+		return c.notes.reasons
+	}
+	c.stops(denyReason(c))
+	c.scan.tool()
+	if said := c.scan.result(); said != "" {
+		c.notes.note(reasonProtection + clipDetail(said))
+	}
+	return c.notes.reasons
+}
+
 func (v verdict) reason() string {
 	return cmp.Or(v.deny, v.protection, v.sandbox, v.tool)
 }
 
-// kept is what a window says of a request no automatic mode may approve, the sandbox aside, which a card words by itself.
-func (v verdict) kept() string {
-	return cmp.Or(v.deny, v.protection, v.tool)
+// kept is what a window says of a request no automatic mode may approve, the reason that comes first before the others. The
+// sandbox is aside: a card words it by itself.
+func (v verdict) kept() []string {
+	if v.deny != "" {
+		return v.denied
+	}
+	return slices.DeleteFunc([]string{v.protection, v.tool}, func(reason string) bool { return reason == "" })
+}
+
+func firstOf(reasons []string) string {
+	if len(reasons) == 0 {
+		return ""
+	}
+	return reasons[0]
 }
 
 func denyReason(c PermissionCheck) string {
@@ -168,7 +246,7 @@ func denyReason(c PermissionCheck) string {
 	// An MCP tool's path arguments are read the same way (a filesystem server's read_file).
 	if fileTools[c.Tool] || strings.HasPrefix(c.Tool, "mcp__") {
 		for _, key := range fileInputKeys {
-			if p, ok := c.Input[key].(string); ok && p != "" && isCredentialPath(p, c.Home) {
+			if p, ok := c.Input[key].(string); ok && p != "" && isCredentialPath(p, c.Home) && c.stops(reasonCredential+clipDetail(p)) {
 				return reasonCredential + clipDetail(p)
 			}
 		}
@@ -199,10 +277,10 @@ func patchDenyReason(patch string, c PermissionCheck) string {
 		return reasonOpaque + codexPatchTool
 	}
 	for _, f := range files {
-		if isCredentialPath(f.path, c.Home) {
+		if isCredentialPath(f.path, c.Home) && c.stops(reasonCredential+clipDetail(f.path)) {
 			return reasonCredential + clipDetail(f.path)
 		}
-		if f.marker == patchDeleteMarker && deletesOutsideSession(f.path, c) {
+		if f.marker == patchDeleteMarker && deletesOutsideSession(f.path, c) && c.stops(reasonRemove+clipDetail(f.path)) {
 			return reasonRemove + clipDetail(f.path)
 		}
 	}
@@ -1477,7 +1555,7 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 	c.scan.line(line)
 	// bash evaluates a variable's value again in arithmetic ($((x)), [[ $x -eq 1 ]], ${a[x]}): a quoted a[$(…)] given to
 	// a variable anywhere on the line (x='…', read x <<< '…', printf -v x '…') runs there.
-	if s.ok && lineHasArithmetic(line) && splitLatent(s, 0) {
+	if s.ok && lineHasArithmetic(line) && splitLatent(s, 0) && c.stops(reasonOpaque+reasonLatent) {
 		return reasonOpaque + reasonLatent
 	}
 	if !s.ok {
@@ -1505,22 +1583,22 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 	}
 	for k, words := range cmds {
 		for _, w := range words {
-			if p := credentialInWord(w.text, c.Home); p != "" {
+			if p := credentialInWord(w.text, c.Home); p != "" && c.stops(reasonCredential+clipDetail(p)) {
 				return reasonCredential + clipDetail(p)
 			}
 			// zsh evaluates a subscript's quoted $(…): ${a['$(…)']} runs it.
-			if w.latent && strings.Contains(w.text, "${") {
+			if w.latent && strings.Contains(w.text, "${") && c.stops(reasonOpaque+reasonLatent) {
 				return reasonOpaque + reasonLatent
 			}
 		}
 		raw := words
 		words, head := stripWrappers(dropRedirects(words))
-		if head.opaque != "" {
+		if head.opaque != "" && c.stops(reasonOpaque+head.opaque) {
 			return reasonOpaque + head.opaque
 		}
 		// GIT_EDITOR='…' git rebase -i, PAGER='…' git log: the value of such a variable is a command line.
 		for _, script := range head.scripts {
-			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); c.stops(reason) {
 				return reason
 			}
 		}
@@ -1536,7 +1614,7 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 			c.scan.command(raw, words, here, false)
 		}
 		for _, script := range head.inline {
-			if reason := scriptDenyReason(script, c, here, depth+1); reason != "" {
+			if reason := scriptDenyReason(script, c, here, depth+1); c.stops(reason) {
 				return reason
 			}
 		}
@@ -1563,57 +1641,62 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 		name := path.Base(strings.TrimPrefix(words[0].text, "="))
 		key := strings.ToLower(name)
 		reason, scripts := latentAssignments(key, words[1:])
-		if reason != "" {
+		if c.stops(reason) {
 			return reason
 		}
 		for _, script := range scripts {
-			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+			if reason := scriptDenyReason(script, c, workDirs{}, depth+1); c.stops(reason) {
 				return reason
 			}
 		}
 		switch {
 		case key == "cd" || key == "pushd" || key == "chdir":
 			if wd = wd.cd(words[1:], c.Home, cdpath); len(wd.dirs) > maxWorkDirs {
-				return reasonOpaque + reasonManyDirs
+				if c.stops(reasonOpaque + reasonManyDirs) {
+					return reasonOpaque + reasonManyDirs
+				}
+				wd = workDirs{}
 			}
 		case key == "popd":
 			wd = workDirs{}
 		case key == "security":
-			return reasonKeychain
+			if c.stops(reasonKeychain) {
+				return reasonKeychain
+			}
 		case key == "rm":
-			if target := here.removeTarget(words[1:], c); target != "" {
+			if target := here.removeTarget(words[1:], c); target != "" && c.stops(reasonRemove+clipDetail(target)) {
 				return reasonRemove + clipDetail(target)
 			}
 		case key == "cmake":
 			if args, ok := cmakeRemove(words[1:]); ok {
-				if target := here.removeTarget(args, c); target != "" {
+				if target := here.removeTarget(args, c); target != "" && c.stops(reasonRemove+clipDetail(target)) {
 					return reasonRemove + clipDetail(target)
 				}
 			}
 		case key == "git":
-			if branch := here.forcePushTarget(words[1:], c); branch != "" {
+			if branch := here.forcePushTarget(words[1:], c); branch != "" && c.stops(reasonForcePush+clipDetail(branch)) {
 				return reasonForcePush + clipDetail(branch)
 			}
 			// git -c alias.x='!…', rebase -x, bisect run: what git runs is a command line of its own (#2888).
 			detail, scripts := gitCodeReason(words[1:])
-			if detail != "" {
+			if detail != "" && c.stops(reasonOpaque+detail) {
 				return reasonOpaque + detail
 			}
 			for _, script := range scripts {
-				if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+				if reason := scriptDenyReason(script, c, workDirs{}, depth+1); c.stops(reason) {
 					return reason
 				}
 			}
 		case key == "ssh" || key == "scp" || key == "sftp" || key == "slogin" || key == "autossh":
-			if detail := sshReason(key, words[1:]); detail != "" {
+			if detail := sshReason(key, words[1:]); detail != "" && c.stops(reasonOpaque+detail) {
 				return reasonOpaque + detail
 			}
 		case key == "rsync":
 			if rsh, ok := rsyncShell(words[1:]); ok {
-				if rsh.escaped {
+				if rsh.escaped && c.stops(reasonOpaque+reasonEscaped) {
 					return reasonOpaque + reasonEscaped
 				}
-				if reason := scriptDenyReason(rsh.text, c, workDirs{}, depth+1); reason != "" {
+				if reason := scriptDenyReason(rsh.text, c, workDirs{}, depth+1); c.stops(reason) {
 					return reason
 				}
 			}
@@ -1624,32 +1707,32 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 			}
 		case inlineShells[key]:
 			if script, ok := shellScript(words[1:]); ok {
-				if script.escaped {
+				if script.escaped && c.stops(reasonOpaque+reasonEscaped) {
 					return reasonOpaque + reasonEscaped
 				}
 				if setsAutoCD(words[1:]) {
 					here = workDirs{}
 				}
-				if reason := scriptDenyReason(script.text, c, here, depth+1); reason != "" {
+				if reason := scriptDenyReason(script.text, c, here, depth+1); c.stops(reason) {
 					return reason
 				}
-			} else if shellReadsStdin(words[1:]) {
+			} else if shellReadsStdin(words[1:]) && c.stops(reasonOpaque+name+reasonStdinDetail) {
 				return reasonOpaque + name + reasonStdinDetail
 			}
 		case key == "su":
 			// su runs its -c command line through the user's shell, else a shell reading its standard input.
 			script, ok := suScript(words[1:])
-			if !ok {
+			if !ok && c.stops(reasonOpaque+name+reasonStdinDetail) {
 				return reasonOpaque + name + reasonStdinDetail
 			}
-			if script.escaped {
+			if script.escaped && c.stops(reasonOpaque+reasonEscaped) {
 				return reasonOpaque + reasonEscaped
 			}
-			if reason := scriptDenyReason(script.text, c, workDirs{}, depth+1); reason != "" {
+			if reason := scriptDenyReason(script.text, c, workDirs{}, depth+1); c.stops(reason) {
 				return reason
 			}
 		case key == "source" || key == ".":
-			if len(words) < 2 || isStdinOperand(words[1].text) {
+			if (len(words) < 2 || isStdinOperand(words[1].text)) && c.stops(reasonOpaque+name+reasonStdinDetail) {
 				return reasonOpaque + name + reasonStdinDetail
 			}
 			// A sourced file may change the folder (a cd in it): what follows runs in a folder the rules do not know.
@@ -1657,12 +1740,12 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 		case key == "eval":
 			texts := make([]string, 0, len(words)-1)
 			for _, w := range words[1:] {
-				if w.escaped {
+				if w.escaped && c.stops(reasonOpaque+reasonEscaped) {
 					return reasonOpaque + reasonEscaped
 				}
 				texts = append(texts, w.text)
 			}
-			if reason := scriptDenyReason(strings.Join(texts, " "), c, here, depth+1); reason != "" {
+			if reason := scriptDenyReason(strings.Join(texts, " "), c, here, depth+1); c.stops(reason) {
 				return reason
 			}
 			// eval cd /x changes the folder of what follows.
@@ -1671,38 +1754,40 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 			// trap's action and an alias's value are command lines the shell runs later (on a signal, at exit, on the
 			// next line).
 			for _, w := range words[1:] {
-				if w.escaped {
+				if w.escaped && c.stops(reasonOpaque+reasonEscaped) {
 					return reasonOpaque + reasonEscaped
 				}
 			}
 			for _, script := range deferredScripts(key, words[1:]) {
-				if reason := scriptDenyReason(script, c, workDirs{}, depth+1); reason != "" {
+				if reason := scriptDenyReason(script, c, workDirs{}, depth+1); c.stops(reason) {
 					return reason
 				}
 			}
 		case key == "hash":
 			// hash -p /bin/rm x, zsh's hash x=/bin/rm: a name now runs another program.
 			for _, w := range words[1:] {
-				if w.text == "-p" || strings.Contains(w.text, "=") {
+				if (w.text == "-p" || strings.Contains(w.text, "=")) && c.stops(reasonOpaque+"hash "+clipDetail(w.text)) {
 					return reasonOpaque + "hash " + clipDetail(w.text)
 				}
 			}
 		case key == "xargs" || key == "parallel":
 			// xargs and parallel run their command on words they read at run time: the rules cannot see them.
-			return reasonOpaque + name
+			if c.stops(reasonOpaque + name) {
+				return reasonOpaque + name
+			}
 		case key == "find":
 			for _, w := range words[1:] {
-				if findActions[w.text] {
+				if findActions[w.text] && c.stops(reasonOpaque+"find "+w.text) {
 					return reasonOpaque + "find " + w.text
 				}
 			}
 		default:
 			if spec, ok := interpreterOf(key); ok {
-				if reason := interpreterReason(name, spec, words[1:]); reason != "" {
+				if reason := interpreterReason(name, spec, words[1:]); c.stops(reason) {
 					return reason
 				}
 			}
-			if reason := toolReason(key, name, words[1:]); reason != "" {
+			if reason := toolReason(key, name, words[1:]); c.stops(reason) {
 				return reason
 			}
 		}
@@ -1711,7 +1796,7 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 		c.scan.flows = true
 	}
 	for _, body := range s.subs {
-		if reason := scriptDenyReason(body, c, workDirs{}, depth+1); reason != "" {
+		if reason := scriptDenyReason(body, c, workDirs{}, depth+1); c.stops(reason) {
 			return reason
 		}
 	}

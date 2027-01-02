@@ -104,15 +104,19 @@ func (s *service) hold(req PermissionRequest) PermissionAnswer {
 // no dialog while its hook waits and gives it a few seconds: its own prompt asks at once. Nor one of a session that refuses
 // what it would ask: the developer chose it, and is not asked.
 func holdsDenied(req PermissionRequest) bool {
-	return req.Agent == molten.AgentIdClaude && !questionTools[req.ToolName] && req.PermissionMode != claudeModeDontAsk
+	return req.Agent == molten.AgentIdClaude && !questionTools[req.ToolName] && !asksNobody(req)
+}
+
+// asksNobody: in this mode Claude Code runs the hook, draws no dialog, and refuses the call once the hook ends.
+func asksNobody(req PermissionRequest) bool {
+	return req.Agent == molten.AgentIdClaude && req.PermissionMode == claudeModeDontAsk
 }
 
 func (s *service) holdBeside(req PermissionRequest) PermissionAnswer {
 	if req.HoldMs <= 0 || !req.FromBlock || req.Agent != molten.AgentIdClaude || req.ToolName == agentquestion.Tool {
 		return PermissionAnswer{}
 	}
-	// Nobody is asked in this mode: Claude Code runs the hook, draws no dialog, and refuses the call once the hook ends.
-	if req.PermissionMode == claudeModeDontAsk {
+	if asksNobody(req) {
 		return PermissionAnswer{}
 	}
 	report, ok := s.integration(req.BlockId)

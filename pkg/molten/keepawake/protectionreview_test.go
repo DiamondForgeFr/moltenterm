@@ -254,13 +254,39 @@ func TestOneRequestCostsABoundedRead(t *testing.T) {
 	}
 }
 
-// With no mode on, nobody can approve, so nothing but the deny list is read.
-func TestNothingIsJudgedWithoutAMode(t *testing.T) {
+// With no mode on, a write to an agent's protections takes the two steps like under one, and says why. Any other request stays
+// an ordinary one, a tool nobody here knows included: one click, and no reason.
+func TestTheProtectionsAreAskedTwiceWithNoMode(t *testing.T) {
 	t.Parallel()
-	g := makeBesideService(t)
-	_, shown := g.heldUnseen(context.Background(), keptRequests()["a file"])
-	if shown.Reason != "" || shown.ReasonText != nil || shown.Automatic {
-		t.Fatalf("judged: %+v", shown)
+	requests := keptRequests()
+	requests["an ordinary command"] = besideRequest("go test ./...")
+	oneStep := map[string]bool{"an unknown tool": true, "an ordinary command": true}
+	for name, req := range requests {
+		g := makeBesideService(t)
+		out, shown := g.heldUnseen(context.Background(), req)
+		if shown.Automatic || shown.Confirm == oneStep[name] || (shown.Reason == "") != oneStep[name] || (shown.ReasonText == nil) != oneStep[name] {
+			t.Fatalf("%s: shown %+v", name, shown)
+		}
+		if oneStep[name] {
+			if got := g.click(shown.Id, GateAllow); got != GateAnswered || shown.Risks != nil {
+				t.Fatalf("%s: %s, %d risks", name, got, len(shown.Risks))
+			}
+			recvAnswer(t, out)
+			continue
+		}
+		if got := codesOfRisks(shown.Risks); got != "protection" {
+			t.Fatalf("%s: the risks are %q", name, got)
+		}
+		if got := g.click(shown.Id, GateAllow); got != GateInvalid {
+			t.Fatalf("%s: one click: %s", name, got)
+		}
+		g.stillAsked(name, out)
+		if got := g.allow(shown); got != GateAnswered {
+			t.Fatalf("%s: the two steps: %s", name, got)
+		}
+		if a := recvAnswer(t, out); a.Decision != PermissionAllow {
+			t.Fatalf("%s: the hook got %+v", name, a)
+		}
 	}
 }
 

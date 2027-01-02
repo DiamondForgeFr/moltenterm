@@ -233,8 +233,8 @@ With the coffee off, or for a request a coffee never approves, Claude Code asks 
 launcher started, 2.1.358 or newer, draws its own prompt while this hook waits, so MoltenTerm also keeps the request answerable
 from the companion and the conversation (Allow, Deny), whether or not a window shows the terminal, for up to 12 hours. The first
 answer wins, there or in the terminal; past 12 hours the hook gives up, and the conversation shows Claude Code's own prompt instead.
-What the deny list, the sandbox or the protections keep for you is allowed there in two steps: the first shows what it risks,
-the second runs it. A text longer than its box is allowed once its end was on screen. Refusing takes one step. An older Claude Code, or one whose version
+What the deny list, the sandbox or the protections keep for you is allowed there in two steps, with a coffee or an autonomous
+session on or not: the first shows everything it risks, the second runs it. A text longer than its box is allowed once its end was on screen. Refusing takes one step. An older Claude Code, or one whose version
 the launcher cannot read, keeps its request for the companion only while a window shows its terminal, and for 2 minutes at
 most. So does a run that shows no prompt (`claude -p` and the other options for scripts, or with no terminal). In Brokk's own session MoltenTerm's launcher gives
 the hook a longer timeout, and it waits for your answer in his talk window instead, so you never have to open his terminal. Every decision taken while a coffee is on is
