@@ -536,6 +536,7 @@
     "termupdate": {
         "title": {
             "agentStarted": "Démarré avant la mise à jour : {agent} tourne sans le navigateur ni les hooks de MoltenTerm.",
+            "agentOlder": "Démarré avant la mise à jour\u00a0: {agent} n'a pas ce que MoltenTerm donne maintenant à un agent à son démarrage.",
             "olderShell": "Ce shell a été démarré par une ancienne version de MoltenTerm : les agents lancés ici n'ont pas le navigateur ni les hooks de MoltenTerm.",
             "olderEnv": "Ce shell a encore un ancien environnement MoltenTerm.",
             "noNetwork": "Démarré avant votre dernière ouverture de session sur cet ordinateur : ce shell n'atteint plus le réseau ni les services du système.",
@@ -563,6 +564,7 @@
         "dialog": {
             "title": "Redémarrer {agent} ?",
             "subtitle": "Il a été démarré avant la mise à jour de MoltenTerm, sans son navigateur ni ses hooks.",
+            "subtitleOlder": "Il a été démarré avant la mise à jour de MoltenTerm, sans ce qu'un agent reçoit maintenant à son démarrage.",
             "subtitleNoNetwork": "Il a été démarré avant votre dernière ouverture de session sur cet ordinateur et n'atteint plus le réseau.",
             "restart": "Redémarrer {agent}",
             "body": "MoltenTerm tape la commande de sortie de {agent}, attend qu'il se termine, démarre un nouveau shell dans le même dossier et relance {agent} sur la même conversation, avec la connexion de MoltenTerm.",
@@ -2742,6 +2744,7 @@
             "imageRefusedTip": "{reason} Cliquez pour réessayer, ou retirez-la du message.",
             "imageRefusedPicked": "{reason} Entrée réessaie, Suppr la retire du message.",
             "draftUnread": "Ce qui est écrit dans le terminal de {name} n'apparaît pas ici\u00a0: MoltenTerm ne peut pas le lire.",
+            "draftOlder": "{name} a démarré avant la mise à jour de MoltenTerm\u00a0: ce qui est écrit dans son terminal n'apparaît pas ici tant qu'il n'a pas redémarré.",
             "draftWaiting": "Ce qui est écrit dans le terminal de {name} arrivera ici dès que MoltenTerm pourra le lire.",
             "draftUnsent": "Une partie de ce brouillon n'est pas passée dans le terminal de {name}. Elle reste ici.",
             "keptAside": "MoltenTerm n'a pas pu lire le brouillon et les messages en attente qu'il gardait pour ce terminal. Le fichier est conservé à part, avec les brouillons.",
@@ -14423,6 +14426,8 @@
             "update": {
                 "programbusy": "Terminez ou arrêtez d'abord {program} : mettre à jour le terminal remplace son shell.",
                 "needconfirm": "Redémarrer {agent} avec la connexion de MoltenTerm ? La conversation reprend.",
+                "subagents": "Les sous-agents que {agent} fait travailler ({count}) s'arrêteront avec lui.",
+                "commands": "Les commandes que {agent} a laissées tourner en arrière-plan ({count}) s'arrêteront avec lui.",
                 "ready": "Le shell est à son invite : il est remplacé dans le même dossier.",
                 "already": "Ce terminal est déjà en cours de mise à jour.",
                 "uptodate": "Ce terminal est déjà à jour.",

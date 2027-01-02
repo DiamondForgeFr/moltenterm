@@ -768,6 +768,7 @@ const frames: Frame[] = [
     // The one draft of the terminal (#3197): what does not follow, and why; what a message left behind; an image pasted in the
     // agent's terminal, which has no picture here.
     { name: "draft-unread", state: atRest, draft: { text: "", rev: 1, behind: "unread" } },
+    { name: "draft-older", state: atRest, draft: { text: "", rev: 1, behind: "older" } },
     { name: "draft-waiting", state: atRest, draft: { text: shortFollowUp, rev: 1, behind: "waiting" } },
     { name: "draft-unsent", state: atRest, draft: { text: shortFollowUp, rev: 1, behind: "unsent" } },
     {
@@ -1335,6 +1336,7 @@ setComposerDeps((blockId): ComposerDeps => {
         now: () => Date.now(),
         after: () => () => {},
         gotoTerminal: () => {},
+        restart: { offered: atom(true), ask: () => {} },
         request: atom(frame.request?.(blockId) ?? (null as PermitRequest)),
         answer: () => new Promise(() => {}),
         watch: () => () => {},

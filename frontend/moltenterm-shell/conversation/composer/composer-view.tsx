@@ -299,6 +299,7 @@ function Notice({
     onSendAgain,
     onStop,
     onGoToTerminal,
+    onRestart,
     onClose,
 }: {
     notice: ComposerNotice;
@@ -308,6 +309,7 @@ function Notice({
     onSendAgain: () => void;
     onStop: () => void;
     onGoToTerminal: () => void;
+    onRestart: () => void;
     onClose: () => void;
 }) {
     const t = useT();
@@ -382,6 +384,17 @@ function Notice({
                         data-testid="composer-notice-goto"
                     >
                         {t("conversation.composer.goToTerminal")}
+                    </MoltenButton>
+                ) : null}
+                {notice.offer === "restart" ? (
+                    <MoltenButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={onRestart}
+                        data-testid="composer-notice-restart"
+                    >
+                        {t("termupdate.dialog.restart", { agent: name })}
                     </MoltenButton>
                 ) : null}
                 <MoltenButton
@@ -1035,6 +1048,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         onSendAgain={onSendAgainClick}
                         onStop={onStopClick}
                         onGoToTerminal={onGoToTerminalClick}
+                        onRestart={() => model.asksRestart()}
                         onClose={onCloseNoticeClick}
                     />
                 ) : null}

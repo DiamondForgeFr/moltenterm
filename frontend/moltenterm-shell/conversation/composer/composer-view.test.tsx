@@ -348,6 +348,15 @@ describe("a refusal", () => {
         expect(html).toContain("Clear the terminal&#x27;s prompt and send");
     });
 
+    it("offers to restart an agent that started before an update, by name, and no way to the terminal (#3240)", () => {
+        const { model } = makeModel();
+        notice(model, { reason: "draftolder", offer: "restart" });
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-notice-restart"');
+        expect(html).toContain("Restart Jules");
+        expect(html).not.toContain("composer-notice-goto");
+    });
+
     it("offers to stop the agent that works, by name", () => {
         const { model } = makeModel({ working: true });
         notice(model, { reason: "working", offer: "interrupt" });

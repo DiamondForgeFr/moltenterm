@@ -203,7 +203,12 @@ class Clock {
     }
 }
 
-function openWindow(desk: Desk, clock = new Clock(), attach?: Partial<AttachDeps>) {
+function openWindow(
+    desk: Desk,
+    clock = new Clock(),
+    attach?: Partial<AttachDeps>,
+    restart?: ComposerDeps["restart"]
+) {
     blocks++;
     const blockId = `shared-${blocks}`;
     const facts = atom(Facts) as PrimitiveAtom<ComposerFacts>;
@@ -219,6 +224,7 @@ function openWindow(desk: Desk, clock = new Clock(), attach?: Partial<AttachDeps
         // A message that is not seen in the session is another test's.
         after: (ms, run) => (ms <= 30000 && ms !== 20000 ? clock.after(ms, run) : () => {}),
         gotoTerminal: () => {},
+        restart,
         ...NoGate,
         attach: { ...NoAttach, ...attach },
         draft: { ask: desk.ask, follow: desk.follow },
@@ -714,6 +720,34 @@ describe("what does not follow", () => {
         expect(await say("unsent")).toBe("");
         expect(await say("")).toBe("");
         expect(await say("unsent")).toBe("conversation.composer.draftUnsent");
+    });
+
+    it("offers the restart for an agent that started before an update, once for each run (#3240)", async () => {
+        const desk = new Desk();
+        const offered = atom(true) as PrimitiveAtom<boolean>;
+        const ask = vi.fn();
+        const w = openWindow(desk, undefined, undefined, { offered, ask });
+        await flush();
+        const say = async (behind: DraftBehind) => {
+            desk.behind = behind;
+            desk.tell();
+            await flush();
+            return w.notice()?.localKey ?? "";
+        };
+        expect(await say("older")).toBe("conversation.composer.draftOlder");
+        expect(w.notice()).toMatchObject({ offer: "restart", localVars: { name: "Zoé" } });
+        w.model.asksRestart();
+        expect(ask).toHaveBeenCalledTimes(1);
+        // Nothing to restart any more: the words lead to the terminal again.
+        globalStore.set(offered, false);
+        expect(w.notice()).toMatchObject({ localKey: "conversation.composer.draftUnread", offer: "goto" });
+        globalStore.set(offered, true);
+        w.model.dismissNotice();
+        expect(w.notice()).toBeNull();
+        expect(await say("")).toBe("");
+        expect(await say("older")).toBe("");
+        w.facts({ run: "the next run" });
+        expect(w.notice()).toMatchObject({ offer: "restart" });
     });
 
     it("is not said over a question of the agent, nor in the place of a refusal", async () => {

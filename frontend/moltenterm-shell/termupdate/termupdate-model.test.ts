@@ -55,6 +55,16 @@ describe("outdated terminals", () => {
         expect(previousLoginBlockIds(null).size).toBe(0);
     });
 
+    it("says an agent started before an update in words of its own (#3240)", () => {
+        const older = { ...withAgent, reason: "agentbeforeupdate" as const, generation: 1 };
+        expect(outdatedTitle(older)).toContain("Started before the update: Claude Code misses what MoltenTerm now gives");
+        expect(outdatedTitle(older)).toContain("same conversation");
+        expect(outdatedTitle(older)).not.toContain("browser");
+        expect(restartDialogSubtitle("agentbeforeupdate")).toContain("before MoltenTerm's update");
+        expect(restartDialogSubtitle("agentbeforeupdate")).not.toContain("browser");
+        expect(updateProposalLabel(older)).toBe("Update terminal");
+    });
+
     it("leaves terminals running an agent to their own confirmation", () => {
         expect(updatableWithoutAsking({ terminals: [shell, withAgent], version: 1 })).toEqual([shell]);
     });

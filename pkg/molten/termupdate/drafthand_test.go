@@ -567,6 +567,7 @@ func TestDraftOfAPromptThatCannotBeRead(t *testing.T) {
 	f := makeDraftTerm(t, "")
 	f.run.Pid = 0
 	f.u.env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return holdingReport(), true }
+	f.u.env.SettingsSetEditor = func(molten.AgentIntegrationReport, string) bool { return true }
 	f.types("typed in the terminal")
 	f.quiet()
 	w := f.window("w1")

@@ -45,7 +45,7 @@ export type SharedText = { text: string; images?: SharedImage[] };
 export type SharedEdit = { client: string; seq: number; heard: number; was: SharedText; now: SharedText };
 
 // must match the DraftBehind constants in pkg/molten/termupdate/draftdesk.go: why one side holds what the other does not.
-export type DraftBehind = "" | "unread" | "waiting" | "unsent";
+export type DraftBehind = "" | "unread" | "older" | "waiting" | "unsent";
 
 // must match DraftView in pkg/molten/termupdate/draftdesk.go
 export type SharedView = SharedText & {

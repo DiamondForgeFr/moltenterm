@@ -18,6 +18,8 @@ import { askOfBlock } from "../../companion/companion-permit-model";
 import { PermitModel, startPermitWatch } from "../../companion/companion-permit-store";
 import { contextFolderOf, readContexts } from "../../contexts/context-model";
 import { fileConfineScope } from "../../file-confine/file-confine";
+import { HeaderProposals } from "../../header/header-proposals";
+import { TermUpdates } from "../../termupdate/termupdate-store";
 import { onForgetKept } from "../conversation-kept";
 import { answersConversation, runKey, writesConversation } from "../look-model";
 import { measureAgentLabel } from "./agent-mark";
@@ -195,6 +197,11 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         },
         // The switch's own choice, loaded when it is first needed: it holds the terminal's focus routines.
         gotoTerminal: () => void import("../look-switch").then((m) => m.chooseOnSwitch(blockId, "terminal", false)),
+        // Update terminal, by the terminal's header, which hosts its dialog.
+        restart: {
+            offered: atom((get) => get(TermUpdates.getInstance().blockAtom(blockId)) != null),
+            ask: () => HeaderProposals.getInstance().request(blockId, "termupdate"),
+        },
         // What fills the context: the Context block of this terminal's companion (#3041). Loaded with the click.
         showContext: () => void import("../../companion/companion-open").then((m) => m.showContext(blockId)),
         atWork: windowAtWorkDeps(blockId),
