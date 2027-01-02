@@ -91,6 +91,53 @@ describe("the agent's prompt", () => {
         expect(at61(Screens[name])).toMatchObject({ kind: "prompt", atPrompt: false });
     });
 
+    const First = Screens["keyboard in the list, first row: a letter is for the list"];
+    const Second = Screens["keyboard in the list, second row: x stops that agent"];
+
+    it("says the row of the list that has the keyboard, and only where it is for sure (#3212)", () => {
+        expect(at61(First).list).toEqual({ row: 0, rows: 2 });
+        expect(at61(Second).list).toEqual({ row: 1, rows: 2 });
+        const long = AtRest.map((row) =>
+            row.includes("manual mode on") ? "  ↑/↓ to select" : row.replace("  ⏺ main", "❯ ⏺ main")
+        );
+        expect(at61(long).list).toEqual({ row: 0, rows: 8 });
+        // The rows of the trial, at rest (#3212).
+        const trial = [
+            "",
+            "─".repeat(61),
+            "❯ ",
+            "─".repeat(61),
+            "  no-git • a folder",
+            "  ↑/↓ to select",
+            "",
+            "❯ ⏺ main",
+            "  ◯ general-purpose  Run sleep 75 the… 15s · ↓ 32.0k tokens",
+        ];
+        expect(at61(trial).list).toEqual({ row: 0, rows: 2 });
+        const second = (from: string, to: string) => {
+            const rows = Second.map((row) => row.replace(from, to));
+            expect(rows).not.toEqual(Second);
+            return rows;
+        };
+        expect(at61(second("x to stop", "x to s…")).list).toEqual({ row: 1, rows: 2 });
+        for (const rows of [
+            ...Object.entries(Screens)
+                .filter(([name]) => !name.startsWith("keyboard in the list"))
+                .map(([, screen]) => screen),
+            second("  ⏺ main", "❯ ⏺ main"),
+            second("❯ ◯", "  ◯"),
+            second("  ⏺ main", "  ↑ 2 more"),
+            second("❯ ◯ general-purpose", "❯ 1. Yes"),
+            second("  enter to view", "  ⏸ manual mode on · enter to view"),
+            second("  enter to view · x to stop", "  e…"),
+            [...Second, "  Something else"],
+            [...Second, "─".repeat(61)],
+            Second.slice(0, -1),
+        ]) {
+            expect(at61(rows).list, rows.join("\n")).toBe(null);
+        }
+    });
+
     it("is the agent's over that list under a footer cut by a narrow terminal, and under no status line", () => {
         expect(at61(changed("↓ to manage", "↓ to man…")).atPrompt).toBe(true);
         expect(at61(changed("↓ to manage", "/tasks to s…")).atPrompt).toBe(true);

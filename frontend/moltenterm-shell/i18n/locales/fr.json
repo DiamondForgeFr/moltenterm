@@ -2192,7 +2192,7 @@
                 "notforeground": "Un autre programme tourne dans le terminal de {agent}. Le message part dès qu'il est terminé.",
                 "typing": "Part dès que personne n'écrit plus dans le terminal",
                 "editoropen": "L'invite de {agent} est ouverte dans un éditeur. Le message part dès qu'il est fermé.",
-                "agentlist": "Le clavier est dans la liste des agents en arrière-plan de {agent}. Le message part dès qu'il est revenu dans l'invite.",
+                "agentlist": "Le clavier est dans la liste des agents en arrière-plan de {agent}. MoltenTerm le ramène dans l'invite, puis le message part.",
                 "imageturn": "{agent} n'a pas pris l'image pendant son travail. Le message part dès que {agent} a fini.",
                 "imagereading": "MoltenTerm lit encore les images de cette session. Le message part juste après.",
                 "leftover": "Part dès que {agent} a fini",

@@ -81,6 +81,7 @@ describe("the agent's live screen (#3221)", () => {
         columns: 20,
         closes: "close",
         subject: "",
+        list: null,
     };
     const open = (model: ComposerModel, patch: Partial<LiveView> = {}) =>
         globalStore.set(model.live.viewAtom, { state: "open", screen, since: 1, closes: true, ...patch });

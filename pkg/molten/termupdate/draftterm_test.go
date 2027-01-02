@@ -70,6 +70,8 @@ type draftTerm struct {
 	queues  bool
 	queue   []draftQueued
 	history string
+	// list: the list of background agents has the keyboard (agentlist_test.go).
+	list *fakeAgentList
 	// answered: the keys a question got.
 	answered []string
 }
@@ -212,7 +214,9 @@ func (f *draftTerm) readKeys() {
 			f.readAt = f.sleptAt
 		}
 		f.unread = f.unread[1:]
-		if f.asks {
+		if f.list != nil {
+			f.keyInList(data)
+		} else if f.asks {
 			f.answered = append(f.answered, data)
 		} else {
 			f.reads(data)

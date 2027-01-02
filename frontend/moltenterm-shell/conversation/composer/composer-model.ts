@@ -36,6 +36,7 @@ import type { ServerText } from "../../i18n/server-text";
 import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
+import type { ListWord } from "../live/live-list";
 import { LiveScreenModel } from "../live/live-model";
 import type { PromptSeenAnswer } from "../live/live-proof";
 import { liveTermAtom } from "../live/live-term";
@@ -55,7 +56,7 @@ import {
     MaxMessageChars,
     StopResult,
 } from "./composer-types";
-import { type OutboxItem, type OutboxRead, type OutMessage, shownInSession } from "./outbox";
+import { AgentListReason, type OutboxItem, type OutboxRead, type OutMessage, shownInSession } from "./outbox";
 import {
     changeTo,
     DraftBehind,
@@ -139,6 +140,8 @@ export type ComposerDeps = {
     interrupt: (agent: string) => Promise<StopResult>;
     // Says that the agent's prompt is back on the terminal's screen (../live/live-proof.ts).
     tellPrompt?: (mark: string, empty: boolean) => Promise<PromptSeenAnswer>;
+    // Says where the keyboard is in the list of background agents (../live/live-list.ts).
+    tellList?: (mark: string, word: ListWord) => Promise<PromptSeenAnswer>;
     now: () => number;
     // Runs run once after ms; the returned function cancels it.
     after: (ms: number, run: () => void) => () => void;
@@ -391,6 +394,11 @@ export class ComposerModel {
             // A command still being typed has opened nothing yet.
             forgetMenu: () => (this.read(this.busyAtom) || this.typesCommand() ? undefined : this.leaveMenu()),
             tellPrompt: deps.tellPrompt,
+            outbox: atom((get) => {
+                const first = get(this.outAtom)[0]?.item;
+                return first == null ? "" : first.reason === AgentListReason ? "held" : "waits";
+            }),
+            tellList: deps.tellList,
             profile: agentScreenProfile,
             now: () => deps.now(),
             after: (ms, run) => deps.after(ms, run),

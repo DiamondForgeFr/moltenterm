@@ -15,6 +15,7 @@ import {
     interruptAgent,
     readConversationImage,
     sendConversationMessage,
+    tellConversationList,
     tellConversationPrompt,
 } from "./composer-wire";
 
@@ -84,6 +85,16 @@ describe("the prompt that is back on the screen (#3221)", () => {
     });
 
     // The name and the fields of pkg/molten/termupdate/promptseen.go.
+    it("says where the keyboard is in the list of background agents (#3212)", async () => {
+        await tellConversationList("b1", "", { row: 1, rows: 3 });
+        await tellConversationList("b1", "list:1:2:3", { left: true });
+        const asked = Mocks.call.mock.calls.map(([command, request]) => [command, request]);
+        expect(JSON.parse(JSON.stringify(asked))).toEqual([
+            ["moltenconvprompt", { blockid: "b1", list: { row: 1, rows: 3 } }],
+            ["moltenconvprompt", { blockid: "b1", mark: "list:1:2:3", list: { left: true } }],
+        ]);
+    });
+
     it("goes to wavesrv with the mark it gave, if it gave one", async () => {
         await tellConversationPrompt("b1", "", false);
         await tellConversationPrompt("b1", "1:2:3", true);

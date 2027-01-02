@@ -23,7 +23,8 @@ export type AgentScreenProfile = {
     choiceMark: string;
     // The list of its background agents, an empty row under the footer of its prompt: what the footer says of it while the
     // keyboard is in the prompt, the first row, what starts each other one, and the row that counts the rest.
-    agentList: { hints: string[]; first: string; row: string; more: RegExp };
+    // inside: what the footer says, and nothing else, while the keyboard is in the list.
+    agentList: { hints: string[]; inside: string[]; first: string; row: string; more: RegExp };
     // The screens known for certain: a line that starts with one of these, in lower case.
     subjects: { subject: Exclude<AgentScreenSubject, "">; lines: string[] }[];
 };
@@ -50,6 +51,7 @@ export const AgentScreenProfiles: AgentScreenProfile[] = [
         choiceMark: "❯",
         agentList: {
             hints: ["↓ to manage", "/tasks to see subagents"],
+            inside: ["↑/↓ to select", "enter to view · x to stop"],
             first: "⏺ main",
             row: "◯ ",
             more: /^↓ \d+ more$/,
@@ -69,6 +71,8 @@ export function agentScreenProfile(agentId: string): AgentScreenProfile {
 // neither. blank: nothing is drawn.
 export type AgentScreenKind = "prompt" | "asks" | "other" | "blank";
 
+export type ListPlace = { row: number; rows: number };
+
 export type AgentScreen = {
     kind: AgentScreenKind;
     // The prompt is the last thing on the screen, with its footer alone under it, in one piece: a prompt that a text quotes, or
@@ -87,6 +91,8 @@ export type AgentScreen = {
     columns: number;
     closes: "" | "close" | "exit";
     subject: AgentScreenSubject;
+    // The keyboard is in the list of its background agents, on this row of so many. Null where it is not for sure.
+    list: ListPlace;
 };
 
 const RuleChars = "─━▔▁";
@@ -218,6 +224,27 @@ function agentListAt(under: string[], list: AgentScreenProfile["agentList"]): { 
     return { at, sure };
 }
 
+// Where the keyboard is in that list: its footer alone says so, and one row has the mark. A list whose first rows are scrolled away is
+// not read.
+function listPlaceOf(under: string[], { agentList: list, choiceMark }: AgentScreenProfile): ListPlace {
+    const lines = under.map((row) => row.trim());
+    const footer = lines.indexOf("") - 1;
+    const said = lines[footer] ?? "";
+    const cut = said.endsWith("…") ? said.slice(0, -1).trimEnd() : "";
+    if (!list.inside.some((words) => said === words || (cut.length > 5 && words.startsWith(cut)))) {
+        return null;
+    }
+    const rows = lines.slice(footer + 2);
+    const more = rows.length > 1 && list.more.test(rows.at(-1)) ? parseInt(rows.pop().slice(1)) : 0;
+    const mark = `${choiceMark} `;
+    const names = rows.map((row) => (row.startsWith(mark) ? row.slice(mark.length).trimStart() : row));
+    const known = names.every((name, y) => (y === 0 ? name === list.first : name.startsWith(list.row)));
+    if (rows.length < 2 || !known || rows.filter((row) => row.startsWith(mark)).length !== 1) {
+        return null;
+    }
+    return { row: rows.findIndex((row) => row.startsWith(mark)), rows: rows.length + more };
+}
+
 export function readAgentScreen(
     rows: string[],
     cols: number,
@@ -237,6 +264,7 @@ export function readAgentScreen(
             columns: 0,
             closes: "",
             subject: "",
+            list: null,
         };
     }
     let bottom = rows.length;
@@ -298,5 +326,6 @@ export function readAgentScreen(
         columns,
         closes: says(profile.closeMarks) ? "close" : says(profile.exitMarks) ? "exit" : "",
         subject: kind === "prompt" ? "" : subject,
+        list: kind === "prompt" && !below.some((row) => isRule(row, cols, true)) ? listPlaceOf(below, profile) : null,
     };
 }

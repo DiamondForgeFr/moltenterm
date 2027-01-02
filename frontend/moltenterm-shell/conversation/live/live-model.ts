@@ -17,6 +17,7 @@ import {
     readAgentScreen,
 } from "../../agent-screen/agent-screen";
 import { LiveKeyboard } from "./live-keyboard";
+import { ListReader, type ListWord } from "./live-list";
 import { PromptProof, type PromptSeenAnswer } from "./live-proof";
 import { type LiveTerm, onceDrawn, rowsOf } from "./live-term";
 
@@ -64,6 +65,10 @@ export type LiveHost = {
     forgetMenu: () => void;
     // Tells wavesrv that the prompt is back on the screen (live-proof.ts).
     tellPrompt?: (mark: string, empty: boolean) => Promise<PromptSeenAnswer>;
+    // A message waits for the agent. held: wavesrv says that it waits for the keyboard to leave the list of background agents, which
+    // it is told of (live-list.ts).
+    outbox?: Atom<"" | "waits" | "held">;
+    tellList?: (mark: string, word: ListWord) => Promise<PromptSeenAnswer>;
     profile: (agent: string) => AgentScreenProfile;
     now: () => number;
     after: (ms: number, run: () => void) => () => void;
@@ -75,6 +80,7 @@ export class LiveScreenModel {
     host: LiveHost;
     viewAtom = atom(NoLive) as PrimitiveAtom<LiveView>;
     proof: PromptProof;
+    list: ListReader;
     // Whether the screen has the keyboard, over the views that come and go.
     keyboard = new LiveKeyboard();
     private stops: (() => void)[] = null;
@@ -104,6 +110,17 @@ export class LiveScreenModel {
             drawn: (run) => onceDrawn(globalStore.get(host.term), run),
             after: host.after,
         });
+        this.list = new ListReader({
+            tell: (mark, word) => host.tellList(mark, word),
+            reads: () => this.placeInList(),
+            drawn: (run) => onceDrawn(globalStore.get(host.term), run),
+            after: host.after,
+        });
+    }
+
+    private placeInList(): ListWord {
+        const screen = this.read();
+        return screen?.list ?? (screen?.atPrompt === true ? { left: true } : null);
     }
 
     view(): LiveView {
@@ -115,12 +132,13 @@ export class LiveScreenModel {
         if (this.stops != null) {
             return () => {};
         }
-        const { term, facts, asked, menu } = this.host;
+        const { term, facts, asked, menu, outbox } = this.host;
         this.stops = [
             globalStore.sub(term, () => this.follow()),
             globalStore.sub(facts, () => this.check()),
             globalStore.sub(asked, () => this.check()),
             globalStore.sub(menu, () => this.check()),
+            ...(outbox == null ? [] : [globalStore.sub(outbox, () => this.check())]),
         ];
         this.follow(true);
         return () => this.stop();
@@ -142,12 +160,14 @@ export class LiveScreenModel {
         this.cancelForget = null;
         this.settle(null);
         this.proof.stop();
+        this.list.stop();
         this.show(NoLive);
     }
 
     private follow(first = false) {
         this.offTerm?.();
         this.proof.stop();
+        this.list.stop();
         const term = globalStore.get(this.host.term);
         const writes = term?.terminal.onWriteParsed(() => this.readSoon());
         const sizes = term?.terminal.onResize(() => this.readSoon());
@@ -211,6 +231,7 @@ export class LiveScreenModel {
         const facts = globalStore.get(this.host.facts);
         const screen = facts.run === "" ? null : this.read();
         this.prove(screen, facts);
+        this.follows(screen);
         if (screen == null) {
             this.settle(null);
             this.show(NoLive);
@@ -262,6 +283,12 @@ export class LiveScreenModel {
     private prove(screen: AgentScreen, facts: LiveFacts) {
         const stands = screen?.atPrompt === true && !globalStore.get(this.host.asked);
         this.proof.see(stands ? `${facts.run}|${facts.working}|${facts.waiting}` : "");
+    }
+
+    private follows(screen: AgentScreen) {
+        const { outbox, tellList } = this.host;
+        const waits = outbox == null || tellList == null ? "" : globalStore.get(outbox);
+        this.list.see(screen != null && (waits === "held" || (waits === "waits" && screen.list != null)));
     }
 
     private opened(screen: AgentScreen, facts: LiveFacts, since: number): LiveView {

@@ -35,6 +35,7 @@ import {
     listConversationFiles,
     readConversationImage,
     stageConversationImage,
+    tellConversationList,
     tellConversationPrompt,
 } from "./composer-wire";
 
@@ -186,6 +187,7 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         facts,
         interrupt: (agent) => interruptAgent(blockId, agent),
         tellPrompt: (mark, empty) => tellConversationPrompt(blockId, mark, empty),
+        tellList: (mark, word) => tellConversationList(blockId, mark, word),
         now: () => Date.now(),
         after: (ms, run) => {
             const handle = setTimeout(run, ms);
