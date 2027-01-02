@@ -49,8 +49,8 @@ import { ComposerFacts, ComposerModel, ComposerNotice, PendingMessage, ShownLine
 import { PermissionSlot } from "./composer-permission";
 import { QuestionCard } from "./composer-question";
 import { MaxImages } from "./composer-types";
-import { outWords, type OutMessage } from "./outbox";
 import "./composer.css";
+import { outWords, type OutMessage } from "./outbox";
 
 const PickerList = lazy(() => import("./composer-lists").then((m) => ({ default: m.PickerList })));
 
@@ -253,7 +253,7 @@ function Waiting({
             <div className="mt-composer-sent-note" role="status">
                 <Tag pattern="dashed">{words.tag}</Tag>
                 {words.why !== "" ? <span data-testid="composer-waiting-why">{words.why}</span> : null}
-                <span className="mt-composer-sent-actions">
+                <span className="mt-composer-sent-actions" hidden={!words.cancels}>
                     {words.act !== "" ? (
                         <MoltenButton
                             type="button"
@@ -572,6 +572,14 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const out = useAtomValue(model.outAtom);
     const waiting = useMemo(() => model.outboxIn(state, out), [model, state, out]);
     const late = useAtomValue(model.lateAtom);
+    // The message that was just sent is in view.
+    const group = useRef<HTMLDivElement>(null);
+    const newest = waiting.at(-1)?.item.id;
+    useEffect(() => {
+        if (newest != null && group.current != null) {
+            group.current.scrollTop = group.current.scrollHeight;
+        }
+    }, [newest]);
     const notice = useAtomValue(model.shownNoticeAtom);
     const told = useAtomValue(model.slotAtom);
     const slot = placeOf(told, facts, state);
@@ -742,7 +750,12 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const name = facts.name;
     const messages =
         pending.length > 0 || waiting.length > 0 || late ? (
-            <div role="group" aria-label={t("conversation.composer.sentList")} className="mt-composer-group">
+            <div
+                ref={group}
+                role="group"
+                aria-label={t("conversation.composer.sentList")}
+                className="mt-composer-group"
+            >
                 {pending.map((message) => (
                     <Sent
                         key={message.id}
@@ -758,13 +771,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                     </div>
                 ) : null}
                 {waiting.map((message, i) => (
-                    <Waiting
-                        key={message.item.id}
-                        message={message}
-                        first={i === 0}
-                        agent={name}
-                        model={model}
-                    />
+                    <Waiting key={message.item.id} message={message} first={i === 0} agent={name} model={model} />
                 ))}
             </div>
         ) : null;

@@ -80,16 +80,28 @@
     color: var(--mt-text-2);
 }
 
+/* Many messages may wait: they scroll, and the conversation keeps its place above them. */
 .mt-composer-group {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    max-height: 40vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.mt-composer-group > * {
+    flex: none;
 }
 
 .mt-composer-sent-actions {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+}
+
+.mt-composer-sent-actions[hidden] {
+    display: none;
 }
 
 .mt-composer-sent[data-phase="unseen"] .mt-composer-sent-note {
