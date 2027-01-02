@@ -67,6 +67,8 @@ type sendTrace struct {
 	line int
 	// out is the message this send took out of the draft (draftState.Out), nil for none.
 	out *draftText
+	// unsure: the terminal failed with the last key in its hands.
+	unsure bool
 }
 
 func makeSendTrace(req ConversationRequest) *sendTrace {

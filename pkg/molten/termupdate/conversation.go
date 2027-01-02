@@ -102,6 +102,9 @@ type ConversationRequest struct {
 	Images []string `json:"images,omitempty"`
 	// Draft: the message is the whole draft of the terminal, as the window changed it last (draftsend.go). nil: it is not one.
 	Draft *DraftEdit `json:"draft,omitempty"`
+
+	// box: the message is one of the outbox, which its own worker sends (outboxrun.go).
+	box *boxed
 }
 
 // ConversationResult is the answer to a ConversationRequest. Submitted: Enter was pressed; the message counts as sent
@@ -245,6 +248,27 @@ func convRefusal(r AgentInputResult, typed bool) ConversationResult {
 	return ConversationResult{AgentInputResult: r, Typed: typed}
 }
 
+func refusedNotYet(name string) AgentInputResult {
+	r := refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.notyet", "agent", name),
+		fmt.Sprintf("Writing to %s from the conversation is not available yet: write in its terminal. Nothing was typed.", name))
+	r.Offer = OfferGoto
+	return r
+}
+
+func refusedModeStart(name string) AgentInputResult {
+	return refused(InputReasonModeStart, uimsg.Make("termupdate.conversation.modestart", "agent", name),
+		fmt.Sprintf("A message that starts with ! is read by %s as a shell command: start it with a word. Nothing was typed.", name))
+}
+
+func refusedImageCommand(name string) AgentInputResult {
+	return refused(InputReasonImageCommand, uimsg.Make("termupdate.conversation.image.command", "agent", name),
+		fmt.Sprintf("An image goes with a message, not with a command of %s: send the command alone. Nothing was typed.", name))
+}
+
+func refusedCancelled() *ConversationResult {
+	return &ConversationResult{AgentInputResult: AgentInputResult{Result: InputRefused, Reason: outCancelled}}
+}
+
 func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest) ConversationResult {
 	began := u.env.Now()
 	trace := makeSendTrace(req)
@@ -257,7 +281,13 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		// The next message reads the prompt, whatever was left in it: nothing of it waits for the writer's gesture.
 		res.Pasted = false
 	}
+	if req.box != nil && res.Submitted {
+		u.drafts.sentOut(req.BlockId, req.box.id, res, trace.line)
+	}
 	if res.Result != InputSent {
+		if req.box != nil && !u.drafts.newRefusal(req.BlockId, res.Reason) {
+			return res
+		}
 		u.logLine(u.refusedLine(req.BlockId, trace, res, u.env.Now().Sub(began)))
 	} else if res.Submitted && res.Kind == KindMessage && u.env.SentMessages != nil {
 		written := nameImages(cleanMessage(req.Text), numbersOf(req.Images, res.ImageNumbers))
@@ -275,9 +305,10 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	if text == "" && len(req.Images) == 0 {
 		return convRefusal(refused(InputReasonUnknownAction, uimsg.Make("termupdate.line.none"), "There is no line to type: nothing was typed."), false)
 	}
-	if utf8.RuneCountInString(text) > MaxConversationText {
-		return convRefusal(refused(InputReasonTooLong, uimsg.Make("termupdate.conversation.toolong", "max", fmt.Sprint(MaxConversationText)),
-			fmt.Sprintf("This message is longer than %d characters: shorten it. Nothing was typed.", MaxConversationText)), false)
+	// A long message of the outbox goes through the agent's editor, which takes it whole (sendLaid).
+	long := utf8.RuneCountInString(text) > MaxConversationText
+	if long && req.box == nil {
+		return convRefusal(*refusedTooLong(MaxConversationText), false)
 	}
 	if u.env.RequestInFlight == nil {
 		return convRefusal(refusedCannotType(), false)
@@ -298,8 +329,8 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	defer u.end(blockId)
 	defer func() { u.draftWent(blockId, went, trace) }()
 	if drafted {
-		if r := u.draftLost(blockId, message, 0); r != nil {
-			return convRefusal(*r, false)
+		if r := u.messageLost(blockId, req.box, message, 0); r != nil {
+			return *r
 		}
 	}
 	trace.step = stepTerminal
@@ -322,18 +353,18 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	if req.Agent != "" && req.Agent != agent {
 		return convRefusal(base(refusedNotForeground(name, molten.AgentDisplayName(req.Agent))), false)
 	}
+	if box := req.box; box != nil && (box.process != draftAgent{}) && box.process != draftAgentOf(st.agent) {
+		return convRefusal(base(refused(InputReasonOtherRun, uimsg.Make("termupdate.conversation.otherrun", "agent", name),
+			fmt.Sprintf("This is not the run of %s the message was written for: nothing was typed.", name))), false)
+	}
 	writes, queuing := u.conversationWrites(agent)
 	if !writes {
-		r := refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.notyet", "agent", name),
-			fmt.Sprintf("Writing to %s from the conversation is not available yet: write in its terminal. Nothing was typed.", name))
-		r.Offer = OfferGoto
-		return convRefusal(base(r), false)
+		return convRefusal(base(refusedNotYet(name)), false)
 	}
 	if text != "" && strings.ContainsRune(modeStartChars, rune(text[0])) {
 		spaced, allowed := modeStartText(text, ModeStartWithSpace)
 		if !allowed {
-			return convRefusal(base(refused(InputReasonModeStart, uimsg.Make("termupdate.conversation.modestart", "agent", name),
-				fmt.Sprintf("A message that starts with ! is read by %s as a shell command: start it with a word. Nothing was typed.", name))), false)
+			return convRefusal(base(refusedModeStart(name)), false)
 		}
 		text = spaced
 	}
@@ -344,8 +375,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 				fmt.Sprintf("A message that starts with / is read by %s as a command: write one of its commands alone on one line, or start the message with a word. Nothing was typed.", name))), false)
 		}
 		if len(req.Images) > 0 {
-			return convRefusal(base(refused(InputReasonImageCommand, uimsg.Make("termupdate.conversation.image.command", "agent", name),
-				fmt.Sprintf("An image goes with a message, not with a command of %s: send the command alone. Nothing was typed.", name))), false)
+			return convRefusal(base(refusedImageCommand(name)), false)
 		}
 		kind = KindSlash
 		if menuOpening(agent, text) != "" {
@@ -353,6 +383,9 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		}
 	}
 	if text != "" && closesMention(req.Text) {
+		text += " "
+	} else if text != "" && endsWithMention(text) && req.box != nil {
+		// The space closes the agent's list of files: the word stays the writer's own.
 		text += " "
 	} else if text != "" && endsWithMention(text) {
 		return convRefusal(base(refused(InputReasonMentionEnd, uimsg.Make("termupdate.conversation.mentionend", "agent", name),
@@ -373,6 +406,9 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		refuse := func(r AgentInputResult) *ConversationResult {
 			res := convRefusal(base(r), typed)
 			return &res
+		}
+		if req.box != nil && !u.drafts.stands(blockId, req.box.id) {
+			return refusedCancelled()
 		}
 		if blocker := u.foregroundBlocker(st.agent, st.shell.Pid); blocker != "" {
 			return refuse(refusedBlocked(blocker, name))
@@ -436,6 +472,12 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			r.Offer = OfferGoto
 			return refuse(r)
 		}
+		if u.promptKeys(blockId).inAgentList() {
+			r := refused(InputReasonAgentList, uimsg.Make("termupdate.conversation.agentlist", "agent", name),
+				fmt.Sprintf("The keyboard is in %s's list of agents, in its terminal: nothing was pressed.", name))
+			r.Offer = OfferGoto
+			return refuse(r)
+		}
 		return nil
 	}
 	trace.step = stepGate
@@ -445,12 +487,16 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	trace.step = stepPrompt
 	// Where the prompt can be read, what it holds never refuses a message (#3197). A text that comes there from now on is being
 	// typed by a person.
-	reads := u.promptHelper(blockId, st) == ""
+	// agreed: the writer said to empty a prompt that cannot be read, and nobody typed there since.
+	agreed := func() bool {
+		return req.box != nil && clearsPrompt(req.box.agreed) && u.promptKeys(blockId).Typed <= req.box.agreedAt
+	}
+	reads := u.promptHelper(blockId, st) == "" && !agreed()
 	if trace.reads = reads; reads {
 		// The images that were laid when they were added stay: the message goes around them.
 		s := u.drafts.state(blockId)
 		there := func(i DraftImage) bool { return s.Prompt.holds(i) || (s.Next != nil && s.Next.holds(i)) }
-		lays := len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, there))
+		lays := long || len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, there))
 		brought, r := u.takePrompt(ctx, blockId, st, message, lays)
 		trace.brought = brought
 		if r != nil {
@@ -458,15 +504,17 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		}
 		if drafted {
 			// The agent read its keys up to here: an Enter pressed before this send has sent what it had to.
-			if r := u.draftLost(blockId, message, u.env.Now().UnixMilli()); r != nil {
-				return convRefusal(*r, false)
+			if r := u.messageLost(blockId, req.box, message, u.env.Now().UnixMilli()); r != nil {
+				return *r
 			}
 		}
 		if lays {
-			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: laidText(text, lead), kind: kind, gate: gate, wrap: base, trace: trace})
+			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: laidText(text, lead), kind: kind, gate: gate, wrap: base, trace: trace, box: req.box})
 		}
 	} else if len(held) > 0 {
 		return convRefusal(base(*imageGone()), false)
+	} else if long {
+		return convRefusal(base(*refusedTooLong(MaxConversationText)), false)
 	}
 	unsettled := u.settleImages(ctx, blockId, trace)
 	working := u.agentWorking(blockId)
@@ -496,16 +544,16 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		// Refused at once, and with no clear offered, as for every other caller: the clear could only be refused. It comes
 		// before "clear it there", which would have a person press the Ctrl+C that closes Codex on an empty prompt (#3152).
 		return convRefusal(base(refusedClear(name, in, !working)), false)
-	case in.Foreign:
+	case in.Foreign && !agreed():
 		// Not even the writer's gesture clears a human's text: the offer was made for a prompt that held none, and what
 		// is there now was typed after it.
 		return humanDraft(refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
 			fmt.Sprintf("Text is waiting in %s's terminal prompt: send or clear it there. Nothing was typed.", name)))
-	case restoredForeign:
+	case restoredForeign && !agreed():
 		// What the agent may have put back is a person's message: like any text of theirs, it is never cleared from here.
 		return humanDraft(refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.restoredhuman", "agent", name),
 			fmt.Sprintf("%s may have put the message typed in its terminal back in its prompt: send or clear it there. Nothing was typed.", name)))
-	case req.ClearConfirmed:
+	case req.ClearConfirmed && (req.box == nil || agreed()):
 		if working {
 			r := refused(InputReasonWorking, uimsg.Make("termupdate.conversation.working", "agent", name),
 				fmt.Sprintf("%s is working and cannot take this now: send it when it has finished, or stop it. Nothing was typed.", name))
@@ -514,7 +562,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		}
 		// A prompt the watch knows is empty has nothing to clear: Ctrl+C on an empty prompt would arm the agent's exit.
 		// Codex's shell mode is left by its clear alone, which is safe on an empty prompt (codexClearKeys).
-		clear = in.Draft || restored || (!in.Known && !u.freshRun(blockId, in)) || shellMaybe
+		clear = in.Draft || in.Foreign || restored || (!in.Known && !u.freshRun(blockId, in)) || shellMaybe
 	case restored:
 		// Typed after it, the next message would leave with the stopped one as one message: the writer chooses to clear it.
 		r := refused(InputReasonRestored, uimsg.Make("termupdate.conversation.restored", "agent", name),
@@ -553,7 +601,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		if late := gate(typed); late != nil {
 			return late
 		}
-		if now := u.inputState(blockId); now.Foreign {
+		if now := u.inputState(blockId); now.Foreign && (typed || !agreed()) {
 			trace.prompt = now
 			r := refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
 				fmt.Sprintf("Text was typed in %s's terminal while the message was on its way: nothing more was pressed.", name))
@@ -572,6 +620,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			return late == nil
 		}
 		sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{data}, sendOptions{own: true, before: before})
+		trace.unsure = isPressUnsure(err)
 		switch {
 		case late != nil:
 			return late
@@ -616,8 +665,8 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			return *r
 		}
 	}
-	if drafted {
-		u.typesMessage(blockId, message, paths, trace)
+	if drafted && !u.typesMessage(blockId, req.box, message, paths, trace) {
+		return *refusedCancelled()
 	}
 	// The images go after the keys that leave the shell mode, so none of them is pasted in it.
 	inPrompt := false
@@ -640,7 +689,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		if reads && drafted && lead < len(message.Images) {
 			// An image among the words: typed after the images, the text would name it a second time. The prompt is rewritten as the
 			// message reads, each image once at its place.
-			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: placed, kind: kind, gate: gate, wrap: base, trace: trace})
+			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: placed, kind: kind, gate: gate, wrap: base, trace: trace, box: req.box})
 		}
 	}
 	// What the images left in the prompt, with a refusal of the text or of Enter after them, is not followed to its end by the
@@ -673,6 +722,9 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	// Taken before the key: the agent's record of the message is dated by the key, not by the pause after it.
 	trace.step = stepEnter
 	enterAt := u.env.Now().UnixMilli()
+	if !u.entersBox(blockId, req.box, enterAt) {
+		return leave(refusedCancelled(), hasText)
+	}
 	if r := key(true, "\r"); r != nil {
 		return leave(r, hasText)
 	}

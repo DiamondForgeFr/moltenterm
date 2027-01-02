@@ -146,6 +146,8 @@ type Env struct {
 	// (companion.ConversationImageNumbers), or why it cannot be told; Placeholders what the input watch saw of them. nil
 	// ImagePath: a message with images types nothing.
 	ImagePath    func(blockId string, id string) (string, bool)
+	// ImagesSent: the agent has the message of the outbox that held these images (convimage.Store.MarkSent).
+	ImagesSent   func(blockId string, ids []string)
 	ImageNumbers func(ctx context.Context, blockId string, since int64) (companion.ImageNumbers, error)
 	Placeholders Placeholders
 	// SentMessages gives the messages the terminal's agent recorded since a time (companion.ConversationSent); false: its

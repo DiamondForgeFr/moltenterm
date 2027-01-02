@@ -55,6 +55,9 @@ type draftState struct {
 	Refused map[string]string `json:"refused,omitempty"`
 	// Folder: where the copies are that MoltenTerm pasted last, as their paths are typed.
 	Folder string `json:"folder,omitempty"`
+	// Outbox: the messages that wait for the agent, in their order (outbox.go). OutId: Out is this one of them.
+	Outbox []outMessage `json:"outbox,omitempty"`
+	OutId  string       `json:"outid,omitempty"`
 }
 
 type draftAgent struct {
@@ -68,7 +71,7 @@ func draftAgentOf(agent molten.AgentProcess) draftAgent {
 
 // bare: there is nothing to keep.
 func (s draftState) bare() bool {
-	return s.Draft.empty() && s.Prompt.empty() && s.Next == nil && s.Out == nil
+	return s.Draft.empty() && s.Prompt.empty() && s.Next == nil && s.Out == nil && len(s.Outbox) == 0
 }
 
 // agentIs: another process has another prompt, with nothing of the draft in it. The images that only the old one held are gone.
@@ -89,13 +92,23 @@ func (s *draftState) numbered(images []DraftImage) {
 
 // promptImagesAre marks the images that only the prompt held, and holds no more.
 func (s *draftState) promptImagesAre(held []DraftImage) {
-	images := slices.Clone(s.Draft.Images)
-	for i := range images {
-		if images[i].inPromptOnly() && !slices.ContainsFunc(held, func(h DraftImage) bool { return sameImage(h, images[i]) }) {
-			images[i].Gone = true
+	lost := func(image DraftImage) bool {
+		return image.inPromptOnly() && !slices.ContainsFunc(held, func(h DraftImage) bool { return sameImage(h, image) })
+	}
+	marked := func(text draftText) draftText {
+		images := slices.Clone(text.Images)
+		for i := range images {
+			images[i].Gone = images[i].Gone || lost(images[i])
+		}
+		return makeDraftText(text.Text, images)
+	}
+	s.Draft = marked(s.Draft)
+	for _, m := range s.Outbox {
+		// One whose Enter was pressed took its images along.
+		if m.Phase != outPhaseEntered && slices.ContainsFunc(m.Message.Images, lost) {
+			s.editOut(m.Id, func(m *outMessage) { m.Message = marked(m.Message) })
 		}
 	}
-	s.Draft = makeDraftText(s.Draft.Text, images)
 }
 
 // read makes a text of what the agent's prompt holds (fromPrompt), with the images whose numbers are known. quiet: nobody typed
@@ -143,15 +156,15 @@ func (s *draftState) promptIs(now draftText, raw string, typed bool, promptFirst
 			break
 		}
 		whole := s.Draft
-		if s.Out != nil {
-			whole = joinDrafts(*s.Out, whole)
+		if away, ok := s.away(); ok {
+			whole = joinDrafts(away, whole)
 		}
 		if common := commonDraft(now, whole); len(common.words()) > len(base.words()) {
 			base = common
 		}
 	}
 	before, read := s.Draft, now
-	if s.Out != nil {
+	if _, ok := s.away(); ok {
 		read = now.partedAfter(base)
 	}
 	base, read = lessCrossed(base, read, s.Draft)
@@ -322,7 +335,24 @@ func (s *draftState) edited(was draftText, text draftText) {
 // knows it again.
 func (s *draftState) leaving(message draftText, at int64) *draftText {
 	s.Draft = lessDraft(s.Draft, message)
-	s.Out, s.OutAt = &message, at
+	return s.leaves(message, "", at)
+}
+
+// leavesFrom is leaving for a message of the outbox, which the draft has no more (box), or of the draft (nil). It gives nil for one
+// that its writer took back.
+func (s *draftState) leavesFrom(box *boxed, message draftText, at int64) *draftText {
+	if box == nil {
+		return s.leaving(message, at)
+	}
+	if m, ok := s.outOf(box.id); !ok || m.Cancel {
+		return nil
+	}
+	s.editOut(box.id, func(m *outMessage) { m.Phase, m.Process = outPhaseTyping, s.Agent })
+	return s.leaves(message, box.id, at)
+}
+
+func (s *draftState) leaves(message draftText, id string, at int64) *draftText {
+	s.Out, s.OutAt, s.OutId = &message, at, id
 	if s.Doubt != nil {
 		// The same words leave now: the record of this send says nothing of the one before.
 		left := slices.ContainsFunc(s.Doubt.Texts, func(t doubtText) bool {
@@ -350,15 +380,20 @@ func (s *draftState) promptKeyed(enter bool, at int64) {
 	switch {
 	case keyed:
 	case enter && next != nil:
-		kept := draftDoubt{At: at, Entered: at}
+		kept := draftDoubt{At: at, Entered: at, Id: s.OutId}
 		if doubt != nil {
 			kept.At, kept.Whole = doubt.At, doubt.Whole && doubt.Texts[0].Text.alike(*next) && prompt.empty()
+			if kept.Id == "" && doubt.Texts[0].Text.alike(*next) {
+				kept.Id = doubt.Id
+			}
 		}
 		// What was there for sure left the draft already, and so did what the developer took out of it meanwhile.
 		_, gone := splitText(before, s.Draft)
 		whole := s.Draft
 		if s.Out != nil {
 			whole = joinDrafts(*s.Out, whole)
+		} else if m, ok := s.outOf(kept.Id); ok {
+			whole = joinDrafts(m.Message, whole)
 		}
 		for _, text := range []draftText{*next, prompt} {
 			if !text.empty() {
@@ -383,7 +418,7 @@ func (s *draftState) promptKeyed(enter bool, at int64) {
 
 // left: the agent took the message, and its prompt with it.
 func (s *draftState) left(at int64) {
-	s.Out, s.OutAt = nil, 0
+	s.Out, s.OutAt, s.OutId = nil, 0, ""
 	s.promptHolds(draftText{}, "", at)
 }
 
@@ -397,7 +432,7 @@ func (s *draftState) cameBack(touched bool, whole bool) {
 		if s.Next != nil {
 			numbered = append(numbered, s.Next.Images...)
 		}
-		doubt := draftDoubt{Texts: []doubtText{{Text: s.Out.withNumbers(numbered), Rest: *s.Out}}, At: s.OutAt, Whole: whole}
+		doubt := draftDoubt{Texts: []doubtText{{Text: s.Out.withNumbers(numbered), Rest: *s.Out}}, At: s.OutAt, Whole: whole, Id: s.OutId}
 		if s.Doubt != nil && s.Doubt.At >= s.OutAt {
 			// A person pressed their key while it was being typed.
 			doubt.Entered, doubt.Cut = s.Doubt.Entered, s.Doubt.Cut
@@ -406,7 +441,16 @@ func (s *draftState) cameBack(touched bool, whole bool) {
 	} else {
 		s.Next, s.Emptied, s.Pasted = nil, false, nil
 	}
-	s.Draft, s.Out, s.OutAt = joinDrafts(*s.Out, s.Draft), nil, 0
+	boxed := s.editOut(s.OutId, func(m *outMessage) {
+		// Enter may have been pressed: only the record tells.
+		if m.Phase == outPhaseTyping {
+			m.waitsAgain()
+		}
+	})
+	if !boxed {
+		s.Draft = joinDrafts(*s.Out, s.Draft)
+	}
+	s.Out, s.OutAt, s.OutId = nil, 0, ""
 }
 
 // wanted is the draft as the prompt can hold it: less the final line break it drops, less the images of missing, which are

@@ -6,6 +6,7 @@ package termupdate
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"strconv"
 	"unicode"
 )
@@ -22,6 +23,27 @@ type PromptKeys struct {
 	Control int64
 	Editor  int64
 	Drawn   int64
+	// Listed: the footer of Claude Code's list of background agents. Arrow: the last key typed was an arrow, up or down.
+	Listed int64
+	Arrow  bool
+}
+
+// The footers Claude Code 2.1.358 draws under its prompt while the keyboard is in the list of its background agents, less their
+// blanks, which a partial drawing jumps over. There a letter acts on an agent, and Enter opens one.
+var agentListMarks = [][]byte{[]byte("↑/↓toselect"), []byte("entertoview·xtostop")}
+
+func showsAgentList(data []byte) bool {
+	if !bytes.Contains(data, []byte("select")) && !bytes.Contains(data, []byte("stop")) {
+		return false
+	}
+	text := bytes.Join(bytes.Fields(bytes.ToLower(stripEscapes(data))), nil)
+	return slices.ContainsFunc(agentListMarks, func(mark []byte) bool { return bytes.Contains(text, mark) })
+}
+
+// inAgentList: the keyboard is in that list for sure. A person goes there by an arrow, and the same words in a text of the agent
+// are no footer; the next key of theirs may leave it.
+func (k PromptKeys) inAgentList() bool {
+	return k.Arrow && k.Listed > 0 && k.Listed >= k.Typed
 }
 
 type heardKeys struct {
@@ -95,6 +117,7 @@ func (w *inputWatch) noteTypedLocked(blockId string, data []byte) {
 	}
 	now, k := w.now().UnixMilli(), w.typed[blockId]
 	k.Typed = now
+	k.Arrow = slices.Contains([]string{"\x1b[A", "\x1b[B", "\x1bOA", "\x1bOB"}, string(data[max(0, len(data)-3):]))
 	if bytes.ContainsFunc(data, unicode.IsControl) {
 		k.Control = now
 	}
@@ -105,10 +128,15 @@ func (w *inputWatch) noteTypedLocked(blockId string, data []byte) {
 	w.typed[blockId] = k
 }
 
-func (w *inputWatch) noteDrawn(blockId string) {
+func (w *inputWatch) noteDrawn(blockId string, data []byte) {
+	listed := showsAgentList(data)
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	w.drawn[blockId] = w.now().UnixMilli()
+	if k, typed := w.typed[blockId]; listed && typed {
+		k.Listed = w.drawn[blockId]
+		w.typed[blockId] = k
+	}
 	w.moveLocked(blockId)
 	if p := w.panes[blockId]; p != nil {
 		p.menu.drawnMove = w.moves[blockId]

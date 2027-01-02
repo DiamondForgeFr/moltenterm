@@ -66,6 +66,19 @@ type draftTerm struct {
 	told []DraftChange
 	// stops runs on both sides of each key of MoltenTerm's, where the app may stop too (ticks: where it waits).
 	stops func()
+	// queues: what is sent in a turn waits in the agent's queue, as with Claude Code. history: what the Up key gives back else.
+	queues  bool
+	queue   []draftQueued
+	history string
+	// answered: the keys a question got.
+	answered []string
+}
+
+// draftQueued is a message that waits there: as it stood in the prompt, as shows gives it, and its place in transcript.
+type draftQueued struct {
+	raw, shown string
+	images     map[int]string
+	record     int
 }
 
 type draftChunk struct {
@@ -199,7 +212,9 @@ func (f *draftTerm) readKeys() {
 			f.readAt = f.sleptAt
 		}
 		f.unread = f.unread[1:]
-		if !f.asks {
+		if f.asks {
+			f.answered = append(f.answered, data)
+		} else {
 			f.reads(data)
 		}
 		maps.DeleteFunc(f.live, func(n int, _ string) bool { return !strings.Contains(f.prompt, imageLabel(n)) })
@@ -250,7 +265,9 @@ func (f *draftTerm) reads(data string) {
 		f.prompt = f.prompt[:strings.LastIndex(f.prompt, "\n")+1]
 	case data == keyBackspace:
 		f.backspace()
-	case data == "\x1b":
+	case data == "\x1b", data == "\x1b[B":
+	case data == keyUp:
+		f.goesUp()
 	case data == shellPrefix && f.prompt == "" && !f.shell:
 		f.shell = true
 		f.watch.output("b1", []byte("! for shell mode"))
@@ -300,8 +317,52 @@ func (f *draftTerm) holds() string {
 	return text
 }
 
+// goesUp: the queue comes back whole into an empty prompt, and where nothing waits, the last message does.
+func (f *draftTerm) goesUp() {
+	if f.prompt != "" {
+		return
+	}
+	if len(f.queue) == 0 {
+		f.prompt = f.history
+		return
+	}
+	var raw []string
+	for _, q := range f.queue {
+		raw = append(raw, q.raw)
+		maps.Copy(f.live, q.images)
+		f.transcript[q.record].Queue = companion.QueueBack
+	}
+	f.prompt, f.queue = strings.Join(raw, "\n"), nil
+}
+
+// takesQueued: the agent reads the first message of its queue.
+func (f *draftTerm) takesQueued() {
+	q := f.queue[0]
+	f.queue = f.queue[1:]
+	f.sent = append(f.sent, q.shown)
+	f.transcript[q.record].Queue = companion.QueueTaken
+}
+
+// ends: the turn ends, and the message that waited starts the next one.
+func (f *draftTerm) ends() {
+	f.rests()
+	if len(f.queue) > 0 {
+		f.takesQueued()
+		f.works()
+	}
+}
+
 // sends: the prompt leaves, and a turn starts.
 func (f *draftTerm) sends() {
+	if f.queues && f.run.State == molten.AgentStateWorking {
+		q := draftQueued{raw: strings.TrimSpace(f.prompt), shown: strings.TrimSpace(f.holds()), images: maps.Clone(f.live), record: len(f.transcript)}
+		f.queue = append(f.queue, q)
+		f.transcript = append(f.transcript, draftRecord{companion.SentMessage{At: f.readAt.UnixMilli(),
+			Text: companion.WithoutPasteTags(f.recorded358()), Queue: companion.QueueHeld}, f.readAt.Add(f.recordsIn)})
+		f.prompt, f.shell, f.pasted = "", false, nil
+		return
+	}
+	f.history = strings.TrimSpace(f.prompt)
 	f.sent = append(f.sent, strings.TrimSpace(f.holds()))
 	text := companion.WithoutPasteTags(f.recorded358())
 	if f.records != nil {
