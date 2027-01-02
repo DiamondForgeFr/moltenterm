@@ -4,6 +4,9 @@
 // A text of a permission request, whole, in a box that scrolls (#3221). It says when its end was on screen: the request is
 // allowed only then. The end is a mark after the last character, and it counts once the page shows it, whatever cuts the box
 // (its own scroll, a panel, a short window). A box that changes size wraps the text again, so its end has to be seen again.
+//
+// The text stands in the order it runs in: each run of letters that are written from right to left is set apart, so that it
+// moves nothing around it.
 
 import { useLayoutEffect, useRef } from "react";
 import "./companion-permit.css";
@@ -49,14 +52,25 @@ export function watchEnd(box: HTMLElement, end: HTMLElement, tell: (seen: boolea
     };
 }
 
+// The letters and digits of the scripts written from right to left, with their marks.
+const RightToLeft = /([\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefe\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]+)/u;
+
+function inOrder(text: string): React.ReactNode {
+    const parts = text.split(RightToLeft);
+    return parts.length === 1 ? text : parts.map((part, i) => (i % 2 === 1 ? <bdi key={i}>{part}</bdi> : part));
+}
+
 export function PermitText({
     text,
+    of,
     label,
     testId,
     inline,
     onSeen,
 }: {
     text: string;
+    // What the text is read for (permitKey): another request starts again, with the same text too.
+    of: string;
     // What the box is, for who cannot see it: it takes the keyboard, so that the arrows and End scroll it.
     label: string;
     testId?: string;
@@ -68,12 +82,12 @@ export function PermitText({
     const end = useRef<HTMLSpanElement>(null);
     const tell = useRef(onSeen);
     tell.current = onSeen;
-    useLayoutEffect(() => watchEnd(box.current, end.current, (seen) => tell.current?.(seen)), [text]);
+    useLayoutEffect(() => watchEnd(box.current, end.current, (seen) => tell.current?.(seen)), [text, of]);
     const mark = <span ref={end} className="mt-perm-end" aria-hidden="true" />;
     if (inline) {
         return (
-            <code ref={box} tabIndex={0} role="group" aria-label={label} data-testid={testId}>
-                {text}
+            <code ref={box} tabIndex={0} dir="ltr" role="group" aria-label={label} data-testid={testId}>
+                {inOrder(text)}
                 {mark}
             </code>
         );
@@ -82,12 +96,13 @@ export function PermitText({
         <pre
             ref={box as React.RefObject<HTMLPreElement>}
             className="mt-cdash-perm-args mt-cdash-perm-text"
+            dir="ltr"
             tabIndex={0}
             role="group"
             aria-label={label}
             data-testid={testId}
         >
-            {text}
+            {inOrder(text)}
             {mark}
         </pre>
     );

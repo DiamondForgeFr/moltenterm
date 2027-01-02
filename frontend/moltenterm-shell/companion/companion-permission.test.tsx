@@ -418,10 +418,25 @@ describe("a request that is always asked, in two steps (#3221)", () => {
         }
     });
 
-    it("says every risk of a request that has several", () => {
-        const risks = [...sensitive.risks, { code: "keepawake.risk.sandbox" }];
-        const html = renderToStaticMarkup(<PermitRequestCard {...card({ risk: true }, { ...sensitive, risks })} />);
-        expect(html.match(/mt-perm-risk"/g)).toHaveLength(2);
+    it("says every risk of a request that has several, in both languages, and no sentence twice", () => {
+        const codes = ["remove", "protection", "sandbox", "fromtomorrow", "fromlater"];
+        const risks = codes.map((code) => ({ code: `keepawake.risk.${code}` }));
+        const i18n = I18nModel.getInstance();
+        try {
+            for (const language of ["en", "fr"]) {
+                i18n.setLanguageSetting(language);
+                const html = renderToStaticMarkup(
+                    <PermitRequestCard {...card({ risk: true }, { ...sensitive, risks })} />
+                );
+                const text = html.replaceAll("&#x27;", "'");
+                for (const code of ["remove", "protection", "sandbox", "other"]) {
+                    expect(text.split(t(`server.keepawake.risk.${code}`))).toHaveLength(2);
+                }
+                expect(html.match(/mt-perm-risk"/g)).toHaveLength(4);
+            }
+        } finally {
+            i18n.setLanguageSetting("");
+        }
     });
 
     it("waits for the end of the text in both steps, and says so", () => {
@@ -445,6 +460,24 @@ describe("a request that is always asked, in two steps (#3221)", () => {
         expect(html).toMatch(/<pre[^>]*tabindex="0"[^>]*aria-label="The whole text of the request"/);
         expect(html).toContain("34 lines, shown in full.");
         expect(renderToStaticMarkup(<PermitRequestCard {...card()} />)).not.toContain("shown in full");
+    });
+
+    it("shows the words in the order they run in, whatever script they are written in", () => {
+        const command = "cp \u05d0\u05d1/a /b/\u05d2\u05d3 && ls";
+        const html = renderToStaticMarkup(<PermitRequestCard {...card({}, { ...held, toolinput: { command } })} />);
+        // Each word written from right to left stands by itself: the signs and the words round it stay where they are.
+        expect(html).toContain("cp <bdi>\u05d0\u05d1</bdi>/a /b/<bdi>\u05d2\u05d3</bdi> &amp;&amp; ls");
+        expect(html).toMatch(/<pre[^>]*dir="ltr"/);
+        const options = renderToStaticMarkup(
+            <PermitRequestCard
+                {...card(
+                    {},
+                    { ...held, toolinput: { command: "ls", description: "x", some_option: "\u0627\u0628 /c" } }
+                )}
+            />
+        );
+        expect(options).toMatch(/<code[^>]*dir="ltr"[^>]*>[^<]*<bdi>\u0627\u0628<\/bdi> \/c/);
+        expect(renderToStaticMarkup(<PermitRequestCard {...card()} />)).not.toContain("<bdi>");
     });
 
     it("speaks of no terminal in the conversation of an agent whose screen shows there", () => {

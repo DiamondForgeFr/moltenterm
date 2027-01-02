@@ -117,6 +117,7 @@ function makeCard(initial: PermitRequest) {
                 picks,
                 ...(word == null ? {} : { word }),
             });
+            world.meanwhile();
             if (world.reply instanceof Error) {
                 throw world.reply;
             }
@@ -459,6 +460,52 @@ describe("a permission request that is always asked (#3221)", () => {
         expect(risk()).toBe(false);
         world.current = sensitiveRequest();
         expect(risk()).toBe(false);
+    });
+
+    it("is still refused when it comes back to the card after another took its place during a call", async () => {
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        for (const call of ["confirm", "answer", "no answer"]) {
+            const { card, world, progress, read, risk } = makeCard(sensitiveRequest());
+            const shown = world.current;
+            if (call !== "confirm") {
+                card.openRiskFromCard(shown, gesture());
+                await flush();
+            }
+            world.reply = call === "answer" ? { status: "invalid" } : new Error("no route");
+            world.meanwhile = () => (world.current = sensitiveRequest({ id: "p2" }));
+            if (call === "confirm") {
+                card.openRiskFromCard(shown, gesture());
+            } else {
+                card.decideFromCard(shown, "allow", gesture());
+            }
+            await flush();
+            world.meanwhile = () => {};
+            world.sent = [];
+            world.current = shown;
+            expect(progress().sending).toBe(false);
+            expect(risk()).toBe(false);
+            card.decideFromCard(shown, "deny", gesture());
+            await flush();
+            expect(world.sent.map((s) => s.decision)).toEqual(["deny"]);
+            read();
+        }
+        quiet.mockRestore();
+    });
+
+    it("leaves the other request's own call alone when a call before it ends", async () => {
+        const { card, world, read, progress } = makeCard(sensitiveRequest());
+        let end = (_: PermitConfirmResult) => {};
+        const first = new Promise<PermitConfirmResult>((resolve) => (end = resolve));
+        world.opened = first as never;
+        card.openRiskFromCard(world.current, gesture());
+        world.current = sensitiveRequest({ id: "p2" });
+        read();
+        world.opened = new Promise(() => {}) as never;
+        card.openRiskFromCard(world.current, gesture());
+        expect(progress().sending).toBe(true);
+        end({ status: "opened", word: "word-1", risks: Risks });
+        await flush();
+        expect(progress().sending).toBe(true);
     });
 
     it("keeps no word for a risk this window does not show", async () => {
