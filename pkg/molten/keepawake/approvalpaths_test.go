@@ -20,7 +20,8 @@ import (
 // list keeps whatever the tool, a write to an agent's own protections and a command of an unknown tool are approved only by
 // the developer's own click on that request, so each place either asks the rules first (AskReason, whose one reading is
 // judge) or is that click. A new place fails TestEveryApprovalGoesThroughTheRules until it is written here; one that
-// approves by itself must name what it reads of the rules, and read it before it approves.
+// approves by itself must name what it reads of the rules, and read it before it approves. The click itself reads whether the
+// request takes two steps and had its second one (#3221): TestOnlyTheWindowsRouteAnswersAndConfirms has who may click.
 
 // approvalPlaces: "file: function" and how many approvals it writes, with what keeps the developer's own requests out.
 var approvalPlaces = map[string]struct {
@@ -37,7 +38,7 @@ var approvalPlaces = map[string]struct {
 	"pkg/molten/keepawake/gate.go: setMode": {1, "Judge, and the entry's sandbox", "Judge"},
 	// What the developer clicked, or setMode: the answer to one request, with no rule for the next.
 	"pkg/molten/keepawake/gate.go: answerOfDecision": {2, "the developer's click", ""},
-	"pkg/molten/keepawake/gate.go: answer":           {1, "the developer's click", ""},
+	"pkg/molten/keepawake/gate.go: answer":           {1, "the developer's click, the second one when the request takes two", "confirmed"},
 	// The log of what setMode allowed.
 	"pkg/molten/keepawake/gateroute.go: logHeldApproval": {1, "a log", ""},
 	// TestAutoApproveNeverLeavesTheSandbox, TestAutoApproveReadsTheSandboxOfTheRecordedAgent, TestAutoApproveLeavesWhatIsTheDevelopers.
@@ -57,7 +58,11 @@ var rulesRead = map[string]string{
 	"pkg/molten/keepawake/approve.go: Judge":                 "judge",
 	"pkg/molten/keepawake/approve.go: DecidePermission":      "AskReason",
 	"pkg/molten/keepawake/approveroute.go: answerPermission": "judge",
-	"pkg/molten/keepawake/gate.go: setMode":                  "Judge onlyAClick",
+	"pkg/molten/keepawake/gate.go: setMode":                  "Judge judgeEntry long onlyAClick",
+	"pkg/molten/keepawake/gate.go: answer":                   "answerableLocked Clipped confirmed",
+	"pkg/molten/keepawake/gate.go: Open":                     "Clipped judgeEntry",
+	"pkg/molten/keepawake/gateconfirm.go: Confirm":           "answerableLocked",
+	"pkg/molten/keepawake/gateconfirm.go: judgeEntry":        "asksTwice risksOf",
 	"pkg/molten/keepawake/denylist.go: judge":                "SandboxOf denyReason unknownToolReason protectionScan",
 	"pkg/molten/keepawake/denylist.go: denyReason":           "toolCommandReason",
 }

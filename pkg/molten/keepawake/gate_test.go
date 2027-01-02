@@ -6,6 +6,7 @@ package keepawake
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -450,13 +451,63 @@ func TestGateLeaseFollowsTheWindow(t *testing.T) {
 	}
 }
 
-func TestGateShowsLongInputCutAndKeepsTheAgentsOwn(t *testing.T) {
+// A long input is shown whole up to the bound, and a window gets a copy of it, never the agent's own.
+func TestGateShowsALongInputWhole(t *testing.T) {
 	f := makeGateFixture(t)
 	g := f.gate()
 	long := strings.Repeat("é", maxShownText+50)
 	req := holdRequest("block-1", "ls")
 	req.ToolInput = map[string]any{"command": "ls", "content": long, "edits": []any{map[string]any{"new_string": long}}}
 	_, shown := f.holdAsync(g, req, 2*time.Minute)
+	if shown.Clipped || !reflect.DeepEqual(shown.ToolInput, req.ToolInput) {
+		t.Fatalf("a long text is not shown whole: cut %v", shown.Clipped)
+	}
+	shown.ToolInput["edits"].([]any)[0].(map[string]any)["new_string"] = "x"
+	if req.ToolInput["edits"].([]any)[0].(map[string]any)["new_string"] != long {
+		t.Fatal("the window's copy is the agent's own input")
+	}
+}
+
+// The bound counts every text of the input together: many that are each short enough are no more readable than one.
+func TestGateBoundCountsTheWholeInput(t *testing.T) {
+	t.Parallel()
+	many := func(n int) map[string]any {
+		var edits []any
+		for range n {
+			edits = append(edits, map[string]any{"new_string": strings.Repeat("a", maxShownText)})
+		}
+		return map[string]any{"edits": edits}
+	}
+	if _, long, clipped := shownInput(many(maxWholeText/maxShownText - 1)); long || clipped {
+		t.Errorf("under the bound: long %v, cut %v", long, clipped)
+	}
+	if _, _, clipped := shownInput(many(maxWholeText / maxShownText)); !clipped {
+		t.Error("many texts past the bound are not said to be too long")
+	}
+	if _, _, clipped := shownInput(map[string]any{strings.Repeat("k", maxWholeText): "x"}); !clipped {
+		t.Error("a name past the bound is not said to be too long")
+	}
+	var numbers []any
+	for range maxWholeText {
+		numbers = append(numbers, 1.0)
+	}
+	if _, _, clipped := shownInput(map[string]any{"list": numbers}); !clipped {
+		t.Error("a list past the bound is not said to be too long")
+	}
+}
+
+func TestGateNamesAnInputPastTheBoundCut(t *testing.T) {
+	f := makeGateFixture(t)
+	g := f.gate()
+	long := strings.Repeat("é", maxWholeText)
+	req := holdRequest("block-1", "ls")
+	req.ToolInput = map[string]any{"command": "ls", "content": long, "edits": []any{map[string]any{"new_string": long}}}
+	g.Watch("block-1")
+	if id := g.Open(HoldRequest{Req: req, Hold: 2 * time.Minute}); id != "" {
+		t.Fatal("a text past the bound is held")
+	}
+	g.NoteTerminalOnly(req, reasonTooLong)
+	shown := requestsOf(g, "block-1")[0]
 	if !shown.Clipped {
 		t.Fatal("a cut text is not said to be cut")
 	}

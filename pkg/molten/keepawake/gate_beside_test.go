@@ -5,6 +5,7 @@ package keepawake
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +63,33 @@ func (g *gateService) only() GateRequest {
 
 func (g *gateService) click(id string, decision string) string {
 	return g.s.gate.Answer(GateAnswer{Id: id, BlockId: "block-1", Decision: decision}).Status
+}
+
+// openStep is the window's first click on a request that takes two: the word of its second step.
+func (g *gateService) openStep(id string) string {
+	g.t.Helper()
+	got := g.s.gate.Confirm(GateConfirmRequest{Id: id, BlockId: "block-1"})
+	if got.Status != GateOpened || got.Word == "" {
+		g.t.Fatalf("the second step: %+v", got)
+	}
+	g.advance(confirmSettle)
+	return got.Word
+}
+
+func (g *gateService) say(id string, word string) string {
+	return g.s.gate.Answer(GateAnswer{Id: id, BlockId: "block-1", Decision: GateAllow, Confirm: word}).Status
+}
+
+// allow is the developer's allow from a window, in the steps the request takes.
+func (g *gateService) allow(shown GateRequest) string {
+	g.t.Helper()
+	if !shown.Confirm {
+		return g.click(shown.Id, GateAllow)
+	}
+	if got := g.click(shown.Id, GateAllow); got != GateInvalid {
+		g.t.Fatalf("an allow in one step: %s", got)
+	}
+	return g.say(shown.Id, g.openStep(shown.Id))
 }
 
 // typed says a key that may answer a dialog was typed in the terminal now.
@@ -395,7 +423,7 @@ func mustClose(t *testing.T, ch <-chan struct{}, what string) {
 	}
 }
 
-// What keeps the rule of before: a run with no long budget, an agent's question, Codex, the deny list, a coffee.
+// What keeps the rule of before: a run with no long budget, an agent's question, Codex, a coffee.
 func TestOnlyATriedClaudeCodesPermissionIsHeldUnseen(t *testing.T) {
 	t.Parallel()
 	nothing := func(name string, g *gateService, req PermissionRequest) {
@@ -431,8 +459,6 @@ func TestOnlyATriedClaudeCodesPermissionIsHeldUnseen(t *testing.T) {
 	req.Agent = molten.AgentIdCodex
 	nothing("Codex", codex, req)
 
-	nothing("the deny list's", makeBesideService(t), besideRequest("git push --force origin main"))
-
 	other := besideRequest("ls")
 	other.FromBlock = false
 	nothing("another terminal's", makeBesideService(t), other)
@@ -463,19 +489,18 @@ func TestBesideHoldIsTheShorterOfTheTwoBudgets(t *testing.T) {
 	}
 }
 
-// An input shown cut is never allowed from a window, held beside its dialog or not.
-func TestBesideClippedRequestIsNeverAllowed(t *testing.T) {
+// A text longer than a window shows is never held: the agent's own dialog asks it, and the windows are told why.
+func TestBesideRequestPastTheBoundIsLeftToTheDialog(t *testing.T) {
 	t.Parallel()
 	g := makeBesideService(t)
-	long := make([]byte, maxShownText+1)
-	for i := range long {
-		long[i] = 'a'
-	}
-	first := g.answerNow(besideRequest("echo " + string(long)))
-	if first.Wait == "" || !g.only().Clipped {
+	if first := g.answerNow(besideRequest("echo " + strings.Repeat("a", maxWholeText))); first.Wait != "" || first.Decision != "" {
 		t.Fatalf("answer %+v", first)
 	}
-	if got := g.click(first.Wait, GateAllow); got != GateInvalid {
-		t.Fatalf("a cut request was allowed: %s", got)
+	shown := g.only()
+	if shown.State != RequestTerminal || !shown.Clipped || shown.ReasonText == nil || shown.ReasonText.Code != "keepawake.gate.toolong" {
+		t.Fatalf("shown %s %v %+v", shown.State, shown.Clipped, shown.ReasonText)
+	}
+	if got := g.click(shown.Id, GateAllow); got != GateGone {
+		t.Fatalf("a request that is not held was allowed: %s", got)
 	}
 }

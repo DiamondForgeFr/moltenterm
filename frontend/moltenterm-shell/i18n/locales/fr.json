@@ -15204,6 +15204,18 @@
                 "stdin": "exécute une commande que les règles ne peuvent pas lire : {program} lit son programme sur l'entrée standard",
                 "opaque": "exécute une commande que les règles ne peuvent pas lire : {detail}"
             },
+            "risk": {
+                "forcepush": "Cette commande remplace ou supprime l'historique de {branch} sur le serveur. Le travail des autres peut être perdu.",
+                "forcepushsome": "Cette commande peut remplacer ou supprimer l'historique d'une branche principale sur le serveur. Le travail des autres peut être perdu.",
+                "remove": "Cette commande supprime en dehors du dossier où l'agent travaille. Ce qu'elle supprime ne revient pas.",
+                "credential": "Cette demande lit ou modifie un fichier qui contient des mots de passe ou des clés. L'agent, et tout ce qu'il lance, les aurait.",
+                "keychain": "Cette commande lit les mots de passe gardés dans le trousseau du système. L'agent, et tout ce qu'il lance, les aurait.",
+                "opaque": "MoltenTerm ne peut pas dire tout ce que fait cette commande. Elle peut supprimer des fichiers ou envoyer des données sans que cela se voie ici.",
+                "protection": "Cette demande peut changer ce qu'un agent a le droit de faire sans vous demander, y compris pour les prochaines sessions.",
+                "sandbox": "Cette commande tourne hors du bac à sable de l'agent. Elle atteint tous vos fichiers et le réseau, comme vous.",
+                "sandboxmaybe": "Cette demande peut sortir du bac à sable de l'agent. Elle atteindrait plus de vos fichiers ou du réseau que d'habitude.",
+                "other": "MoltenTerm vous pose toujours cette question. Lisez la demande en entier avant de l'autoriser."
+            },
             "session": {
                 "remote": "il tourne sur un hôte distant",
                 "unsupported": "MoltenTerm ne peut pas répondre aux demandes de {agent}",
@@ -15218,7 +15230,8 @@
                 "norun": "MoltenTerm ne sait pas encore distinguer ce lancement de l'agent",
                 "nosession": "MoltenTerm n'a pas encore vu la session de cet agent : elle arrive avec son premier tour",
                 "othersession": "ce n'est pas la session que l'agent exécute maintenant",
-                "holdover": "MoltenTerm a gardé cette demande aussi longtemps que l'agent le permet"
+                "holdover": "MoltenTerm a gardé cette demande aussi longtemps que l'agent le permet",
+                "toolong": "un texte trop long pour que MoltenTerm le montre en entier"
             },
             "why": {
                 "working": "{agent} : au travail",

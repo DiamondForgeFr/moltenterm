@@ -259,10 +259,10 @@ func TestPermissionHoldNeedsTheLeaseToBeAlive(t *testing.T) {
 	}
 }
 
-// The deny list's requests are never held, never approved and always shown with their reason, whatever the mode.
-func TestPermissionDenyListStaysWithTheTerminal(t *testing.T) {
+// The deny list's requests are never approved by a mode and always shown with their reason; with no window to hold them for and
+// no dialog beside, the terminal asks.
+func TestPermissionDenyListIsNeverAModes(t *testing.T) {
 	g := makeGateService(t)
-	g.s.watch(context.Background(), "block-1")
 	if result := g.autonomous(gateSession, ModeAlways, ""); result.Status != ModeSet {
 		t.Fatalf("mode %+v", result)
 	}
@@ -284,10 +284,18 @@ func TestPermissionDenyListStaysWithTheTerminal(t *testing.T) {
 		t.Fatalf("counted %d", state.Autonomy[0].Approved)
 	}
 
-	question := hookRequest("")
-	question.ToolName, question.ToolInput = "AskUserQuestion", map[string]any{"questions": []any{}}
-	if a := recvAnswer(t, g.permissionAsync(question)); a.Decision != "" {
-		t.Fatalf("a question was answered %+v", a)
+	g.s.watch(context.Background(), "block-1")
+	if a := g.answerNow(req); a.Decision != "" || a.Wait == "" {
+		t.Fatalf("with a window: %+v", a)
+	}
+	g.click(g.only().Id, GateDeny)
+
+	for _, tool := range []string{"AskUserQuestion", "ExitPlanMode", "request_user_input"} {
+		question := hookRequest("")
+		question.ToolName, question.ToolInput = tool, map[string]any{"questions": []any{}}
+		if a := g.answerNow(question); a.Decision != "" || a.Wait != "" {
+			t.Fatalf("%s was answered or held: %+v", tool, a)
+		}
 	}
 }
 

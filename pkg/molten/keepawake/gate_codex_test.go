@@ -241,23 +241,16 @@ func TestACodexHookSeenInOneRunSaysNothingOfAnotherRun(t *testing.T) {
 	untrusted("a Codex in another terminal", "block-2")
 }
 
-// What the developer cannot read in full is never allowed from a window, and the deny list's requests stay in the terminal with
-// their reason, for Codex's shapes as for Claude Code's.
-func TestGateNeverAllowsWhatCodexAsksAndTheViewCannotJudge(t *testing.T) {
-	g := makeCodexGateService(t)
-	long := strings.Repeat("a", maxShownText+10)
-	out, shown := g.heldForTheView(codexRequest("Bash", map[string]any{"command": "echo " + long}))
-	if !shown.Clipped {
-		t.Fatalf("a command cut on screen is not marked: %+v", shown)
+// What the developer cannot read in full is never held for a window, and the deny list's requests go to Codex's own prompt at
+// once, with their reason: it draws no dialog while its hook waits, which is a few seconds.
+func TestGateNeverHoldsWhatCodexsOwnPromptMustAsk(t *testing.T) {
+	long := makeCodexGateService(t)
+	long.s.watchFor(context.Background(), "block-1", testView)
+	if a := long.answerNow(codexRequest("Bash", map[string]any{"command": "echo " + strings.Repeat("a", maxWholeText)})); a.Decision != "" || a.Wait != "" {
+		t.Fatalf("a text past the bound: %+v", a)
 	}
-	if got := g.s.gate.Answer(GateAnswer{Id: shown.Id, BlockId: "block-1", Decision: GateAllow}); got.Status != GateInvalid {
-		t.Fatalf("a cut command was allowed from the view: %+v", got)
-	}
-	if got := g.s.gate.Answer(GateAnswer{Id: shown.Id, BlockId: "block-1", Decision: GateTerminal}); got.Status != GateAnswered {
-		t.Fatalf("a cut command cannot be given back to the terminal: %+v", got)
-	}
-	if a := recvAnswer(t, out); a.Decision != "" || a.Message != "" {
-		t.Fatalf("giving the request back to the terminal answered the hook: %+v", a)
+	if shown := requestsOf(long.s.gate, "block-1"); len(shown) != 1 || shown[0].State != RequestTerminal || !shown[0].Clipped {
+		t.Fatalf("a text past the bound: %d shown", len(shown))
 	}
 
 	cases := []struct {

@@ -30,9 +30,13 @@ import (
 //     request of the terminal took its place.
 //   - Only a window answers (the route lets in the windows and Electron main, never a terminal), so no agent, program or
 //     page can allow what it asks for.
-//   - Nothing is held for a request the deny list keeps for the developer, nor for a run whose hook has not the budget to
-//     wait (molten.AgentIntegrationReport.CanHoldApprovals), nor, but for the next point, while no window shows the
-//     terminal's companion: the agent's own prompt answers those at once, as before.
+//   - Nothing is held for a run whose hook has not the budget to wait (molten.AgentIntegrationReport.CanHoldApprovals), nor for
+//     a text longer than a window shows (maxWholeText), nor, but for the next point, while no window shows the terminal's
+//     companion: the agent's own prompt answers those at once, as before.
+//   - What the deny list, the sandbox or the agent's protections keep for the developer is allowed in two steps (#3221,
+//     gateconfirm.go): the window asks for the second one, and the allow carries the word it was given. No mode takes it. The
+//     deny list's requests are held for a Claude Code only (service.holdsDenied); Codex draws no dialog while its hook waits,
+//     so its own prompt asks them at once.
 //   - A permission of a Claude Code that draws its dialog while its hook waits (HoldRequest.Beside, #3203) is held whether
 //     or not a window shows the terminal, and no view leaving gives it up: the developer always has the terminal's prompt,
 //     so holding costs them nothing, and the card is there when they come back. It lasts as long as the hook's budget
@@ -127,7 +131,11 @@ const (
 	maxGateRequests = 50
 	maxAlways       = 100
 	alwaysKeep      = 30 * 24 * time.Hour
-	// What a request shows of one text of its input; the agent gets the input as it sent it.
+	// How much text the input of a held request may have: the window shows it whole, in a place the developer reads to its end
+	// (#3221). Past it nothing is held, and each text is cut at maxShownText to name the request.
+	maxWholeText = 100_000
+	// What a request that is not held shows of one text of its input; the agent gets the input as it sent it. A held one with
+	// a longer text is shown whole but only a click allows it: a mode turned on later does not.
 	maxShownText = 4000
 
 	// The evening the "until tonight" period reaches, from when the evening starts; past it, the next morning.
@@ -143,6 +151,8 @@ const (
 	gateDeclineMessage = "The developer declined to answer this question in MoltenTerm."
 	// Why a request held beside its dialog is only the terminal's now.
 	reasonHoldOver = "MoltenTerm kept this request for as long as the agent lets it"
+	// Why a request is never held: its text is past maxWholeText.
+	reasonTooLong = "a text too long for MoltenTerm to show in full"
 )
 
 // RunRef is a run of an agent in a terminal: its process, and when it started to tell a reused pid apart.
@@ -176,8 +186,8 @@ type GateRequest struct {
 	Agent     string         `json:"agent,omitempty"`
 	Tool      string         `json:"tool"`
 	ToolInput map[string]any `json:"toolinput,omitempty"`
-	// Clipped: a text of the input is shown cut. Such a request is never allowed from a window: what the developer
-	// cannot read in full is answered in the terminal.
+	// Clipped: a text of the input is shown cut (maxWholeText). Such a request is never allowed from a window: what the
+	// developer cannot read in full is answered in the agent's own dialog.
 	Clipped bool   `json:"clipped,omitempty"`
 	Cwd     string `json:"cwd,omitempty"`
 	// At is when the request came, Unix milliseconds; Deadline when a held one goes back to the agent's prompt.
@@ -188,6 +198,10 @@ type GateRequest struct {
 	// automatic mode gets past for a held one (Judge).
 	Reason     string      `json:"reason,omitempty"`
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
+	// Confirm: an allow takes two steps (Gate.Confirm, #3221); Risks: what the second one says of it, by the rules that keep
+	// the request (riskText).
+	Confirm bool          `json:"confirm,omitempty"`
+	Risks   []*uimsg.Text `json:"risks,omitempty"`
 	// Expired: the request was held as long as its hook allows, so only the terminal can answer it now (#3203); the deny
 	// list has no part in it.
 	Expired bool `json:"expired,omitempty"`
@@ -236,6 +250,8 @@ type GateAnswer struct {
 	BlockId  string               `json:"blockid"`
 	Decision string               `json:"decision"`
 	Picks    []agentquestion.Pick `json:"picks,omitempty"`
+	// Confirm: the word of the second step (GateConfirmResult.Word), for the allow of a request that takes two.
+	Confirm string `json:"confirm,omitempty"`
 }
 
 type GateResult struct {
@@ -341,6 +357,10 @@ type gateEntry struct {
 	// req: a held request as it came, which a mode turned on later judges; kept: no mode gets past what it does (#3217).
 	req  PermissionRequest
 	kept bool
+	// long: a text of the input is longer than maxShownText, so no mode turned on later allows it.
+	long bool
+	// words: the second steps the windows opened (Gate.Confirm).
+	words []confirmWord
 }
 
 // onlyAClick: no automatic mode answers the request, because of the sandbox (#3205) or of what it does (#3217).
@@ -677,10 +697,15 @@ func (g *Gate) Open(h HoldRequest) string {
 		return ""
 	}
 	now := g.env.Now()
-	// With no mode on, nobody judged the request and the card says nothing: a mode turned on later judges it then (setMode).
-	e := g.makeEntry(h.Req, RequestHeld, h.Req.Kept)
-	e.req, e.kept = h.Req, h.Req.Kept != ""
+	// A mode turned on later judges the request again (setMode).
+	e := g.makeEntry(h.Req, RequestHeld, "")
+	if len(h.Questions) == 0 && e.view.Clipped {
+		return ""
+	}
+	e.req = h.Req
+	e.judgeEntry(h.Req.Kept)
 	if len(h.Questions) > 0 {
+		e.view.Confirm, e.view.Risks = false, nil
 		e.view.Kind, e.view.ToolInput, e.view.Clipped = RequestKindQuestion, nil, false
 		e.questions, e.input = agentquestion.Copy(h.Questions), h.Req.ToolInput
 		e.view.Questions = agentquestion.Copy(h.Questions)
@@ -802,6 +827,7 @@ func (g *Gate) replaceExpired(e *gateEntry) bool {
 	g.takeLocked(e)
 	view := e.view
 	view.Id, view.State, view.Deadline, view.Expired = id, RequestTerminal, 0, true
+	view.Confirm, view.Risks = false, nil
 	view.Reason, view.ReasonText = reasonHoldOver, uimsg.Make("keepawake.gate.holdover")
 	g.pending[id] = &gateEntry{view: view, run: e.run, flight: e.flight, order: e.order, beside: true, kept: e.kept}
 	return true
@@ -923,12 +949,12 @@ func (g *Gate) NoteTerminalOnly(req PermissionRequest, reason string) {
 }
 
 func (g *Gate) makeEntry(req PermissionRequest, state string, reason string) *gateEntry {
-	input, clipped := shownInput(req.ToolInput)
+	input, long, clipped := shownInput(req.ToolInput)
 	return &gateEntry{view: GateRequest{
 		Id: g.env.NewId(), BlockId: req.BlockId, SessionId: req.SessionId, Agent: req.Agent, Tool: req.ToolName,
 		ToolInput: input, Clipped: clipped, Cwd: req.Cwd, At: g.env.Now().UnixMilli(), State: state,
 		Reason: reason, ReasonText: DenyReasonText(reason), Sandbox: SandboxOf(req.Provider, req.ToolName, req.ToolInput),
-	}, flight: req.Flight, coffee: req.Coffee}
+	}, flight: req.Flight, coffee: req.Coffee, long: long}
 }
 
 // add keeps the entry in place of an older one of the same terminal: an agent asks one thing at a time, so an older
@@ -1018,9 +1044,9 @@ func (g *Gate) dropIfPending(e *gateEntry) bool {
 }
 
 // Answer gives the developer's decision to the request held under that id in that terminal; anything else is gone. An
-// Allow is refused for a request whose input is shown cut: what cannot be read in full is answered in the terminal. A
-// question takes its answers (GateAnswerQuestions), a deny (declining it) or the terminal, never an allow; the answers
-// are checked against the questions the gate holds, and a permission takes no answers.
+// Allow is refused for a request whose input is shown cut, and for one that takes two steps without the word of its second
+// step (gateconfirm.go): the request stays. A question takes its answers (GateAnswerQuestions), a deny (declining it) or the
+// terminal, never an allow; the answers are checked against the questions the gate holds, and a permission takes no answers.
 func (g *Gate) Answer(a GateAnswer) GateResult {
 	if a.Decision != GateAllow && a.Decision != GateDeny && a.Decision != GateTerminal && a.Decision != GateAnswerQuestions {
 		return GateResult{Status: GateInvalid}
@@ -1061,19 +1087,30 @@ func (g *Gate) besideOf(id string) *gateEntry {
 	return nil
 }
 
-func (g *Gate) answer(a GateAnswer, current RunRef, running bool) GateResult {
-	g.lock.Lock()
-	defer g.lock.Unlock()
-	e := g.pending[a.Id]
-	if e == nil || a.Id == "" || e.view.BlockId != a.BlockId || e.view.State != RequestHeld || e.taken || !g.shownLocked(e) {
-		return GateResult{Status: GateGone}
+// answerableLocked is the request a window may answer under that id in that terminal, nil when there is none. current is the
+// run of the agent in the terminal now, when one is running.
+func (g *Gate) answerableLocked(id string, blockId string, current RunRef, running bool) *gateEntry {
+	e := g.pending[id]
+	if e == nil || id == "" || e.view.BlockId != blockId || e.view.State != RequestHeld || e.taken || !g.shownLocked(e) {
+		return nil
 	}
 	// A run that MoltenTerm told apart when it asked must still be the one in the terminal: another run's dialog is not
 	// the one the developer saw, and the settle that drops its requests may not have come yet.
 	if e.run.Known() && (!running || !SameRun(e.run, current)) {
+		return nil
+	}
+	return e
+}
+
+func (g *Gate) answer(a GateAnswer, current RunRef, running bool) GateResult {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	e := g.answerableLocked(a.Id, a.BlockId, current, running)
+	if e == nil {
 		return GateResult{Status: GateGone}
 	}
-	if a.Decision == GateAllow && e.view.Clipped {
+	allowable := !e.view.Clipped && e.confirmed(a.Confirm, g.env.Now())
+	if a.Decision == GateAllow && !allowable {
 		return GateResult{Status: GateInvalid}
 	}
 	question := e.view.Kind == RequestKindQuestion
@@ -1342,8 +1379,8 @@ func (g *Gate) autonomyOf(key string) *Autonomy {
 	return &view
 }
 
-// heldFor tells whether a mode is for a held request: its session's, that can be read in full, and no question. Another run's
-// is not (answer checks the same).
+// heldFor tells whether a mode is for a held request: its session's, and no question. Another run's is not (answer checks the
+// same).
 func (e *gateEntry) heldFor(m *gateMode) bool {
 	return e.view.State == RequestHeld && e.view.Kind != RequestKindQuestion && !e.view.Clipped && e.view.BlockId == m.view.BlockId &&
 		strings.EqualFold(e.view.SessionId, m.view.SessionId) && (!e.run.Known() || SameRun(e.run, m.view.run()))
@@ -1361,9 +1398,9 @@ func (g *Gate) heldOf(m *gateMode) []*gateEntry {
 	return held
 }
 
-// setMode keeps the mode and allows every request the session holds that can be read in full, the older ones that a newer one
-// hides included: the mode allows whatever the session asks, but what only a click allows (onlyAClick), which stays held for
-// the developer's own answer. They count as approved; the caller logs them.
+// setMode keeps the mode and allows every request the session holds, the older ones that a newer one hides included: the mode
+// allows whatever the session asks, but what only a click allows (onlyAClick) and what is too long to have been read at a
+// glance, which stay held for the developer's own answer. They count as approved; the caller logs them.
 //
 // Each is judged now, on the disk as it is now, and outside the lock: the files a path leads to may have changed since it came.
 func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
@@ -1385,10 +1422,10 @@ func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 		}
 		keptBy, known := judged[e]
 		if keptBy != "" {
-			e.kept, e.view.Reason, e.view.ReasonText = true, keptBy, DenyReasonText(keptBy)
+			e.judgeEntry(keptBy)
 		}
 		// One that came while the others were judged waits for its click.
-		if !known || e.onlyAClick() {
+		if !known || e.long || e.onlyAClick() {
 			continue
 		}
 		delete(g.pending, id)
@@ -1550,34 +1587,61 @@ func untilTonight(now time.Time) time.Time {
 	return time.Date(year, month, day+1, morningHour, 0, 0, 0, loc)
 }
 
-// shownInput is the input as a window shows it: texts longer than maxShownText cut, which the agent's own copy never is.
-func shownInput(input map[string]any) (map[string]any, bool) {
+// shownInput is the input as a window shows it: whole up to maxWholeText in all, and past it cut text by text, which the
+// agent's own copy never is. long tells that a text of it is longer than maxShownText.
+func shownInput(input map[string]any) (out map[string]any, long bool, clipped bool) {
 	if input == nil {
-		return nil, false
+		return nil, false, false
 	}
-	clipped := false
-	out, _ := clipValue(input, &clipped).(map[string]any)
-	return out, clipped
+	cut, _ := clipValue(input, maxShownText, &long).(map[string]any)
+	if sizeOf(input) > maxWholeText {
+		return cut, true, true
+	}
+	whole, _ := clipValue(input, maxWholeText, &clipped).(map[string]any)
+	return whole, long, clipped
 }
 
-func clipValue(v any, clipped *bool) any {
+// sizeOf is how much there is to show of a value, in characters; what is no text counts for a few.
+func sizeOf(v any) int {
+	const other = 8
 	switch value := v.(type) {
 	case string:
-		if utf8.RuneCountInString(value) <= maxShownText {
+		return utf8.RuneCountInString(value)
+	case map[string]any:
+		size := other
+		for k, item := range value {
+			size += utf8.RuneCountInString(k) + sizeOf(item)
+		}
+		return size
+	case []any:
+		size := other
+		for _, item := range value {
+			size += sizeOf(item)
+		}
+		return size
+	}
+	return other
+}
+
+// clipValue is a copy of a value, its texts longer than most cut.
+func clipValue(v any, most int, clipped *bool) any {
+	switch value := v.(type) {
+	case string:
+		if utf8.RuneCountInString(value) <= most {
 			return value
 		}
 		*clipped = true
-		return string([]rune(value)[:maxShownText]) + "…"
+		return string([]rune(value)[:most]) + "…"
 	case map[string]any:
 		rtn := make(map[string]any, len(value))
 		for k, item := range value {
-			rtn[k] = clipValue(item, clipped)
+			rtn[k] = clipValue(item, most, clipped)
 		}
 		return rtn
 	case []any:
 		rtn := make([]any, len(value))
 		for i, item := range value {
-			rtn[i] = clipValue(item, clipped)
+			rtn[i] = clipValue(item, most, clipped)
 		}
 		return rtn
 	}

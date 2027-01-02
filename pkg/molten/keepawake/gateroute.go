@@ -83,7 +83,13 @@ func (s *service) providerOf(req PermissionRequest) string {
 //
 // A Claude Code known to draw its dialog while its hook waits needs no window (#3203): its request is held as long as the
 // run's own settings let the hook wait, which the launcher reported, and the hook says at once that the agent waits.
+//
+// A text longer than a window shows is never held: the agent's own dialog asks it, and the windows are told why.
 func (s *service) hold(req PermissionRequest) PermissionAnswer {
+	if _, _, clipped := shownInput(req.ToolInput); clipped {
+		s.gate.NoteTerminalOnly(req, reasonTooLong)
+		return PermissionAnswer{}
+	}
 	if held := s.holdBeside(req); held.Wait != "" {
 		return held
 	}
@@ -91,6 +97,14 @@ func (s *service) hold(req PermissionRequest) PermissionAnswer {
 		return PermissionAnswer{}
 	}
 	return s.holdFor(req, nil)
+}
+
+// holdsDenied tells whether a request the deny list keeps for the developer may be held for a window, which allows it in two
+// steps (#3221). A question to the developer never is: an allow would answer it with nothing. Nor is one of Codex, which draws
+// no dialog while its hook waits and gives it a few seconds: its own prompt asks at once. Nor one of a session that refuses
+// what it would ask: the developer chose it, and is not asked.
+func holdsDenied(req PermissionRequest) bool {
+	return req.Agent == molten.AgentIdClaude && !questionTools[req.ToolName] && req.PermissionMode != claudeModeDontAsk
 }
 
 func (s *service) holdBeside(req PermissionRequest) PermissionAnswer {
@@ -338,16 +352,17 @@ type gateLink struct {
 
 // route lets in MoltenTerm's windows and Electron main only: the developer's own click answers a request or sets a
 // mode, and no program, agent or page in a terminal can (#2474). The hook that brings the request uses the keep-awake
-// route's own command, from a local terminal. The answer, the watch and the leave are the windows' alone (FR-CONV-003,
-// #3070): the conversation view answers the agent's questions with them, and only a window shows a developer the question
-// (and only a window can say it no longer does).
+// route's own command, from a local terminal. The answer, its second step (#3221), the watch and the leave are the windows'
+// alone (FR-CONV-003, #3070): the conversation view answers the agent's questions with them, and only a window shows a
+// developer the question (and only a window can say it no longer does).
 func (l *gateLink) route() localroute.Route {
 	return localroute.Route{
 		Id: GateRoute,
 		Policy: localroute.Policy{
 			Default: localroute.AllowUi,
 			Commands: map[string]string{
-				GateAnswerCommand: localroute.AllowWindow, GateWatchCommand: localroute.AllowWindow, GateLeaveCommand: localroute.AllowWindow,
+				GateAnswerCommand: localroute.AllowWindow, GateConfirmCommand: localroute.AllowWindow,
+				GateWatchCommand: localroute.AllowWindow, GateLeaveCommand: localroute.AllowWindow,
 			},
 		},
 		Handler: func(ctx context.Context, command string, _ localroute.Caller, data any) (any, error) {
@@ -381,6 +396,12 @@ func (l *gateLink) handle(ctx context.Context, command string, data any) (any, e
 			return nil, err
 		}
 		return l.s.gate.Answer(req), nil
+	case GateConfirmCommand:
+		var req GateConfirmRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.s.gate.Confirm(req), nil
 	case GateModeCommand:
 		var req GateModeRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
