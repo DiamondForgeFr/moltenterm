@@ -4,6 +4,7 @@
 package companion
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,16 +128,19 @@ func TestTimelineQueuedMessageStaysLastUntilTaken(t *testing.T) {
 // or blocks (#3212).
 func TestTimelineQueuedMessageWithAnImage(t *testing.T) {
 	const words = `[Image #5] look here`
+	queued := map[string]string{"queued without its image's name": `look here`}
 	for name, taken := range map[string]string{
 		"as a text": `"type":"attachment","attachment":{"type":"queued_command","prompt":"` + words + `","imagePasteIds":[5]}`,
 		"as blocks": `"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"` + words +
 			`"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}],"imagePasteIds":[5]}`,
 		"after the turn": `"type":"user","message":{"role":"user","content":[{"type":"text","text":"` + words +
 			`"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]},"imagePasteIds":[5],"uuid":"q3"`,
+		"queued without its image's name": `"type":"attachment","attachment":{"type":"queued_command","prompt":"` + words + `","imagePasteIds":[5]}`,
 	} {
+		waits := cmp.Or(queued[name], words)
 		turns := allTurns(t, readConversation(t, trialTranscript(t,
 			trialRecord(`"type":"user","message":{"role":"user","content":"Write the parser"},"uuid":"q1"`),
-			trialRecord(`"type":"queue-operation","operation":"enqueue","content":"`+words+`"`),
+			trialRecord(`"type":"queue-operation","operation":"enqueue","content":"`+waits+`"`),
 			trialRecord(`"type":"queue-operation","operation":"dequeue"`),
 			trialRecord(taken),
 		)))
