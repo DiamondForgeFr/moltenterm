@@ -251,7 +251,14 @@ function Waiting({
         >
             <MessageWords text={message.text} images={message.images} mentions={message.mentions} />
             <div className="mt-composer-sent-note" role="status">
-                <Tag pattern="dashed">{words.tag}</Tag>
+                {words.tag !== "" ? (
+                    <Tag pattern="dashed">{words.tag}</Tag>
+                ) : (
+                    <>
+                        <DominoLoader />
+                        <span>{t("conversation.outbox.cancelling")}</span>
+                    </>
+                )}
                 {words.why !== "" ? <span data-testid="composer-waiting-why">{words.why}</span> : null}
                 <span className="mt-composer-sent-actions" hidden={!words.cancels}>
                     {words.act !== "" ? (

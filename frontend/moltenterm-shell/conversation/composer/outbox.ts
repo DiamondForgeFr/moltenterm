@@ -51,7 +51,7 @@ export type OutMessage = {
 
 type Say = (key: string, vars?: Record<string, string>) => string;
 
-// What stands under a message. tag: where it is. why: the line beside it, "" for none. act: what the writer may answer, next to
+// What stands under a message. tag: where it is, "" while it is taken back, which the view says with its loader. why: the line beside it, "" for none. act: what the writer may answer, next to
 // cancelling it.
 export type OutWords = { tag: string; why: string; act: "" | "send" | "anyway"; cancels: boolean };
 
@@ -59,7 +59,7 @@ export function outWords(t: Say, item: OutboxItem, first: boolean, agent: string
     const vars = { agent };
     const why = item.reason ? t(`conversation.outbox.reason.${item.reason}`, vars) : "";
     if (item.cancelling) {
-        return { tag: t("conversation.outbox.cancelling"), why: "", act: "", cancels: false };
+        return { tag: "", why: "", act: "", cancels: false };
     }
     if (item.phase === "asking") {
         return { tag: t("conversation.outbox.notSent"), why, act: item.act ?? "", cancels: true };
