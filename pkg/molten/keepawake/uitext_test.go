@@ -27,6 +27,7 @@ func TestDenyReasonText(t *testing.T) {
 		{reasonForcePush + "main", "keepawake.deny.forcepush", map[string]string{"detail": "main"}},
 		{reasonCredential + "~/.ssh/id", "keepawake.deny.credential", map[string]string{"detail": "~/.ssh/id"}},
 		{reasonOpaque + reasonTooDeep, "keepawake.deny.toodeep", nil},
+		{reasonOpaque + reasonTooMuch, "keepawake.deny.toomuch", nil},
 		{reasonOpaque + "python" + reasonStdinDetail, "keepawake.deny.stdin", map[string]string{"program": "python"}},
 		{reasonOpaque + "xargs", "keepawake.deny.opaque", map[string]string{"detail": "xargs"}},
 		{reasonProtection + ".claude/settings.json", "keepawake.deny.protection", map[string]string{"detail": ".claude/settings.json"}},

@@ -92,6 +92,15 @@ var excludeValue = regexp.MustCompile(`(?i)^--[a-z-]*(exclude|ignore|skip)[a-z-]
 // The first word of a script's name that says it only looks (node check-settings.js .claude/settings.json).
 var checkingVerbs = setOf("check", "lint", "validate", "verify", "test", "print", "dump", "parse", "count", "inspect")
 
+// lineWork is what line costs, in characters the rules read (readWork): the search of a line in the ones before it, which is
+// quicker than reading them.
+func (s *protectionScan) lineWork() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.text) / 16
+}
+
 // line says what a command line has before its commands are read one by one.
 func (s *protectionScan) line(text string) {
 	if s == nil {

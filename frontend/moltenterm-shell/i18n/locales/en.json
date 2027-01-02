@@ -2956,7 +2956,7 @@
             "notWhole": "MoltenTerm cannot show this request in full, so it cannot be allowed from here.",
             "textLabel": "The whole text of the request",
             "lines": "{count} lines, shown in full.",
-            "toEnd": "Go to the end to allow",
+            "toEnd": "Read from beginning to end to allow",
             "alwaysAsked": "Always asked",
             "allow": "Allow",
             "allowNext": "Allow…",
@@ -15212,6 +15212,7 @@
                 "forcepush": "force push or deletion of a main branch: {detail}",
                 "credential": "reads or writes a credential file: {detail}",
                 "toodeep": "runs a command the rules cannot read: shells nested too deep",
+                "toomuch": "runs a command the rules cannot read: a text too long to be read whole",
                 "stdin": "runs a command the rules cannot read: {program} reads its program from standard input",
                 "opaque": "runs a command the rules cannot read: {detail}"
             },

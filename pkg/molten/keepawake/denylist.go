@@ -36,6 +36,11 @@ const (
 	// How many folders a command may run in before the line stays with the person (#3217): each is looked at in turn.
 	maxWorkDirs    = 64
 	reasonManyDirs = "too many folders"
+	// How many characters the rules read of one request, each as many times as they come back to it (readWork). An ordinary
+	// command is read a few times whatever its length; one that makes the rules read its end again and again stays with the
+	// person, in less than a second.
+	maxReadWork   = 8_000_000
+	reasonTooMuch = "a text too long to be read whole"
 )
 
 // reasonQuestionUnread is a question the conversation view cannot show in full (a text past the limits of
@@ -124,6 +129,30 @@ type PermissionCheck struct {
 	scan *protectionScan
 	// notes gathers every reason of the deny list; nil: the reading ends at the first one, which is enough to judge.
 	notes *ruleNotes
+	// work is what reading the request cost so far, one count for all of its texts.
+	work *readWork
+}
+
+type readWork struct {
+	spent int
+}
+
+// affords counts what the rules are about to read, and tells whether it stays within the bound. Past it nothing more of the
+// request is read, and it asks.
+func (w *readWork) affords(characters int) bool {
+	if w.spent <= maxReadWork {
+		w.spent += characters
+	}
+	return w.spent <= maxReadWork
+}
+
+// lineWork is what reading a line once costs: a substitution is read again with each one that it may stand in.
+func lineWork(line string) int {
+	nests := 0
+	for _, open := range []string{"$(", "${(", "<(", ">("} {
+		nests += strings.Count(line, open)
+	}
+	return len(line) * (1 + nests)
 }
 
 // ruleNotes are the reasons of every rule that matched a request, one for each risk a window says (riskText).
@@ -240,6 +269,7 @@ func firstOf(reasons []string) string {
 }
 
 func denyReason(c PermissionCheck) string {
+	c.work = &readWork{}
 	if questionTools[c.Tool] {
 		return reasonQuestion
 	}
@@ -368,6 +398,8 @@ func DenyReasonText(reason string) *uimsg.Text {
 		return uimsg.Make("keepawake.deny.credential", "detail", strings.TrimPrefix(reason, reasonCredential))
 	case reason == reasonOpaque+reasonTooDeep:
 		return uimsg.Make("keepawake.deny.toodeep")
+	case reason == reasonOpaque+reasonTooMuch:
+		return uimsg.Make("keepawake.deny.toomuch")
 	case strings.HasPrefix(reason, reasonOpaque) && strings.HasSuffix(reason, reasonStdinDetail):
 		program := strings.TrimSuffix(strings.TrimPrefix(reason, reasonOpaque), reasonStdinDetail)
 		return uimsg.Make("keepawake.deny.stdin", "program", program)
@@ -1547,6 +1579,9 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 	if depth > maxShellDepth {
 		return reasonOpaque + reasonTooDeep
 	}
+	if !c.work.affords(lineWork(line) + c.scan.lineWork()) {
+		return reasonOpaque + reasonTooMuch
+	}
 	if !c.linked && makesLink(line) {
 		c.linked = true
 	}
@@ -1558,6 +1593,11 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 	if s.ok && lineHasArithmetic(line) && splitLatent(s, 0) && c.stops(reasonOpaque+reasonLatent) {
 		return reasonOpaque + reasonLatent
 	}
+	// What asks only when nothing more precise does: the reason names the command the rules found.
+	deferred := ""
+	if s.unfollowable {
+		deferred = reasonOpaque + reasonUnfollowable
+	}
 	if !s.ok {
 		// Unreadable: every word is checked, and any command the rules know in it is taken at its worst.
 		var words []shellWord
@@ -1568,19 +1608,21 @@ func scriptDenyReason(line string, c PermissionCheck, wd workDirs, depth int) st
 				shebang: strings.HasPrefix(f, "#!")})
 		}
 		cmds = [][]shellWord{words}
-		for i := 1; i < len(words); i++ {
-			if !words[i].shebang && watchedCommand(strings.ToLower(path.Base(words[i].text))) {
+		// Each of them is read with all that follows it.
+		left := len(s.rest)
+		for i, w := range words {
+			if i > 0 && !w.shebang && watchedCommand(strings.ToLower(path.Base(w.text))) {
+				if !c.work.affords(left) {
+					deferred = reasonOpaque + reasonTooMuch
+					break
+				}
 				cmds = append(cmds, words[i:])
 			}
+			left -= len(w.text) + 1
 		}
 	}
 	// zsh and bash keep CDPATH for the line: a cd to a bare name may go anywhere it lists.
 	cdpath := lineSetsCDPATH(cmds)
-	// What asks only when nothing more precise does: the reason names the command the rules found.
-	deferred := ""
-	if s.unfollowable {
-		deferred = reasonOpaque + reasonUnfollowable
-	}
 	for k, words := range cmds {
 		for _, w := range words {
 			if p := credentialInWord(w.text, c.Home); p != "" && c.stops(reasonCredential+clipDetail(p)) {
