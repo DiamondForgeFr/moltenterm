@@ -193,6 +193,10 @@ describe("the box of a text", () => {
         [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "g"))]
             .map((m) => m[1])
             .join("\n");
+    // Read while the file is collected: a slow disk must not count in a test's time.
+    const styled = readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
+        .map((file) => file.replace(/\\/g, "/"))
+        .filter((file) => file.endsWith(".css") && sheet(`../${file}`).includes("mt-perm-mark"));
 
     it("wraps its lines and scrolls, so that nothing of a long line is out at its side", () => {
         const args = rule(sheet("./companion-dashboard.css"), ".mt-cdash-perm-args");
@@ -222,10 +226,7 @@ describe("the box of a text", () => {
             "vertical-align: text-bottom",
             "width: 1px",
         ]);
-        const others = readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
-            .filter((file) => file.endsWith(".css"))
-            .filter((file) => sheet(`../${file.replaceAll("\\", "/")}`).includes("mt-perm-mark"));
-        expect(others.map((file) => file.replaceAll("\\", "/"))).toEqual(["companion/companion-permit.css"]);
+        expect(styled).toEqual(["companion/companion-permit.css"]);
         expect(sheet("./companion-permit.css").match(/mt-perm-mark/g)).toHaveLength(1);
     });
 });
