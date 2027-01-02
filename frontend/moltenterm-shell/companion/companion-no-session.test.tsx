@@ -12,7 +12,7 @@ import { atom, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentStateInfo } from "../agent-state-model";
+import { agentStateMark, type AgentStateInfo } from "../agent-state-model";
 import { runComponent, type RunningComponent } from "../component-fixture";
 import type { TermTree } from "../header/term-tree";
 import { t } from "../i18n/i18n";
@@ -143,6 +143,20 @@ describe("an agent that runs and has no session to show", () => {
         }
         expect(html()).toMatch(/data-testid="companion-agent-main"[^>]*>Jules</);
         expect(html().indexOf(`>${words}<`)).toBeGreaterThan(html().indexOf(`data-testid="${Rows[Rows.length - 1]}"`));
+    });
+
+    // #3238: an agent at work, whose session is not read yet, drew an error in the companion's place.
+    it.each<[string, () => () => string]>([
+        ["has not answered yet", () => companion(never)],
+        ["does not answer", () => companion(failing)],
+    ])("draws its card in every state of the agent while wavesrv %s", async (_name, open) => {
+        for (const state of ["working", "waiting", "idle", "done", "error", "exited"]) {
+            m.agent = { ...jules, state };
+            const html = open();
+            await vi.waitFor(() => expect(html()).toContain('data-testid="companion-no-session"'), Wait);
+            const mark = agentStateMark(state);
+            expect(html(), state).toMatch(new RegExp(`data-state="${mark}"[^>]*data-testid="companion-agent-state"`));
+        }
     });
 
     it("says on its card that it waits, and still offers to choose the session", async () => {
