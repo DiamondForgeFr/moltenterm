@@ -95,7 +95,7 @@ func (a *agentStates) askedLocked(rec *agentRecord, req molten.AgentStateRequest
 
 // endOfToolOnly: the report says that a call ended, and nothing of what the agent does next.
 func endOfToolOnly(req molten.AgentStateRequest) bool {
-	return req.State == molten.AgentStateWorking && req.ToolCall != "" && req.BackgroundTask == "" && req.Subagent == ""
+	return req.State == molten.AgentStateWorking && req.ToolCall != "" && req.Subagent == ""
 }
 
 // namelessWork: the report of a hook the developer set by hand (`molten agent state working`, agentdocs/agent-states.md), the
@@ -109,14 +109,19 @@ func namelessWork(req molten.AgentStateRequest) bool {
 // gate follows every request from before its hook can report, and knows none that began since.
 func deadRequestLocked(rec *agentRecord, req molten.AgentStateRequest) bool {
 	return req.State == molten.AgentStateWaiting && req.Opened && req.WaitFor == "" && req.Subagent == "" && rec.gated &&
-		rec.state == molten.AgentStateIdle && rec.interruptedAt > 0 && rec.cancelledPath == req.Transcript && rec.requests.Last <= rec.interruptedAt
+		rec.state == molten.AgentStateIdle && rec.interruptedAt > 0 && rec.cancelledPath == req.Transcript && rec.requests.Last < rec.interruptedAt
 }
 
 // settleAsked ends the turns whose transcript says they were interrupted.
 func (a *agentStates) settleAsked() {
-	for blockId, asked := range a.askedTurns() {
+	for blockId, f := range a.followedTurns() {
+		asked := f.askedTurn
 		size := transcriptSize(asked.path)
-		if size < 0 || size == asked.size || size < asked.offset {
+		if size >= 0 && size < max(asked.size, f.from) {
+			a.transcriptCut(blockId, asked.path)
+			continue
+		}
+		if size < 0 || size == asked.size {
 			continue
 		}
 		next := asked
@@ -124,40 +129,49 @@ func (a *agentStates) settleAsked() {
 		if next.offset < 0 {
 			next.offset = max(size-cancelReadMax, 0)
 		}
-		var end, at int64
+		next.offset = max(next.offset, f.from)
+		var end, date int64
 		for {
-			found, upTo, date := claudeInterruptionFrom(asked.path, next.offset, asked.since)
+			found, upTo, dated := claudeInterruptionFrom(asked.path, next.offset, max(asked.since, f.after))
 			next.offset = upTo
 			if !found {
 				break
 			}
-			end, at = upTo, date
+			end, date = upTo, dated
 		}
-		turnSince := at > 0 && claudeTurnAfter(asked.path, end)
-		if a.askedRead(blockId, asked, next, end, at, turnSince) {
+		turnSince := date > 0 && claudeTurnAfter(asked.path, end)
+		if a.askedRead(blockId, asked, next, end, date, turnSince) {
 			tellAnswerListener(blockId)
 		}
 	}
 }
 
-func (a *agentStates) askedTurns() map[string]askedTurn {
+// followedTurn is a turn to read, and where and since when its transcript counts (readFromLocked).
+type followedTurn struct {
+	askedTurn
+	from  int64
+	after int64
+}
+
+func (a *agentStates) followedTurns() map[string]followedTurn {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	now := a.now().UnixMilli()
-	rtn := map[string]askedTurn{}
+	rtn := map[string]followedTurn{}
 	for blockId, rec := range a.records {
 		if rec.asked == nil || rec.asked.doubtful || rec.asked.path == "" || !rec.running {
 			continue
 		}
 		if rec.requests.First > 0 || now <= rec.asked.until {
-			rtn[blockId] = *rec.asked
+			from, after := readFromLocked(rec, rec.asked.path)
+			rtn[blockId] = followedTurn{askedTurn: *rec.asked, from: from, after: after}
 		}
 	}
 	return rtn
 }
 
-// askedRead keeps what was read, and applies the interruption dated at (0: none). It tells whether there was one.
-func (a *agentStates) askedRead(blockId string, was askedTurn, next askedTurn, end int64, at int64, turnSince bool) bool {
+// askedRead keeps what was read, and applies the interruption dated date (0: none). It tells whether one ended anything.
+func (a *agentStates) askedRead(blockId string, was askedTurn, next askedTurn, end int64, date int64, turnSince bool) bool {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[blockId]
@@ -165,21 +179,25 @@ func (a *agentStates) askedRead(blockId string, was askedTurn, next askedTurn, e
 		return false
 	}
 	*rec.asked = next
-	if at == 0 {
+	if date == 0 {
+		return false
+	}
+	at, known := a.interruptionReadLocked(rec, next.path, end, date)
+	if !known {
 		return false
 	}
 	rec.asked.until = 0
-	if rec.requests.Last <= at {
+	if rec.requests.Last < at {
 		rec.asked = nil
 	}
 	// A turn that only its output told (#2871) began after the interruption too. A sub-agent's question stands.
 	drawn := rec.state == molten.AgentStateWorking && rec.fromActivity && rec.since > at
-	newer := turnSince || drawn || rec.turnHookAt > at || rec.requests.Last > at
+	newer := turnSince || drawn || rec.turnHookAt > at || rec.requests.Last >= at
 	if !newer && (rec.state != molten.AgentStateWaiting || !rec.waitDisarmed) {
 		a.turnInterruptedLocked(blockId, rec, next.path, end, at)
 		return true
 	}
-	rec.endedAt = max(rec.endedAt, min(at, a.now().UnixMilli()))
+	rec.endedAt = max(rec.endedAt, at)
 	if rec.answerKeyAt <= at {
 		rec.answerPending, rec.answerChar = false, false
 	}

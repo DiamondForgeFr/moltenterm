@@ -320,9 +320,11 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 	defer s.SetBranch(str(rec, "gitBranch"))
 	switch kind {
 	case "user":
+		s.CapDialogEnds(at)
 		a.parseUser(rec, s, at)
 		return true
 	case "assistant":
+		s.CapDialogEnds(at)
 		a.parseAssistant(rec, s, at)
 		return true
 	case "attachment":

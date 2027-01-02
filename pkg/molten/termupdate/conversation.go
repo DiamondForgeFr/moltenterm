@@ -796,10 +796,12 @@ func (u *Updater) menuEndedByTranscript(blockId string, in AgentInputState) bool
 	if look.Rest != companion.RestAtRest && look.Rest != companion.RestTurn {
 		return false
 	}
-	if look.DialogEndAt > in.MenuShownAt {
+	// A date ahead of the clock does not say that the record came after the footer (#3250).
+	now := u.env.Now().UnixMilli()
+	if look.DialogEndAt > in.MenuShownAt && look.DialogEndAt <= now {
 		return true
 	}
-	if look.ResultEndAt <= in.MenuShownAt {
+	if look.ResultEndAt <= in.MenuShownAt || look.ResultEndAt > now {
 		return false
 	}
 	// The agent rests by a hook's own word: a state the agent states inferred (an Escape, then quiet) is a doubt, and refuses.

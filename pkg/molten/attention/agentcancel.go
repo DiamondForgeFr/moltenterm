@@ -235,25 +235,35 @@ func (a *agentStates) cancelChecks() []cancelCheck {
 		if rec.waitSince != 0 {
 			since = rec.waitSince
 		}
-		rtn = append(rtn, cancelCheck{blockId: blockId, path: rec.waitTranscript, offset: rec.waitOffset, since: since, seq: rec.stateSeq, back: rec.waitBack})
+		from, after := readFromLocked(rec, rec.waitTranscript)
+		rtn = append(rtn, cancelCheck{blockId: blockId, path: rec.waitTranscript, offset: max(rec.waitOffset, from), since: max(since, after), seq: rec.stateSeq, back: rec.waitBack})
 	}
 	return rtn
 }
 
 // cancelled applies a read interruption, unless the wait moved meanwhile: a hook reported a state, or a report of
 // another dialog came (a sub-agent's question, another transcript).
-func (a *agentStates) cancelled(c cancelCheck, end int64, interruptedAt int64) bool {
+func (a *agentStates) cancelled(c cancelCheck, end int64, date int64) bool {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[c.blockId]
 	if rec == nil || !rec.running || rec.state != molten.AgentStateWaiting || rec.stateSeq != c.seq || rec.waitDisarmed || rec.waitTranscript != c.path {
 		return false
 	}
-	a.turnInterruptedLocked(c.blockId, rec, c.path, end, interruptedAt)
+	at, known := a.interruptionReadLocked(rec, c.path, end, date)
+	if !known {
+		return false
+	}
+	if rec.requests.Last >= at {
+		// The wait is that of a request that began since.
+		rec.endedAt = max(rec.endedAt, at)
+		return true
+	}
+	a.turnInterruptedLocked(c.blockId, rec, c.path, end, at)
 	return true
 }
 
-// turnInterruptedLocked ends the main session's turn, which its transcript says was interrupted.
+// turnInterruptedLocked ends the main session's turn, which its transcript says was interrupted at interruptedAt (interruptionReadLocked).
 func (a *agentStates) turnInterruptedLocked(blockId string, rec *agentRecord, path string, end int64, interruptedAt int64) {
 	// The interrupted turn's sub-agents may never report their stop (#1771), as after an interrupt while working.
 	a.forgetSubagentsLocked(blockId, rec)
@@ -269,11 +279,8 @@ func (a *agentStates) turnInterruptedLocked(blockId string, rec *agentRecord, pa
 	rec.answerPending, rec.answerChar, rec.waitText = false, false, false
 	rec.byHook, rec.answered = true, false
 	// The turn ended when the interruption was written, not when it was read: a request that began between the two is the
-	// next turn's, and stays in flight (point 4 of the fourth review of #3102). Never later than now. An interruption whose
-	// date is not known ends no request: its doubt refuses.
-	if interruptedAt > 0 {
-		rec.endedAt = max(rec.endedAt, min(interruptedAt, now))
-	}
+	// next turn's, and stays in flight (point 4 of the fourth review of #3102; interruptplace.go).
+	rec.endedAt = max(rec.endedAt, interruptedAt)
 }
 
 // openTranscript opens a regular transcript file at offset. It opens without blocking (openNoBlock) and checks the file
