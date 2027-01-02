@@ -460,7 +460,7 @@ describe("the words under a message", () => {
             false,
             { tag: "notSent", why: "reason.otherrun", act: "send", cancels: true },
         ],
-        ["cancelled", { cancelling: true }, true, { tag: "cancelling", why: "", act: "", cancels: false }],
+        ["cancelled", { cancelling: true }, true, { tag: "", why: "", act: "", cancels: false }],
     ] as [string, Partial<OutboxItem>, boolean, object][])("say %s", (_name, patch, first, want) => {
         expect(words(patch, first)).toEqual(want);
     });

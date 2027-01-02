@@ -301,7 +301,15 @@ describe("the messages that wait (#3212)", () => {
         expect(html).not.toContain("composer-field");
     });
 
-    it("are not shown with no word when the agent took them", () => {
+    it("offer nothing more while one is taken back", () => {
+        const { model } = makeModel();
+        wait(model, { cancelling: true });
+        const html = draw(model);
+        expect(html).toContain("Taking it back…");
+        expect(html).not.toContain("composer-waiting-cancel");
+    });
+
+    it("say nothing under a message the agent took", () => {
         const { model } = makeModel();
         globalStore.set(model.pendingAtom, [
             { id: "a", text: "read", norm: "read", phase: "waiting", sentAt: 1, run: "r", kind: "", taken: true },
