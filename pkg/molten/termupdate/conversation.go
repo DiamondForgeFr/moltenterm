@@ -425,6 +425,10 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			return refuse(refused(InputReasonOtherRun, uimsg.Make("termupdate.conversation.otherrun", "agent", name),
 				fmt.Sprintf("This is not the run of %s the message was written for: nothing was typed.", name)))
 		}
+		if running && u.otherSession(blockId, req.box, run) {
+			return refuse(refused(InputReasonOtherSession, uimsg.Make("termupdate.conversation.othersession", "agent", name),
+				fmt.Sprintf("%s shows another conversation than the one the message was written in: nothing was typed.", name)))
+		}
 		precise := hooksTellTheState(in, run, running)
 		trace.precise = precise
 		if running {
@@ -730,8 +734,8 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	// Taken before the key: the agent's record of the message is dated by the key, not by the pause after it.
 	trace.step = stepEnter
 	enterAt := u.env.Now().UnixMilli()
-	if !u.entersBox(blockId, req.box, enterAt) {
-		return leave(refusedCancelled(), hasText)
+	if r := u.entersBox(blockId, req.box, enterAt); r != nil {
+		return leave(r, hasText)
 	}
 	if r := key(true, "\r"); r != nil {
 		return leave(r, hasText)

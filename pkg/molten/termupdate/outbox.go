@@ -64,6 +64,10 @@ type outMessage struct {
 	// known to this wavesrv alone, and after a restart the message asks again.
 	Agreed   string `json:"-"`
 	AgreedAt int64  `json:"-"`
+	// Only: the numbers of the images that only the prompt held when it asked about them: "send" loses those, and no later one.
+	Only []int `json:"only,omitempty"`
+	// Vain: how many keys of MoltenTerm's the agent answered none of, for this message.
+	Vain int `json:"-"`
 }
 
 // numbered gives its images the numbers the agent drew for them.
@@ -263,12 +267,55 @@ func (s draftState) claims(image DraftImage) bool {
 		slices.ContainsFunc(s.Outbox, func(m outMessage) bool { return m.Message.holds(image) })
 }
 
-// losesOnlyThere: the writer agreed to lose the images that only the prompt holds, but for those of the message that leaves. The
-// draft shows them as gone, which an image of the prompt is not (DraftImage.key): nothing keeps the prompt for them any more.
+// onlyThere are the numbers of the images that only the prompt holds, but for those of the message.
+func (s draftState) onlyThere(m outMessage) (numbers []int) {
+	for _, i := range s.Prompt.Images {
+		if i.inPromptOnly() && !m.Message.holds(i) {
+			numbers = append(numbers, i.N)
+		}
+	}
+	return numbers
+}
+
+// losesOnlyThere: the writer agreed to lose the images they were asked about, which only the prompt holds (Only). The draft shows
+// them as gone, which an image of the prompt is not (DraftImage.key): nothing keeps the prompt for them any more.
 func (s *draftState) losesOnlyThere(id string) {
 	m, _ := s.outOf(id)
-	held := slices.DeleteFunc(slices.Clone(s.Prompt.Images), func(i DraftImage) bool { return i.inPromptOnly() && !m.Message.holds(i) })
+	held := slices.DeleteFunc(slices.Clone(s.Prompt.Images), func(i DraftImage) bool {
+		return i.inPromptOnly() && !m.Message.holds(i) && slices.Contains(m.Only, i.N)
+	})
 	s.promptImagesAre(held)
+}
+
+// inSession: the agent's conversation is id now, "" for not known. A message written before it was known belongs to it, and so does
+// one that waited behind a command of the outbox that began another one (Renewed).
+func (s *draftState) inSession(id string) {
+	if id == "" {
+		return
+	}
+	for _, m := range s.Outbox {
+		if m.Session == "" || (s.Renewed != "" && m.Session == s.Renewed) {
+			s.editOut(m.Id, func(m *outMessage) { m.Session = id })
+		}
+	}
+	if id != s.Renewed {
+		s.Renewed = ""
+	}
+}
+
+// renews: the command begins another conversation of the agent, in which the messages behind it are to go.
+func renews(text string) bool {
+	command, _, _ := strings.Cut(strings.TrimSpace(text), " ")
+	return command == "/clear" || command == "/compact"
+}
+
+// doubtsOutbox: the file came while MoltenTerm ran, and it is none of its own. What it holds goes nowhere before the developer says.
+func (s *draftState) doubtsOutbox() {
+	for _, m := range s.Outbox {
+		if m.Phase != outPhaseEntered {
+			s.editOut(m.Id, func(m *outMessage) { m.Phase, m.Reason = outPhaseAsking, InputReasonForeign })
+		}
+	}
 }
 
 // The desk.
@@ -292,14 +339,15 @@ func (d *draftDesk) stands(blockId string, id string) (yes bool) {
 }
 
 // enters is written before Enter is pressed: an app that stops right after never takes the message for one that did not leave.
-func (d *draftDesk) enters(blockId string, id string, at int64, queued bool) (yes bool) {
-	d.update(blockId, func(s *draftState) {
-		if m, ok := s.outOf(id); !ok || m.Cancel {
+// err: the file could not be told, and nothing changed.
+func (d *draftDesk) enters(blockId string, id string, at int64, queued bool) (yes bool, err error) {
+	_, err = d.changeKept(blockId, func(p *draftPane) {
+		if m, ok := p.state.outOf(id); !ok || m.Cancel {
 			return
 		}
-		yes = s.editOut(id, func(m *outMessage) { m.Phase, m.EnteredAt, m.Queued = outPhaseEntered, at, queued })
+		yes = p.state.editOut(id, func(m *outMessage) { m.Phase, m.EnteredAt, m.Queued = outPhaseEntered, at, queued })
 	})
-	return yes
+	return yes && err == nil, err
 }
 
 // sentOut: Enter was pressed on the message, for sure. line: see isAlone.
@@ -322,6 +370,9 @@ func (d *draftDesk) took(blockId string, id string, kind string) (m outMessage, 
 		if m, ok = p.state.tookOut(id); !ok {
 			return
 		}
+		if kind != KindMessage && renews(m.Message.Text) {
+			p.state.Renewed = m.Session
+		}
 		p.read = append(slices.Clone(p.read), OutboxRead{Id: id, SentAt: m.EnteredAt, Numbers: m.Numbers, Kind: kind, Late: m.Cancel})
 		if over := len(p.read) - maxOutRead; over > 0 {
 			p.read = p.read[over:]
@@ -337,6 +388,11 @@ func (d *draftDesk) startsBox(blockId string) (start bool) {
 		p.boxing = p.boxing || start
 	})
 	return start
+}
+
+// stopsBox: the worker stopped in the middle of its work. The next event of the terminal starts another one.
+func (d *draftDesk) stopsBox(blockId string) {
+	d.with(blockId, func(p *draftPane) { p.boxing = false })
 }
 
 // endsBox: nothing waits any more, and the worker ends.
@@ -385,14 +441,28 @@ func (u *Updater) sendOut(blockId string, send OutboxSend, edit DraftEdit) (*Age
 	}
 	m := outMessage{Id: send.Id, Message: message, Phase: outPhaseWaiting, Agent: agent, At: u.env.Now().UnixMilli()}
 	if running {
-		m.Process = draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}
+		m.Process, m.Session = draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}, run.SessionId
 	}
 	var refusal *AgentInputResult
-	_, known := u.drafts.editThen(blockId, edit, func(p *draftPane) { refusal = p.takesOut(m) })
+	fn, known := edits(edit, func(p *draftPane) {
+		p.state.inSession(m.Session)
+		refusal = p.takesOut(m)
+	})
 	if !known {
 		return nil, fmt.Errorf("this is no message")
 	}
+	if _, err := u.drafts.changeKept(blockId, fn); err != nil {
+		// It stays in the field, where the writer sees it.
+		u.drafts.edit(blockId, edit)
+		r := refusedNotKept()
+		return &r, nil
+	}
 	return refusal, nil
+}
+
+func refusedNotKept() AgentInputResult {
+	return refused(InputReasonNotKept, uimsg.Make("termupdate.conversation.notkept"),
+		"MoltenTerm cannot write on the disk, so your message was not sent: it would be lost if the app stopped. Free some space, then send again.")
 }
 
 // takesOut moves the message from the draft to the outbox.
@@ -502,7 +572,7 @@ func (u *Updater) sendOutAgain(blockId string, id string) {
 			return
 		}
 		s.editOut(id, func(m *outMessage) {
-			m.Agreed, m.AgreedAt = m.Reason, now
+			m.Agreed, m.AgreedAt, m.Vain = m.Reason, now, 0
 			// It was written for a run that is gone, or for this one: the writer sends it to the one they see.
 			m.Process, m.Session, m.Reason, m.Program = draftAgent{}, "", "", ""
 			if running && run.Running {

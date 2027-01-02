@@ -39,6 +39,7 @@ type boxed struct {
 	id       string
 	message  draftText
 	process  draftAgent
+	session  string
 	agreed   string
 	agreedAt int64
 }
@@ -58,7 +59,16 @@ func (u *Updater) runsOutbox(blockId string) {
 		u.drafts.wakesBox(blockId)
 		return
 	}
-	u.background("outbox", func() { u.worksOutbox(blockId) })
+	u.background("outbox", func() {
+		ended := false
+		defer func() {
+			if !ended {
+				u.drafts.stopsBox(blockId)
+			}
+		}()
+		u.worksOutbox(blockId)
+		ended = true
+	})
 }
 
 func (u *Updater) worksOutbox(blockId string) {
@@ -129,14 +139,26 @@ func (u *Updater) typesOut(blockId string, m outMessage, try int) time.Duration 
 		u.outWaits(blockId, m.Id, InputReasonTyping, "")
 		return min(later, time.Second)
 	}
+	if u.drafts.keeps(blockId) != nil {
+		// What is typed now could not be told after a stop. The write that works wakes the worker (keepsTrying).
+		u.outWaits(blockId, m.Id, InputReasonNotKept, "")
+		return handSeldom
+	}
+	if run, ok := u.agentRun(blockId); ok && run.Running && run.SessionId != "" {
+		u.drafts.update(blockId, func(s *draftState) { s.inSession(run.SessionId) })
+	}
 	if m.Agreed == InputReasonPromptImage {
 		u.drafts.update(blockId, func(s *draftState) { s.losesOnlyThere(m.Id) })
 	}
+	if now, ok := u.drafts.state(blockId).outOf(m.Id); ok {
+		m.Session = now.Session
+	}
+	pressed := u.prompts.pressed(blockId)
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	res := u.typeConversation(ctx, ConversationRequest{
 		BlockId: blockId, Agent: m.Agent, Text: m.Message.Text, Images: imageKeys(m.Message), ClearConfirmed: clearsPrompt(m.Agreed),
-		box: &boxed{id: m.Id, message: m.Message, process: m.Process, agreed: m.Agreed, agreedAt: m.AgreedAt},
+		box: &boxed{id: m.Id, message: m.Message, process: m.Process, session: m.Session, agreed: m.Agreed, agreedAt: m.AgreedAt},
 	})
 	switch {
 	case res.Submitted:
@@ -155,6 +177,16 @@ func (u *Updater) typesOut(blockId string, m outMessage, try int) time.Duration 
 		u.follows(blockId, func(f *boxFollow) { *f = boxFollow{} })
 		return recordPollMin
 	}
+	if res.Reason == InputReasonPromptBusy && u.prompts.pressed(blockId) > pressed {
+		vain := 0
+		u.drafts.update(blockId, func(s *draftState) {
+			s.editOut(m.Id, func(m *outMessage) { m.Vain++; vain = m.Vain })
+		})
+		if vain >= handTriesInAll {
+			// Something that no sign tells of may hold the screen: no more keys go there before the writer looked.
+			res.Reason = InputReasonNoAnswer
+		}
+	}
 	u.outWaits(blockId, m.Id, res.Reason, res.Program)
 	switch {
 	case outReasonOf(res.Reason).Way == OutAsks:
@@ -172,8 +204,13 @@ func (u *Updater) outWaits(blockId string, id string, reason string, program str
 		return
 	}
 	u.drafts.update(blockId, func(s *draftState) {
+		asked, _ := s.outOf(id)
+		only := s.onlyThere(asked)
 		s.editOut(id, func(m *outMessage) {
 			m.Reason, m.Program = reason, program
+			if reason == InputReasonPromptImage {
+				m.Only = only
+			}
 			if outReasonOf(reason).Way == OutAsks {
 				m.Phase, m.Agreed, m.AgreedAt = outPhaseAsking, "", 0
 				return

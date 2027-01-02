@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -77,9 +78,25 @@ func (u *Updater) messageLost(blockId string, box *boxed, message draftText, rea
 	return nil
 }
 
-// entersBox: see draftDesk.enters. A message of no outbox is always to be entered.
-func (u *Updater) entersBox(blockId string, box *boxed, at int64) bool {
-	return box == nil || u.drafts.enters(blockId, box.id, at, u.agentWorking(blockId))
+// entersBox: see draftDesk.enters. It gives why Enter is not to be pressed, nil where it is, as for any message of no outbox.
+func (u *Updater) entersBox(blockId string, box *boxed, at int64) *ConversationResult {
+	if box == nil {
+		return nil
+	}
+	entered, err := u.drafts.enters(blockId, box.id, at, u.agentWorking(blockId))
+	switch {
+	case err != nil:
+		res := convRefusal(refusedNotKept(), true)
+		return &res
+	case !entered:
+		return refusedCancelled()
+	}
+	return nil
+}
+
+// otherSession: the message of the outbox was written in another conversation of the agent than the one it shows now.
+func (u *Updater) otherSession(blockId string, box *boxed, run molten.AgentRunInfo) bool {
+	return box != nil && box.session != "" && run.SessionId != "" && run.SessionId != box.session && u.drafts.state(blockId).Renewed != box.session
 }
 
 // isPressUnsure: err does not say that the key was kept from the terminal.
@@ -233,8 +250,8 @@ func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m
 		}
 		return late == nil
 	}
-	if !u.entersBox(blockId, m.box, enterAt) {
-		return *refusedCancelled()
+	if r := u.entersBox(blockId, m.box, enterAt); r != nil {
+		return *r
 	}
 	sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{"\r"}, sendOptions{own: true, before: before})
 	m.trace.unsure = isPressUnsure(err)
