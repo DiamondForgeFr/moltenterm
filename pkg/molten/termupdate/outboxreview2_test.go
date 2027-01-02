@@ -96,3 +96,23 @@ func TestOutboxListOfASlowWindow(t *testing.T) {
 		t.Errorf("the list got %q", l.keys)
 	}
 }
+
+// A /compact keeps the conversation: what waits behind it, or comes later, does not go to another one.
+func TestOutboxBehindACompact(t *testing.T) {
+	f := makeOutTerm(t, "")
+	f.session("a")
+	w := f.window("w1")
+	w.puts("1", "/compact")
+	f.runsBox(6)
+	f.ends()
+	f.runsBox(4)
+	f.quiet()
+	f.waits()
+	w.puts("2", "for a")
+	f.runsBox(2)
+	f.session("b")
+	f.rests()
+	f.quiet()
+	f.runsBox(20)
+	expectBox(t, f, "another conversation", "for a: asking("+InputReasonOtherSession+")", "", "/compact")
+}

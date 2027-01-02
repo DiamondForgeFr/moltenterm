@@ -305,10 +305,11 @@ func (s *draftState) inSession(id string) {
 	}
 }
 
-// renews: the command begins another conversation of the agent, in which the messages behind it are to go.
+// renews: the command begins another conversation of the agent, in which the messages behind it are to go. /compact keeps the
+// conversation, and its id.
 func renews(text string) bool {
 	command, _, _ := strings.Cut(strings.TrimSpace(text), " ")
-	return command == "/clear" || command == "/compact"
+	return command == "/clear"
 }
 
 // doubtsOutbox: the file came while MoltenTerm ran, and it is none of its own. What it holds goes nowhere before the developer says.
