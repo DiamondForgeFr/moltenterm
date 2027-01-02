@@ -38,7 +38,7 @@ function useLiveFace(): ComponentType {
 export const BrokkFace = memo(function BrokkFace({ className }: { className?: string }) {
     const Live = useLiveFace();
     return (
-        <span className={cn("mt-brokk-face", className)} aria-hidden data-testid="brokk-face">
+        <span className={cn("mt-brokk-small-face", className)} aria-hidden data-testid="brokk-face">
             <BossPortrait>{Live != null ? <Live /> : null}</BossPortrait>
         </span>
     );

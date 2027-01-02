@@ -1,7 +1,7 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -14,12 +14,23 @@ const code = (file: string) =>
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/^\s*\/\/.*$/gm, "");
 
+const Shell = join(__dirname, "..");
+const Sheets = readdirSync(Shell, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".css"));
+const SheetsOfFace = Sheets.filter((file) =>
+    /\.mt-brokk-small-face(?![\w-])/.test(readFileSync(join(Shell, file), "utf8"))
+);
+
 describe("Brokk's small face (FR-BOSS-007, AC18, #2149)", () => {
     it("is his still, framed as everywhere, and says nothing to a screen reader: his name is beside it", () => {
         const html = renderToStaticMarkup(<BrokkFace className="here" />);
-        expect(html).toMatch(/<span class="mt-brokk-face here" aria-hidden="true"/);
+        expect(html).toMatch(/<span class="mt-brokk-small-face here" aria-hidden="true"/);
         expect(html).toMatch(/<span class="mt-boss-portrait" data-framing="head" aria-hidden="true"><img/);
         expect(html).not.toMatch(/<video|<canvas/);
+    });
+
+    // His avatar had the same class, and took the face of a message out of its grid (#3248).
+    it("is styled by its own stylesheet and no other", () => {
+        expect(SheetsOfFace).toEqual([join("boss", "brokk-face.css")]);
     });
 
     it("loads its moving part, and with it the clip, on its own and never with the app", () => {
