@@ -20,7 +20,9 @@ func TestSentMessagesInTheQueue(t *testing.T) {
 		}
 		return `"type":"queue-operation","operation":"` + op + `"` + text
 	}
-	read := func(text string) string { return `"type":"attachment","attachment":{"type":"queued_command","prompt":"` + text + `"}` }
+	read := func(text string) string {
+		return `"type":"attachment","attachment":{"type":"queued_command","prompt":"` + text + `"}`
+	}
 	const note = `<task-notification>\n<task-id>a</task-id>\n</task-notification>`
 	for _, c := range []struct {
 		name    string

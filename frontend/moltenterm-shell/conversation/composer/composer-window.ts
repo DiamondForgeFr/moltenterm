@@ -34,7 +34,6 @@ import {
     listConversationCommands,
     listConversationFiles,
     readConversationImage,
-    sendConversationMessage,
     stageConversationImage,
     tellConversationPrompt,
 } from "./composer-wire";
@@ -185,7 +184,6 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
     });
     return {
         facts,
-        send: (req) => sendConversationMessage(req),
         interrupt: (agent) => interruptAgent(blockId, agent),
         tellPrompt: (mark, empty) => tellConversationPrompt(blockId, mark, empty),
         now: () => Date.now(),
@@ -205,7 +203,7 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         watch: () => startPermitWatch(PermitModel.getInstance(), blockId, undefined, crypto.randomUUID()),
         attach: windowAttachDeps(blockId),
         draft: {
-            ask: (edit, shows, retry) => askConversationDraft(blockId, edit, shows, retry),
+            ask: (edit, shows, retry, out) => askConversationDraft(blockId, edit, shows, retry, out),
             follow: (heard) => followConversationDraft(blockId, heard),
         },
     };

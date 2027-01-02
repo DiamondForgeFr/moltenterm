@@ -10,13 +10,13 @@
 
 import { useAtomValue } from "jotai";
 import { ArrowUp, Square, X } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { answerable, PermitRequest } from "../../companion/companion-permit-model";
 import { useTick } from "../../companion/companion-tick";
 import { useT } from "../../i18n/i18n";
 import { serverText } from "../../i18n/server-text";
 import { MoltenButton } from "../../suite/button";
-import { Callout } from "../../suite/labels";
+import { Callout, Tag } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
 import { holdsQueued, waitAnswered, waitingQuestions, type ConversationState } from "../conversation-model";
@@ -24,9 +24,10 @@ import { ImageMark } from "../image-mark";
 import { whenRested } from "../live/live-rest";
 import { LiveFrame } from "../live/live-view";
 import { AgentMark } from "./agent-mark";
+import type { Mention } from "./composer-agents";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
 import { AgentsButton } from "./composer-at-work";
-import { visibleOf, type Chosen } from "./composer-attach";
+import { visibleOf, type Chosen, type DraftImage } from "./composer-attach";
 import { ContextButton } from "./composer-chips";
 import { editorOf, FieldText, goneWords, imageName, MarkedText } from "./composer-field";
 import { useKeyClock } from "./composer-fresh";
@@ -48,6 +49,7 @@ import { ComposerFacts, ComposerModel, ComposerNotice, PendingMessage, ShownLine
 import { PermissionSlot } from "./composer-permission";
 import { QuestionCard } from "./composer-question";
 import { MaxImages } from "./composer-types";
+import { outWords, type OutMessage } from "./outbox";
 import "./composer.css";
 
 const PickerList = lazy(() => import("./composer-lists").then((m) => ({ default: m.PickerList })));
@@ -142,35 +144,18 @@ function Sent({
     onClose: () => void;
 }) {
     const t = useT();
-    const [viewing, setViewing] = useState("");
     const unseen = message.phase === "unseen";
-    const images = message.images ?? [];
+    const words = <MessageWords text={message.text} images={message.images ?? []} mentions={message.mentions} />;
+    if (message.taken) {
+        return (
+            <div className="mt-composer-sent" data-testid="composer-sent" data-phase="taken">
+                {words}
+            </div>
+        );
+    }
     return (
         <div className="mt-composer-sent" data-testid="composer-sent" data-phase={message.phase}>
-            <div className="mt-composer-sent-text">
-                <MarkedText
-                    text={message.text}
-                    images={images}
-                    mentions={message.mentions}
-                    agent={(mention) => <AgentMark mention={mention} />}
-                >
-                    {(image, n, mark) => (
-                        <ImageMark
-                            n={n}
-                            src={image?.url ?? ""}
-                            name={imageName(image)}
-                            gone={image?.gone}
-                            goneWords={goneWords(t, image, n)}
-                            onOpen={() => setViewing(mark)}
-                        />
-                    )}
-                </MarkedText>
-            </div>
-            <EnlargedImage
-                image={images.find((image) => image.mark === viewing)}
-                n={images.findIndex((image) => image.mark === viewing) + 1}
-                onClose={() => setViewing("")}
-            />
+            {words}
             <div className="mt-composer-sent-note" role="status">
                 {unseen || quiet ? null : <DominoLoader />}
                 <span>{t(unseen ? "conversation.composer.unseen" : "conversation.composer.sending")}</span>
@@ -199,6 +184,101 @@ function Sent({
                         </MoltenButton>
                     </span>
                 ) : null}
+            </div>
+        </div>
+    );
+}
+
+// The text of a message that left the field, with its images and the agents it names.
+function MessageWords({ text, images, mentions }: { text: string; images: DraftImage[]; mentions?: Mention[] }) {
+    const t = useT();
+    const [viewing, setViewing] = useState("");
+    return (
+        <>
+            <div className="mt-composer-sent-text">
+                <MarkedText
+                    text={text}
+                    images={images}
+                    mentions={mentions}
+                    agent={(mention) => <AgentMark mention={mention} />}
+                >
+                    {(image, n, mark) => (
+                        <ImageMark
+                            n={n}
+                            src={image?.url ?? ""}
+                            name={imageName(image)}
+                            gone={image?.gone}
+                            goneWords={goneWords(t, image, n)}
+                            onOpen={() => setViewing(mark)}
+                        />
+                    )}
+                </MarkedText>
+            </div>
+            <EnlargedImage
+                image={images.find((image) => image.mark === viewing)}
+                n={images.findIndex((image) => image.mark === viewing) + 1}
+                onClose={() => setViewing("")}
+            />
+        </>
+    );
+}
+
+// A message that waits for the agent: where it is, why when it is not its turn alone, and what the writer can do with it.
+function Waiting({
+    message,
+    first,
+    agent,
+    model,
+}: {
+    message: OutMessage;
+    first: boolean;
+    agent: string;
+    model: ComposerModel;
+}) {
+    const t = useT();
+    const { item } = message;
+    const onSendWaitingClick = () => model.sendFromOutbox(item.id);
+    const onCancelClick = () => model.cancelFromOutbox(item.id);
+    const words = outWords(t, item, first, agent !== "" ? agent : (item.agentname ?? ""));
+    return (
+        <div
+            className="mt-composer-sent"
+            role="article"
+            aria-label={t("conversation.queuedMessage")}
+            data-testid="composer-waiting"
+            data-waits=""
+            data-reason={item.reason}
+        >
+            <MessageWords text={message.text} images={message.images} mentions={message.mentions} />
+            <div className="mt-composer-sent-note" role="status">
+                <Tag pattern="dashed">{words.tag}</Tag>
+                {words.why !== "" ? <span data-testid="composer-waiting-why">{words.why}</span> : null}
+                <span className="mt-composer-sent-actions">
+                    {words.act !== "" ? (
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            tone="accent"
+                            onClick={onSendWaitingClick}
+                            data-testid="composer-waiting-send"
+                        >
+                            {t(words.act === "anyway" ? "conversation.outbox.sendAnyway" : "conversation.outbox.send")}
+                        </MoltenButton>
+                    ) : null}
+                    {words.cancels ? (
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            data-tip={t("conversation.outbox.cancelTip")}
+                            onClick={onCancelClick}
+                            data-testid="composer-waiting-cancel"
+                        >
+                            {t("conversation.outbox.cancel")}
+                        </MoltenButton>
+                    ) : null}
+                </span>
             </div>
         </div>
     );
@@ -489,6 +569,9 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const facts = useAtomValue(model.deps.facts);
     const draft = useAtomValue(model.draftAtom);
     const pending = useAtomValue(model.pendingAtom);
+    const out = useAtomValue(model.outAtom);
+    const waiting = useMemo(() => model.outboxIn(state, out), [model, state, out]);
+    const late = useAtomValue(model.lateAtom);
     const notice = useAtomValue(model.shownNoticeAtom);
     const told = useAtomValue(model.slotAtom);
     const slot = placeOf(told, facts, state);
@@ -656,10 +739,43 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
             caretToEnd.current = text;
         });
     }, [model, showsField]);
-    if (facts.agent === "") {
-        return null;
-    }
     const name = facts.name;
+    const messages =
+        pending.length > 0 || waiting.length > 0 || late ? (
+            <div role="group" aria-label={t("conversation.composer.sentList")} className="mt-composer-group">
+                {pending.map((message) => (
+                    <Sent
+                        key={message.id}
+                        message={message}
+                        quiet={facts.lineLoads === true}
+                        onGoToTerminal={() => model.goToTerminal()}
+                        onClose={() => model.dismissPending(message.id)}
+                    />
+                ))}
+                {late ? (
+                    <div className="mt-composer-sent-note" role="status" data-testid="composer-late">
+                        {t("conversation.outbox.late", { agent: name })}
+                    </div>
+                ) : null}
+                {waiting.map((message, i) => (
+                    <Waiting
+                        key={message.item.id}
+                        message={message}
+                        first={i === 0}
+                        agent={name}
+                        model={model}
+                    />
+                ))}
+            </div>
+        ) : null;
+    if (facts.agent === "") {
+        // What waits for an agent that stopped goes to the next one, and can be taken back meanwhile.
+        return waiting.length === 0 ? null : (
+            <div ref={root} className="mt-composer" tabIndex={-1} data-testid="conversation-composer">
+                <div className="mt-composer-col">{messages}</div>
+            </div>
+        );
+    }
     const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
         const el = e.target;
         setPicked(null);
@@ -895,19 +1011,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     return (
         <div ref={root} className="mt-composer" tabIndex={-1} data-testid="conversation-composer">
             <div className="mt-composer-col">
-                {pending.length > 0 ? (
-                    <div role="group" aria-label={t("conversation.composer.sentList")} className="mt-composer-group">
-                        {pending.map((message) => (
-                            <Sent
-                                key={message.id}
-                                message={message}
-                                quiet={facts.lineLoads === true}
-                                onGoToTerminal={onGoToTerminalClick}
-                                onClose={() => model.dismissPending(message.id)}
-                            />
-                        ))}
-                    </div>
-                ) : null}
+                {messages}
                 {notice != null && slot !== "live" ? (
                     <Notice
                         notice={notice}

@@ -354,7 +354,17 @@ export class AttachModel {
             this.setRefused(known.mark, shared.refused);
             return known.mark;
         }
-        const image: DraftImage = {
+        const image = this.imageOfShared(shared);
+        this.write(this.heldAtom, [...this.read(this.heldAtom), image]);
+        if (isKeptKey(id)) {
+            void this.readPicture(image);
+        }
+        return image.mark;
+    }
+
+    private imageOfShared(shared: SharedImage): DraftImage {
+        const id = imageKey(shared);
+        return {
             mark: this.nextMark(),
             id,
             mime: shared.mime ?? "",
@@ -367,11 +377,20 @@ export class AttachModel {
             ...(isKeptKey(id) ? {} : { gone: true }),
             ...(shared.refused ? { refused: shared.refused } : {}),
         };
-        this.write(this.heldAtom, [...this.read(this.heldAtom), image]);
-        if (isKeptKey(id)) {
-            void this.readPicture(image);
+    }
+
+    // An image of a message that waits, and that this window did not write: it is no image of the field. shows: what draws it, once
+    // its bytes are read.
+    pictureOf(shared: SharedImage, shows: (drawn: Partial<DraftImage>) => void): DraftImage {
+        const image = this.imageOfShared(shared);
+        if (isKeptKey(image.id)) {
+            void this.picture(image.id).then((drawn) => {
+                if (!this.disposed) {
+                    shows(drawn);
+                }
+            });
         }
-        return image.mark;
+        return image;
     }
 
     setRefused(mark: string, refused = "") {
@@ -384,23 +403,30 @@ export class AttachModel {
         );
     }
 
-    private async readPicture({ mark, id }: DraftImage) {
+    private async picture(id: string): Promise<Partial<DraftImage>> {
         let got: ImageBytes = null;
         try {
             got = await this.host.deps.readImage?.(id);
         } catch (e) {
             console.error("conversation image", e);
         }
-        if (this.disposed || this.imageOf(mark)?.id !== id) {
-            return;
-        }
-        const shows: Partial<DraftImage> = got?.data
+        return got?.data
             ? {
                   url: URL.createObjectURL(new Blob([new Uint8Array(base64ToArray(got.data))], { type: got.mime })),
                   mime: got.mime,
                   data: got.data,
               }
             : { gone: true };
+    }
+
+    private async readPicture({ mark, id }: DraftImage) {
+        const shows = await this.picture(id);
+        if (this.disposed || this.imageOf(mark)?.id !== id) {
+            if (shows.url) {
+                URL.revokeObjectURL(shows.url);
+            }
+            return;
+        }
         this.write(
             this.heldAtom,
             this.read(this.heldAtom).map((image) => (image.mark === mark ? { ...image, ...shows } : image))
@@ -708,7 +734,9 @@ export class AttachModel {
 
     // A message that was refused gives its images back: its text, which comes next, holds their marks.
     restoreImages(images: DraftImage[]) {
-        this.write(this.heldAtom, [...images, ...this.read(this.heldAtom)]);
+        const held = this.read(this.heldAtom);
+        const back = images.filter((image) => image.id === "" || !held.some((other) => other.id === image.id));
+        this.write(this.heldAtom, [...back, ...held]);
     }
 
     // The copies of these images are no longer needed: the session shows them, or the message left without them.

@@ -145,7 +145,7 @@ type Env struct {
 	// there; ImageNumbers the "[Image #N]" numbers the agent's process that started at since knows, by its transcript
 	// (companion.ConversationImageNumbers), or why it cannot be told; Placeholders what the input watch saw of them. nil
 	// ImagePath: a message with images types nothing.
-	ImagePath    func(blockId string, id string) (string, bool)
+	ImagePath func(blockId string, id string) (string, bool)
 	// ImagesSent: the agent has the message of the outbox that held these images (convimage.Store.MarkSent).
 	ImagesSent   func(blockId string, ids []string)
 	ImageNumbers func(ctx context.Context, blockId string, since int64) (companion.ImageNumbers, error)

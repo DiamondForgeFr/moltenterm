@@ -143,7 +143,7 @@ func (u *Updater) typesOut(blockId string, m outMessage, try int) time.Duration 
 		u.follows(blockId, func(f *boxFollow) { *f = boxFollow{} })
 		if res.Kind != KindMessage {
 			// The agent runs a command at once, and records none as a message.
-			u.tookOut(blockId, m.Id)
+			u.tookOut(blockId, m.Id, res.Kind)
 		}
 		u.laysDraftAgain(blockId)
 		return -1
@@ -192,8 +192,8 @@ func (u *Updater) laysDraftAgain(blockId string) {
 	}
 }
 
-func (u *Updater) tookOut(blockId string, id string) {
-	m, ok := u.drafts.took(blockId, id)
+func (u *Updater) tookOut(blockId string, id string, kind string) {
+	m, ok := u.drafts.took(blockId, id, kind)
 	if !ok || u.env.ImagesSent == nil {
 		return
 	}
@@ -216,7 +216,7 @@ func (u *Updater) provedOut(blockId string, m outMessage, rec companion.SentMess
 		})
 		return
 	}
-	u.tookOut(blockId, m.Id)
+	u.tookOut(blockId, m.Id, KindMessage)
 }
 
 // fateOf is where the message stands for the agent since its Enter (companion.Queue*). "" and no record: nothing tells.
@@ -261,7 +261,7 @@ func (u *Updater) followsEntered(blockId string, m outMessage) time.Duration {
 	fate, rec := u.fateOf(blockId, m)
 	switch fate {
 	case companion.QueueTaken:
-		u.tookOut(blockId, m.Id)
+		u.tookOut(blockId, m.Id, KindMessage)
 		return -1
 	case companion.QueueBack:
 		at := u.env.Now().UnixMilli()
@@ -283,7 +283,7 @@ func (u *Updater) followsEntered(blockId string, m outMessage) time.Duration {
 	waited := u.env.Now().Sub(f.at)
 	switch {
 	case u.turnTells(blockId, m, waited):
-		u.tookOut(blockId, m.Id)
+		u.tookOut(blockId, m.Id, KindMessage)
 		return -1
 	case waited < proofLook:
 		return recordPollMin

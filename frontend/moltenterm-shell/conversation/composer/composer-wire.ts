@@ -24,6 +24,7 @@ import type {
     StageResult,
     StopResult,
 } from "./composer-types";
+import type { OutboxAsk } from "./outbox";
 import type { SharedEdit, SharedView } from "./shared-draft";
 
 // must match pkg/molten/termupdate/conversation.go and conversationattach.go
@@ -92,17 +93,18 @@ export function readConversationImage(blockId: string, id: string): Promise<Imag
 }
 
 // Makes a change of the terminal's draft, says which display it switched to, has a refused image tried again, and gives the draft
-// (shared-draft.ts). It waits for
-// no key in the terminal.
+// (shared-draft.ts). out: what is asked of the messages that wait, a new one among them (outbox.ts). It waits for no key in the
+// terminal.
 export function askConversationDraft(
     blockId: string,
     edit: SharedEdit,
     shows: Look,
-    retry?: string
+    retry?: string,
+    out?: OutboxAsk
 ): Promise<SharedView> {
     return TabRpcClient.wshRpcCall(
         ConversationDraftCommand,
-        { blockid: blockId, edit, shows: shows ?? undefined, retry },
+        { blockid: blockId, edit, shows: shows ?? undefined, retry, ...out },
         { route: ConversationSendRoute, timeout: ListTimeoutMs }
     );
 }

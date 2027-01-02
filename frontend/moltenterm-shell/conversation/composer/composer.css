@@ -68,6 +68,18 @@
     line-height: 1.4;
 }
 
+/* A message the agent has not read: the bubble of the conversation's own (.mt-conv-me[data-queued]), to the pixel. */
+.mt-composer-sent[data-waits] .mt-composer-sent-text {
+    border: 1px dashed var(--mt-line-2);
+    background: transparent;
+    color: var(--mt-text-2);
+}
+
+.mt-composer-sent[data-waits] .mt-composer-sent-note,
+.mt-composer-group > .mt-composer-sent-note {
+    color: var(--mt-text-2);
+}
+
 .mt-composer-group {
     display: flex;
     flex-direction: column;

@@ -17,8 +17,10 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
+import type { ServerText } from "../../i18n/server-text";
 import type { Look } from "../look-model";
 import { EndsInWord, isImageMark, type SpelledPart, StartsWithWord } from "./composer-marks";
+import type { OutboxAsk, OutboxItem, OutboxRead } from "./outbox";
 
 // must match DraftImage in pkg/molten/termupdate/drafttext.go. id: the copy MoltenTerm has. n: the number of an image that only
 // the agent's prompt holds; gone: it holds it no more.
@@ -51,11 +53,17 @@ export type SharedView = SharedText & {
     behind?: DraftBehind;
     // The agent recorded other words than those of the message sent at that time (ConversationSendResult.sentat).
     differs?: number;
+    // The messages that wait for the agent, in their order, and those it took last (outbox.ts).
+    outbox?: OutboxItem[];
+    read?: OutboxRead[];
+    // Why a message that was to be sent stays in the field.
+    refused?: { reason?: string; message?: string; messagetext?: ServerText };
 };
 
 export type DraftDeps = {
-    // Makes a change, says which display the terminal switched to, asks for a refused image to be laid again, and gives the draft.
-    ask: (edit: SharedEdit, shows: Look, retry?: string) => Promise<SharedView>;
+    // Makes a change, says which display the terminal switched to, asks for a refused image to be laid again or for something of the
+    // outbox, and gives the draft.
+    ask: (edit: SharedEdit, shows: Look, retry?: string, out?: OutboxAsk) => Promise<SharedView>;
     // heard is called with the revision of each change of the draft, until the returned function is.
     follow: (heard: (rev: number) => void) => () => void;
 };
@@ -67,6 +75,8 @@ export type DraftField = {
     // the terminal waits for the image.
     busy: () => boolean;
     show: (view: SharedView) => void;
+    // The messages that wait, told before the field shows what one of them gave back.
+    waits?: (view: SharedView) => void;
     // What became of a message whose answer was lost: it is in the draft, so it did not leave; or it is not.
     found: (inDraft: boolean) => void;
     // See SharedView.differs: said again with each answer.
@@ -226,6 +236,8 @@ export class SharedDraft {
     private shows: Look = null;
     // The refused images to try again, by their ids: one a call.
     private retries: string[] = [];
+    // What the writer asked of the outbox, one a call.
+    private outs: OutboxAsk[] = [];
     private asking = false;
     // A message is on its way. leaves counts them: what was asked before one left says nothing of the field after it.
     private leaving: { seq: number; was: SharedText; message: SharedText } = null;
@@ -266,6 +278,12 @@ export class SharedDraft {
     // The writer wants a refused image to be tried again.
     retry(id: string) {
         this.retries = [...this.retries.filter((other) => other !== id), id];
+        this.now();
+    }
+
+    // The writer takes a message of the outbox back, or answers what is asked of it.
+    asksOut(out: OutboxAsk) {
+        this.outs = [...this.outs, out];
         this.now();
     }
 
@@ -347,10 +365,11 @@ export class SharedDraft {
         const held = this.field.read();
         const { shows, leaves, lost } = this;
         const [retry] = this.retries;
+        const [out] = this.outs;
         const was = lost?.was ?? this.agreed;
         const now = lost == null ? held : joined(lost.message, held);
         const edits = this.unsure || !sameText(was, now);
-        if (!edits && !this.stale && shows == null && retry == null) {
+        if (!edits && !this.stale && shows == null && retry == null && out == null) {
             return;
         }
         if (edits) {
@@ -359,6 +378,7 @@ export class SharedDraft {
         const seq = this.seq;
         this.shows = null;
         this.retries = this.retries.slice(1);
+        this.outs = this.outs.slice(1);
         this.stale = false;
         this.newest = 0;
         this.asking = true;
@@ -367,7 +387,8 @@ export class SharedDraft {
             view = await this.deps.ask(
                 edits ? { client: this.client, seq, heard: this.heard, was, now } : undefined,
                 shows,
-                retry
+                retry,
+                ...(out == null ? [] : [out])
             );
         } catch (e) {
             console.error("conversation draft", e);
@@ -379,6 +400,8 @@ export class SharedDraft {
         if (view == null) {
             this.shows = this.shows ?? shows;
             this.retries = retry == null ? this.retries : [retry, ...this.retries.filter((id) => id !== retry)];
+            // Taken back twice, a message is taken back once. Sent twice, it may be asked about again in between: never by itself.
+            this.outs = out?.cancel == null ? this.outs : [out, ...this.outs];
         }
         if (leaves !== this.leaves) {
             this.stale = true;
@@ -404,11 +427,12 @@ export class SharedDraft {
         }
         // The news of a change comes before the answer that holds it.
         const missed = this.newest > view.rev;
+        this.field.waits?.(view);
         this.show(view);
         if (view.differs > 0) {
             this.field.differs(view.differs);
         }
-        if (this.shows != null || this.retries.length > 0 || missed) {
+        if (this.shows != null || this.retries.length > 0 || this.outs.length > 0 || missed) {
             this.stale ||= missed;
             this.now();
         }
