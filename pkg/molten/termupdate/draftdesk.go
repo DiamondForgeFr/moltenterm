@@ -99,6 +99,8 @@ type DraftView struct {
 	Read   []OutboxRead `json:"read,omitempty"`
 	// Aside: the draft and the messages kept for this terminal could not be read. Their file is put aside, and never written over.
 	Aside bool `json:"aside,omitempty"`
+	// Unkept: the disk does not take the last changes, a cancel among them: they would be lost if the app stopped.
+	Unkept bool `json:"unkept,omitempty"`
 	// Refused: why a message that was to be sent stays in the field (InputReason*), with its words.
 	Refused *AgentInputResult `json:"refused,omitempty"`
 }
@@ -156,6 +158,8 @@ type draftPane struct {
 	turn    int
 	handing bool
 	poke    chan struct{}
+	// unkept: what the windows were told of failed.
+	unkept bool
 	// edits counts the changes the windows made. vain: how many tries of the worker pressed keys to no end since sign was seen;
 	// vainInAll: since its cause was, whatever the agent's states.
 	edits     int
@@ -306,7 +310,7 @@ func viewOf(p *draftPane) DraftView {
 		images[i].Refused = p.state.Refused[images[i].Id]
 	}
 	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: images, Behind: p.behind, Differs: p.differs,
-		Outbox: itemsOf(p.state.Outbox), Read: p.read, Aside: p.aside}
+		Outbox: itemsOf(p.state.Outbox), Read: p.read, Aside: p.aside, Unkept: p.unkept}
 }
 
 // change is the one way to change a draft: it is kept before anyone is told. The draft of a terminal that closed changes no more.

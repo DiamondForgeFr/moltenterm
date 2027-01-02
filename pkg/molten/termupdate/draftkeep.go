@@ -163,13 +163,29 @@ func (d *draftDesk) changeKept(blockId string, fn func(p *draftPane)) (view Draf
 
 // keeps: the file holds the last state, or cannot.
 func (d *draftDesk) keeps(blockId string) error {
-	return d.save(d.pane(blockId))
+	err := d.save(d.pane(blockId))
+	d.tellsKept(blockId)
+	return err
 }
 
 func (d *draftDesk) afterSave(blockId string, err error) {
+	d.tellsKept(blockId)
 	if err != nil && d.notKept != nil {
 		d.notKept(blockId)
 	}
+}
+
+// tellsKept: the windows hear when the disk stops taking what they change, and when it takes it again.
+func (d *draftDesk) tellsKept(blockId string) {
+	told, rev := false, int64(0)
+	d.with(blockId, func(p *draftPane) {
+		if now := p.failed.Load(); !p.closed && now != p.unkept {
+			p.unkept, told = now, true
+			p.rev++
+		}
+		rev = p.rev
+	})
+	d.tells(blockId, told, rev)
 }
 
 // keepsTrying writes again the draft of a terminal whose write failed, until one works.

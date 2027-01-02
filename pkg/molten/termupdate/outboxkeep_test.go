@@ -125,6 +125,10 @@ func TestOutboxWritesAgain(t *testing.T) {
 	frees := fills(t, dir)
 	w.asks(DraftRequest{Cancel: "1"})
 	expectBox(t, f, "cancelled on a full disk", "", "one")
+	if !f.window("w2").syncs("").Unkept {
+		t.Error("no window is told that the cancel is not kept")
+	}
+	told := len(f.told)
 	slept := f.ticks
 	waits := 0
 	f.ticks = func() {
@@ -135,6 +139,9 @@ func TestOutboxWritesAgain(t *testing.T) {
 	began := f.u.env.Now()
 	f.runsSpawned()
 	f.ticks = slept
+	if f.window("w3").syncs("").Unkept || len(f.told) == told {
+		t.Errorf("once the disk takes it: %d changes told", len(f.told)-told)
+	}
 	if waits != 8 || f.u.env.Now().Sub(began) < time.Minute {
 		t.Errorf("%d tries in %v", waits, f.u.env.Now().Sub(began))
 	}

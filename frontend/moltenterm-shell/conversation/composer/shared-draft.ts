@@ -55,6 +55,8 @@ export type SharedView = SharedText & {
     differs?: number;
     // What was kept for this terminal could not be read: its file is put aside.
     aside?: boolean;
+    // The disk does not take the last changes: they would be lost if the app stopped.
+    unkept?: boolean;
     // The messages that wait for the agent, in their order, and those it took last (outbox.ts).
     outbox?: OutboxItem[];
     read?: OutboxRead[];
@@ -85,6 +87,8 @@ export type DraftField = {
     differs: (sentAt: number) => void;
     // See SharedView.aside: said again with each answer.
     aside: () => void;
+    // See SharedView.unkept: told with each answer.
+    unkept?: (now: boolean) => void;
 };
 
 export const TellAfterMs = 400;
@@ -436,6 +440,7 @@ export class SharedDraft {
         if (view.differs > 0) {
             this.field.differs(view.differs);
         }
+        this.field.unkept?.(view.unkept === true);
         if (view.aside) {
             this.field.aside();
         }

@@ -53,6 +53,7 @@ class Desk {
     behind: DraftBehind = "";
     differs = 0;
     aside = false;
+    unkept = false;
     shows: Look[] = [];
     asks: SharedEdit[] = [];
     sent: string[] = [];
@@ -84,7 +85,14 @@ class Desk {
     }
 
     view(): SharedView {
-        return { ...this.draft, rev: this.rev, behind: this.behind, differs: this.differs, aside: this.aside };
+        return {
+            ...this.draft,
+            rev: this.rev,
+            behind: this.behind,
+            differs: this.differs,
+            aside: this.aside,
+            unkept: this.unkept,
+        };
     }
 
     edit(e: SharedEdit) {
@@ -746,6 +754,32 @@ describe("a file of drafts that could not be read", () => {
         const other = openWindow(desk);
         await flush();
         expect(other.notice()).toMatchObject({ reason: "aside" });
+    });
+});
+
+describe("a disk that takes nothing", () => {
+    it("is said until it takes the last changes, whatever the writer writes", async () => {
+        const desk = new Desk();
+        const w = openWindow(desk);
+        await flush();
+        desk.unkept = true;
+        desk.tell();
+        await flush();
+        expect(w.notice()).toMatchObject({ reason: "unkept", localKey: "conversation.composer.unkept", offer: "" });
+        w.model.edit("the next one");
+        await w.tells();
+        expect(w.notice()).toMatchObject({ reason: "unkept" });
+        desk.unkept = false;
+        desk.tell();
+        await flush();
+        expect(w.notice()).toBeNull();
+        desk.unkept = true;
+        desk.tell();
+        await flush();
+        w.model.dismissNotice();
+        desk.tell();
+        await flush();
+        expect(w.notice()).toBeNull();
     });
 });
 
