@@ -52,9 +52,8 @@ type outMessage struct {
 	// When it was sent from the field, and when Enter was pressed (Unix milliseconds).
 	At        int64 `json:"at"`
 	EnteredAt int64 `json:"enteredat,omitempty"`
-	// Queued: the agent worked then. Command: it is no message, and nothing records it. Numbers: its images', in their order.
+	// Queued: the agent worked then. Numbers: its images', in their order.
 	Queued  bool  `json:"queued,omitempty"`
-	Command bool  `json:"command,omitempty"`
 	Numbers []int `json:"numbers,omitempty"`
 	// Cancel: the writer wants it back.
 	Cancel bool `json:"cancel,omitempty"`
@@ -103,19 +102,22 @@ type OutboxItem struct {
 	Stuck      bool         `json:"stuck,omitempty"`
 	Cancelling bool         `json:"cancelling,omitempty"`
 	EnteredAt  int64        `json:"enteredat,omitempty"`
+	// AgentName: what the words call an agent that does not run, and has no first name then.
+	AgentName string `json:"agentname,omitempty"`
 }
 
-// OutboxRead is a message the agent took. Late: the writer asked for it back too late.
+// OutboxRead is a message the agent took. Late: the writer asked for it back too late. Kind: see ConversationResult.
 type OutboxRead struct {
 	Id      string `json:"id"`
 	SentAt  int64  `json:"sentat"`
 	Numbers []int  `json:"numbers,omitempty"`
+	Kind    string `json:"kind,omitempty"`
 	Late    bool   `json:"late,omitempty"`
 }
 
 func itemOf(m outMessage) OutboxItem {
 	item := OutboxItem{Id: m.Id, Text: m.Message.Text, Images: m.Message.Images, At: m.At, Phase: m.Phase, Reason: m.Reason,
-		Program: m.Program, Cancelling: m.Cancel, EnteredAt: m.EnteredAt}
+		Program: m.Program, Cancelling: m.Cancel, EnteredAt: m.EnteredAt, AgentName: molten.AgentDisplayName(m.Agent)}
 	if m.Reason != "" {
 		why := outReasonOf(m.Reason)
 		item.Way, item.Act, item.Stuck = why.Way, why.Act, why.Stuck
@@ -291,12 +293,12 @@ func (d *draftDesk) newRefusal(blockId string, reason string) (yes bool) {
 }
 
 // took: the agent has the message. It gives it, for its images to be dropped.
-func (d *draftDesk) took(blockId string, id string) (m outMessage, ok bool) {
+func (d *draftDesk) took(blockId string, id string, kind string) (m outMessage, ok bool) {
 	d.change(blockId, func(p *draftPane) {
 		if m, ok = p.state.tookOut(id); !ok {
 			return
 		}
-		p.read = append(slices.Clone(p.read), OutboxRead{Id: id, SentAt: m.EnteredAt, Numbers: m.Numbers, Late: m.Cancel})
+		p.read = append(slices.Clone(p.read), OutboxRead{Id: id, SentAt: m.EnteredAt, Numbers: m.Numbers, Kind: kind, Late: m.Cancel})
 		if over := len(p.read) - maxOutRead; over > 0 {
 			p.read = p.read[over:]
 		}

@@ -181,10 +181,10 @@ describe("the windows' own dependencies", () => {
         const { draft, attach } = windowComposerDeps("b4");
         const edit = { client: "w", seq: 1, heard: 0, was: { text: "" }, now: { text: "hello" } };
         const heard = vi.fn();
-        void draft.ask(edit, "terminal", "aa");
+        void draft.ask(edit, "terminal", "aa", { cancel: "m" });
         draft.follow(heard);
         void attach.readImage("aa");
-        expect(vi.mocked(askConversationDraft)).toHaveBeenCalledWith("b4", edit, "terminal", "aa");
+        expect(vi.mocked(askConversationDraft)).toHaveBeenCalledWith("b4", edit, "terminal", "aa", { cancel: "m" });
         expect(vi.mocked(followConversationDraft)).toHaveBeenCalledWith("b4", heard);
         expect(vi.mocked(readConversationImage)).toHaveBeenCalledWith("b4", "aa");
     });

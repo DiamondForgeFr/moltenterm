@@ -44,8 +44,9 @@ const (
 	// MaxBytes is the largest image kept. The bytes cross the window's socket once, in base64, and a message of that socket
 	// holds 10 MiB: 6 MiB of image is 8 MiB on the wire, with room for the rest of the call.
 	MaxBytes = 6 * 1024 * 1024
-	// MaxPerBlock bounds the copies a terminal holds at once, so that a draft cannot fill the disk.
-	MaxPerBlock = 12
+	// MaxPerBlock bounds the copies a terminal holds at once, so that a draft cannot fill the disk. The images of the messages that
+	// wait for the agent are among them (#3212): a few full messages, beside the one being written.
+	MaxPerBlock = 48
 	// MaxPixels and MaxSide bound what the header may claim: the CLI decodes the image, wavesrv never does.
 	MaxPixels = 64_000_000
 	MaxSide   = 16384

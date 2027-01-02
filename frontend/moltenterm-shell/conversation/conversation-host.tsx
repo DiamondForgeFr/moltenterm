@@ -8,12 +8,14 @@
 // the conversation first shows (conversation-layer.tsx).
 
 import { openLink } from "@/app/store/global";
+import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
 import { useSharedAgent } from "../agent-state-reads";
 import { useBossVoice } from "../boss/boss-shown";
 import type { ImageLoader } from "../companion/companion-tips";
 import { ConversationComposer, useCardInSlot } from "./composer/composer";
 import { composerOf } from "./composer/composer-window";
+import { withoutWaiting } from "./composer/outbox";
 import { fillDraft, useDraftField, useSentCount } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
 import { ConversationLinksProvider } from "./conversation-links-provider";
@@ -59,10 +61,12 @@ export function ConversationHostView({
     const onShowTerminal = useCallback(() => void LookPours.getInstance().choose(blockId, "terminal"), [blockId]);
     // Before the view draws the record of a message that was just sent: its pictures are there from its first frame.
     useMemo(() => composerOf(blockId).handOver(state), [blockId, state]);
+    const out = useAtomValue(composerOf(blockId).outAtom);
+    const shown = useMemo(() => withoutWaiting(state, out), [state, out]);
     return (
         <>
             <ConversationView
-                state={state}
+                state={shown}
                 earlier={earlier}
                 agent={agent}
                 blockId={blockId}

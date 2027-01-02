@@ -28,6 +28,8 @@ const Guarded = new Set([
     "sendFromFieldAnyway",
     "sendFromFieldAfterClearing",
     "sendAgainFromField",
+    "sendFromOutbox",
+    "cancelFromOutbox",
     "stopFromField",
     "pickFromCard",
     "confirmFromCard",

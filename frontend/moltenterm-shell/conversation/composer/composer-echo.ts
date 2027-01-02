@@ -40,6 +40,8 @@ export type EchoWanted = {
     sentAt: number;
     // How many images the message held: a record that shows it holds images too, and one that does not is another message.
     images?: number;
+    // wavesrv follows the message (#3212): the agent may read it, and date its record, long after the key.
+    late?: boolean;
 };
 
 type Candidate = { key: string; at: number; norm: string; cut: boolean; images: boolean };
@@ -120,7 +122,7 @@ export function findEchoes(
             (c) =>
                 !taken.has(c.key) &&
                 c.at >= w.sentAt - EchoSlackMs &&
-                c.at <= w.sentAt + EchoWindowMs &&
+                (w.late === true || c.at <= w.sentAt + EchoWindowMs) &&
                 sameWords(c, w)
         );
         if (hit != null) {

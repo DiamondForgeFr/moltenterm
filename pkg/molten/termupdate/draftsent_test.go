@@ -228,7 +228,8 @@ func TestDraftSentDiffers(t *testing.T) {
 func TestDraftPastedMessages(t *testing.T) {
 	trial := "R\u00e9ponds juste \u00ab ok \u00bb. \u00c9t\u00e9, c\u0153ur, \u00e7a \u2014 l'\u0153uf d\u2019hier \U0001f469\u200d\U0001f4bb \u2705\n\n  - une ligne  avec deux espaces\n\tune tabulation"
 	long := strings.TrimSpace(strings.Repeat("a line of a long text\n", 300))
-	for _, message := range []string{trial, long, "{a} " + trial, "see {a}one\ntwo {b} three\n\tfour"} {
+	quotes := "why is this there:\n<pasted_content id=\"1a\">\na line\n</pasted_content id=\"1a\">\nin my session?"
+	for _, message := range []string{trial, long, quotes, "{a} " + trial, "see {a}one\ntwo {b} three\n\tfour"} {
 		for _, untagged := range []bool{false, true} {
 			name := fmt.Sprintf("%.20q untagged=%v", message, untagged)
 			f := makeDraftTerm(t, "")

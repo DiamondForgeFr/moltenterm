@@ -14,8 +14,12 @@
 // An agent the message names by an "@" is called by the name it has when the message leaves. One that left, or whose name
 // another agent has too, is told before anything is typed, and the writer decides (#842).
 //
-// sendFromField, sendFromFieldAnyway, sendFromFieldAfterClearing, sendAgainFromField and stopFromField are the only ways to send or
-// stop, and the guard test (composer-guard.test.ts) fails when anything but a key or click handler of the field calls them: no effect, subscription
+// In the app a message is never refused for what the agent does (#3212): it goes to the outbox that wavesrv holds (outbox.ts), which
+// sends it by itself in its turn, and the writer can take it back until the agent read it. What is said above of a refusal is then
+// for a message that cannot be sent as it is.
+//
+// sendFromField, sendFromFieldAnyway, sendFromFieldAfterClearing, sendAgainFromField, sendFromOutbox, cancelFromOutbox and
+// stopFromField are the only ways to send, take back or stop, and the guard test (composer-guard.test.ts) fails when anything but a key or click handler of the field calls them: no effect, subscription
 // or timer does.
 
 import { globalStore } from "@/app/store/jotaiStore";
@@ -51,15 +55,19 @@ import {
     MaxMessageChars,
     StopResult,
 } from "./composer-types";
+import { type OutboxItem, type OutboxRead, type OutMessage, shownInSession } from "./outbox";
 import {
     changeTo,
     DraftBehind,
     DraftDeps,
+    imageKey,
     isKeptKey,
     ofKey,
     SharedDraft,
+    SharedEdit,
     SharedImage,
     SharedText,
+    SharedView,
 } from "./shared-draft";
 
 // How long a message that was typed waits for its record before it is "not seen in the session". Generous: the agent writes
@@ -70,6 +78,9 @@ export const UnseenAfterMs = 20000;
 // Messages in a run that never showed in the session: after this many, the field stops offering to write, since what it types
 // does not reach the session, and says so.
 export const MissesToTurnOff = 3;
+
+// How long the line that says a message was cancelled too late stays.
+export const LateMs = 8000;
 
 const MaxClaimed = 200;
 
@@ -122,7 +133,9 @@ export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
 // What the model needs of the window: the real ones in the app, plain ones in a test and in the preview server.
 export type ComposerDeps = {
     facts: Atom<ComposerFacts>;
-    send: (req: ConversationSendRequest) => Promise<ConversationSendResult>;
+    // Types a message at once, and refuses what cannot go now. Without it, as in the app, a message goes to the outbox of the
+    // terminal's draft (outbox.ts), which is always there then.
+    send?: (req: ConversationSendRequest) => Promise<ConversationSendResult>;
     interrupt: (agent: string) => Promise<StopResult>;
     // Says that the agent's prompt is back on the terminal's screen (../live/live-proof.ts).
     tellPrompt?: (mark: string, empty: boolean) => Promise<PromptSeenAnswer>;
@@ -182,6 +195,11 @@ export type PendingMessage = {
     mentions?: Mention[];
     // What wavesrv was asked, which a second send asks again.
     request?: ConversationSendRequest;
+    // It left the outbox: the agent has it, whatever the session shows, and nothing is said of it.
+    taken?: boolean;
+    // What the outbox was given, and the call that gives it once more.
+    sent?: SharedText;
+    again?: { id: string; edit: SharedEdit };
 };
 
 export type NoticeOffer = "" | "clear" | "interrupt" | "goto" | "anyway" | "again";
@@ -283,6 +301,13 @@ export class ComposerModel {
     // What the writer closed the line of (DraftBehind): it is not said again until something else is.
     private unsaidAtom = atom("") as PrimitiveAtom<DraftBehind>;
     pendingAtom = atom([] as PendingMessage[]) as PrimitiveAtom<PendingMessage[]>;
+    // The messages that wait for the agent, in their order.
+    outAtom = atom([] as OutMessage[]) as PrimitiveAtom<OutMessage[]>;
+    // The writer cancelled a message that the agent had read already: a line says so for a moment.
+    lateAtom = atom(false) as PrimitiveAtom<boolean>;
+    private cancelled = new Set<string>();
+    // The text Enter was pressed on while the message before was still on its way to wavesrv.
+    private next = "";
     noticeAtom = atom(null as ComposerNotice) as PrimitiveAtom<ComposerNotice>;
     // The notice while it is still about the terminal's agent.
     shownNoticeAtom: Atom<ComposerNotice>;
@@ -363,7 +388,7 @@ export class ComposerModel {
                 return run !== "" && (get(this.menuAtom) === run || get(this.commandAtom) === run);
             }),
             // A command still being typed has opened nothing yet.
-            forgetMenu: () => (this.read(this.busyAtom) ? undefined : this.leaveMenu()),
+            forgetMenu: () => (this.read(this.busyAtom) || this.typesCommand() ? undefined : this.leaveMenu()),
             tellPrompt: deps.tellPrompt,
             profile: agentScreenProfile,
             now: () => deps.now(),
@@ -419,7 +444,11 @@ export class ComposerModel {
             writeDraft: (text) => this.edit(text),
             say: (said) => this.say({ ...said, offer: "", typed: false, pasted: false }),
             elsewhere: () =>
-                [...this.pending(), ...(this.differed == null ? [] : [this.differed])].flatMap((p) => p.images ?? []),
+                [
+                    ...this.pending(),
+                    ...this.read(this.outAtom),
+                    ...(this.differed == null ? [] : [this.differed]),
+                ].flatMap((p) => p.images ?? []),
         });
         this.controlAtom = atom((get) => {
             const facts = get(deps.facts);
@@ -446,6 +475,7 @@ export class ComposerModel {
                 read: () => this.sharedText(),
                 busy: () => this.attach.busy(),
                 show: (view) => this.showShared(view),
+                waits: (view) => this.showOutbox(view),
                 found: (inDraft) => this.foundLost(inDraft),
                 differs: (sentAt) => this.foundDiffers(sentAt),
             },
@@ -523,6 +553,200 @@ export class ComposerModel {
         } finally {
             this.sharing = false;
         }
+    }
+
+    private usesOutbox(): boolean {
+        return this.deps.send == null && this.shared != null;
+    }
+
+    // A command of the outbox is being typed: its menu may be drawn before anything says so.
+    private typesCommand(): boolean {
+        return this.read(this.outAtom).some(({ item }) => item.text.startsWith("/") && item.phase === "typing");
+    }
+
+    // The messages that wait, as wavesrv has them. One that is there no more was read by the agent, and stands as sent until the
+    // conversation shows it, or came back to the draft, which the field shows next with its images.
+    private showOutbox(view: SharedView) {
+        const before = this.read(this.outAtom);
+        const items = view.outbox ?? [];
+        const now = items.map((item) => this.outMessageOf(item, before));
+        if (before.length > 0 || now.length > 0) {
+            this.write(this.outAtom, now);
+        }
+        if (this.typesCommand()) {
+            this.write(this.commandAtom, this.read(this.deps.facts).run);
+        }
+        for (const one of before) {
+            if (items.some((item) => item.id === one.item.id)) {
+                continue;
+            }
+            const read = (view.read ?? []).find((r) => r.id === one.item.id);
+            if (read == null) {
+                this.attach.restoreImages(one.images);
+            } else {
+                this.leftOutbox(one, read);
+            }
+        }
+        if ((view.read ?? []).some((read) => read.late && this.cancelled.delete(read.id))) {
+            this.write(this.lateAtom, true);
+            this.timers.get("late")?.();
+            this.timers.set(
+                "late",
+                this.deps.after(LateMs, () => this.write(this.lateAtom, false))
+            );
+        }
+    }
+
+    private outMessageOf(item: OutboxItem, before: OutMessage[]): OutMessage {
+        const known = before.find((one) => one.item.id === item.id);
+        if (known != null) {
+            return { ...known, item };
+        }
+        const images = (item.images ?? []).map((image) => this.attach.pictureOf(image, (shows) => this.outImage(image, shows)));
+        const text = textWithImages(
+            item.text,
+            images.map((image) => image.mark)
+        );
+        return { item, text, images, run: this.read(this.deps.facts).run };
+    }
+
+    // The bytes of an image that another window put in a message came.
+    private outImage(shared: SharedImage, shows: Partial<DraftImage>) {
+        const id = imageKey(shared);
+        const drawn = (images: DraftImage[]) => images?.map((image) => (image.id === id ? { ...image, ...shows } : image));
+        this.write(
+            this.outAtom,
+            this.read(this.outAtom).map((one) => ({ ...one, images: drawn(one.images) }))
+        );
+        this.write(
+            this.pendingAtom,
+            this.pending().map((p) => ({ ...p, images: drawn(p.images) }))
+        );
+    }
+
+    private leftOutbox(one: OutMessage, read: OutboxRead) {
+        const { run } = this.read(this.deps.facts);
+        if (one.item.text.startsWith("/")) {
+            this.write(this.commandAtom, run);
+        }
+        if (read.kind === "menu") {
+            this.attach.release(one.images);
+            this.write(this.menuAtom, run);
+            return;
+        }
+        const message: PendingMessage = {
+            id: one.item.id,
+            text: one.text,
+            norm: echoText(wordsSent(one.item.text)),
+            phase: "waiting",
+            sentAt: read.sentat,
+            run: one.run,
+            kind: read.kind ?? "",
+            images: one.images,
+            numbers: read.numbers,
+            mentions: one.mentions,
+            taken: true,
+            sent: { text: one.item.text, images: one.item.images },
+        };
+        this.write(this.pendingAtom, [...this.pending(), message]);
+        this.timers.set(
+            message.id,
+            this.deps.after(UnseenAfterMs, () => this.expire(message.id))
+        );
+        if (this.lastState != null) {
+            this.observe(this.lastState);
+        }
+    }
+
+    // The messages that wait and that the conversation does not show yet.
+    outboxIn(state: ConversationState, out: OutMessage[]): OutMessage[] {
+        const shown = shownInSession(out, state?.turns, this.claimed);
+        return out.filter(({ item }) => !shown.has(item.id) || shown.get(item.id).kind === "queued");
+    }
+
+    // The writer takes a message back: its text and its images return to the field, before what it holds.
+    cancelFromOutbox(id: string) {
+        this.cancelled.add(id);
+        this.updateOut(id, { cancelling: true });
+        this.shared?.asksOut({ cancel: id });
+    }
+
+    // The writer read why a message did not leave, and sends it.
+    sendFromOutbox(id: string) {
+        this.updateOut(id, { phase: "waiting", reason: undefined });
+        this.shared?.asksOut({ resend: id });
+    }
+
+    private updateOut(id: string, patch: Partial<OutboxItem>) {
+        this.write(
+            this.outAtom,
+            this.read(this.outAtom).map((one) =>
+                one.item.id === id ? { ...one, item: { ...one.item, ...patch } } : one
+            )
+        );
+    }
+
+    // The message goes to the outbox, where it waits for its turn: it is there, and out of the field, before wavesrv answers.
+    private async intoOutbox(text: string, sent: string) {
+        const facts = this.read(this.deps.facts);
+        const id = crypto.randomUUID();
+        const edit = this.shared.leave();
+        // A space closes a mention that ends the message (see submit).
+        edit.now = { ...edit.now, text: endsOnAgent(text) ? `${sent} ` : sent };
+        const mentions = this.attach.mentions();
+        const images = this.attach.takeImages();
+        const item: OutboxItem = { id, text: edit.now.text, images: edit.now.images, at: this.deps.now(), phase: "waiting" };
+        this.write(this.outAtom, [...this.read(this.outAtom), { item, text, images, mentions, run: facts.run }]);
+        this.writeDraft("");
+        this.attach.closePicker();
+        this.clearNotice();
+        this.write(this.busyAtom, true);
+        noteSent(this.blockId);
+        let view: SharedView = null;
+        try {
+            view = await this.deps.draft.ask(edit, null, undefined, { send: { id, agent: facts.agent } });
+        } catch (e) {
+            console.error("conversation message", e);
+        }
+        this.write(this.busyAtom, false);
+        if (view?.refused != null) {
+            this.say({
+                reason: view.refused.reason ?? "refused",
+                message: view.refused.message ?? "",
+                messagetext: view.refused.messagetext,
+                images: images.length,
+                offer: "",
+                typed: false,
+                pasted: false,
+                run: facts.run,
+            });
+        }
+        this.shared.settled(view != null);
+        const next = this.next;
+        this.next = "";
+        if (view != null && view.refused == null && next !== "" && next === this.text()) {
+            void this.submit(false);
+        }
+    }
+
+    // The agent was given other words than those of this message: it goes once more, beside what the field holds. A call that is
+    // lost is made again as it was, for the message to be taken once.
+    private async intoOutboxAgain(message: PendingMessage) {
+        const facts = this.read(this.deps.facts);
+        message.again ??= { id: crypto.randomUUID(), edit: this.shared.leaveAgain(message.sent) };
+        const { id, edit } = message.again;
+        this.write(this.busyAtom, true);
+        let view: SharedView = null;
+        try {
+            view = await this.deps.draft.ask(edit, null, undefined, { send: { id, agent: facts.agent } });
+        } catch (e) {
+            console.error("conversation message", e);
+        }
+        this.write(this.busyAtom, false);
+        if (view != null) {
+            this.clearNotice();
+        }
+        this.shared.settledAgain();
     }
 
     // The draft says what became of the message whose call was lost. In the draft, it did not leave: it is in the field again, and
@@ -754,6 +978,10 @@ export class ComposerModel {
         if (facts.agent === "" || facts.readonly === true || this.read(this.slotAtom) !== "") {
             return;
         }
+        if (this.usesOutbox()) {
+            await this.intoOutboxAgain(message);
+            return;
+        }
         if (this.live.holdsField()) {
             return;
         }
@@ -783,14 +1011,15 @@ export class ComposerModel {
 
     private async submit(clear: boolean) {
         if (this.read(this.busyAtom)) {
+            this.next = this.usesOutbox() ? this.text() : "";
             return;
         }
         const facts = this.read(this.deps.facts);
         if (facts.agent === "" || facts.readonly === true || this.read(this.slotAtom) !== "") {
             return;
         }
-        // The agent's screen is about to take the field's place: the text stays in the field.
-        if (this.live.holdsField()) {
+        // The agent's screen is about to take the field's place: the text stays in the field. The outbox holds it until then.
+        if (!this.usesOutbox() && this.live.holdsField()) {
             return;
         }
         // "Clear and send" answers an offer that was made for this agent's prompt: once the agent is another, or the offer is gone,
@@ -837,7 +1066,7 @@ export class ComposerModel {
             });
             return;
         }
-        if (charCount(sent) > MaxMessageChars) {
+        if (!this.usesOutbox() && charCount(sent) > MaxMessageChars) {
             this.say({
                 reason: "toolong",
                 message: `This message is longer than ${MaxMessageChars} characters: shorten it. Nothing was typed.`,
@@ -852,6 +1081,10 @@ export class ComposerModel {
         // Until the draft says whether the last message left, this one could send it again.
         if (this.shared?.unsettled()) {
             this.sayNotSent("unreachable", "conversation.composer.unreachable", facts.run);
+            return;
+        }
+        if (this.usesOutbox()) {
+            await this.intoOutbox(text, sent);
             return;
         }
         this.sequence++;
@@ -987,6 +1220,10 @@ export class ComposerModel {
         if (p == null || p.phase !== "waiting") {
             return;
         }
+        if (p.taken) {
+            this.dropPending([id]);
+            return;
+        }
         this.updatePending(id, { phase: "unseen" });
         if (p.kind !== "") {
             return;
@@ -1012,6 +1249,7 @@ export class ComposerModel {
             norm: p.norm,
             sentAt: p.sentAt > 0 ? p.sentAt : p.leftAt,
             images: p.images.length,
+            late: p.taken,
         }));
         let added = false;
         for (const [id, key] of findEchoes(wanted, state.turns, this.claimed)) {
@@ -1043,7 +1281,13 @@ export class ComposerModel {
             return;
         }
         const found = findEchoes(
-            waiting.map((p) => ({ id: p.id, norm: p.norm, sentAt: p.sentAt, images: p.images?.length ?? 0 })),
+            waiting.map((p) => ({
+                id: p.id,
+                norm: p.norm,
+                sentAt: p.sentAt,
+                images: p.images?.length ?? 0,
+                late: p.taken,
+            })),
             state.turns,
             this.claimed
         );
@@ -1078,7 +1322,7 @@ export class ComposerModel {
                         ? "The message left with another image that was in the prompt."
                         : "An image of this message may be missing.",
                     localKey: more ? "conversation.composer.imageMore" : "conversation.composer.imageUnsure",
-                    offer: "goto",
+                    offer: p.taken ? "" : "goto",
                     typed: false,
                     pasted: false,
                     run: p.run,
@@ -1133,7 +1377,7 @@ export class ComposerModel {
 
     dispose() {
         this.letDifferedGo();
-        this.attach.release(this.pending().flatMap((p) => p.images ?? []));
+        this.attach.release([...this.pending(), ...this.read(this.outAtom)].flatMap((p) => p.images ?? []));
         this.attach.dispose();
         this.disposed = true;
         this.unwatch();

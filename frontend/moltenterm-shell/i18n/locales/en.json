@@ -2172,6 +2172,7 @@
             "notYet": "Not sent yet",
             "notSent": "Not sent",
             "cancel": "Cancel",
+            "cancelTip": "Takes this message back into the field, with its images.",
             "cancelling": "Taking it back…",
             "send": "Send",
             "sendAnyway": "Send anyway",
