@@ -260,6 +260,10 @@ type agentRecord struct {
 	turnHookAt     int64
 	enterAt        int64
 	gated          bool
+	// marks, interruption: where the transcript was when the requests in flight began, and the last interruption read in it
+	// (interruptplace.go).
+	marks        []requestMark
+	interruption readInterruption
 }
 
 type noticeMark struct {
@@ -776,6 +780,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.signs, rec.waiters, rec.windowAnsweredAt = nil, nil, 0
 		rec.requests, rec.asked, rec.gated = OpenRequests{}, nil, false
 		rec.mainTranscript, rec.turnHookAt = "", 0
+		rec.marks, rec.interruption = nil, readInterruption{}
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
@@ -818,6 +823,8 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		// Claude Code's Notification for the request the developer already cancelled (agentcancel.go). It is dropped before
 		// anything of the turn is noted (noTurn, HookedAt, the answer): its hook says nothing new, and a HookedAt it moved
 		// would read as a sign after the cancellation (point 3 of the fourth review of #3102).
+		// The command that a late call left in the background still runs, and is followed.
+		a.backgroundCommandLocked(req.BlockId, rec, req, startSize)
 		return nil, "", nil
 	}
 	if deadRequestLocked(rec, req) || a.lateReminderLocked(rec, req) {

@@ -462,6 +462,15 @@ func (s *Session) isPending(id string) bool {
 	return false
 }
 
+// CapDialogEnds: a record of the conversation dated at comes next in the transcript, so a dialog that an earlier record ended
+// did not end after it, whatever that record's own date says (#3250).
+func (s *Session) CapDialogEnds(at int64) {
+	if at <= 0 {
+		return
+	}
+	s.dialogEndAt, s.resultEndAt = min(s.dialogEndAt, at), min(s.resultEndAt, at)
+}
+
 // DialogEnds tells the times of the records that say a dialog ended (Session.dialogEndAt, resultEndAt).
 func (s *Session) DialogEnds() (dialogEnd int64, resultEnd int64) {
 	return s.dialogEndAt, s.resultEndAt

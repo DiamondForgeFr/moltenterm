@@ -74,6 +74,7 @@ func joinedTerm(t *testing.T) *joined {
 		j.w.input(blockId, data)
 		return nil
 	}
+	env.Now = j.r.Now
 	env.AgentRun = j.r.Run
 	env.InputState = j.w.state
 	env.ExpectOwn = j.w.expectOwn

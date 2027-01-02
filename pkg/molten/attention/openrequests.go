@@ -42,6 +42,9 @@ func SetOpenRequests(blockId string, requests OpenRequests) {
 }
 
 func (a *agentStates) setOpenRequests(blockId string, requests OpenRequests) {
+	// The file is looked at before the lock is taken.
+	path := a.mainTranscriptOf(blockId)
+	size := transcriptSize(path)
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	a.work.SetAsking(blockId, requests.Subagents)
@@ -49,6 +52,7 @@ func (a *agentStates) setOpenRequests(blockId string, requests OpenRequests) {
 	if rec == nil || rec.agent != molten.AgentIdClaude {
 		return
 	}
+	markRequestsLocked(rec, requests, path, size)
 	rec.gated = rec.gated || requests.First > 0
 	a.followRequestsLocked(rec, requests)
 	if requests.Over && rec.state == molten.AgentStateWaiting {

@@ -47,21 +47,23 @@ func chainedTerm(t *testing.T) *chained {
 	return c
 }
 
-func (c *chained) stamp() string {
-	return c.r.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-}
-
 // write appends records to the transcript, dated now.
 func (c *chained) write(records ...string) {
 	c.t.Helper()
 	c.tick()
+	c.writeDated(c.r.Now(), records...)
+}
+
+func (c *chained) writeDated(date time.Time, records ...string) {
+	c.t.Helper()
+	at := date.UTC().Format("2006-01-02T15:04:05.000Z")
 	f, err := os.OpenFile(c.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		c.t.Fatal(err)
 	}
 	defer f.Close()
 	for _, rec := range records {
-		line := `{` + rec + `,"sessionId":"` + cancelSession + `","timestamp":"` + c.stamp() + `"}` + "\n"
+		line := `{` + rec + `,"sessionId":"` + cancelSession + `","timestamp":"` + at + `"}` + "\n"
 		if _, err := f.WriteString(line); err != nil {
 			c.t.Fatal(err)
 		}
@@ -260,6 +262,50 @@ func TestChainedALateHookAfterAnEscape(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+// #3250: an interruption dated ahead of the clock ends no dialog drawn after it, even once that date has passed: no message is
+// typed in it. gated: the request is the gate's; otherwise only its footer on the screen tells of it.
+func TestChainedAnInterruptionDatedAhead(t *testing.T) {
+	t.Parallel()
+	for _, gated := range []bool{false, true} {
+		t.Run(fmt.Sprintf("gated %v", gated), func(t *testing.T) {
+			t.Parallel()
+			forBothRedraws(t, func(t *testing.T, cut bool) {
+				c := chainedTerm(t)
+				c.started()
+				c.askPermission("toolu_1")
+				c.r.Advance(time.Second)
+				c.key("\x1b")
+				c.redraws(cut)
+				c.writeDated(c.r.Now().Add(time.Minute), `"type":"user","uuid":"i-1","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}`)
+				c.r.Advance(time.Second)
+				c.key("Check the receipts")
+				c.key("\r")
+				c.write(`"type":"user","uuid":"u2","message":{"role":"user","content":"Check the receipts"}`)
+				c.report(molten.AgentStateRequest{State: molten.AgentStateWorking, Transcript: c.path, SessionId: cancelSession})
+				if gated {
+					c.askPermission("toolu_2")
+				} else {
+					c.report(molten.AgentStateRequest{State: molten.AgentStateDone, Transcript: c.path, SessionId: cancelSession})
+					c.g.SettleBlock("b1")
+					c.out(jPermWhole)
+				}
+				for range 3 {
+					if gated && !c.g.RequestInFlight("b1") {
+						t.Fatal("the new request is in flight")
+					}
+					reason := InputReasonMenuOpen
+					if gated {
+						reason = InputReasonWaiting
+					}
+					c.refuses("with the new dialog open", "Now the receipts", reason)
+					c.r.Advance(time.Minute)
+					c.g.SettleBlock("b1")
+				}
+			})
+		})
 	}
 }
 
