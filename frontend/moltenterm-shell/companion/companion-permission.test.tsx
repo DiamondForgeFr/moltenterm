@@ -428,7 +428,7 @@ describe("a request that is always asked, in two steps (#3221)", () => {
                 const html = renderToStaticMarkup(
                     <PermitRequestCard {...card({ risk: true }, { ...sensitive, risks })} />
                 );
-                const text = html.replaceAll("&#x27;", "'");
+                const text = html.replace(/&#x27;/g, "'");
                 for (const code of ["remove", "protection", "sandbox", "other"]) {
                     expect(text.split(t(`server.keepawake.risk.${code}`))).toHaveLength(2);
                 }
