@@ -48,6 +48,8 @@ type draftDoubt struct {
 	// Entered: when a person pressed Enter on it. Cut: they emptied the prompt otherwise first.
 	Entered int64 `json:"entered,omitempty"`
 	Cut     bool  `json:"cut,omitempty"`
+	// Id: it is a message of the outbox, which has it in the draft's place (#3212).
+	Id string `json:"id,omitempty"`
 }
 
 // doubtText: Rest is what the draft still has of Text.
@@ -177,7 +179,11 @@ func (s *draftState) notTaken(images []DraftImage) {
 
 // wasSent: the agent recorded the text at. A draft that has it no more as it was is another text.
 func (s *draftState) wasSent(sent draftText, at int64) {
-	if _, missing := splitText(sent, s.Draft); missing.empty() {
+	boxed := s.Doubt != nil && s.editOut(s.Doubt.Id, func(m *outMessage) {
+		// Its worker reads where it stands from the same record.
+		m.Phase, m.Reason, m.EnteredAt = outPhaseEntered, "", at
+	})
+	if _, missing := splitText(sent, s.Draft); missing.empty() && !boxed {
 		s.Draft = lessDraft(s.Draft, sent)
 	}
 	if s.Doubt != nil && s.Doubt.Entered > 0 {
@@ -197,6 +203,8 @@ func (u *Updater) provesSent(blockId string) (open bool) {
 		return false
 	}
 	recorded, _ := u.env.SentMessages(blockId, doubt.At)
+	// One that came back from the agent's queue is in the prompt, and has not left.
+	recorded = slices.DeleteFunc(recorded, func(m companion.SentMessage) bool { return m.Queue == companion.QueueBack })
 	sent, at, ok := doubt.left(recorded, u.drafts.state(blockId).Folder)
 	if !ok {
 		return true
@@ -308,7 +316,8 @@ func (u *Updater) isRecordOf(blockId string, sent sentMessage, recorded []compan
 	if run, ok := u.agentRun(blockId); !ok || run.Started != sent.started || u.promptKeys(blockId).Typed > sent.at {
 		return false
 	}
-	return !hidesText(recorded[0].Text) && !slices.Equal(wordsToProve(sent.written), wordsToProve(recorded[0].Text))
+	return !hidesText(recorded[0].Text) &&
+		!slices.Equal(wordsToProve(companion.WithoutPasteTags(sent.written)), wordsToProve(companion.WithoutPasteTags(recorded[0].Text)))
 }
 
 // hidesText: a mark stands in a record for words that are elsewhere, as Claude Code does with a long text.
@@ -361,13 +370,23 @@ func sameText(a string, b string) bool {
 	return strings.TrimSpace(a) == strings.TrimSpace(b)
 }
 
-// sameMessage: the same text, but for the blanks at both ends. Where images are, Claude Code adds blanks of its own beside them.
+// sameMessage: the same text, but for the blanks at both ends. Where images are, Claude Code adds blanks of its own beside them. A
+// message may itself hold a pair of Claude Code's paste tags, which the record was read without (companion): both lose theirs.
 func sameMessage(written string, recorded string) bool {
+	written, recorded = companion.WithoutPasteTags(written), companion.WithoutPasteTags(recorded)
 	if !promptImage.MatchString(written) {
 		return sameText(written, plainText(recorded))
 	}
 	words := func(text string) []string { return strings.Fields(promptImage.ReplaceAllString(text, " $0 ")) }
 	return slices.Equal(words(written), words(recorded))
+}
+
+// sameWords: the same message for a reader. One of images alone has as many.
+func sameWords(written string, recorded string) bool {
+	words := func(text string) []string { return wordsToProve(companion.WithoutPasteTags(plainText(text))) }
+	marks := func(text string) int { return len(promptImage.FindAllString(text, -1)) }
+	first := words(written)
+	return slices.Equal(first, words(recorded)) && (len(first) > 0 || marks(written) == marks(recorded))
 }
 
 func (u *Updater) logLine(line string) {

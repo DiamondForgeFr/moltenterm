@@ -25,14 +25,15 @@ const (
 	sentBlocksMost = 32
 )
 
-var sentUserMarker, sentQueueMarker = []byte(`"user"`), []byte(`"queue-operation"`)
+var sentUserMarker, sentQueueMarker, sentQueuedMarker = []byte(`"user"`), []byte(`"queue-operation"`), []byte(`"queued_command"`)
 
 // SentMessage is a message of the developer. Text is to the letter, its images as the agent names them ("[Image #N]"). At is when
 // Enter was pressed: a message that waited in the CLI's queue is recorded again once it is taken, and counts for its first record,
-// or an older one would be taken for the same words written since.
+// or an older one would be taken for the same words written since. Queue: where it stands since (Queue*, sentlog.go).
 type SentMessage struct {
-	At   int64
-	Text string
+	At    int64
+	Text  string
+	Queue string
 }
 
 // ConversationSent gives the messages the developer sent since a time (Unix milliseconds) in the session of the agent running in
@@ -58,11 +59,10 @@ type sentCursor struct {
 	lock sync.Mutex
 	path string
 	file os.FileInfo
-	// since: sent holds every message from then on, as the lines before offset tell them. taken: see sentIn.
+	// since: log holds every message from then on, as the lines before offset tell them.
 	since  int64
 	offset int64
-	taken  bool
-	sent   []SentMessage
+	log    sentLog
 }
 
 var sentCursors struct {
@@ -101,7 +101,7 @@ func (c *sentCursor) read(path string, since int64, first int64, most int64) ([]
 	if goesOn {
 		lines, err = readRange(f, c.offset, info.Size())
 	} else {
-		c.path, c.since, c.taken, c.sent = path, since, false, nil
+		c.path, c.since, c.log = path, since, sentLog{popped: notMessage}
 		c.offset, lines, err = sentTail(f, info.Size(), since, first, most)
 	}
 	if err != nil {
@@ -111,17 +111,22 @@ func (c *sentCursor) read(path string, since int64, first int64, most int64) ([]
 	c.file = info
 	// The last line may still be on its way: what it says now counts, and it is read again.
 	whole := bytes.LastIndexByte(lines, '\n') + 1
-	sent, taken := sentIn(splitLines(lines[:whole]), c.since, c.taken)
-	c.sent, c.taken, c.offset = append(c.sent, sent...), taken, c.offset+int64(whole)
-	if len(c.sent) > sentKeptMost {
-		c.since, c.sent = since, sentFrom(c.sent, since)
+	c.log.follow(splitLines(lines[:whole]))
+	c.offset += int64(whole)
+	if len(c.log.sent) > sentKeptMost {
+		c.since = since
+		c.log.trim(since)
 	}
-	last, _ := sentIn([][]byte{lines[whole:]}, since, c.taken)
-	return append(sentFrom(c.sent, since), last...), true
+	log := &c.log
+	if whole < len(lines) {
+		log = c.log.clone()
+		log.follow([][]byte{lines[whole:]})
+	}
+	return sentFrom(log.sent, since), true
 }
 
 func sentFrom(sent []SentMessage, since int64) []SentMessage {
-	return slices.DeleteFunc(slices.Clone(sent), func(m SentMessage) bool { return m.At < since })
+	return slices.DeleteFunc(slices.Clone(sent), func(m SentMessage) bool { return m.At < since || m.At <= 0 })
 }
 
 func readRange(f *os.File, from int64, to int64) ([]byte, error) {
@@ -166,35 +171,6 @@ func startsBefore(lines [][]byte, since int64) bool {
 		}
 	}
 	return false
-}
-
-// sentIn: taken, before the lines and after them: the next message comes from the CLI's queue.
-func sentIn(lines [][]byte, since int64, taken bool) (rtn []SentMessage, still bool) {
-	for _, line := range lines {
-		if !bytes.Contains(line, sentUserMarker) && !bytes.Contains(line, sentQueueMarker) {
-			continue
-		}
-		var rec map[string]any
-		if json.Unmarshal(line, &rec) != nil {
-			continue
-		}
-		if str(rec, "type") == "queue-operation" && str(rec, "operation") != "enqueue" {
-			taken = str(rec, "operation") == "dequeue"
-			continue
-		}
-		text, ok := claudeSentText(rec)
-		if !ok {
-			continue
-		}
-		if str(rec, "type") == "user" && taken {
-			taken = false
-			continue
-		}
-		if at := parseTime(str(rec, "timestamp")); at >= since && at > 0 {
-			rtn = append(rtn, SentMessage{At: at, Text: text})
-		}
-	}
-	return rtn, taken
 }
 
 // claudeSentText is the text a record says the developer sent; false for any other record: a tool's result, what the CLI adds

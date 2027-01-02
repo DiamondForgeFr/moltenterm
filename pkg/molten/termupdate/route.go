@@ -204,6 +204,7 @@ func makeService() *service {
 		ConversationRest:  companion.ConversationRest,
 		TranscriptLook:    companion.ConversationLook,
 		ImagePath:         s.images.PathOf,
+		ImagesSent:        s.images.MarkSent,
 		ImageNumbers:      companion.ConversationImageNumbers,
 		ImageProgress:     companion.ConversationImageProgress,
 		SentMessages:      companion.ConversationSent,

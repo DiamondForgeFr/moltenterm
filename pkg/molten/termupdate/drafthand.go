@@ -55,10 +55,28 @@ func (u *Updater) ConversationDraft(req DraftRequest) (DraftView, error) {
 		return DraftView{}, fmt.Errorf("no terminal given")
 	}
 	was := u.drafts.state(req.BlockId).Draft.Images
-	if req.Edit != nil {
+	var refused *AgentInputResult
+	switch {
+	case req.Send != nil && req.Edit == nil:
+		return DraftView{}, fmt.Errorf("no message given")
+	case req.Send != nil:
+		var err error
+		if refused, err = u.sendOut(req.BlockId, *req.Send, *req.Edit); err != nil {
+			return DraftView{}, err
+		}
+	case req.Edit != nil:
 		if _, ok := u.drafts.edit(req.BlockId, *req.Edit); !ok {
 			return DraftView{}, fmt.Errorf("this is no draft")
 		}
+	}
+	if req.Cancel != "" {
+		u.cancelOut(req.BlockId, req.Cancel)
+	}
+	if req.Resend != "" {
+		u.sendOutAgain(req.BlockId, req.Resend)
+	}
+	if req.Send != nil || req.Cancel != "" || req.Resend != "" {
+		u.runsOutbox(req.BlockId)
 	}
 	if req.Retry != "" {
 		u.refusesImages(req.BlockId, "", DraftImage{Id: req.Retry})
@@ -74,10 +92,13 @@ func (u *Updater) ConversationDraft(req DraftRequest) (DraftView, error) {
 	default:
 		return DraftView{}, fmt.Errorf("unknown display %q", req.Shows)
 	}
-	return u.drafts.view(req.BlockId), nil
+	view := u.drafts.view(req.BlockId)
+	view.Refused = refused
+	return view, nil
 }
 
 func (u *Updater) headDraft(blockId string, dir string) {
+	u.drafts.with(blockId, func(p *draftPane) { p.shown = dir })
 	u.spawnHand(blockId, u.drafts.heads(blockId, dir))
 }
 
@@ -100,6 +121,7 @@ func (u *Updater) ResumeDrafts(gone func(blockId string) bool) {
 			continue
 		}
 		u.followsDoubt(blockId)
+		u.runsOutbox(blockId)
 		if dir := u.drafts.state(blockId).Dir; dir != "" {
 			u.headDraft(blockId, dir)
 		}
@@ -443,8 +465,7 @@ func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellSta
 	held, expected := s.Prompt, s.Raw
 	// An image that leaves the prompt is gone for good. One that the draft or the message names leaves it in no rewrite that has not
 	// heard of it: somebody pasted it a moment ago.
-	kept := func(i DraftImage) bool { return s.Draft.holds(i) || (s.Out != nil && s.Out.holds(i)) }
-	if slices.ContainsFunc(held.Images, func(i DraftImage) bool { return i.inPromptOnly() && kept(i) && !want.holds(i) }) {
+	if slices.ContainsFunc(held.Images, func(i DraftImage) bool { return i.inPromptOnly() && s.claims(i) && !want.holds(i) }) {
 		return PromptAnswer{Result: PromptRefused, Reason: handReasonOnlyThere}
 	}
 	text := heldBack(inPrompt(want, held.Images, u.inputState(blockId).Shell))

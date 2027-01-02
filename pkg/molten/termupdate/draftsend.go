@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -39,6 +40,9 @@ const (
 
 // messageOf is the message as the draft holds it: what the field held, whole. No edit: the message comes from no draft.
 func messageOf(req ConversationRequest) (draftText, bool) {
+	if req.box != nil {
+		return req.box.message, true
+	}
 	if req.Draft == nil {
 		return draftText{}, false
 	}
@@ -55,6 +59,33 @@ func (u *Updater) draftLost(blockId string, message draftText, read int64) *Agen
 	r := refused(InputReasonDraftChanged, uimsg.Make("termupdate.conversation.draftchanged"),
 		"Your message was changed or sent from another window or from the terminal: look at it, then send again. Nothing was typed.")
 	return &r
+}
+
+// messageLost is draftLost, or the same for a message of the outbox: it went already if the record says so.
+func (u *Updater) messageLost(blockId string, box *boxed, message draftText, read int64) *ConversationResult {
+	if box == nil {
+		if r := u.draftLost(blockId, message, read); r != nil {
+			res := convRefusal(*r, false)
+			return &res
+		}
+		return nil
+	}
+	u.awaitsProof(blockId, read)
+	if m, ok := u.drafts.state(blockId).outOf(box.id); !ok || m.Cancel || m.Phase == outPhaseEntered {
+		return refusedCancelled()
+	}
+	return nil
+}
+
+// entersBox: see draftDesk.enters. A message of no outbox is always to be entered.
+func (u *Updater) entersBox(blockId string, box *boxed, at int64) bool {
+	return box == nil || u.drafts.enters(blockId, box.id, at, u.agentWorking(blockId))
+}
+
+// isPressUnsure: err does not say that the key was kept from the terminal.
+func isPressUnsure(err error) bool {
+	var held heldError
+	return err != nil && !errors.As(err, &held)
 }
 
 // splitImages parts the images MoltenTerm has a copy of from those that only the prompt holds (DraftImage.key).
@@ -138,7 +169,11 @@ func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState,
 	}
 	at := u.env.Now().UnixMilli()
 	if m.trace.out == nil {
-		u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leaving(message, at) })
+		u.drafts.update(blockId, func(s *draftState) { m.trace.out = s.leavesFrom(m.box, message, at) })
+		if m.trace.out == nil {
+			r := refusedCancelled().AgentInputResult
+			return nil, &r
+		}
 	}
 	target := makeDraftText(m.text, message.Images)
 	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, false, typingWait)
@@ -171,6 +206,7 @@ type laidMessage struct {
 	gate    func(typed bool) *ConversationResult
 	wrap    func(AgentInputResult) AgentInputResult
 	trace   *sendTrace
+	box     *boxed
 }
 
 // laidText puts back the marks that open a message, which placeImages took off: nothing is pasted before the text here.
@@ -197,7 +233,11 @@ func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m
 		}
 		return late == nil
 	}
+	if !u.entersBox(blockId, m.box, enterAt) {
+		return *refusedCancelled()
+	}
 	sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{"\r"}, sendOptions{own: true, before: before})
+	m.trace.unsure = isPressUnsure(err)
 	switch {
 	case late != nil:
 		return *late
@@ -211,17 +251,20 @@ func (u *Updater) sendLaid(ctx context.Context, blockId string, st shellState, m
 	return ConversationResult{AgentInputResult: m.wrap(rtn), Kind: m.kind, SentAt: enterAt, ImageNumbers: numbers}
 }
 
-// typesMessage: the message is typed from here on, in a prompt that holds nothing.
-func (u *Updater) typesMessage(blockId string, message draftText, paths []string, trace *sendTrace) {
+// typesMessage: the message is typed from here on, in a prompt that holds nothing. false: its writer took it back.
+func (u *Updater) typesMessage(blockId string, box *boxed, message draftText, paths []string, trace *sendTrace) bool {
 	at := u.env.Now().UnixMilli()
 	u.drafts.update(blockId, func(s *draftState) {
-		trace.out = s.leaving(message, at)
+		if trace.out = s.leavesFrom(box, message, at); trace.out == nil {
+			return
+		}
 		s.pastesFrom(paths)
 		s.Next, s.Pasted = &message, eachOnce(message.Images)
 		for i := range s.Pasted {
 			s.Pasted[i].N = 0
 		}
 	})
+	return trace.out != nil
 }
 
 // draftWent settles the draft once the message of this send left, or did not. It runs in the terminal's turn, and a send that took
@@ -237,6 +280,9 @@ func (u *Updater) draftWent(blockId string, res ConversationResult, trace *sendT
 			s.left(res.SentAt - 1)
 		default:
 			whole := trace.step == stepEnter
+			if !trace.unsure {
+				s.editOut(s.OutId, func(m *outMessage) { m.Phase = outPhaseTyping })
+			}
 			s.cameBack(whole || trace.step == stepImage || trace.step == stepText || trace.step == stepLay, whole)
 		}
 	})

@@ -1587,7 +1587,7 @@ func (m *menuTrack) hooked(run molten.AgentRunInfo) {
 }
 
 func (w *inputWatch) output(blockId string, data []byte) {
-	w.noteDrawn(blockId)
+	w.noteDrawn(blockId, data)
 	w.notePlaceholders(blockId, data)
 	mode, modeAt, menuAt, strongAt := scanClaudeScreen(data)
 	shell := ShowsClaudeShellMode(data)

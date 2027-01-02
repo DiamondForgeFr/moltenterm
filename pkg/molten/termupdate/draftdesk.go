@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -46,7 +47,7 @@ const (
 	// maxDraftBytes bounds a draft: no prompt takes more.
 	maxDraftBytes = agenteditor.MaxTextBytes
 	// A file holds a few texts, each character of which JSON may write on six.
-	maxDraftFile   = 32 * maxDraftBytes
+	maxDraftFile   = 32*maxDraftBytes + 8*maxOutBytes
 	maxDraftImages = 64
 	// maxDraftClients: the windows whose last words are remembered. A window that loads its page again is another one.
 	maxDraftClients = 8
@@ -78,6 +79,10 @@ type DraftRequest struct {
 	Edit    *DraftEdit `json:"edit,omitempty"`
 	Shows   string     `json:"shows,omitempty"`
 	Retry   string     `json:"retry,omitempty"`
+	// Send: what the edit wrote goes to the outbox. Cancel, Resend: the message of it that is taken back, or sent after a question.
+	Send   *OutboxSend `json:"send,omitempty"`
+	Cancel string      `json:"cancel,omitempty"`
+	Resend string      `json:"resend,omitempty"`
 }
 
 // DraftView is the draft as the windows show it. Rev grows with each change. Behind: a DraftBehind* code, "" when both sides hold
@@ -89,6 +94,11 @@ type DraftView struct {
 	Behind string       `json:"behind,omitempty"`
 	// Differs: the agent recorded other words than those of the message sent at that time (sentat of its answer), 0 for none.
 	Differs int64 `json:"differs,omitempty"`
+	// Outbox: the messages that wait, in their order (outbox.go). Read: those the agent took last.
+	Outbox []OutboxItem `json:"outbox,omitempty"`
+	Read   []OutboxRead `json:"read,omitempty"`
+	// Refused: why a message that was to be sent stays in the field (InputReason*), with its words.
+	Refused *AgentInputResult `json:"refused,omitempty"`
 }
 
 // DraftChange is the data of ConversationDraftEvent.
@@ -154,6 +164,19 @@ type draftPane struct {
 	differs int64
 	// proving: the record of a message in doubt is looked for (draftsent.go).
 	proving bool
+	// The outbox (outbox.go): boxing, a worker sends its messages, which boxPoke wakes. follow: see boxFollow. taken: the ids of the
+	// messages it took last. read: see OutboxRead. sentId, sentLine: the last one whose Enter was pressed, and its place in lines.
+	// refusal: why the last try typed nothing.
+	boxing   bool
+	boxPoke  chan struct{}
+	follow   boxFollow
+	taken    []string
+	read     []OutboxRead
+	sentId   string
+	sentLine int
+	refusal  string
+	// shown: the display the draft was last brought to.
+	shown string
 }
 
 type draftDesk struct {
@@ -203,7 +226,7 @@ func (d *draftDesk) pane(blockId string) *draftPane {
 	defer d.lock.Unlock()
 	p := d.panes[blockId]
 	if p == nil {
-		p = &draftPane{blockId: blockId, poke: make(chan struct{}, 1)}
+		p = &draftPane{blockId: blockId, poke: make(chan struct{}, 1), boxPoke: make(chan struct{}, 1)}
 		d.panes[blockId] = p
 	}
 	return p
@@ -240,6 +263,9 @@ func imageIds(s draftState) []string {
 	if s.Out != nil {
 		add(s.Out.Images)
 	}
+	for _, m := range s.Outbox {
+		add(m.Message.Images)
+	}
 	return ids
 }
 
@@ -259,7 +285,8 @@ func viewOf(p *draftPane) DraftView {
 	for i := range images {
 		images[i].Refused = p.state.Refused[images[i].Id]
 	}
-	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: images, Behind: p.behind, Differs: p.differs}
+	return DraftView{Rev: p.rev, Text: p.state.Draft.Text, Images: images, Behind: p.behind, Differs: p.differs,
+		Outbox: itemsOf(p.state.Outbox), Read: p.read}
 }
 
 // change is the one way to change a draft: it is kept before anyone is told. The draft of a terminal that closed changes no more.
@@ -268,10 +295,12 @@ func (d *draftDesk) change(blockId string, fn func(p *draftPane)) (view DraftVie
 	p := d.with(blockId, func(p *draftPane) {
 		if !p.closed {
 			was, behind, refused, differs := p.state.Draft, p.behind, p.state.Refused, p.differs
+			box, read := itemsOf(p.state.Outbox), p.read
 			fn(p)
 			p.state.refusals()
 			d.images.set(blockId, imageIds(p.state))
-			if told = !was.same(p.state.Draft) || behind != p.behind || differs != p.differs || !maps.Equal(refused, p.state.Refused); told {
+			if told = !was.same(p.state.Draft) || behind != p.behind || differs != p.differs || !maps.Equal(refused, p.state.Refused) ||
+				!reflect.DeepEqual(box, itemsOf(p.state.Outbox)) || !reflect.DeepEqual(read, p.read); told {
 				p.rev++
 			}
 		}
@@ -294,12 +323,20 @@ func (d *draftDesk) setBehind(blockId string, behind string) {
 
 // edit makes a window's change; false: it cannot be a draft's.
 func (d *draftDesk) edit(blockId string, e DraftEdit) (DraftView, bool) {
+	return d.editThen(blockId, e, nil)
+}
+
+// editThen is edit, with what then does to the draft in the same write, whether or not the change was made already.
+func (d *draftDesk) editThen(blockId string, e DraftEdit, then func(p *draftPane)) (DraftView, bool) {
 	was, ok := e.Was.cleaned()
 	now, fits := e.Now.cleaned()
 	if !ok || !fits {
 		return d.view(blockId), false
 	}
 	return d.change(blockId, func(p *draftPane) {
+		if then != nil {
+			defer then(p)
+		}
 		at := slices.IndexFunc(p.clients, func(c draftClient) bool { return c.id == e.Client })
 		if at < 0 {
 			if len(p.clients) >= maxDraftClients {
@@ -350,6 +387,10 @@ func (p *draftPane) close() {
 	defer p.lock.Unlock()
 	p.closed, p.state, p.behind, p.clients = true, draftState{}, "", nil
 	p.nudge()
+	select {
+	case p.boxPoke <- struct{}{}:
+	default:
+	}
 }
 
 func (p *draftPane) nudge() {

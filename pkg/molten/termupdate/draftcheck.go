@@ -31,13 +31,13 @@ const (
 // imagesToLay: an image of the draft was neither laid nor refused, or the prompt holds one that left the draft.
 func (s draftState) imagesToLay() bool {
 	fresh := func(i DraftImage) bool { return i.Id != "" && s.Refused[i.Id] == "" && !s.Prompt.holds(i) }
-	left := func(i DraftImage) bool { return i.Id != "" && !s.Draft.holds(i) && (s.Out == nil || !s.Out.holds(i)) }
+	left := func(i DraftImage) bool { return i.Id != "" && !s.claims(i) }
 	return slices.ContainsFunc(s.Draft.Images, fresh) || slices.ContainsFunc(s.Prompt.Images, left)
 }
 
 // withImages is what the prompt holds, with the images of the draft and no other copy of MoltenTerm's.
 func (s draftState) withImages() draftText {
-	kept := s.Prompt.without(func(i DraftImage) bool { return i.Id != "" && !s.Draft.holds(i) })
+	kept := s.Prompt.without(func(i DraftImage) bool { return i.Id != "" && !s.claims(i) })
 	tokens := tokensOf(kept)
 	for _, image := range eachOnce(s.Draft.Images) {
 		if image.Id != "" && s.Refused[image.Id] == "" && !kept.holds(image) {
@@ -51,7 +51,7 @@ func (s draftState) withImages() draftText {
 func (s *draftState) refusals() {
 	stale := func(id string) bool {
 		image := DraftImage{Id: id}
-		return s.Prompt.holds(image) || (!s.Draft.holds(image) && (s.Out == nil || !s.Out.holds(image)))
+		return s.Prompt.holds(image) || !s.claims(image)
 	}
 	for id := range s.Refused {
 		if stale(id) {
@@ -104,6 +104,7 @@ func (u *Updater) agentChanged(blockId string) {
 		return
 	}
 	u.drafts.wakes(blockId)
+	u.runsOutbox(blockId)
 	run, _ := u.agentRun(blockId)
 	if run.Pid <= 0 || !u.takesImages(blockId) || u.drafts.isHanding(blockId) || len(u.drafts.state(blockId).Draft.Images) == 0 {
 		return

@@ -288,6 +288,9 @@ func (u *Updater) promptHeld(blockId string, st shellState) string {
 	if in.Menu && !u.menuEndedByTranscript(blockId, in) {
 		return InputReasonMenuOpen
 	}
+	if u.promptKeys(blockId).inAgentList() {
+		return InputReasonAgentList
+	}
 	if u.typing(blockId) {
 		return PromptReasonTyping
 	}
