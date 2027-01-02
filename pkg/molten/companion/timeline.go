@@ -665,11 +665,17 @@ func (tl *Timeline) userMessage(text string, images []ConvImage, at int64, viaQu
 	if len(images) > convMaxImages {
 		images = images[:convMaxImages]
 	}
-	text, images = placeConvImages(termtext.Plain(text), images)
+	written := termtext.Plain(text)
+	text, images = placeConvImages(written, images)
 	if tl.skip || (text == "" && len(images) == 0) {
 		return
 	}
-	for _, q := range takenQueued(normalizeConvText(text), tl.queued) {
+	taken := takenQueued(written, tl.queued, normalizeConvText)
+	if len(taken) == 0 {
+		// One of the two records may not name the images.
+		taken = takenQueued(written, tl.queued, bareConvText)
+	}
+	for _, q := range taken {
 		turn := q.turn
 		tl.drop(q)
 		tl.touch(turn, nil)
@@ -686,11 +692,16 @@ func (tl *Timeline) userMessage(text string, images []ConvImage, at int64, viaQu
 	tl.settle(item)
 }
 
-// takenQueued tells which queued messages a message is made of (norm: its words, one space between them). The CLI takes
+// bareConvText is the words of a message without the placeholders of its images.
+func bareConvText(text string) string {
+	return normalizeConvText(imagePlaceholderRegex.ReplaceAllString(text, " "))
+}
+
+// takenQueued tells which queued messages a message is made of (norm gives the words that are compared). The CLI takes
 // the whole queued messages, one by one or several as one record, in the order they were typed: the message is exactly
 // those, one after the other. A message that only holds a queued text ("ok" in "ok then, go on") is another message,
 // and takes none.
-func takenQueued(norm string, queued []*ConvItem) []*ConvItem {
+func takenQueued(text string, queued []*ConvItem, norm func(string) string) []*ConvItem {
 	var walk func(rest string, from int) ([]*ConvItem, bool)
 	walk = func(rest string, from int) ([]*ConvItem, bool) {
 		if rest == "" {
@@ -698,7 +709,7 @@ func takenQueued(norm string, queued []*ConvItem) []*ConvItem {
 		}
 		for i := from; i < len(queued); i++ {
 			q := queued[i]
-			text := normalizeConvText(q.Text)
+			text := norm(q.Text)
 			switch {
 			case text == "" || !strings.HasPrefix(rest, text):
 			case q.Cut:
@@ -714,7 +725,7 @@ func takenQueued(norm string, queued []*ConvItem) []*ConvItem {
 		}
 		return nil, false
 	}
-	taken, _ := walk(norm, 0)
+	taken, _ := walk(norm(text), 0)
 	return taken
 }
 

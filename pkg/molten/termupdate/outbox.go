@@ -66,6 +66,8 @@ type outMessage struct {
 	AgreedAt int64  `json:"-"`
 	// Only: the numbers of the images that only the prompt held when it asked about them: "send" loses those, and no later one.
 	Only []int `json:"only,omitempty"`
+	// AtRest: the agent did not take its images during a turn, so it goes between two.
+	AtRest bool `json:"atrest,omitempty"`
 	// Vain: how many keys of MoltenTerm's the agent answered none of, for this message.
 	Vain int `json:"-"`
 }

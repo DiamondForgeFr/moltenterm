@@ -4,6 +4,7 @@
 package termupdate
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -120,7 +121,8 @@ func (s *draftState) read(raw string, shell bool, quiet bool, paths []string) dr
 	known := slices.Clone(s.Prompt.Images)
 	var unseen []DraftImage
 	for _, image := range s.Pasted {
-		if image.N > 0 {
+		// In a turn, the agent may write a number that is no image's, and it was taken for this one's: the prompt tells.
+		if image.N > 0 && strings.Contains(raw, fmt.Sprintf("[Image #%d]", image.N)) {
 			known = append(known, image)
 		} else {
 			unseen = append(unseen, image)

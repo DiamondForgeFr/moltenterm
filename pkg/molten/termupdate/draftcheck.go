@@ -130,7 +130,7 @@ func (u *Updater) checkImages(ctx context.Context, blockId string, st shellState
 			return handLater(InputReasonShellMode)
 		}
 	}
-	answer, left := u.lay(ctx, blockId, st, draftState.withImages, false, 0)
+	answer, left := u.lay(ctx, blockId, st, draftState.withImages, func() bool { return u.takesImages(blockId) }, false, 0)
 	switch {
 	case answer.Result != PromptWritten:
 		return handOf(answer, "")

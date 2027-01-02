@@ -193,7 +193,12 @@ func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState,
 		}
 	}
 	target := makeDraftText(m.text, message.Images)
-	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, false, typingWait)
+	takes := func() bool { return u.takesImages(blockId) || (m.inTurn && m.gate(true) == nil) }
+	answer, left := u.lay(ctx, blockId, st, func(draftState) draftText { return target }, takes, false, typingWait)
+	if answer.Reason == handReasonImages {
+		r := refusedUntilRest(st.adapter.Name())
+		return nil, &r
+	}
 	if answer.Result != PromptWritten {
 		return nil, promptRefusal(st.adapter.Name(), answer)
 	}
@@ -203,6 +208,14 @@ func (u *Updater) layMessage(ctx context.Context, blockId string, st shellState,
 		name := st.adapter.Name()
 		r := refused(InputReasonImageMissing, uimsg.Make("termupdate.conversation.image.refused", "agent", name),
 			fmt.Sprintf("%s did not take an image of this message, so nothing was sent: try that image again, or take it out.", name))
+		return nil, &r
+	}
+	if len(left) > 0 && m.inTurn && !slices.ContainsFunc(left, func(i DraftImage) bool { return s.Refused[i.Id] != "" }) {
+		// The images are still there: what came up in the turn kept them from being pasted.
+		if r := m.gate(true); r != nil {
+			return nil, &r.AgentInputResult
+		}
+		r := refusedBusy()
 		return nil, &r
 	}
 	if len(left) > 0 || len(held) != len(message.Images) {
@@ -224,6 +237,14 @@ type laidMessage struct {
 	wrap    func(AgentInputResult) AgentInputResult
 	trace   *sendTrace
 	box     *boxed
+	// inTurn: its images may be pasted while the agent works.
+	inTurn bool
+}
+
+// refusedUntilRest: the agent did not take the message's images during its turn.
+func refusedUntilRest(name string) AgentInputResult {
+	return refused(InputReasonImageTurn, uimsg.Make("termupdate.conversation.imageturn", "agent", name),
+		fmt.Sprintf("%s did not take the image of this message during its turn: it is given again at the end of the turn. Enter was not pressed.", name))
 }
 
 // laidText puts back the marks that open a message, which placeImages took off: nothing is pasted before the text here.

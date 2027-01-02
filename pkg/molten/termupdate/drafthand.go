@@ -314,7 +314,7 @@ func (u *Updater) hand(ctx context.Context, blockId string, dir string, late boo
 		}
 		return handed{arrived: true}
 	}
-	answer, left := u.lay(ctx, blockId, st, func(s draftState) draftText { return s.Draft }, true, 0)
+	answer, left := u.lay(ctx, blockId, st, func(s draftState) draftText { return s.Draft }, func() bool { return u.takesImages(blockId) }, true, 0)
 	switch {
 	case answer.Result != PromptWritten:
 		return handOf(answer, DraftBehindUnsent)
@@ -503,7 +503,8 @@ func (u *Updater) rewritePrompt(ctx context.Context, blockId string, st shellSta
 // lay brings the prompt to hold target, which is told from the draft as it is at each round: what the prompt holds and nobody
 // knew of joins the draft first. PromptWritten: it does, but for the images of left. textFirst: somebody looks at the prompt, and
 // its images may take long (the session to read, a number that is not the expected one), so the text does not wait for them.
-func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target func(s draftState) draftText, textFirst bool, wait time.Duration) (answer PromptAnswer, left []DraftImage) {
+// takes: whether an image may be pasted now.
+func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target func(s draftState) draftText, takes func() bool, textFirst bool, wait time.Duration) (answer PromptAnswer, left []DraftImage) {
 	// pasted: the images that were missing when MoltenTerm last pasted some. It goes on as long as the agent takes them, and
 	// tries once more when it takes none: a number too high to be told from an old one is known the next time (stray).
 	looked, pasted, stuck := false, 0, 0
@@ -518,12 +519,17 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 		if s.Next == nil {
 			if pasted > 0 && len(missing) >= pasted {
 				stuck++
+				if u.agentWorking(blockId) {
+					// The prompt was read, and has none of them: what the agent draws in its turn may hide the number, or be taken
+					// for it. Another try would paste them a second time.
+					return PromptAnswer{Result: PromptNotNow, Reason: handReasonImages}, nil
+				}
 			}
 			pasted = 0
 		}
 		// A rewrite says by itself that the prompt holds something else. An image pasted after a text nobody knew of would lose its
 		// place, and a shell command would be taken for a message.
-		pastes := len(missing) > 0 && stuck < 2 && !s.Litter && u.takesImages(blockId)
+		pastes := len(missing) > 0 && stuck < 2 && !s.Litter && takes()
 		if s.Next != nil || (!looked && (pastes || in.Shell) && !u.promptAsLeft(blockId)) {
 			if answer = u.lookAtPrompt(ctx, blockId, st, false, wait); answer.Result != PromptText {
 				return answer, nil
@@ -536,7 +542,7 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 			answer = u.leaveShell(ctx, blockId, st, s, wait)
 		case pastes && !(textFirst && pasted == 0 && stuck == 0 && !want.same(s.Prompt)):
 			pasted = len(missing)
-			if image := u.pasteForDraft(ctx, blockId, st, missing); image.Id != "" {
+			if image := u.pasteForDraft(ctx, blockId, st, missing, takes); image.Id != "" && !u.agentWorking(blockId) {
 				if failed[image.Id]++; failed[image.Id] >= imageTries {
 					u.refusesImages(blockId, InputReasonImageMissing, image)
 				}
@@ -573,7 +579,10 @@ func (u *Updater) leaveShell(ctx context.Context, blockId string, st shellState,
 // draftKey types one key of a hand-over, only while nothing holds the prompt.
 func (u *Updater) draftKey(ctx context.Context, blockId string, st shellState) func(typed bool, data string) *ConversationResult {
 	return func(typed bool, data string) *ConversationResult {
-		before := func() bool { return u.promptHeld(blockId, st) == "" }
+		// In a turn, the key that empties the prompt stops the agent.
+		before := func() bool {
+			return u.promptHeld(blockId, st) == "" && !(data == keyClearInput && u.agentWorking(blockId))
+		}
 		sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{data}, sendOptions{own: true, before: before})
 		if err == nil && sent {
 			return nil
@@ -586,7 +595,7 @@ func (u *Updater) draftKey(ctx context.Context, blockId string, st shellState) f
 // pasteForDraft pastes the images the prompt does not hold by their paths, at the end of it. Whatever came of it is read from
 // the prompt after. failed: the image the agent did not take, if it was asked; an image that cannot be pasted at all is refused
 // here.
-func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellState, images []DraftImage) (failed DraftImage) {
+func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellState, images []DraftImage, takes func() bool) (failed DraftImage) {
 	var paths []string
 	var pasting []DraftImage
 	for _, image := range images {
@@ -622,7 +631,7 @@ func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellSta
 			return key(typed, data)
 		},
 		stillClear: func(typed bool) *ConversationResult {
-			if u.promptHeld(blockId, st) == "" && u.takesImages(blockId) {
+			if u.promptHeld(blockId, st) == "" && takes() {
 				return nil
 			}
 			res := convRefusal(refusedBusy(), typed)

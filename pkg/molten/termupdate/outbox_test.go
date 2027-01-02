@@ -126,7 +126,6 @@ func TestOutboxWaitsAndGoes(t *testing.T) {
 		{"a question on the screen", (*draftTerm).waits, (*draftTerm).rests, "go on", InputReasonWaiting, "go on"},
 		{"a permission request", func(f *draftTerm) { f.u.env.RequestInFlight = func(string) bool { return true } },
 			func(f *draftTerm) { f.u.env.RequestInFlight = func(string) bool { return false } }, "go on", InputReasonRequestPending, "go on"},
-		{"an image in a turn", (*draftTerm).works, (*draftTerm).rests, "{a} look", InputReasonWorking, "{a} look"},
 		{"a command in a turn", (*draftTerm).works, (*draftTerm).rests, "/context", InputReasonWorking, "/context"},
 		{"no agent", (*draftTerm).endAgent, (*draftTerm).startAgent, "go on", InputReasonNoAgent, "go on"},
 		{"somebody types", func(f *draftTerm) { f.types("x") }, (*draftTerm).quiet, "go on", InputReasonTyping, "go on"},
@@ -468,6 +467,8 @@ func TestOutboxAndTheStopsOfTheApp(t *testing.T) {
 		{"at rest", func(*draftTerm) {}, false, []string{"one", "two", "three"}},
 		{"in a turn", (*draftTerm).works, false, []string{"one", "two", "three"}},
 		{"with images", func(*draftTerm) {}, false, []string{"{a} one", "two {b} or three", "four"}},
+		{"images in a turn", (*draftTerm).works, false, []string{"{a} one", "two {b} or three", "four"}},
+		{"an image taken back in a turn", (*draftTerm).works, true, []string{"{a} one", "two"}},
 		{"a text in the prompt", func(f *draftTerm) { f.types("mine"); f.quiet() }, false, []string{"one", "two"}},
 		{"taken back in a turn", (*draftTerm).works, true, []string{"one", "two"}},
 		{"an agent that reads late", func(f *draftTerm) { f.takes = 3 * time.Second }, false, []string{"one", "two"}},
@@ -586,12 +587,15 @@ func (f *draftTerm) stopsAt(at int, does func()) (stopped bool) {
 
 // A question that opens behind any key of a message gets none of the next ones, and the message goes once it is answered.
 func TestOutboxAndAQuestionBehindEachKey(t *testing.T) {
-	for _, text := range []string{"go on", "{a} look", "one\ntwo"} {
+	for _, text := range []string{"go on", "{a} look", "one\ntwo", "in a turn {a}"} {
 		for at := 1; ; at++ {
 			f := makeOutTerm(t, "")
 			w := f.window("w1")
 			w.puts("1", text)
 			w.puts("2", "then this")
+			if strings.HasPrefix(text, "in a turn") {
+				f.works()
+			}
 			calls, opened := 0, false
 			// Called before and after each key.
 			f.stops = func() { calls++ }
