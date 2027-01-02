@@ -675,23 +675,11 @@ const maxTrackedLine = 64
 const doubleEscWindow = 1500 * time.Millisecond
 
 // lineTracker follows the first characters of the input line, to tell the submitted line that opens a menu from any other.
-// lastEsc: when the last lone Escape came, with nothing typed since. answered: an Escape answered the agent's request, since the
-// last Enter.
+// lastEsc: when the last lone Escape came, with nothing typed since.
 type lineTracker struct {
-	text     []byte
-	inPaste  bool
-	lastEsc  time.Time
-	answered bool
-}
-
-// answers: the lone Escape just read answered a request that was open, so it is not the first of a double Escape (#3253). One
-// Escape does: the request is known to be over only later, and the next ones are the prompt's.
-func (t *lineTracker) answers() bool {
-	if t.answered {
-		return false
-	}
-	t.answered, t.lastEsc = true, time.Time{}
-	return true
+	text    []byte
+	inPaste bool
+	lastEsc time.Time
 }
 
 func (t *lineTracker) add(c byte) {
@@ -772,7 +760,7 @@ func (t *lineTracker) feed(data []byte, now time.Time) (submitted []string, clos
 				submitted = append(submitted, string(t.text))
 			}
 			t.text = t.text[:0]
-			closes, t.answered = true, false
+			closes = true
 		case c == 0x15:
 			t.text = t.text[:0]
 		case c == 0x03:
@@ -838,9 +826,6 @@ type inputWatch struct {
 	onEmptied func(blockId string, byHand bool, byEnter bool)
 	// onSeenEmpty is told when a window read an agent's prompt on the screen and it holds nothing (promptseen.go).
 	onSeenEmpty func(blockId string)
-	// requestOpen tells whether a request of the agent may be on its screen (Env.RequestInFlight). The run's state does not: it
-	// says that the agent works while a card of MoltenTerm holds the request. Set before the watch hears anything; nil: none is known.
-	requestOpen func(blockId string) bool
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -1128,9 +1113,7 @@ func (w *inputWatch) input(blockId string, data []byte) {
 		w.forget(blockId)
 		return
 	}
-	// Asked before the watch's lock is taken: the gate reads the run.
-	request := string(data) == keyEscape && w.requestOpen != nil && w.requestOpen(blockId)
-	tell, foreign := w.inputLocked(blockId, run, data, own, request)
+	tell, foreign := w.inputLocked(blockId, run, data, own)
 	if tell != nil {
 		tell(foreign)
 	}
@@ -1343,9 +1326,8 @@ func isDigitsAndSemicolons(s string) bool {
 	return s != ""
 }
 
-// inputLocked applies the input; it returns the owner to tell when a human's text came into or left the prompt. request: the
-// input is a lone Escape, typed while a request of the agent may be on its screen.
-func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data []byte, own bool, request bool) (func(bool), bool) {
+// inputLocked applies the input; it returns the owner to tell when a human's text came into or left the prompt.
+func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data []byte, own bool) (func(bool), bool) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
@@ -1396,9 +1378,6 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	// Whose the line Enter submits is: the draft's, and what this very chunk wrote.
 	lineForeign := was || (!own && writesText(data))
 	submitted, closes, doubleEsc := p.line.feed(data, w.now())
-	if request && p.line.answers() {
-		doubleEsc = false
-	}
 	menuWasOpen := p.menu.isOpen
 	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r') &&
 		(p.menu.chose || !slices.ContainsFunc(submitted, writesMessage))
@@ -1413,6 +1392,8 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		p.menu.close(run.HookedAt)
 	}
 	// Two Escape keys with a menu open leave it level by level: only at the prompt do they open the list of earlier messages.
+	// The first one may have answered a request, and they count all the same: a request the gate has in flight may have left the
+	// screen long ago, its tool still running, and a list that opened then must be known (#3253). A window ends one that did not.
 	if doubleEsc && !menuWasOpen {
 		p.menu.begin(menuDeep, run.HookedAt)
 		p.menu.openMove = w.moves[blockId]

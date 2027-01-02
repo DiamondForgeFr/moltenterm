@@ -143,8 +143,7 @@ func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) 
 		m.said(word.BlockId, menuWordBusy)
 		return PromptSeenAnswer{Open: true}, false, nil
 	}
-	supposed := !ended && !m.leftByKey()
-	if supposed && !m.onlySupposed() {
+	if !ended && !m.leftByKey() && !m.onlySupposed() {
 		m.said(word.BlockId, menuWordNoKey)
 		return PromptSeenAnswer{Open: true}, false, nil
 	}
@@ -156,9 +155,9 @@ func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) 
 		return PromptSeenAnswer{Open: true, Mark: now}, false, nil
 	}
 	// An empty prompt that may only not show its text yet is read again, and so is one over which the list may still be drawn:
-	// the menu stays open until then.
+	// the menu stays open until then, whatever key came since.
 	at := w.now().UnixMilli()
-	if supposed && at-m.supposedAt < echoWaitMs || word.Empty && !m.echoed(at) {
+	if at-m.supposedAt < echoWaitMs || word.Empty && !m.echoed(at) {
 		m.said(word.BlockId, menuWordEcho)
 		return PromptSeenAnswer{Open: true, Mark: now}, false, nil
 	}
