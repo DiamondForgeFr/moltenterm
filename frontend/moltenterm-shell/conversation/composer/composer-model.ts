@@ -146,6 +146,9 @@ export type ComposerDeps = {
     // Runs run once after ms; the returned function cancels it.
     after: (ms: number, run: () => void) => () => void;
     gotoTerminal: () => void;
+    // Update terminal for an agent that started before an update (#3240): offered while the terminal has it, and ask opens its
+    // dialog, which restarts nothing by itself.
+    restart?: { offered: Atom<boolean>; ask: () => void };
     // The gate's newest request of the terminal, null when it has none: what stands in the field's place while it is there.
     request: Atom<PermitRequest>;
     // The developer's decision on a request of the gate, bound to its id (a question's answers go with picks).
@@ -205,7 +208,7 @@ export type PendingMessage = {
     again?: { id: string; edit: SharedEdit };
 };
 
-export type NoticeOffer = "" | "clear" | "interrupt" | "goto" | "anyway" | "again";
+export type NoticeOffer = "" | "clear" | "interrupt" | "goto" | "restart" | "anyway" | "again";
 
 // Why a message or a stop was refused, in words, with what the writer may do about it.
 export type ComposerNotice = {
@@ -269,6 +272,11 @@ const BehindNotices: Record<Exclude<DraftBehind, "">, Pick<ComposerNotice, "mess
         localKey: "conversation.composer.draftUnread",
         offer: "goto",
     },
+    older: {
+        message: "The agent started before MoltenTerm's update: what is written in the terminal cannot be read.",
+        localKey: "conversation.composer.draftOlder",
+        offer: "restart",
+    },
     waiting: {
         message: "What is written in the terminal comes here as soon as it can be read.",
         localKey: "conversation.composer.draftWaiting",
@@ -280,6 +288,12 @@ const BehindNotices: Record<Exclude<DraftBehind, "">, Pick<ComposerNotice, "mess
         offer: "",
     },
 };
+
+// What the writer closes: an agent that started before an update is said once for its run, and the others until the draft is whole
+// again.
+function closedKey(behind: DraftBehind, run: string): string {
+    return behind === "older" ? `older ${run}` : behind;
+}
 
 function problemKey(mention: Mention): string {
     return `${mention.fate} ${mention.mark}`;
@@ -301,8 +315,8 @@ export class ComposerModel {
     // field now comes from there.
     private shared: SharedDraft = null;
     private sharing = false;
-    // What the writer closed the line of (DraftBehind): it is not said again until something else is.
-    private unsaidAtom = atom("") as PrimitiveAtom<DraftBehind>;
+    // What the writer closed the line of (closedKey): it is not said again until something else is.
+    private unsaidAtom = atom("") as PrimitiveAtom<string>;
     pendingAtom = atom([] as PendingMessage[]) as PrimitiveAtom<PendingMessage[]>;
     // The messages that wait for the agent, in their order.
     outAtom = atom([] as OutMessage[]) as PrimitiveAtom<OutMessage[]>;
@@ -369,16 +383,22 @@ export class ComposerModel {
                 return notice;
             }
             const behind = this.shared == null ? "" : get(this.shared.behindAtom);
-            if (behind === "" || behind === get(this.unsaidAtom) || get(this.slotAtom) !== "") {
+            if (
+                behind === "" ||
+                closedKey(behind, facts.run) === get(this.unsaidAtom) ||
+                get(this.slotAtom) !== ""
+            ) {
                 return null;
             }
+            // A restart is offered only where Update terminal has one to make.
+            const told = behind === "older" && !(deps.restart != null && get(deps.restart.offered)) ? "unread" : behind;
             return {
                 id: 0,
-                reason: `draft${behind}`,
+                reason: `draft${told}`,
                 localVars: { name: facts.name },
                 typed: false,
                 pasted: false,
-                ...BehindNotices[behind],
+                ...BehindNotices[told],
             };
         });
         this.live = new LiveScreenModel({
@@ -497,7 +517,7 @@ export class ComposerModel {
             // An image is in the draft once it is kept, which changes no text.
             globalStore.sub(this.attach.imagesAtom, () => this.shared.changed()),
             globalStore.sub(this.shared.behindAtom, () => {
-                if (this.read(this.shared.behindAtom) === "") {
+                if (this.read(this.shared.behindAtom) === "" && !this.read(this.unsaidAtom).startsWith("older")) {
                     this.write(this.unsaidAtom, "");
                 }
             }),
@@ -985,7 +1005,7 @@ export class ComposerModel {
 
     dismissNotice() {
         if (this.read(this.shownNoticeAtom) !== this.read(this.noticeAtom)) {
-            this.write(this.unsaidAtom, this.read(this.shared.behindAtom));
+            this.write(this.unsaidAtom, closedKey(this.read(this.shared.behindAtom), this.read(this.deps.facts).run));
         }
         this.clearNotice();
     }
@@ -1002,6 +1022,10 @@ export class ComposerModel {
 
     goToTerminal() {
         this.deps.gotoTerminal();
+    }
+
+    asksRestart() {
+        this.deps.restart?.ask();
     }
 
     // While a view shows this conversation: the gate holds what the agent waits on for it.

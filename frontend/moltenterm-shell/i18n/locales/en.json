@@ -536,6 +536,7 @@
     "termupdate": {
         "title": {
             "agentStarted": "Started before the update: {agent} runs without MoltenTerm's browser and hooks.",
+            "agentOlder": "Started before the update: {agent} misses what MoltenTerm now gives an agent when it starts.",
             "olderShell": "This shell was started by an older MoltenTerm: agents started here miss MoltenTerm's browser and hooks.",
             "olderEnv": "This shell still has an older MoltenTerm environment.",
             "noNetwork": "Started before you last logged in to this computer: this shell can no longer reach the network or the system's services.",
@@ -563,6 +564,7 @@
         "dialog": {
             "title": "Restart {agent}?",
             "subtitle": "It was started before MoltenTerm's update, without its browser and hooks.",
+            "subtitleOlder": "It was started before MoltenTerm's update, without what an agent now gets when it starts.",
             "subtitleNoNetwork": "It was started before you last logged in to this computer and can no longer reach the network.",
             "restart": "Restart {agent}",
             "body": "MoltenTerm types {agent}'s exit command, waits for it to exit, starts a fresh shell in the same folder and starts {agent} again on the same conversation, with MoltenTerm's agent hookup.",
@@ -2742,6 +2744,7 @@
             "imageRefusedTip": "{reason} Click to try again, or take it out of the message.",
             "imageRefusedPicked": "{reason} Enter tries again, Delete takes it out of the message.",
             "draftUnread": "What is written in {name}'s terminal does not show here: MoltenTerm cannot read it.",
+            "draftOlder": "{name} started before MoltenTerm's update: what is written in its terminal does not show here until it restarts.",
             "draftWaiting": "What is written in {name}'s terminal comes here as soon as MoltenTerm can read it.",
             "draftUnsent": "Some of this draft did not go to {name}'s terminal. It stays here.",
             "keptAside": "MoltenTerm could not read the draft and the waiting messages it kept for this terminal. The file is kept aside, next to the drafts.",
@@ -14423,6 +14426,8 @@
             "update": {
                 "programbusy": "Finish or stop {program} first: updating the terminal replaces its shell.",
                 "needconfirm": "Restart {agent} with MoltenTerm's agent hookup? The conversation resumes.",
+                "subagents": "The sub-agents {agent} has at work ({count}) will stop with it.",
+                "commands": "The commands {agent} left running in the background ({count}) will stop with it.",
                 "ready": "The shell is at its prompt: it is replaced in the same folder.",
                 "already": "This terminal is already being updated.",
                 "uptodate": "This terminal is already up to date.",

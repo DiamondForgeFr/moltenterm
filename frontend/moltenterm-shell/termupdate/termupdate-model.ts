@@ -16,7 +16,13 @@ export const TermUpdateCheckCommand = "moltentermupdatecheck";
 export const TermUpdateRunCommand = "moltentermupdaterun";
 
 // previouslogin: started before the current login on this computer, so cut off from the network (#1194).
-export type OutdatedReason = "nogeneration" | "oldergeneration" | "agentbeforerefresh" | "previouslogin";
+// agentbeforeupdate: the shell is current, and its agent got less at its start than MoltenTerm gives one now (#3240).
+export type OutdatedReason =
+    | "nogeneration"
+    | "oldergeneration"
+    | "agentbeforerefresh"
+    | "agentbeforeupdate"
+    | "previouslogin";
 
 export type OutdatedTerminal = {
     blockid: string;
@@ -79,6 +85,8 @@ export function outdatedTitle(term: OutdatedTerminal): string {
     const lines: string[] = [];
     if (term.reason === "previouslogin") {
         lines.push(name ? t("termupdate.title.agentNoNetwork", { agent: name }) : t("termupdate.title.noNetwork"));
+    } else if (name && term.reason === "agentbeforeupdate") {
+        lines.push(t("termupdate.title.agentOlder", { agent: name }));
     } else if (name) {
         lines.push(t("termupdate.title.agentStarted", { agent: name }));
     } else if (term.reason === "nogeneration") {
@@ -107,6 +115,9 @@ export function updateProposalLabel(term: OutdatedTerminal): string {
 
 // The restart dialog's line under its title.
 export function restartDialogSubtitle(reason: OutdatedReason): string {
+    if (reason === "agentbeforeupdate") {
+        return t("termupdate.dialog.subtitleOlder");
+    }
     return reason === "previouslogin" ? t("termupdate.dialog.subtitleNoNetwork") : t("termupdate.dialog.subtitle");
 }
 
