@@ -11,6 +11,7 @@ import { AgentsViewModel } from "../boss/brokk-agents-view";
 import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { ordinalForm } from "./queue-model";
+import "./see-queue.css";
 
 // "2nd, 5th and 6th": the places of this project's launches on this computer, in the language's ordinal words.
 export function usePlacesText(): (places: readonly number[]) => string {
