@@ -514,7 +514,7 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 	// tries once more when it takes none: a number too high to be told from an old one is known the next time (stray).
 	looked, pasted, stuck := false, 0, 0
 	failed := map[string]int{}
-	for range layRounds {
+	for rounds := layRounds; rounds > 0; rounds-- {
 		if u.drafts.isAwaited(blockId) {
 			return PromptAnswer{Result: PromptNotNow, Reason: InputReasonBusy}, nil
 		}
@@ -547,6 +547,11 @@ func (u *Updater) lay(ctx context.Context, blockId string, st shellState, target
 			answer = u.leaveShell(ctx, blockId, st, s, wait)
 		case pastes && !(textFirst && pasted == 0 && stuck == 0 && !want.same(s.Prompt)):
 			pasted = len(missing)
+			if u.agentWorking(blockId) {
+				// One at a time: only the prompt tells its number then, and two would be taken for each other if one is refused.
+				missing = missing[:1]
+				rounds += 2
+			}
 			if image := u.pasteForDraft(ctx, blockId, st, missing, takes); image.Id != "" && !u.agentWorking(blockId) {
 				if failed[image.Id]++; failed[image.Id] >= imageTries {
 					u.refusesImages(blockId, InputReasonImageMissing, image)
@@ -625,6 +630,7 @@ func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellSta
 		s.pastesFrom(paths)
 	})
 	key := u.draftKey(ctx, blockId, st)
+	working := u.agentWorking(blockId)
 	numbers, refusal := u.typeImages(imageTyping{
 		ctx: ctx, blockId: blockId, name: st.adapter.Name(), agent: st.agent.Agent, paths: paths,
 		key: func(typed bool, data string) *ConversationResult {
@@ -645,7 +651,10 @@ func (u *Updater) pasteForDraft(ctx context.Context, blockId string, st shellSta
 		wrap:  func(r AgentInputResult) AgentInputResult { return r },
 		trace: &sendTrace{},
 	})
-	u.sawPasted(blockId, numbers)
+	if !working && !u.agentWorking(blockId) {
+		// In a turn, the agent may write any image's number: the prompt tells, once it is read.
+		u.sawPasted(blockId, numbers)
+	}
 	switch {
 	case refusal == nil:
 	case refusal.Reason == InputReasonImageBase:

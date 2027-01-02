@@ -5,6 +5,7 @@ package termupdate
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,4 +157,82 @@ func TestOutboxGivenBackBehindADialog(t *testing.T) {
 	if got := f.box(); got != "go on: asking("+InputReasonNoAnswer+")" || len(f.answered) > handTriesInAll {
 		t.Errorf("%d keys, the outbox is %q", len(f.answered), got)
 	}
+}
+
+// The agent writes the number of an image while the images of a message are pasted in its turn: each keeps its place.
+func TestOutboxImagesAndANumberOfTheAgent(t *testing.T) {
+	for off := -3; off <= 3; off++ {
+		for _, text := range []string{"see {a} and {b} now", "{a} {b} look", "{a} {b} {c} {d} {e} {f} all"} {
+			for _, which := range []string{"a", "b"} {
+				f := makeOutTerm(t, "")
+				f.works()
+				f.takes = time.Second
+				f.stops = func() {
+					if n := len(f.unread); n > 0 && strings.Contains(f.unread[n-1].data, draftImageDir) && strings.Contains(f.unread[n-1].data, wireId(which)) {
+						f.watch.output("b1", []byte("as "+imageLabel(f.highest+1+off)+" shows"))
+					}
+				}
+				f.window("w1").puts("1", text)
+				f.runsBox(12)
+				if n := f.u.drafts.state("b1").Numbered; n > f.highest {
+					t.Errorf("off %d, at %s, %q: the number %d of the agent is kept as an image's", off, which, text, n)
+				}
+				if len(f.queue) != 1 {
+					t.Errorf("off %d, at %s, %q: not in the turn, the outbox is %q", off, which, text, f.box())
+				}
+				for range 3 {
+					f.ends()
+					f.quiet()
+					f.runsBox(20)
+				}
+				if !slices.Equal(f.sent, []string{text}) {
+					t.Errorf("off %d, at %s: sent %q for %q, the outbox is %q", off, which, f.sent, text, f.box())
+				}
+			}
+		}
+	}
+}
+
+// The first of two images never comes in the prompt, and the agent writes the number it would have had: the second one is not taken for it.
+func TestOutboxFirstImageLostInATurn(t *testing.T) {
+	const text = "see {a} and {b} now"
+	f := makeOutTerm(t, "")
+	f.works()
+	lost := false
+	f.takes = time.Second
+	f.stops = func() {
+		if n := len(f.unread); !lost && n > 0 && strings.Contains(f.unread[n-1].data, wireId("a")) {
+			lost, f.unread = true, f.unread[:n-1]
+			f.watch.output("b1", []byte("as "+imageLabel(f.highest+1)+" shows"))
+		}
+	}
+	f.window("w1").puts("1", text)
+	f.runsBox(12)
+	for range 3 {
+		f.ends()
+		f.quiet()
+		f.runsBox(20)
+	}
+	if !lost {
+		t.Error("no image was lost")
+	}
+	if len(f.sent) > 0 && !slices.Equal(f.sent, []string{text}) || (len(f.sent) == 0 && !strings.HasPrefix(f.box(), text+": asking(")) {
+		t.Errorf("sent %q, the outbox is %q", f.sent, f.box())
+	}
+}
+
+// As many images as a message holds go in one try, each read in the prompt before the next one.
+func TestOutboxManyImagesInATurn(t *testing.T) {
+	const text = "{a} {b} {c} {d} {e} {f} {g} {h} {i} {j} all"
+	f := makeOutTerm(t, "")
+	f.works()
+	f.window("w1").puts("1", text)
+	f.runsBox(1)
+	if len(f.queue) != 1 {
+		t.Errorf("after one try, the outbox is %q", f.box())
+	}
+	f.runsBox(4)
+	f.ends()
+	f.runsBox(4)
+	expectBox(t, f, "read", "", "", text)
 }
