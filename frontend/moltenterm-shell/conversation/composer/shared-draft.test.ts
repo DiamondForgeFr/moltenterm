@@ -203,12 +203,7 @@ class Clock {
     }
 }
 
-function openWindow(
-    desk: Desk,
-    clock = new Clock(),
-    attach?: Partial<AttachDeps>,
-    restart?: ComposerDeps["restart"]
-) {
+function openWindow(desk: Desk, clock = new Clock(), attach?: Partial<AttachDeps>, restart?: ComposerDeps["restart"]) {
     blocks++;
     const blockId = `shared-${blocks}`;
     const facts = atom(Facts) as PrimitiveAtom<ComposerFacts>;

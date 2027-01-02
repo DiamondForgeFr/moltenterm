@@ -383,11 +383,7 @@ export class ComposerModel {
                 return notice;
             }
             const behind = this.shared == null ? "" : get(this.shared.behindAtom);
-            if (
-                behind === "" ||
-                closedKey(behind, facts.run) === get(this.unsaidAtom) ||
-                get(this.slotAtom) !== ""
-            ) {
+            if (behind === "" || closedKey(behind, facts.run) === get(this.unsaidAtom) || get(this.slotAtom) !== "") {
                 return null;
             }
             // A restart is offered only where Update terminal has one to make.
