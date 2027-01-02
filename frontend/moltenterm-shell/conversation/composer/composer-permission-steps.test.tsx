@@ -9,7 +9,7 @@ import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PermitRequestCard } from "../../companion/companion-permission";
 import type { PermitRequest } from "../../companion/companion-permit-model";
-import { PermitText } from "../../companion/companion-permit-text";
+import { PermitText, TextBox } from "../../companion/companion-permit-text";
 import { findAll, runComponent } from "../../component-fixture";
 import { SecondStepSettleMs, SettleMs } from "./composer-fresh";
 import { ComposerFacts, ComposerModel } from "./composer-model";
@@ -103,8 +103,9 @@ class Ends {
     observe() {}
     unobserve() {}
     disconnect() {}
+    // The marks of a box that no page drew are both null: one entry stands for the two.
     shown() {
-        this.heard([{ isIntersecting: true, intersectionRatio: 1 }]);
+        this.heard([{ target: null, isIntersecting: true, intersectionRatio: 1 }]);
     }
 }
 
@@ -126,7 +127,8 @@ describe("a card whose request changes under a text that stays the same", () => 
         ["another request with the same text", { ...first, id: "two" }],
         ["the same request, always asked by now", sensitive],
         ["the same request with one more risk", { ...sensitive, risks: [...risks, { code: "keepawake.risk.opaque" }] }],
-    ])("reads the end of the text again for %s, and is allowed then", (_, next) => {
+        ["another request with another text", { ...first, id: "two", toolinput: { command: "make two" } }],
+    ])("has a new box for %s, and is allowed once its text was read", (_, next) => {
         const request = atom(first) as PrimitiveAtom<PermitRequest>;
         const model = new ComposerModel("steps-block", {
             facts: atom({ agent: "claude" } as ComposerFacts) as PrimitiveAtom<ComposerFacts>,
@@ -142,21 +144,59 @@ describe("a card whose request changes under a text that stays the same", () => 
         const slotProps = { model, request: first, name: "Jules", now: clock, noTerminal: true };
         const slot = runComponent(PermissionSlot, slotProps, globalStore);
         const card = () => slot.one((e) => e.type === PermitRequestCard).props as any;
-        const textProps = () => findAll(PermitRequestCard(card()), (e) => e.type === PermitText)[0].props as any;
-        const shown = { ...textProps() };
-        const text = runComponent(PermitText, shown, globalStore);
+        // As React does: an element with another key is another box, and the one before it is gone.
+        const box = () => {
+            const text = findAll(PermitRequestCard(card()), (e) => e.type === PermitText)[0];
+            return PermitText(text.props as any);
+        };
+        const draw = (element: ReturnType<typeof box>) => {
+            expect(element.type).toBe(TextBox);
+            return runComponent(TextBox, element.props as any, globalStore);
+        };
+        const read = box();
+        const former = draw(read);
         expect(card().read).toBe(null);
-        Ends.made.at(-1).shown();
+        const formerEnds = Ends.made.at(-1);
+        formerEnds.shown();
         expect(card().read).toBe(true);
-        const before = Ends.made.length;
         globalStore.set(request, next);
         slotProps.request = next;
-        Object.assign(shown, textProps());
-        text.tree();
+        expect(box().key).not.toBe(read.key);
+        former.unmount();
+        draw(box());
         expect(card().read).toBe(null);
-        expect(Ends.made).toHaveLength(before + 1);
+        formerEnds.shown();
+        expect(card().read).toBe(null);
         Ends.made.at(-1).shown();
         expect(card().read).toBe(true);
+    });
+
+    it("has a box of its own for each text, the agent's words and the unknown options too", () => {
+        const draw = (id: string) => {
+            const asked: PermitRequest = {
+                ...first,
+                id,
+                toolinput: { command: "make one", dangerouslyDisableSandbox: true, justification: "why", other: "x" },
+            };
+            const progress = { of: "", seen: {}, word: "", sending: false };
+            return findAll(
+                PermitRequestCard({
+                    request: asked,
+                    t: (key: string) => key,
+                    now: clock,
+                    read: null,
+                    onSeen: () => progress,
+                    onOpenRisk: () => {},
+                    onBack: () => {},
+                    onAnswer: () => {},
+                    onShowTerminal: () => {},
+                } as any),
+                (e) => e.type === PermitText
+            ).map((e) => PermitText(e.props as any).key);
+        };
+        const keys = draw("one");
+        expect(keys.length).toBeGreaterThan(1);
+        draw("two").forEach((key, i) => expect(key).not.toBe(keys[i]));
     });
 });
 

@@ -108,8 +108,10 @@ const zwj = 0x200d
 // overrides (a file name that reads "txt.exe" reversed), the zero-width spaces and joiners, the soft hyphen, the invisible
 // operators, the Hangul fillers, the variation selectors, the tag characters (the flags of England, Scotland and Wales are
 // made of them: theirs are marked too, since a hidden text is written the same way), everything else Unicode says to ignore
-// when a font draws nothing for it (Default_Ignorable_Code_Point), the line and paragraph separators (no end of line to a
-// shell) and the control characters but the tab and the line feed.
+// when a font draws nothing for it (Default_Ignorable_Code_Point), the blanks that are no space (the empty Braille pattern, the
+// null notehead, the Egyptian blanks and the controls before them, the Khitan filler, the place of an object), the line and
+// paragraph separators (no end of line to a shell) and the control characters but the tab and the line feed. A space of any
+// width is a space: ordinary texts are written with them.
 func isHiddenRune(r rune) bool {
 	switch {
 	case r >= 0x0000 && r <= 0x0008, r >= 0x000b && r <= 0x001f, r >= 0x007f && r <= 0x009f:
@@ -118,7 +120,9 @@ func isHiddenRune(r rune) bool {
 		return true
 	case r >= 0x115f && r <= 0x1160, r >= 0x17b4 && r <= 0x17b5, r >= 0x180b && r <= 0x180f:
 		return true
-	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xfff0 && r <= 0xfffb:
+	case r == 0x2800, r == 0x16fe4, r == 0x1d159, r >= 0x13430 && r <= 0x13442:
+		return true
+	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xfff0 && r <= 0xfffc:
 		return true
 	case r >= 0x1bca0 && r <= 0x1bca3, r >= 0x1d173 && r <= 0x1d17a, r >= 0xe0000 && r <= 0xe0fff:
 		return true

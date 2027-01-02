@@ -276,7 +276,8 @@ export type PermitRequestCardProps = {
     error?: string;
     onAnswer: (decision: PermitDecision) => void;
     onShowTerminal: () => void;
-    // The end of every text was on screen (readToEnd): nothing is allowed until it is true. null: not known yet, and not said.
+    // Every text was on screen, its beginning and its end (readToEnd): nothing is allowed until it is true. null: not known
+    // yet, and not said.
     read: boolean;
     // The risk is open (riskOpen): the card says it, with the yes and the way back.
     risk?: boolean;

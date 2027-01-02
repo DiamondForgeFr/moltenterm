@@ -27,11 +27,15 @@ export function isHiddenCodePoint(cp: number): boolean {
         (cp >= 0x200b && cp <= 0x200f) ||
         (cp >= 0x2028 && cp <= 0x202e) ||
         (cp >= 0x2060 && cp <= 0x206f) ||
+        cp === 0x2800 ||
         cp === 0x3164 ||
         (cp >= 0xfe00 && cp <= 0xfe0f) ||
         cp === 0xfeff ||
         cp === 0xffa0 ||
-        (cp >= 0xfff0 && cp <= 0xfffb) ||
+        (cp >= 0xfff0 && cp <= 0xfffc) ||
+        (cp >= 0x13430 && cp <= 0x13442) ||
+        cp === 0x16fe4 ||
+        cp === 0x1d159 ||
         (cp >= 0x1bca0 && cp <= 0x1bca3) ||
         (cp >= 0x1d173 && cp <= 0x1d17a) ||
         (cp >= 0xe0000 && cp <= 0xe0fff)

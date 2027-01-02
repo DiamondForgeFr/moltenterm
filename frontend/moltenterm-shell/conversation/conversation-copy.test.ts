@@ -64,6 +64,14 @@ describe("copying text", () => {
         expect(missed).toEqual([]);
     });
 
+    it("marks the blanks that are no space, and leaves the spaces an ordinary text is written with", () => {
+        expect(copyText("a\u2800b\uFFFCc\u{1D159}d\u{13441}e\u{16FE4}f").text).toBe(
+            "a<U+2800>b<U+FFFC>c<U+1D159>d<U+13441>e<U+16FE4>f"
+        );
+        const written = "\u2801\u28FF a\u00A0: b\u202F! \u3000";
+        expect(copyText(written)).toEqual({ text: written, hidden: 0 });
+    });
+
     it("counts the marks wavesrv already made of a command's hidden characters", () => {
         expect(copyText("rm report<U+202E>fdp", true)).toEqual({ text: "rm report<U+202E>fdp", hidden: 1 });
         expect(copyText("rm report<U+202E>fdp").hidden).toBe(0);

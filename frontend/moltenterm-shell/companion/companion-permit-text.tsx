@@ -1,9 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// A text of a permission request, whole, in a box that scrolls (#3221). It says when its end was on screen: the request is
-// allowed only then. The end is a mark after the last character, and it counts once the page shows it, whatever cuts the box
-// (its own scroll, a panel, a short window). A box that changes size wraps the text again, so its end has to be seen again.
+// A text of a permission request, whole, in a box that scrolls (#3221). It says when its beginning and its end were both on
+// screen: the request is allowed only then. Each is a mark, before the first character and after the last, and it counts once
+// the page shows it, whatever cuts the box (its own scroll, a panel, a short window). A box that changes size wraps the text
+// again, so its end has to be seen again. A box belongs to one request: the next one has a box of its own, at its beginning.
 //
 // The text stands in the order it runs in: each run of letters that are written from right to left is set apart, so that it
 // moves nothing around it.
@@ -14,10 +15,22 @@ import "./companion-permit.css";
 // How much of the mark, which is one line high, has to show.
 const EndShown = 0.5;
 
-// tell: whether the end was on screen; null until the page drew the box, which takes a frame.
-export function watchEnd(box: HTMLElement, end: HTMLElement, tell: (seen: boolean) => void): () => void {
-    let seen = false;
+// told: whether the beginning and the end were on screen; null until the page drew the box, which takes a frame.
+export function watchEnds(
+    box: HTMLElement,
+    start: HTMLElement,
+    end: HTMLElement,
+    told: (seen: boolean) => void
+): () => void {
+    let startSeen = false;
+    let endSeen = false;
     let size = "";
+    let over = false;
+    const tell = (seen: boolean) => {
+        if (!over) {
+            told(seen);
+        }
+    };
     tell(null);
     if (typeof IntersectionObserver === "undefined" || typeof ResizeObserver === "undefined") {
         tell(false);
@@ -25,10 +38,14 @@ export function watchEnd(box: HTMLElement, end: HTMLElement, tell: (seen: boolea
     }
     const ends = new IntersectionObserver(
         (entries) => {
-            if (!seen) {
-                seen = entries.some((e) => e.isIntersecting && e.intersectionRatio >= EndShown);
-                tell(seen);
+            if (startSeen && endSeen) {
+                return;
             }
+            const shown = (mark: HTMLElement) =>
+                entries.some((e) => e.target === mark && e.isIntersecting && e.intersectionRatio >= EndShown);
+            startSeen ||= shown(start);
+            endSeen ||= shown(end);
+            tell(startSeen && endSeen);
         },
         { threshold: [EndShown, 1] }
     );
@@ -38,15 +55,17 @@ export function watchEnd(box: HTMLElement, end: HTMLElement, tell: (seen: boolea
             return;
         }
         size = now;
-        seen = false;
+        endSeen = false;
         tell(null);
-        // Observed anew, it says where the end stands now; what it noted of the box before is dropped.
-        ends.unobserve(end);
+        // Observed anew, they say where they stand now; what was noted of the box before is dropped.
+        const marks = [start, end];
+        marks.forEach((mark) => ends.unobserve(mark));
         ends.takeRecords();
-        ends.observe(end);
+        marks.forEach((mark) => ends.observe(mark));
     });
     sizes.observe(box);
     return () => {
+        over = true;
         sizes.disconnect();
         ends.disconnect();
     };
@@ -60,35 +79,40 @@ function inOrder(text: string): React.ReactNode {
     return parts.length === 1 ? text : parts.map((part, i) => (i % 2 === 1 ? <bdi key={i}>{part}</bdi> : part));
 }
 
-export function PermitText({
-    text,
-    of,
-    label,
-    testId,
-    inline,
-    onSeen,
-}: {
+type PermitTextProps = {
     text: string;
-    // What the text is read for (permitKey): another request starts again, with the same text too.
-    of: string;
     // What the box is, for who cannot see it: it takes the keyboard, so that the arrows and End scroll it.
     label: string;
     testId?: string;
     // In a row of the card, in the row's own type.
     inline?: boolean;
     onSeen?: (seen: boolean) => void;
-}) {
+};
+
+// of: what the text is read for (permitKey). Another request starts again in another box, with the same text too: a box that
+// stayed would keep the place it was scrolled to.
+export function PermitText({ of, ...text }: PermitTextProps & { of: string }) {
+    return <TextBox key={of} {...text} />;
+}
+
+export function TextBox({ text, label, testId, inline, onSeen }: PermitTextProps) {
     const box = useRef<HTMLElement>(null);
+    const start = useRef<HTMLSpanElement>(null);
     const end = useRef<HTMLSpanElement>(null);
     const tell = useRef(onSeen);
     tell.current = onSeen;
-    useLayoutEffect(() => watchEnd(box.current, end.current, (seen) => tell.current?.(seen)), [text, of]);
-    const mark = <span ref={end} className="mt-perm-end" aria-hidden="true" />;
+    useLayoutEffect(() => watchEnds(box.current, start.current, end.current, (seen) => tell.current?.(seen)), [text]);
+    const whole = (
+        <>
+            <span ref={start} className="mt-perm-mark" aria-hidden="true" />
+            {inOrder(text)}
+            <span ref={end} className="mt-perm-mark" aria-hidden="true" />
+        </>
+    );
     if (inline) {
         return (
             <code ref={box} tabIndex={0} dir="ltr" role="group" aria-label={label} data-testid={testId}>
-                {inOrder(text)}
-                {mark}
+                {whole}
             </code>
         );
     }
@@ -102,8 +126,7 @@ export function PermitText({
             aria-label={label}
             data-testid={testId}
         >
-            {inOrder(text)}
-            {mark}
+            {whole}
         </pre>
     );
 }

@@ -97,7 +97,8 @@ describe("the permission card of a held request (#2474)", () => {
     it("says who asks what, shows the exact command, the tool and the project, and the three answers", () => {
         const html = renderToStaticMarkup(<PermitRequestCard {...card()} />);
         expect(html).toContain("Flore wants to run a command");
-        expect(html).toMatch(/data-testid="companion-permit-text">go test \.\/\.\.\.<span class="mt-perm-end"/);
+        const mark = '<span class="mt-perm-mark" aria-hidden="true"></span>';
+        expect(html).toContain(`data-testid="companion-permit-text">${mark}go test ./...${mark}</pre>`);
         expect(html).toContain("Tool: Bash · folder: app");
         expect(html).toContain('data-testid="companion-permit-allow"');
         expect(html).toContain(">Allow<");
@@ -258,14 +259,14 @@ describe("the permission card of a held request (#2474)", () => {
         );
         expect(escalated).toContain("Flore wants to run a command outside the sandbox");
         expect(escalated).toContain(t("companion.permit.outside"));
-        expect(escalated).toMatch(/<code tabindex="0"[^>]*>Do you allow Docker\?<span/);
+        expect(escalated).toMatch(/<code tabindex="0"[^>]*><span[^>]*><\/span>Do you allow Docker\?<span/);
         expect(escalated).not.toContain("companion-permit-unknown");
 
         const reason = draw({ command: "docker ps", description: "network-access https://example.test:443" });
         expect(reason).toContain("Flore wants to run a command<");
         expect(reason).not.toContain(t("companion.permit.outside"));
         expect(reason).toContain("In the agent&#x27;s words:");
-        expect(reason).toMatch(/<code tabindex="0"[^>]*>network-access https:\/\/example\.test:443<span/);
+        expect(reason).toMatch(/<code tabindex="0"[^>]*><span[^>]*><\/span>network-access https:\/\/example\.test:443<span/);
         expect(reason).not.toContain("companion-permit-always");
 
         // What MoltenTerm says comes before the agent's words, which may claim the contrary.
@@ -324,7 +325,7 @@ describe("the permission card of a held request (#2474)", () => {
         expect(html).toContain("Flore wants to run a command<");
         expect(html).toContain(t("companion.permit.background").replace("'", "&#x27;"));
         expect(html).toContain("Option MoltenTerm does not know:");
-        expect(html).toMatch(/<code tabindex="0"[^>]*>network_scope: &quot;all&quot;<span/);
+        expect(html).toMatch(/<code tabindex="0"[^>]*><span[^>]*><\/span>network_scope: &quot;all&quot;<span/);
         expect(html).not.toContain("companion-permit-outside");
         expect(html.indexOf("network_scope")).toBeLessThan(html.indexOf("companion-permit-allow"));
     });
@@ -447,7 +448,7 @@ describe("a request that is always asked, in two steps (#3221)", () => {
         expect(button(PermitRequestCard(second), "companion-permit-yes").props.disabled).toBe(true);
         for (const props of [first, second]) {
             const html = renderToStaticMarkup(<PermitRequestCard {...props} />);
-            expect(html).toContain("Go to the end to allow");
+            expect(html).toContain("Read from beginning to end to allow");
             expect(html).toMatch(/aria-describedby="[^"]*-hint"/);
         }
         const plain = card({ read: false });
@@ -476,7 +477,7 @@ describe("a request that is always asked, in two steps (#3221)", () => {
                 )}
             />
         );
-        expect(options).toMatch(/<code[^>]*dir="ltr"[^>]*>[^<]*<bdi>\u0627\u0628<\/bdi> \/c/);
+        expect(options).toMatch(/<code[^>]*dir="ltr"[^>]*><span[^>]*><\/span>[^<]*<bdi>\u0627\u0628<\/bdi> \/c/);
         expect(renderToStaticMarkup(<PermitRequestCard {...card()} />)).not.toContain("<bdi>");
     });
 
