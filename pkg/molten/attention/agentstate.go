@@ -252,6 +252,8 @@ type agentRecord struct {
 	windowAnsweredAt int64
 	// requests: the permission requests of the run that may still be open in its terminal, as the gate says (openrequests.go).
 	requests OpenRequests
+	// asked: where the transcript says that the turn of such a request was interrupted (agentaskedturn.go).
+	asked *askedTurn
 }
 
 type noticeMark struct {
@@ -762,7 +764,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.byHook, rec.answered, rec.answerPending = false, false, false
 		rec.answerChar, rec.waitText = false, false
 		rec.signs, rec.waiters, rec.windowAnsweredAt = nil, nil, 0
-		rec.requests = OpenRequests{}
+		rec.requests, rec.asked = OpenRequests{}, nil
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
@@ -878,6 +880,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	a.setStateLocked(req.BlockId, rec, req.State, message)
 	rec.signedOut = req.State == molten.AgentStateError && req.SignedOut
 	a.waitedLocked(rec, req, waitSize, entered)
+	a.askedLocked(rec, req, waitSize)
 	if !req.TurnEnd {
 		rec.byHook, rec.answered = !ofSubagent, false
 	}

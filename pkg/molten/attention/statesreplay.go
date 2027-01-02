@@ -51,6 +51,7 @@ func (r *StatesReplay) Advance(d time.Duration) {
 	r.clock.Add(int64(d))
 	r.states.settleActivity()
 	r.states.settleCancelled()
+	r.states.settleAsked()
 }
 
 // Output is a chunk the terminal's program drew.
