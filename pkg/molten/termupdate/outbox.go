@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -49,6 +50,8 @@ type outMessage struct {
 	// Agent, Process: whom it was written for. No process: no agent ran then, and it goes to the next one.
 	Agent   string     `json:"agent,omitempty"`
 	Process draftAgent `json:"process"`
+	// Session: the agent's conversation it was written in, "" while it is not known.
+	Session string `json:"session,omitempty"`
 	// When it was sent from the field, and when Enter was pressed (Unix milliseconds).
 	At        int64 `json:"at"`
 	EnteredAt int64 `json:"enteredat,omitempty"`
@@ -57,9 +60,10 @@ type outMessage struct {
 	Numbers []int `json:"numbers,omitempty"`
 	// Cancel: the writer wants it back.
 	Cancel bool `json:"cancel,omitempty"`
-	// Agreed: the question (its reason) that the writer answered with "send", and when.
-	Agreed   string `json:"agreed,omitempty"`
-	AgreedAt int64  `json:"agreedat,omitempty"`
+	// Agreed: the question (its reason) that the writer answered with "send", and when. It is never kept: the keys typed since are
+	// known to this wavesrv alone, and after a restart the message asks again.
+	Agreed   string `json:"-"`
+	AgreedAt int64  `json:"-"`
 }
 
 // numbered gives its images the numbers the agent drew for them.
@@ -206,10 +210,30 @@ func (s *draftState) popped(id string, at int64) {
 	if !ok {
 		return
 	}
+	s.maybeBack(m, at)
+	s.editOut(id, (*outMessage).waitsAgain)
+}
+
+// maybeBack: the prompt may hold the message, which the next reading tells.
+func (s *draftState) maybeBack(m outMessage, at int64) {
 	message := m.numbered()
 	s.holdsMaybe(message)
-	s.Doubt = &draftDoubt{Id: id, Texts: []doubtText{{Text: message, Rest: m.Message}}, At: at, Whole: true}
-	s.editOut(id, (*outMessage).waitsAgain)
+	s.Doubt = &draftDoubt{Id: m.Id, Texts: []doubtText{{Text: message, Rest: m.Message}}, At: at, Whole: true}
+}
+
+// backToPerson: a person has the message in the agent's prompt, and it is the draft's from now on. looked: the prompt was read since,
+// else it held the message when they took it back, and what they did since is told from that.
+func (s *draftState) backToPerson(id string, looked bool) {
+	m, ok := s.outOf(id)
+	if !ok {
+		return
+	}
+	s.givesBack(id)
+	if !looked {
+		message := m.numbered()
+		s.promptHolds(message, inPrompt(message, message.Images, false), m.EnteredAt)
+	}
+	s.Doubt = nil
 }
 
 // holdsMaybe: the prompt may hold message, which its next reading tells.
@@ -465,14 +489,25 @@ func (u *Updater) cancelOut(blockId string, id string) {
 // sendOutAgain: the writer answered the question about a message with "send".
 func (u *Updater) sendOutAgain(blockId string, id string) {
 	now := u.env.Now().UnixMilli()
+	if m, ok := u.drafts.state(blockId).outOf(id); !ok || m.Phase != outPhaseAsking {
+		return
+	} else if fate, rec := u.fateOf(blockId, m); m.Reason == InputReasonUnproven && (fate == companion.QueueTaken || fate == companion.QueueHeld) {
+		// Its record came while the writer read the question.
+		u.provedOut(blockId, m, rec)
+		return
+	}
+	run, running := u.agentRun(blockId)
 	u.drafts.update(blockId, func(s *draftState) {
 		if m, ok := s.outOf(id); !ok || m.Phase != outPhaseAsking {
 			return
 		}
 		s.editOut(id, func(m *outMessage) {
 			m.Agreed, m.AgreedAt = m.Reason, now
-			// It was written for a run that is gone, or for this one: the writer sees which one they send it to.
-			m.Process, m.Reason, m.Program = draftAgent{}, "", ""
+			// It was written for a run that is gone, or for this one: the writer sends it to the one they see.
+			m.Process, m.Session, m.Reason, m.Program = draftAgent{}, "", "", ""
+			if running && run.Running {
+				m.Process, m.Session = draftAgent{Pid: run.Pid, StartMs: run.PidStartMs}, run.SessionId
+			}
 			m.waitsAgain()
 		})
 	})

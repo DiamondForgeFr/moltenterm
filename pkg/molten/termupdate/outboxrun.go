@@ -264,10 +264,13 @@ func (u *Updater) followsEntered(blockId string, m outMessage) time.Duration {
 		u.tookOut(blockId, m.Id, KindMessage)
 		return -1
 	case companion.QueueBack:
-		at := u.env.Now().UnixMilli()
-		u.drafts.update(blockId, func(s *draftState) { s.popped(m.Id, at) })
-		// What the prompt holds is looked at before anything is typed there. A message taken back goes to the field at the next step.
-		return -1
+		if m.Cancel {
+			// It goes to the field at the next step.
+			at := u.env.Now().UnixMilli()
+			u.drafts.update(blockId, func(s *draftState) { s.popped(m.Id, at) })
+			return -1
+		}
+		return u.followsBack(blockId, m)
 	case companion.QueueHeld:
 		if !f.pulled.IsZero() {
 			break
@@ -300,6 +303,44 @@ func (u *Updater) followsEntered(blockId string, m outMessage) time.Duration {
 	u.drafts.update(blockId, func(s *draftState) {
 		s.editOut(m.Id, func(m *outMessage) { m.Phase, m.Reason, m.Cancel = outPhaseAsking, InputReasonUnproven, false })
 	})
+	return -1
+}
+
+// quietSinceEnter: no person typed in the terminal since the message's Enter. A wavesrv knows nothing of the keys before its start.
+func (u *Updater) quietSinceEnter(blockId string, m outMessage) bool {
+	return m.EnteredAt >= u.drafts.since && u.promptKeys(blockId).Typed <= m.EnteredAt
+}
+
+// followsBack: the agent's queue put the message back in its prompt. Where a person typed since, they may have taken it back to
+// change it, or stopped the agent for it not to go: it is their text from then on, in the draft, and nothing sends it but them.
+// Otherwise MoltenTerm stopped the turn: it goes again, if the prompt holds that message and nothing else.
+func (u *Updater) followsBack(blockId string, m outMessage) time.Duration {
+	there, looked := false, false
+	if u.quietSinceEnter(blockId, m) {
+		u.withPrompt(blockId, m, func(ctx context.Context, st shellState) {
+			message, at := m.numbered(), u.env.Now().UnixMilli()
+			u.drafts.update(blockId, func(s *draftState) { s.maybeBack(m, at) })
+			if looked = u.lookAtPrompt(ctx, blockId, st, true, 0).Result == PromptText; looked {
+				there = u.quietSinceEnter(blockId, m) && u.drafts.state(blockId).Prompt.alike(message)
+			}
+		})
+		if !looked {
+			return heldPoll
+		}
+	}
+	if there {
+		u.drafts.update(blockId, func(s *draftState) { s.editOut(m.Id, (*outMessage).waitsAgain) })
+		return -1
+	}
+	shown := ""
+	u.drafts.change(blockId, func(p *draftPane) {
+		p.state.backToPerson(m.Id, looked)
+		shown = p.shown
+	})
+	if shown == DraftToField {
+		// The field shows what they make of it, once they typed it.
+		u.headDraft(blockId, DraftToField)
+	}
 	return -1
 }
 
@@ -362,7 +403,9 @@ func (u *Updater) stillThere(blockId string, m outMessage) (there bool, looked b
 			return
 		}
 		looked = true
-		if there = u.drafts.state(blockId).Prompt.alike(message); there {
+		// A person's Up brings an earlier message back too.
+		typed := u.promptKeys(blockId).Typed > m.EnteredAt
+		if there = !typed && u.drafts.state(blockId).Prompt.alike(message); there {
 			u.drafts.update(blockId, func(s *draftState) { s.editOut(m.Id, (*outMessage).waitsAgain) })
 		}
 	})
