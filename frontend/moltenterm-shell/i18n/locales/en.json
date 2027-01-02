@@ -564,7 +564,7 @@
         "dialog": {
             "title": "Restart {agent}?",
             "subtitle": "It was started before MoltenTerm's update, without its browser and hooks.",
-            "subtitleOlder": "It was started before MoltenTerm's update, without what an agent now gets when it starts.",
+            "subtitleOlder": "Started before MoltenTerm's update, it misses what agents now get.",
             "subtitleNoNetwork": "It was started before you last logged in to this computer and can no longer reach the network.",
             "restart": "Restart {agent}",
             "body": "MoltenTerm types {agent}'s exit command, waits for it to exit, starts a fresh shell in the same folder and starts {agent} again on the same conversation, with MoltenTerm's agent hookup.",
