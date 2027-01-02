@@ -487,21 +487,29 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	trace.step = stepPrompt
 	// Where the prompt can be read, what it holds never refuses a message (#3197). A text that comes there from now on is being
 	// typed by a person.
-	// agreed: the writer said to empty a prompt that cannot be read, and nobody typed there since.
+	// agreed: the writer said to empty a prompt that cannot be read, for this process, and nobody typed there since.
+	reads := u.promptHelper(blockId, st) == ""
 	agreed := func() bool {
-		return req.box != nil && clearsPrompt(req.box.agreed) && u.promptKeys(blockId).Typed <= req.box.agreedAt
+		box := req.box
+		return !reads && box != nil && clearsPrompt(box.agreed) && box.process == draftAgentOf(st.agent) && u.promptKeys(blockId).Typed <= box.agreedAt
 	}
-	reads := u.promptHelper(blockId, st) == "" && !agreed()
-	if trace.reads = reads; reads {
+	lays := false
+	if reads {
 		// The images that were laid when they were added stay: the message goes around them.
 		s := u.drafts.state(blockId)
 		there := func(i DraftImage) bool { return s.Prompt.holds(i) || (s.Next != nil && s.Next.holds(i)) }
-		lays := long || len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, there))
+		lays = long || len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, there))
 		brought, r := u.takePrompt(ctx, blockId, st, message, lays)
 		trace.brought = brought
 		if r != nil {
-			return convRefusal(base(*r), false)
+			// What can be read is read, whatever was agreed to: only a prompt that says no is emptied unread.
+			if reads = false; r.Reason != InputReasonHumanDraft || lays || !agreed() {
+				trace.reads = true
+				return convRefusal(base(*r), false)
+			}
 		}
+	}
+	if trace.reads = reads; reads {
 		if drafted {
 			// The agent read its keys up to here: an Enter pressed before this send has sent what it had to.
 			if r := u.messageLost(blockId, req.box, message, u.env.Now().UnixMilli()); r != nil {

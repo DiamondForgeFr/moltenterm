@@ -257,19 +257,58 @@ func TestOutboxCancelBesideAnotherMessage(t *testing.T) {
 	}
 }
 
-// A stop of the agent, or the Up key of a person, puts the message back in the prompt: it goes again by itself, once.
+// The agent's queue puts the message back in the prompt. After a stop of MoltenTerm's it goes again by itself, once. After any key of a
+// person it is theirs: they may have meant to change it, or not to send it.
 func TestOutboxGivenBack(t *testing.T) {
-	f := makeOutTerm(t, "")
-	f.works()
-	f.window("w1").puts("1", "go on")
-	f.runsBox(4)
-	expectBox(t, f, "in the queue", "go on: entered(held)", "")
-	f.types("\x1b")
-	f.goesUp()
-	f.rests()
-	f.quiet()
-	f.runsBox(20)
-	expectBox(t, f, "after the stop", "", "", "go on")
+	for _, c := range []struct {
+		name  string
+		after func(f *draftTerm)
+		draft string
+		sent  []string
+	}{
+		{"a stop of MoltenTerm's", func(f *draftTerm) { f.goesUp(); f.rests() }, "", []string{"go on"}},
+		{"a stop of MoltenTerm's, beside another message", func(f *draftTerm) {
+			f.queue[0].raw = "theirs\n" + f.queue[0].raw
+			f.goesUp()
+			f.rests()
+		}, "go on\ntheirs\n", nil},
+		{"Escape", func(f *draftTerm) { f.types("\x1b"); f.goesUp(); f.rests() }, "go on", nil},
+		{"Up, and nothing else", func(f *draftTerm) { f.types(keyUp); f.readAll() }, "go on", nil},
+		{"Up, and the turn ends", func(f *draftTerm) { f.types(keyUp); f.readAll(); f.ends() }, "go on", nil},
+		{"Up, some words more, and the turn ends", func(f *draftTerm) {
+			f.types(keyUp)
+			f.readAll()
+			f.types(" ", "l", "a", "t", "e", "r")
+			f.ends()
+		}, "go on later", nil},
+		{"Up, and some words less", func(f *draftTerm) { f.types(keyUp); f.readAll(); f.types("\x7f", "\x7f", "\x7f") }, "go", nil},
+		{"Up, and the app starts again", func(f *draftTerm) { f.types(keyUp); f.readAll(); f.restartApp() }, "go on", nil},
+		{"Up, a correction, and their Enter", func(f *draftTerm) {
+			f.types(keyUp)
+			f.readAll()
+			f.types("!", "\r")
+			f.readAll()
+			f.takesQueued()
+		}, "", []string{"go on!"}},
+	} {
+		f := makeOutTerm(t, t.TempDir())
+		f.works()
+		w := f.window("w1")
+		w.syncs(DraftToField)
+		f.settles()
+		w.puts("1", "go on")
+		f.runsBox(4)
+		expectBox(t, f, c.name+", in the queue", "go on: entered(held)", "")
+		c.after(f)
+		f.runsBox(20)
+		f.quiet()
+		f.runsBox(20)
+		f.step(0)
+		expectBox(t, f, c.name, "", c.draft, c.sent...)
+		if len(f.queue) > 0 {
+			t.Errorf("%s: the agent's queue holds %+v", c.name, f.queue)
+		}
+	}
 }
 
 func TestOutboxOfARunThatIsGone(t *testing.T) {
