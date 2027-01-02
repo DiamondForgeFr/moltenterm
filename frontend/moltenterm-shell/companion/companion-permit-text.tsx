@@ -52,8 +52,9 @@ export function watchEnds(
                 entries.some((e) => e.target === part && e.isIntersecting && e.intersectionRatio >= ratio);
             startSeen ||= shown(start, EndShown);
             endSeen ||= shown(end, EndShown);
-            wholeSeen = shown(box, BoxShown) && holdsAll(box);
-            tell(wholeSeen || (startSeen && endSeen));
+            const marksSeen = startSeen && endSeen;
+            wholeSeen = !marksSeen && shown(box, BoxShown) && holdsAll(box);
+            tell(marksSeen || wholeSeen);
         },
         { threshold: [EndShown, BoxShown, 1] }
     );
