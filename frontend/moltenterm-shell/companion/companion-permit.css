@@ -23,11 +23,13 @@
     color: var(--mt-text-1);
 }
 
-/* The end of a text, one line high: the request is allowed once it was on screen (companion-permit-text.tsx). */
-.mt-perm-end {
+/* The beginning and the end of a text, one line high: the request is allowed once both were on screen
+   (companion-permit-text.tsx). */
+.mt-perm-mark {
     display: inline-block;
     width: 1px;
     height: 1em;
+    margin-right: -1px;
     vertical-align: text-bottom;
 }
 

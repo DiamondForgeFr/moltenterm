@@ -1,14 +1,18 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// When the end of a request's text counts as reached (#3221): once the page showed it, and again after the box changed size.
+// When a request's text counts as read (#3221): once the page showed its beginning and its end, and its end again after the box
+// changed size.
 // The page's two observers are the test's.
 
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { watchEnd } from "./companion-permit-text";
+import { watchEnds } from "./companion-permit-text";
 
-type Entry = { isIntersecting: boolean; intersectionRatio: number };
+type Entry = { target: unknown; isIntersecting: boolean; intersectionRatio: number };
+
+const start = { mark: "start" } as unknown as HTMLElement;
+const end = { mark: "end" } as unknown as HTMLElement;
 
 class FakeEnds {
     static last: FakeEnds;
@@ -17,11 +21,11 @@ class FakeEnds {
     constructor(private heard: (entries: Entry[]) => void) {
         FakeEnds.last = this;
     }
-    observe() {
-        this.calls.push("observe");
+    observe(mark: unknown) {
+        this.calls.push(mark === start ? "observe start" : "observe end");
     }
-    unobserve() {
-        this.calls.push("unobserve");
+    unobserve(mark: unknown) {
+        this.calls.push(mark === start ? "unobserve start" : "unobserve end");
     }
     takeRecords() {
         const rtn = this.waiting;
@@ -31,8 +35,12 @@ class FakeEnds {
     disconnect() {
         this.calls.push("disconnect");
     }
-    say(...ratios: number[]) {
-        this.heard(ratios.map((r) => ({ isIntersecting: r > 0, intersectionRatio: r })));
+    say(shown: { start?: number; end?: number }) {
+        const entry = (target: unknown, r: number) => ({ target, isIntersecting: r > 0, intersectionRatio: r });
+        this.heard([
+            ...(shown.start == null ? [] : [entry(start, shown.start)]),
+            ...(shown.end == null ? [] : [entry(end, shown.end)]),
+        ]);
     }
     deliver() {
         const entries = this.takeRecords();
@@ -54,10 +62,10 @@ class FakeSizes {
     }
 }
 
-describe("the end of a text", () => {
+describe("the beginning and the end of a text", () => {
     const box = { offsetWidth: 700, offsetHeight: 190 };
     let told: boolean[] = [];
-    const start = () => watchEnd(box as HTMLElement, {} as HTMLElement, (seen) => told.push(seen));
+    const watch = () => watchEnds(box as HTMLElement, start, end, (seen) => told.push(seen));
 
     beforeEach(() => {
         told = [];
@@ -67,40 +75,65 @@ describe("the end of a text", () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it("is not known before the page drew it, then told once it was on screen, and kept when it scrolls away", () => {
-        start();
+    it("are not known before the page drew them, then told once both were on screen, and kept when they scroll away", () => {
+        watch();
         FakeSizes.last.resize();
         expect(told).not.toContain(true);
-        FakeEnds.last.say(0);
+        FakeEnds.last.say({ start: 1, end: 0 });
         expect(told.at(-1)).toBe(false);
-        FakeEnds.last.say(1);
+        FakeEnds.last.say({ start: 0, end: 1 });
         expect(told.at(-1)).toBe(true);
         const before = told.length;
-        FakeEnds.last.say(0);
+        FakeEnds.last.say({ end: 0 });
         expect(told).toHaveLength(before);
     });
 
-    it("is not reached by an edge of it", () => {
-        start();
+    it("are both needed: an end whose beginning never showed is not enough", () => {
+        watch();
         FakeSizes.last.resize();
-        FakeEnds.last.say(0.2);
+        FakeEnds.last.say({ start: 0, end: 1 });
+        expect(told.at(-1)).toBe(false);
+        FakeEnds.last.say({ start: 1 });
+        expect(told.at(-1)).toBe(true);
+    });
+
+    it("are not reached by an edge of them", () => {
+        watch();
+        FakeSizes.last.resize();
+        FakeEnds.last.say({ start: 1, end: 0.2 });
         expect(told.at(-1)).toBe(false);
     });
 
-    it("has to be seen again once the box changed size, and what was noted of the box before counts for nothing", () => {
-        start();
+    it("say nothing more once the box is gone", () => {
+        const stop = watch();
         FakeSizes.last.resize();
-        FakeEnds.last.say(1);
+        FakeEnds.last.say({ start: 1, end: 0 });
+        stop();
+        const before = told.length;
+        FakeEnds.last.say({ end: 1 });
+        FakeSizes.last.resize();
+        expect(told).toHaveLength(before);
+    });
+
+    it("need the end again once the box changed size, and what was noted of the box before counts for nothing", () => {
+        watch();
+        FakeSizes.last.resize();
+        FakeEnds.last.say({ start: 1, end: 1 });
         expect(told.at(-1)).toBe(true);
-        FakeEnds.last.waiting = [{ isIntersecting: true, intersectionRatio: 1 }];
+        FakeEnds.last.waiting = [{ target: end, isIntersecting: true, intersectionRatio: 1 }];
         box.offsetWidth = 360;
         FakeSizes.last.resize();
         FakeEnds.last.deliver();
         expect(told.at(-1)).toBe(null);
-        expect(FakeEnds.last.calls.slice(-2)).toEqual(["unobserve", "observe"]);
-        FakeEnds.last.say(0);
+        expect(FakeEnds.last.calls.slice(-4)).toEqual([
+            "unobserve start",
+            "unobserve end",
+            "observe start",
+            "observe end",
+        ]);
+        FakeEnds.last.say({ start: 0, end: 0 });
         expect(told.at(-1)).toBe(false);
-        FakeEnds.last.say(1);
+        FakeEnds.last.say({ end: 1 });
         expect(told.at(-1)).toBe(true);
         // The same size again changes nothing.
         const before = told.length;
@@ -108,9 +141,9 @@ describe("the end of a text", () => {
         expect(told).toHaveLength(before);
     });
 
-    it("is never reached where the page cannot tell", () => {
+    it("are never reached where the page cannot tell", () => {
         vi.stubGlobal("IntersectionObserver", undefined);
-        start();
+        watch();
         expect(told.at(-1)).toBe(false);
     });
 });
@@ -139,9 +172,9 @@ describe("the box of a text", () => {
         }
     });
 
-    it("has an end as high as a line, which an edge of the box cannot show by itself", () => {
-        const end = rule(sheet("./companion-permit.css"), ".mt-perm-end");
-        expect(end).toMatch(/display:\s*inline-block;/);
-        expect(end).toMatch(/height:\s*1em;/);
+    it("has marks as high as a line, which an edge of the box cannot show by itself", () => {
+        const mark = rule(sheet("./companion-permit.css"), ".mt-perm-mark");
+        expect(mark).toMatch(/display:\s*inline-block;/);
+        expect(mark).toMatch(/height:\s*1em;/);
     });
 });

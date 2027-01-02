@@ -28,7 +28,7 @@ import {
 export type PermitProgress = {
     // What the card showed when this was written (permitKey).
     of: string;
-    // Whether the end of each part of the text was on screen; null or absent while the page has not said.
+    // Whether each part of the text was on screen, its beginning and its end; null or absent while the page has not said.
     seen: Record<string, boolean>;
     // wavesrv's word for the second step, "" while it is not open.
     word: string;
@@ -64,7 +64,7 @@ export function partsToRead(request: PermitRequest): string[] {
     ];
 }
 
-// True once the end of every text was on screen, null while the page has not said of one.
+// True once every text was on screen from its beginning to its end, null while the page has not said of one.
 export function readToEnd(request: PermitRequest, progress: PermitProgress): boolean {
     const { seen } = progressOf(progress, request);
     const parts = partsToRead(request);
@@ -144,7 +144,7 @@ export class PermitSteps {
         );
     }
 
-    // What the card measured of one of its texts: whether its end is or was on screen, null while it does not know.
+    // What the card measured of one of its texts: whether it was on screen to its end, null while it does not know.
     saw(request: PermitRequest, part: string, seen: boolean) {
         const progress = this.progress(request);
         if ((progress.seen[part] ?? null) !== seen && permitKey(this.deps.request()) === progress.of) {

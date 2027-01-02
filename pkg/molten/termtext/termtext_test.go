@@ -52,6 +52,8 @@ func TestRevealHidden(t *testing.T) {
 		{"a joiner after an emoji, then a letter", "👨\u200dx", "👨<U+200D>x"},
 		{"a joiner at the end", "ab\u200d", "ab<U+200D>"},
 		{"the other ignorable characters", "a\u034fb\u206a\u206fc\u17b4d\u180be\u2065f\ufff0\ufff9g\U0001bca0h\U0001d173i\U000e0100j", "a<U+034F>b<U+206A><U+206F>c<U+17B4>d<U+180B>e<U+2065>f<U+FFF0><U+FFF9>g<U+1BCA0>h<U+1D173>i<U+E0100>j"},
+		{"blanks that are no space", "a\u2800b\ufffcc\U0001d159d\U00013441e\U00016fe4f", "a<U+2800>b<U+FFFC>c<U+1D159>d<U+13441>e<U+16FE4>f"},
+		{"a Braille text, and the spaces of a text", "\u2801\u28ff a\u00a0: b\u202f! \u3000", "\u2801\u28ff a\u00a0: b\u202f! \u3000"},
 		{"variation selectors in a word", "a\ufe0fb\ufe00c 1\ufe0f2", "a<U+FE0F>b<U+FE00>c 1<U+FE0F>2"},
 		{"variation selectors of emoji", "⚠\ufe0f ©\ufe0f 1\ufe0f\u20e3 ☎\ufe0e", "⚠\ufe0f ©\ufe0f 1\ufe0f\u20e3 ☎\ufe0e"},
 		{"a second selector after an emoji", "⚠\ufe0f\ufe0f", "⚠\ufe0f<U+FE0F>"},
