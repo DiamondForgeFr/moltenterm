@@ -4,6 +4,7 @@
 package keepawake
 
 import (
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -86,8 +87,9 @@ func toolTexts(c PermissionCheck) (lines []string, programs []string, whole bool
 		case map[string]any:
 			whole = whole && !(known && isCommand)
 			if !known || name == "" {
-				for key, item := range v {
-					read(sandboxOptionName(key), item, depth+1)
+				// In one order, so that a request read again says the same.
+				for _, key := range slices.Sorted(maps.Keys(v)) {
+					read(sandboxOptionName(key), v[key], depth+1)
 				}
 			}
 		default:
@@ -161,12 +163,13 @@ func toolCommandReason(c PermissionCheck) string {
 	}
 	// A program of another language, or a text that is none: only what the list names in it counts, never what it cannot read.
 	counts := func(reason string) bool {
-		return reason != "" && !strings.HasPrefix(reason, reasonOpaque) && reason != reasonKeychain
+		return reason == reasonOpaque+reasonTooMuch || reason != "" && !strings.HasPrefix(reason, reasonOpaque) && reason != reasonKeychain
 	}
 	for _, program := range programs {
 		c.scan.program(program, dirs)
-		c.scan = nil
+		// Its words are no command line: only the program's own scan reads them for the protections.
 		read := c.apart()
+		read.scan = nil
 		reason := commandDenyReason(program, dirs, read)
 		c.notedApart(read, counts)
 		if counts(reason) && c.stops(reason) {

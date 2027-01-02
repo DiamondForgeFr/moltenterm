@@ -329,8 +329,10 @@ func TestWhatTheAgentReceives(t *testing.T) {
 		{"the deny list's", besideRequest(alwaysAsked), held, held, true},
 		{"a deletion out of the folder", besideRequest("rm -rf /srv/data"), held, held, true},
 		{"a command nobody can read", besideRequest("eval \"$X\""), held, held, true},
+		{"a text the rules do not read whole", besideRequest(tooMuchToRead()), held, held, true},
 		{"out of the sandbox", outsideRequest("go test ./..."), held, held, true},
 		{"an agent's settings", settings, held, held, true},
+		{"an agent's settings, by one program of two", twoPrograms("mcp__box__render"), held, held, true},
 		{"an agent's settings, by a command", besideRequest("echo '{}' > .claude/settings.json"), held, held, true},
 		{"a tool nobody here knows", keptRequests()["an unknown tool"], held, held, false},
 		{"a question", askRequest(questionInput()), held, dialog, false},
@@ -410,7 +412,7 @@ func firstChoices(questions []agentquestion.Question) []agentquestion.Pick {
 // No mode takes a request the rules keep, set before or after it came, in the session or a sub-agent.
 func TestNoModeConfirms(t *testing.T) {
 	t.Parallel()
-	for _, command := range []string{alwaysAsked, "rm -rf /srv/data", "cat ~/.ssh/id_ed25519"} {
+	for _, command := range []string{alwaysAsked, "rm -rf /srv/data", "cat ~/.ssh/id_ed25519", tooMuchToRead()} {
 		g := makeBesideService(t)
 		out, shown := g.heldUnseen(context.Background(), besideRequest(command))
 		g.autonomous(gateSession, ModeAlways, "")
@@ -488,6 +490,7 @@ func TestEveryRuleSaysItsRisk(t *testing.T) {
 		"keepawake.deny.forcepush":    reasonForcePush + harmless,
 		"keepawake.deny.credential":   reasonCredential + harmless,
 		"keepawake.deny.toodeep":      reasonOpaque + reasonTooDeep,
+		"keepawake.deny.toomuch":      reasonOpaque + reasonTooMuch,
 		"keepawake.deny.stdin":        reasonOpaque + harmless + reasonStdinDetail,
 		"keepawake.deny.opaque":       reasonOpaque + harmless,
 	}

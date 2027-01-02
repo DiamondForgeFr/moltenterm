@@ -2956,7 +2956,7 @@
             "notWhole": "MoltenTerm ne peut pas afficher cette demande en entier : elle ne peut donc pas être autorisée d'ici.",
             "textLabel": "Le texte entier de la demande",
             "lines": "{count} lignes, affichées en entier.",
-            "toEnd": "Allez à la fin pour autoriser",
+            "toEnd": "Lisez du début à la fin pour autoriser",
             "alwaysAsked": "Toujours demandée",
             "allow": "Autoriser",
             "allowNext": "Autoriser…",
@@ -15212,6 +15212,7 @@
                 "forcepush": "push forcé ou suppression d'une branche principale : {detail}",
                 "credential": "lit ou écrit un fichier d'identifiants : {detail}",
                 "toodeep": "exécute une commande que les règles ne peuvent pas lire : shells imbriqués trop profondément",
+                "toomuch": "exécute une commande que les règles ne peuvent pas lire : un texte trop long pour être lu en entier",
                 "stdin": "exécute une commande que les règles ne peuvent pas lire : {program} lit son programme sur l'entrée standard",
                 "opaque": "exécute une commande que les règles ne peuvent pas lire : {detail}"
             },
