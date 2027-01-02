@@ -93,7 +93,7 @@ export type AgentRow = {
 };
 
 function activityLine(view: CompanionView): string {
-    const a = view.activity;
+    const a = view?.activity;
     if (a == null || !a.tool) {
         return "";
     }
