@@ -35,8 +35,10 @@ const (
 
 	// Why what one side holds is not on the other one.
 	// DraftBehindUnread: the text of the prompt cannot be read in this session. DraftBehindWaiting: it will be, once the prompt is
-	// back. DraftBehindUnsent: a text written in the conversation could not go to the prompt.
+	// back. DraftBehindUnsent: a text written in the conversation could not go to the prompt. DraftBehindOlder: unread, by an agent
+	// that started before an update of MoltenTerm, whose restart gives what reads it (#3240).
 	DraftBehindUnread  = "unread"
+	DraftBehindOlder   = "older"
 	DraftBehindWaiting = "waiting"
 	DraftBehindUnsent  = "unsent"
 )

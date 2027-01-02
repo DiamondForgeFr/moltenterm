@@ -100,9 +100,12 @@ func (w *inputWatch) promptSeen(word PromptSeen) PromptSeenAnswer {
 	if !ok || !run.Running {
 		return PromptSeenAnswer{}
 	}
-	answer, emptied := w.promptSeenLocked(run, word)
+	answer, empty, emptied := w.promptSeenLocked(run, word)
 	if emptied != nil {
 		emptied(false)
+	}
+	if empty && w.onSeenEmpty != nil {
+		w.onSeenEmpty(word.BlockId)
 	}
 	return answer
 }
@@ -115,8 +118,8 @@ func (p *paneInput) seenEmpty() {
 	p.line = lineTracker{}
 }
 
-// promptSeenLocked also returns the owner to tell that the prompt is empty.
-func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) (PromptSeenAnswer, func(bool)) {
+// promptSeenLocked also tells whether the word was that the prompt is empty, and returns the owner to tell so.
+func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) (answer PromptSeenAnswer, empty bool, emptied func(bool)) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(word.BlockId, run)
@@ -124,33 +127,33 @@ func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) 
 	m.hooked(run)
 	ended := !m.isOpen && !m.text
 	if ended && !(m.unread && p.draft && p.foreign) {
-		return PromptSeenAnswer{}, nil
+		return PromptSeenAnswer{}, false, nil
 	}
 	if run.State == molten.AgentStateWaiting || run.State == molten.AgentStateWorking {
 		m.said(word.BlockId, menuWordBusy)
-		return PromptSeenAnswer{Open: true}, nil
+		return PromptSeenAnswer{Open: true}, false, nil
 	}
 	if !ended && !m.leftByKey() {
 		m.said(word.BlockId, menuWordNoKey)
-		return PromptSeenAnswer{Open: true}, nil
+		return PromptSeenAnswer{Open: true}, false, nil
 	}
 	now := fmt.Sprintf("%d:%d:%d", run.Started, run.Pid, w.moves[word.BlockId])
 	if word.Mark != now {
 		if word.Mark != "" {
 			m.said(word.BlockId, menuWordMoved)
 		}
-		return PromptSeenAnswer{Open: true, Mark: now}, nil
+		return PromptSeenAnswer{Open: true, Mark: now}, false, nil
 	}
 	// An empty prompt that may only not show its text yet is read again: the menu stays open until then.
 	if word.Empty && !m.echoed(w.now().UnixMilli()) {
 		m.said(word.BlockId, menuWordEcho)
-		return PromptSeenAnswer{Open: true, Mark: now}, nil
+		return PromptSeenAnswer{Open: true, Mark: now}, false, nil
 	}
 	m.said(word.BlockId, menuWordEnds)
 	m.isOpen, m.text, m.unread = false, false, false
 	if !word.Empty {
-		return PromptSeenAnswer{}, nil
+		return PromptSeenAnswer{}, false, nil
 	}
 	p.seenEmpty()
-	return PromptSeenAnswer{}, w.ownWatch[word.BlockId]
+	return PromptSeenAnswer{}, true, w.ownWatch[word.BlockId]
 }

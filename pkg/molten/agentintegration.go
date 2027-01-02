@@ -145,8 +145,11 @@ type AgentIntegrationReport struct {
 	ApprovalBudget int `json:"approvalbudget,omitempty"`
 	// ReadsPrompt: the run's editor is MoltenTerm's helper, so its prompt can be read and rewritten (#3197). A run started
 	// before it existed has none.
-	ReadsPrompt bool   `json:"readsprompt,omitempty"`
-	StepAside   string `json:"stepaside,omitempty"`
+	ReadsPrompt bool `json:"readsprompt,omitempty"`
+	// Generation: the number of what the launcher gave the run (agentlaunch.Generation, #3240). A run started before it
+	// existed has none.
+	Generation int    `json:"generation,omitempty"`
+	StepAside  string `json:"stepaside,omitempty"`
 	// StepAsideText: StepAside's code for the companion (#656).
 	StepAsideText *uimsg.Text `json:"stepasidetext,omitempty"`
 	// At, in Unix milliseconds: set by wavesrv when it receives the report.

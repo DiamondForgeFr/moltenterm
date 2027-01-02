@@ -16,6 +16,7 @@ import (
 	"strconv"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/remote/conncontroller"
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
@@ -43,6 +44,8 @@ const (
 	ReasonAgentBeforeRefresh = "agentbeforerefresh"
 	// The shell started before the current login: it lost the system's services (#1194, loginsession.go).
 	ReasonPreviousLogin = "previouslogin"
+	// The shell is current, the agent got less at its start than MoltenTerm gives one now (agentlaunch.StartedByEarlier, #3240).
+	ReasonAgentBeforeUpdate = "agentbeforeupdate"
 
 	// What Update terminal finds, or did.
 	StatusReady       = "ready"
@@ -144,9 +147,23 @@ func IsLocalShellJob(job *waveobj.Job, isCommand bool) bool {
 	return conncontroller.IsLocalConnName(job.Connection)
 }
 
-// Assess tells whether a terminal's shell environment is older than current (DS-SHELL-073). run is the agent the
-// states know in the terminal, if any.
-func Assess(job *waveobj.Job, isCommand bool, run molten.AgentRunInfo, hasRun bool, current int) (OutdatedTerminal, bool) {
+// integrationOf is the launcher's report of a terminal's run (attention.AgentIntegration).
+type integrationOf func(blockId string) (molten.AgentIntegrationReport, bool)
+
+// agentBeforeUpdate tells whether a running agent was started by an earlier launcher (#3240). Only its own report says it: an
+// agent without one was started outside the launcher, or its report is not there yet. A report that names a process is
+// believed once the run is known to be that process: until then it may be the one of the agent before.
+func agentBeforeUpdate(blockId string, run molten.AgentRunInfo, integration integrationOf) bool {
+	if integration == nil {
+		return false
+	}
+	report, ok := integration(blockId)
+	return ok && report.Agent == run.Agent && (report.Pid == 0 || int32(report.Pid) == run.Pid) && agentlaunch.StartedByEarlier(report)
+}
+
+// Assess tells whether a terminal's shell environment is older than current (DS-SHELL-073), or its agent older than what
+// MoltenTerm gives one (integration, nil when no report is known). run is the agent the states know in the terminal, if any.
+func Assess(job *waveobj.Job, isCommand bool, run molten.AgentRunInfo, hasRun bool, current int, integration integrationOf) (OutdatedTerminal, bool) {
 	if !IsLocalShellJob(job, isCommand) {
 		return OutdatedTerminal{}, false
 	}
@@ -167,6 +184,10 @@ func Assess(job *waveobj.Job, isCommand bool, run molten.AgentRunInfo, hasRun bo
 		// environment.
 		if agentRuns && start < current && (reportedAt <= 0 || run.Started < reportedAt-refreshSlackMs) {
 			rtn.Reason = ReasonAgentBeforeRefresh
+			return rtn, true
+		}
+		if agentRuns && agentBeforeUpdate(job.AttachedBlockId, run, integration) {
+			rtn.Reason = ReasonAgentBeforeUpdate
 			return rtn, true
 		}
 		return OutdatedTerminal{}, false

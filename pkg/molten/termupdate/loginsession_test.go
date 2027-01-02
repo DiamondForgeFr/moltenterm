@@ -37,31 +37,31 @@ func TestAssessPreviousLogin(t *testing.T) {
 	upToDate := makeJob("", current, 1000)
 
 	withLoginStart(t, 5000)
-	term, ok := Assess(upToDate, false, molten.AgentRunInfo{}, false, current)
+	term, ok := Assess(upToDate, false, molten.AgentRunInfo{}, false, current, nil)
 	if !ok || term.Reason != ReasonPreviousLogin || term.BlockId != "b1" {
 		t.Fatalf("a current shell started before the login: got %+v %v", term, ok)
 	}
 	run := molten.AgentRunInfo{Agent: "claude", Running: true, Started: 2000}
-	term, ok = Assess(upToDate, false, run, true, current)
+	term, ok = Assess(upToDate, false, run, true, current, nil)
 	if !ok || term.Reason != ReasonPreviousLogin || term.Agent != "claude" || term.AgentName == "" {
 		t.Fatalf("an agent in a shell from before the login: got %+v %v", term, ok)
 	}
-	if _, ok := Assess(upToDate, true, run, true, current); ok {
+	if _, ok := Assess(upToDate, true, run, true, current, nil); ok {
 		t.Fatalf("a block's command is never assessed")
 	}
 	ssh := makeJob("", current, 1000)
 	ssh.Connection = "user@host"
-	if _, ok := Assess(ssh, false, molten.AgentRunInfo{}, false, current); ok {
+	if _, ok := Assess(ssh, false, molten.AgentRunInfo{}, false, current, nil); ok {
 		t.Fatalf("an SSH shell is never marked")
 	}
 
 	withLoginStart(t, 500)
-	if _, ok := Assess(upToDate, false, molten.AgentRunInfo{}, false, current); ok {
+	if _, ok := Assess(upToDate, false, molten.AgentRunInfo{}, false, current, nil); ok {
 		t.Fatalf("a shell started after the login is not marked")
 	}
 
 	withLoginStart(t, 0)
-	if _, ok := Assess(upToDate, false, molten.AgentRunInfo{}, false, current); ok {
+	if _, ok := Assess(upToDate, false, molten.AgentRunInfo{}, false, current, nil); ok {
 		t.Fatalf("an unknown login marks nothing")
 	}
 }

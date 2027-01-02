@@ -229,6 +229,7 @@ func makeService() *service {
 		DraftChanged:      publishDraft,
 	})
 	s.inputs.onEmptied = s.updater.draftEmptied
+	s.inputs.onSeenEmpty = s.updater.seenEmpty
 	s.images.KeepDrafts(s.updater.drafts.images.has)
 	return s
 }
@@ -360,7 +361,7 @@ func (s *service) trigger() {
 }
 
 // Outdated lists the outdated terminals now.
-func Outdated(ctx context.Context, current int, runOf func(string) (molten.AgentRunInfo, bool)) ([]OutdatedTerminal, error) {
+func Outdated(ctx context.Context, current int, runOf func(string) (molten.AgentRunInfo, bool), integration integrationOf) ([]OutdatedTerminal, error) {
 	jobs, err := wstore.DBGetAllObjsByType[*waveobj.Job](ctx, waveobj.OType_Job)
 	if err != nil {
 		return nil, err
@@ -369,7 +370,7 @@ func Outdated(ctx context.Context, current int, runOf func(string) (molten.Agent
 	for _, job := range jobs {
 		run, hasRun := runOf(job.AttachedBlockId)
 		// Only a candidate's block is read: once every terminal is current, a pass reads the jobs alone.
-		if _, ok := Assess(job, false, run, hasRun, current); !ok {
+		if _, ok := Assess(job, false, run, hasRun, current, integration); !ok {
 			continue
 		}
 		block, err := wstore.DBGet[*waveobj.Block](ctx, job.AttachedBlockId)
@@ -377,7 +378,7 @@ func Outdated(ctx context.Context, current int, runOf func(string) (molten.Agent
 			continue
 		}
 		isCommand := block.Meta.GetString(waveobj.MetaKey_Cmd, "") != ""
-		if t, ok := Assess(job, isCommand, run, hasRun, current); ok {
+		if t, ok := Assess(job, isCommand, run, hasRun, current, integration); ok {
 			rtn = append(rtn, t)
 		}
 	}
@@ -388,7 +389,7 @@ func Outdated(ctx context.Context, current int, runOf func(string) (molten.Agent
 func (s *service) refresh() {
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 	defer cancel()
-	list, err := Outdated(ctx, shellutil.MoltenShellGeneration, attention.AgentRun)
+	list, err := Outdated(ctx, shellutil.MoltenShellGeneration, attention.AgentRun, attention.AgentIntegration)
 	if err != nil {
 		log.Printf("molten: listing outdated terminals: %v\n", err)
 		return

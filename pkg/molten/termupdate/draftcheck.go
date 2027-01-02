@@ -105,7 +105,10 @@ func (u *Updater) agentChanged(blockId string) {
 	}
 	u.drafts.wakes(blockId)
 	u.runsOutbox(blockId)
-	run, _ := u.agentRun(blockId)
+	run, known := u.agentRun(blockId)
+	u.unreadGone(blockId, func(p *draftPane) bool {
+		return !known || !run.Running || (run.Pid > 0 && run.Pid != p.state.Agent.Pid)
+	})
 	if run.Pid <= 0 || !u.takesImages(blockId) || u.drafts.isHanding(blockId) || len(u.drafts.state(blockId).Draft.Images) == 0 {
 		return
 	}

@@ -1,0 +1,33 @@
+arg -c
+arg mcp_servers.molten-browser.command="<root>/data/bin/molten"
+arg -c
+arg mcp_servers.molten-browser.args=["mcp","browser"]
+arg -c
+arg mcp_servers.molten-browser.env_vars=["WAVETERM_JWT","WAVETERM_BLOCKID"]
+arg -c
+arg notify=["<root>/data/bin/molten","agent","notify","--agent","codex","--"]
+arg -c
+arg hooks.SessionStart=[{hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]
+arg -c
+arg hooks.UserPromptSubmit=[{hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]
+arg -c
+arg hooks.PostToolUse=[{hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]
+arg -c
+arg hooks.Stop=[{hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]
+arg -c
+arg hooks.SubagentStart=[{hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]
+arg -c
+arg hooks.SubagentStop=[{hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]
+arg -c
+arg hooks.PreToolUse=[{matcher="^Bash$",hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent hook --agent codex || true",timeout=15}]}]
+arg -c
+arg hooks.PermissionRequest=[{hooks=[{type="command",command="[ -n \"$WAVETERM_BLOCKID\" ] && molten agent permission --agent codex || true",timeout=15}]}]
+arg -c
+arg tui.notifications=["approval-requested","plan-mode-prompt","async-question"]
+arg -c
+arg tui.notification_method="osc9"
+arg -c
+arg tui.notification_condition="always"
+arg hi
+env MOLTENTERM_AGENT_LAUNCHED=codex
+env MOLTENTERM_SF_AGENT=codex

@@ -1,0 +1,309 @@
+arg --mcp-config=<root>/data/molten/agent-launch/<mcpconfig>
+arg --settings
+arg <root>/data/molten/agent-launch/<settings>
+arg hi
+env MOLTENTERM_AGENT_LAUNCHED=claude
+env MOLTENTERM_EDITOR_AGENTPID=<pid>
+env MOLTENTERM_SF_AGENT=claude-code
+env VISUAL=<root>/data/bin/molten-editor
+file <root>/data/molten/agent-launch/<settings>
+{
+  "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ],
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|quota_auto_resume_stale"
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent permission --agent claude || true",
+            "timeout": 43200,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "if": "Bash(molten agent plan *)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(go test *)",
+            "if": "Bash(go test *)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(vitest *)",
+            "if": "Bash(vitest *)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(npx vitest *)",
+            "if": "Bash(npx vitest *)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(playwright test *)",
+            "if": "Bash(playwright test *)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(npx playwright test *)",
+            "if": "Bash(npx playwright test *)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(npm test*)",
+            "if": "Bash(npm test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(pnpm test*)",
+            "if": "Bash(pnpm test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(yarn test*)",
+            "if": "Bash(yarn test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(bun test*)",
+            "if": "Bash(bun test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(npm run test*)",
+            "if": "Bash(npm run test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(pnpm run test*)",
+            "if": "Bash(pnpm run test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(yarn run test*)",
+            "if": "Bash(yarn run test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(bun run test*)",
+            "if": "Bash(bun run test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(task test*)",
+            "if": "Bash(task test*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(task build*)",
+            "if": "Bash(task build*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(task package*)",
+            "if": "Bash(task package*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true # Bash(task perf*)",
+            "if": "Bash(task perf*)",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "[ -n \"$WAVETERM_BLOCKID\" ] \u0026\u0026 molten agent hook --agent claude || true",
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Read(/<root>/data/molten/browser-captures/**)"
+    ]
+  },
+  "statusLine": {
+    "command": "command -v molten \u003e/dev/null 2\u003e\u00261 \u0026\u0026 exec molten agent statusline || true",
+    "type": "command"
+  }
+}
+file <root>/data/molten/agent-launch/<mcpconfig>
+{
+  "mcpServers": {
+    "molten-browser": {
+      "args": [
+        "mcp",
+        "browser"
+      ],
+      "command": "<root>/data/bin/molten",
+      "type": "stdio"
+    }
+  }
+}
