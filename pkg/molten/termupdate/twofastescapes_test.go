@@ -12,7 +12,7 @@ import (
 )
 
 // Two fast Escapes (#3253): on a request, the first one answers it and the second opens nothing; at the prompt, they open Claude
-// Code's list of earlier messages, or nothing, and the keys alone do not tell which.
+// Code's list of earlier messages, or nothing. Neither the keys nor the requests in flight tell which: the screen does.
 
 const fastEscape = 130 * time.Millisecond
 
@@ -26,7 +26,8 @@ func (j *joined) escapes(n int) {
 	}
 }
 
-// A card of MoltenTerm holds the request, so the agent's state says that it works. No window says a word of the prompt here.
+// A card of MoltenTerm holds the request, so the agent's state says that it works, and both Escapes are counted. The window's word
+// alone lets the message go.
 func TestJoinedTwoFastEscapesOnARequest(t *testing.T) {
 	t.Parallel()
 	for what, footer := range map[string]string{"a permission": jPermWhole, "a question": jDialogWhole} {
@@ -42,48 +43,82 @@ func TestJoinedTwoFastEscapesOnARequest(t *testing.T) {
 				j.escapes(2)
 				j.request(false)
 				j.stops(cut)
+				j.refuses("before the window's word", "Now the receipts", InputReasonMenuOpen)
+				if answer := seenAs(j.w, true); answer.Open {
+					t.Fatalf("the prompt stands: %+v", answer)
+				}
 				j.sendsAfterAStop("after two fast Escapes on "+what, "Now the receipts")
 			})
 		})
 	}
 }
 
-// Each request has its own Escape: the next one's is not taken for the first of a double Escape either.
-func TestJoinedTwoFastEscapesOnEveryRequest(t *testing.T) {
+// The agent rests, and a request of its background sub-agent was answered: it stays in flight until its tool ends, or for a
+// while after a card's answer. Two Escapes at the prompt then open the real list, which no message may go in, whatever ends next.
+func TestChainedTheListOpenedWhileARequestIsInFlight(t *testing.T) {
 	t.Parallel()
-	j := joinedTerm(t)
-	j.started(false)
-	for range 3 {
-		j.asks(jPermWhole)
-		j.escapes(2)
-		j.request(false)
-		j.stops(true)
-		j.sendsAfterAStop("after two fast Escapes", "Now the receipts")
-		j.hook(molten.AgentStateWorking)
-	}
-}
-
-// With the real gate, which still has the request in flight once the key was told to it: one Escape answers it, and the two after
-// it are a double Escape at the prompt, whose list a message must not go in.
-func TestChainedOneEscapeAnswersARequest(t *testing.T) {
-	t.Parallel()
-	for escapes, menu := range map[int]bool{2: false, 3: true} {
-		c := chainedTerm(t)
-		c.started()
-		c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1", Agent: "claude", ToolCall: "call-1"})
-		c.out(jPermWhole)
-		c.r.Advance(time.Second)
-		c.escapes(escapes)
-		c.out(jPromptWhole)
-		if menuOf(c.w) != menu {
-			t.Errorf("%d Escapes: the list is open: %v", escapes, !menu)
+	const rows = "\x1b[20;1H\x1b[2KRewind\r\n\r\n  Is the total right?\r\n❯ (current)\r\n\r\n"
+	for footer, list := range map[string]string{
+		"read":     rows + "\x1b[2mEnter to continue · Esc to exit\x1b[0m",
+		"not read": rows + "\x1b[2mEnter to con\x1b[3Cue · Esc to ex\x1b[1Ct\x1b[0m",
+	} {
+		for _, how := range []string{"a card", "Enter", "Enter, its wait reported"} {
+			t.Run("footer "+footer+", answered by "+how, func(t *testing.T) {
+				t.Parallel()
+				c := chainedTerm(t)
+				c.started()
+				c.write(`"type":"assistant","uuid":"a-1","message":{"id":"m-1","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"The agents are at work."}]}`,
+					`"type":"system","subtype":"turn_duration","durationMs":1000,"uuid":"td-1"`)
+				c.out(jPromptWhole)
+				c.hook(molten.AgentStateDone)
+				c.r.Advance(5 * time.Second)
+				seq := c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1", Agent: "claude", AgentId: "s1", ToolCall: "call-s"})
+				if how == "Enter, its wait reported" {
+					c.report(molten.AgentStateRequest{State: molten.AgentStateWaiting, Opened: true, WaitFor: "s1"})
+				}
+				c.out(jPermWhole)
+				c.r.Advance(2 * time.Second)
+				if how == "a card" {
+					c.g.DecideRequest("b1", seq, keepawake.PermissionAllow)
+					// The gate counts a request that a card answered beside its dialog for 3 s more (flight.closingUntil).
+					until := c.r.Now().Add(3 * time.Second)
+					c.u.env.RequestInFlight = func(blockId string) bool {
+						return c.g.RequestInFlight(blockId) || c.r.Now().Before(until)
+					}
+				} else {
+					c.key("\r")
+				}
+				c.out(jPromptWhole)
+				c.r.Advance(time.Second)
+				if !c.u.env.RequestInFlight("b1") {
+					t.Fatal("no request is in flight, and this test proves nothing")
+				}
+				c.escapes(2)
+				c.out(list)
+				c.refuses("the list is open", "Now the receipts", InputReasonRequestPending)
+				c.r.Advance(20 * time.Second)
+				c.report(molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "s1", ToolCall: "call-s"})
+				c.r.Advance(5 * time.Second)
+				c.refuses("the sub-agent's tool ended", "Now the receipts", InputReasonMenuOpen)
+				c.report(molten.AgentStateRequest{State: molten.AgentStateDone, Subagent: "s1"})
+				c.r.Advance(5 * time.Second)
+				c.refuses("the sub-agent stopped", "Now the receipts", InputReasonMenuOpen)
+			})
 		}
 	}
 }
 
-func TestTheServiceTellsTheWatchOfRequests(t *testing.T) {
-	if makeService().inputs.requestOpen == nil {
-		t.Fatal("the watch knows no request")
+// One more Escape changes nothing to the time the list has to be drawn.
+func TestAKeyAfterTwoEscapesDoesNotEndTheListAtOnce(t *testing.T) {
+	_, w, _, at := supposedList(t)
+	w.input("b1", []byte("\x1b"))
+	*at = at.Add(echoWaitMs*time.Millisecond - time.Millisecond)
+	if answer := seenAs(w, false); !answer.Open || !menuOf(w) {
+		t.Fatalf("believed while the list may still be drawn: %+v", answer)
+	}
+	*at = at.Add(time.Millisecond)
+	if answer := seenAs(w, false); answer.Open {
+		t.Fatalf("the prompt stands: %+v", answer)
 	}
 }
 
