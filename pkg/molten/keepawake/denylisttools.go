@@ -1178,8 +1178,9 @@ func makesLink(line string) bool {
 
 // physicalPath returns the folder or file a path reaches once the links on its way are followed, as the system
 // finds it: a ".." after a link leaves the link's target. last: the final name is followed too (rm -rf link/, whose
-// trailing slash removes what the link points to). "" when a link leads where the rules cannot see.
-func physicalPath(raw string, last bool) string {
+// trailing slash removes what the link points to). "" when a link leads where the rules cannot see, or when the request was
+// read past its bound: each look at the disk is counted.
+func physicalPath(raw string, last bool, work *readWork) string {
 	parts := strings.Split(raw, "/")
 	final := -1
 	for k, p := range parts {
@@ -1201,6 +1202,9 @@ func physicalPath(raw string, last bool) string {
 			cur = next
 			continue
 		}
+		if !work.affords(lookUpWork) {
+			return ""
+		}
 		info, err := os.Lstat(next)
 		if err != nil {
 			// Nothing there: the rest is read as written.
@@ -1209,6 +1213,9 @@ func physicalPath(raw string, last bool) string {
 		if info.Mode()&os.ModeSymlink == 0 {
 			cur = next
 			continue
+		}
+		if !work.affords(lookUpWork * (1 + strings.Count(next, "/"))) {
+			return ""
 		}
 		target, err := filepath.EvalSymlinks(next)
 		if err != nil {
@@ -1221,7 +1228,7 @@ func physicalPath(raw string, last bool) string {
 
 // physicalDir is a folder with the links on its way followed, the folder itself when the rules cannot follow them.
 func physicalDir(dir string) string {
-	if p := physicalPath(dir, true); p != "" {
+	if p := physicalPath(dir, true, &readWork{}); p != "" {
 		return p
 	}
 	return filepath.Clean(dir)
