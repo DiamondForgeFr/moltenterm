@@ -205,6 +205,64 @@ func TestChainedAnEscapeAfterAToolBesideTheDialog(t *testing.T) {
 	}
 }
 
+// #3250, the real trial: Escape in the dialog, and a hook of the interrupted turn reports after the record was written, or read.
+// said: when the permission hook's report that the agent waits comes.
+func TestChainedALateHookAfterAnEscape(t *testing.T) {
+	t.Parallel()
+	for _, said := range []string{"before", "never", "last"} {
+		for _, read := range []bool{false, true} {
+			t.Run(fmt.Sprintf("wait said %s, read before %v", said, read), func(t *testing.T) {
+				t.Parallel()
+				forBothRedraws(t, func(t *testing.T, cut bool) {
+					c := chainedTerm(t)
+					c.joined.started(false)
+					c.write(`"type":"user","uuid":"u1","message":{"role":"user","content":"Push the release"}`)
+					c.report(molten.AgentStateRequest{State: molten.AgentStateWorking, Transcript: c.path, SessionId: cancelSession})
+					c.write(`"type":"assistant","uuid":"a-1","message":{"id":"msg-1","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"make push"}}]}`)
+					c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1", Agent: "claude", ToolCall: "call-1"})
+					waits := func() {
+						c.report(molten.AgentStateRequest{State: molten.AgentStateWaiting, Transcript: c.path, Opened: true})
+					}
+					if said == "before" {
+						waits()
+					}
+					c.out(jPermWhole)
+					c.r.Advance(time.Second)
+					refusal := InputReasonRequestPending
+					if said == "before" {
+						refusal = InputReasonWaiting
+					}
+					c.refuses("the dialog is open", "Now the receipts", refusal)
+					c.key("\x1b")
+					c.out("\x1b[12;1H⎿ Interrupted · What should Claude do instead?")
+					c.redraws(cut)
+					c.write(
+						`"type":"user","uuid":"r-1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":true,"content":"The user doesn't want to proceed with this tool use."}]},"toolDenialKind":"user-rejected","toolDenialByPerson":true,"toolDenialBeforeRun":true`,
+						`"type":"user","uuid":"i-1","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]},"rowSource":"harness"`,
+					)
+					if read {
+						c.r.Advance(time.Second)
+					}
+					c.report(molten.AgentStateRequest{State: molten.AgentStateWorking, Transcript: c.path, SessionId: cancelSession, ToolCall: "call-2"})
+					if said == "last" {
+						waits()
+					}
+					c.r.Advance(3 * time.Second)
+					c.g.SettleBlock("b1")
+					if run := c.run(); run.State != molten.AgentStateIdle || c.g.RequestInFlight("b1") {
+						t.Fatalf("in flight %v, the run %+v", c.g.RequestInFlight("b1"), run)
+					}
+					if said == "before" {
+						c.sendsAlone("after Escape", "Now the receipts")
+						return
+					}
+					c.sendsAfterAStop("after Escape", "Now the receipts")
+				})
+			})
+		}
+	}
+}
+
 func TestChainedAnEscapeNothingConfirms(t *testing.T) {
 	t.Parallel()
 	c := chainedTerm(t)

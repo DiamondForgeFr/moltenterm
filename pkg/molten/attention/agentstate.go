@@ -252,8 +252,14 @@ type agentRecord struct {
 	windowAnsweredAt int64
 	// requests: the permission requests of the run that may still be open in its terminal, as the gate says (openrequests.go).
 	requests OpenRequests
-	// asked: where the transcript says that the turn of such a request was interrupted (agentaskedturn.go).
-	asked *askedTurn
+	// asked: the transcript read for an interruption of the turn, whatever the state (agentaskedturn.go). mainTranscript: the one
+	// the main session's reports last named. turnHookAt: when a hook last said more than the end of a tool. gated: the gate saw a
+	// request of the run, so its permission hook is MoltenTerm's and the gate sees them all. enterAt: when Enter was last typed.
+	asked          *askedTurn
+	mainTranscript string
+	turnHookAt     int64
+	enterAt        int64
+	gated          bool
 }
 
 type noticeMark struct {
@@ -593,7 +599,11 @@ func (a *agentStates) input(blockId string, data []byte) {
 	}
 	a.typedLocked(blockId, now)
 	a.armCancelReadLocked(blockId, now, data)
+	a.followInterruptLocked(blockId, now, data)
 	a.noteAnswerKeyLocked(blockId, now, data)
+	if rec := a.records[blockId]; rec != nil && bytes.ContainsAny(data, "\r\n") {
+		rec.enterAt = now.UnixMilli()
+	}
 	if rec := a.records[blockId]; rec != nil && rec.running && (rec.state == molten.AgentStateWaiting || rec.requests.InFlight) {
 		typedInWaitLocked(rec, data)
 	}
@@ -764,7 +774,8 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.byHook, rec.answered, rec.answerPending = false, false, false
 		rec.answerChar, rec.waitText = false, false
 		rec.signs, rec.waiters, rec.windowAnsweredAt = nil, nil, 0
-		rec.requests, rec.asked = OpenRequests{}, nil
+		rec.requests, rec.asked, rec.gated = OpenRequests{}, nil, false
+		rec.mainTranscript, rec.turnHookAt = "", 0
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
@@ -803,13 +814,13 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 			a.agentHookedLocked(rec.agent)
 		}
 	}
-	if late && req.Subagent == "" && rec.state == molten.AgentStateIdle && rec.cancelledPath == req.Transcript {
+	if late && req.Subagent == "" && rec.state == molten.AgentStateIdle && (rec.cancelledPath == req.Transcript || namelessWork(req) && rec.enterAt <= rec.interruptedAt) {
 		// Claude Code's Notification for the request the developer already cancelled (agentcancel.go). It is dropped before
 		// anything of the turn is noted (noTurn, HookedAt, the answer): its hook says nothing new, and a HookedAt it moved
 		// would read as a sign after the cancellation (point 3 of the fourth review of #3102).
 		return nil, "", nil
 	}
-	if a.lateReminderLocked(rec, req) {
+	if deadRequestLocked(rec, req) || a.lateReminderLocked(rec, req) {
 		return nil, "", nil
 	}
 	if rolloutLateReportLocked(rec, req) {
@@ -880,7 +891,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	a.setStateLocked(req.BlockId, rec, req.State, message)
 	rec.signedOut = req.State == molten.AgentStateError && req.SignedOut
 	a.waitedLocked(rec, req, waitSize, entered)
-	a.askedLocked(rec, req, waitSize)
+	a.askedLocked(rec, req)
 	if !req.TurnEnd {
 		rec.byHook, rec.answered = !ofSubagent, false
 	}
@@ -910,6 +921,15 @@ func (a *agentStates) noteHookLocked(rec *agentRecord, req molten.AgentStateRequ
 	}
 	now := a.now().UnixMilli()
 	rec.hookedAt = now
+	switch {
+	case namelessWork(req):
+		rec.turnHookAt = max(rec.turnHookAt, rec.enterAt)
+	case req.State != molten.AgentStateWaiting && !endOfToolOnly(req):
+		rec.turnHookAt = now
+	}
+	if req.WaitFor == "" && validTranscript(req.Transcript) {
+		nameTranscriptLocked(rec, req.Transcript)
+	}
 	if req.Start {
 		rec.sessionStartAt = now
 		rec.waitText = false
