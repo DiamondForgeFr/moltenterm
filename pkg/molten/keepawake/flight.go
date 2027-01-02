@@ -273,6 +273,14 @@ func (g *Gate) BeginRequest(req PermissionRequest) int64 {
 	}
 	// What the agent did since the earlier requests is theirs, not this one's.
 	g.settleFlight(blockId)
+	seq := g.beginEntry(req)
+	// Before its hook can report: the states tell a new request from the late report of an interrupted one by it (#3250).
+	g.tellOpen(blockId)
+	return seq
+}
+
+func (g *Gate) beginEntry(req PermissionRequest) int64 {
+	blockId := req.BlockId
 	signs := g.signsOf(blockId)
 	entry := flightEntry{at: g.env.Now().UnixMilli()}
 	if req.Agent == molten.AgentIdClaude {
@@ -411,6 +419,13 @@ func (g *Gate) openOf(blockId string, keyAt int64) attention.OpenRequests {
 	open := attention.OpenRequests{InFlight: len(f.entries) > 0 || f.saturated, Since: f.waits(keyAt), Asking: f.asking(keyAt)}
 	for _, e := range f.entries {
 		open.Subagents = open.Subagents || e.owner != ""
+		if e.owner != "" {
+			continue
+		}
+		if open.First == 0 {
+			open.First = e.at
+		}
+		open.Last = e.at
 	}
 	for _, e := range g.pending {
 		open.Card = open.Card || e.view.BlockId == blockId

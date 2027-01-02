@@ -6,6 +6,7 @@ package attention
 import (
 	"bytes"
 	"io"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
@@ -16,49 +17,113 @@ import (
 // working, Enter makes it idle. The pane then went back to idle by its silence, which is no proof, the gate kept the request
 // in flight (keepawake/flight.go), and the messages of the conversation waited for ever.
 //
-// So where the transcript stood when the request opened is kept apart from the state, for as long as the gate says that a
-// request may be on the screen, and the transcript is read from there whenever it grew. No key is asked for: the record is the
-// proof, whatever refused the request. It ends the turn for the gate, the panel, the companion and the outbox alike, and no
-// request of a sub-agent, which has its own ends. With no record, the request stays in flight.
+// So the transcript is read apart from the state, whenever it grew, for as long as the gate says that a request of the main
+// session may be on the screen, and for cancelReadWindow after an interrupt key. The record is the proof, whatever refused the
+// request. It ends the turn for the gate, the panel, the companion and the outbox alike, and no request of a sub-agent, which
+// has its own ends. With no record, the request stays in flight.
+//
+// The hooks of the interrupted turn are processes of their own, and the developer's run beside them: one may report after the
+// interruption was written, or after it was read (the real trial of #3250 had one 23 ms late). So the order of the reports
+// says nothing. What the gate began to follow, or a hook that is not the end of a tool, is a newer turn; the end of a tool and
+// the wait of a request that began before the interruption are the old turn's, however late.
 
-// askedTurn is where an interruption of the turn that asked may be written. since, last: when its first and its latest request
-// opened (Unix milliseconds). size: the transcript's when it was last read. doubtful: requests of two sessions are open at
-// once, and an interruption of one says nothing of the other.
+// askedTurn is the transcript followed for an interruption dated since (Unix milliseconds) at the earliest. offset: where the
+// next read starts, -1 before the first. size: the transcript's when it was last read. until: read until then, request or not.
+// named: a request's own hook named path. doubtful: requests of two sessions are open at once, and an interruption of one says
+// nothing of the other.
 type askedTurn struct {
 	path     string
 	offset   int64
 	since    int64
-	last     int64
 	size     int64
+	until    int64
+	named    bool
 	doubtful bool
 }
 
-// askedLocked notes where the transcript stood when a request of the main session opened. An older request still in flight
-// keeps its own place, which comes before.
-func (a *agentStates) askedLocked(rec *agentRecord, req molten.AgentStateRequest, size int64) {
-	if rec.agent != molten.AgentIdClaude || !req.Opened || req.WaitFor != "" || req.Subagent != "" || !validTranscript(req.Transcript) {
-		return
+func (a *agentStates) followTurnLocked(rec *agentRecord, since int64) *askedTurn {
+	if rec.asked == nil {
+		rec.asked = &askedTurn{path: rec.mainTranscript, offset: -1, size: -1, since: since}
 	}
-	// A session's first request may come before its transcript is written.
-	size = max(size, 0)
-	now := a.now().UnixMilli()
-	if rec.asked != nil && rec.endedAt <= rec.asked.last {
-		rec.asked.doubtful = rec.asked.doubtful || rec.asked.path != req.Transcript
-		rec.asked.last = now
-		return
-	}
-	rec.asked = &askedTurn{path: req.Transcript, offset: size, since: now, last: now, size: size}
+	return rec.asked
 }
 
-// settleAsked ends the turns whose transcript says they were interrupted while a request of theirs was in flight.
+// nameTranscriptLocked keeps the transcript the main session's reports name. What is followed already goes to it, unless a
+// request's own hook named another.
+func nameTranscriptLocked(rec *agentRecord, path string) {
+	rec.mainTranscript = path
+	if rec.asked != nil && !rec.asked.named && rec.asked.path != path {
+		rec.asked.path, rec.asked.offset, rec.asked.size = path, -1, -1
+	}
+}
+
+// followInterruptLocked: an interrupt key was typed, so an interruption may be written from now on.
+func (a *agentStates) followInterruptLocked(blockId string, now time.Time, data []byte) {
+	rec := a.records[blockId]
+	if rec == nil || !rec.running || rec.agent != molten.AgentIdClaude || !isInterruptKey(data) {
+		return
+	}
+	a.followTurnLocked(rec, now.UnixMilli()).until = now.Add(cancelReadWindow).UnixMilli()
+}
+
+// followRequestsLocked follows the turn whose requests the gate says are in flight, and lets it go with the last of them.
+func (a *agentStates) followRequestsLocked(rec *agentRecord, requests OpenRequests) {
+	if requests.First > 0 {
+		a.followTurnLocked(rec, requests.First)
+		return
+	}
+	if rec.asked != nil && rec.asked.until < a.now().UnixMilli() {
+		rec.asked = nil
+	}
+}
+
+// askedLocked reads the transcript the hook of a main session's request names, surer than the one an earlier report named.
+func (a *agentStates) askedLocked(rec *agentRecord, req molten.AgentStateRequest) {
+	if rec.asked == nil || !req.Opened || req.WaitFor != "" || req.Subagent != "" || !validTranscript(req.Transcript) {
+		return
+	}
+	if rec.asked.path == req.Transcript {
+		rec.asked.named = true
+		return
+	}
+	if rec.asked.named && rec.requests.First < rec.requests.Last {
+		rec.asked.doubtful = true
+		return
+	}
+	rec.asked.path, rec.asked.offset, rec.asked.size, rec.asked.named = req.Transcript, -1, -1, true
+}
+
+// endOfToolOnly: the report says that a call ended, and nothing of what the agent does next.
+func endOfToolOnly(req molten.AgentStateRequest) bool {
+	return req.State == molten.AgentStateWorking && req.ToolCall != "" && req.BackgroundTask == "" && req.Subagent == ""
+}
+
+// namelessWork: the report of a hook the developer set by hand (`molten agent state working`, agentdocs/agent-states.md), the
+// same for a prompt and for the end of a tool. It proves no turn newer than the last Enter typed in the terminal.
+func namelessWork(req molten.AgentStateRequest) bool {
+	return req.State == molten.AgentStateWorking && req.Agent == molten.AgentIdClaude && !req.Start && req.Subagent == "" && req.WaitFor == "" &&
+		req.ToolCall == "" && req.BackgroundTask == "" && req.Transcript == "" && req.SessionId == "" && req.TurnId == ""
+}
+
+// deadRequestLocked tells whether a wait is that of a request the developer already interrupted, whose hook reports late: the
+// gate follows every request from before its hook can report, and knows none that began since.
+func deadRequestLocked(rec *agentRecord, req molten.AgentStateRequest) bool {
+	return req.State == molten.AgentStateWaiting && req.Opened && req.WaitFor == "" && req.Subagent == "" && rec.gated &&
+		rec.state == molten.AgentStateIdle && rec.interruptedAt > 0 && rec.cancelledPath == req.Transcript && rec.requests.Last <= rec.interruptedAt
+}
+
+// settleAsked ends the turns whose transcript says they were interrupted.
 func (a *agentStates) settleAsked() {
 	for blockId, asked := range a.askedTurns() {
 		size := transcriptSize(asked.path)
-		if size == asked.size || size < asked.offset {
+		if size < 0 || size == asked.size || size < asked.offset {
 			continue
 		}
 		next := asked
 		next.size = size
+		if next.offset < 0 {
+			next.offset = max(size-cancelReadMax, 0)
+		}
 		var end, at int64
 		for {
 			found, upTo, date := claudeInterruptionFrom(asked.path, next.offset, asked.since)
@@ -78,9 +143,13 @@ func (a *agentStates) settleAsked() {
 func (a *agentStates) askedTurns() map[string]askedTurn {
 	a.lock.Lock()
 	defer a.lock.Unlock()
+	now := a.now().UnixMilli()
 	rtn := map[string]askedTurn{}
 	for blockId, rec := range a.records {
-		if rec.asked != nil && !rec.asked.doubtful && rec.running && rec.requests.InFlight {
+		if rec.asked == nil || rec.asked.doubtful || rec.asked.path == "" || !rec.running {
+			continue
+		}
+		if rec.requests.First > 0 || now <= rec.asked.until {
 			rtn[blockId] = *rec.asked
 		}
 	}
@@ -99,11 +168,14 @@ func (a *agentStates) askedRead(blockId string, was askedTurn, next askedTurn, e
 	if at == 0 {
 		return false
 	}
-	// What a hook said since, or a turn that began since, is newer than the interruption; a sub-agent's question stands. An idle
-	// the pane's silence gave since is the same rest, now proved.
-	newer := rec.hookedAt > at || (rec.since > at && rec.state != molten.AgentStateIdle)
-	stands := turnSince || newer || (rec.state == molten.AgentStateWaiting && rec.waitDisarmed)
-	if !stands {
+	rec.asked.until = 0
+	if rec.requests.Last <= at {
+		rec.asked = nil
+	}
+	// A turn that only its output told (#2871) began after the interruption too. A sub-agent's question stands.
+	drawn := rec.state == molten.AgentStateWorking && rec.fromActivity && rec.since > at
+	newer := turnSince || drawn || rec.turnHookAt > at || rec.requests.Last > at
+	if !newer && (rec.state != molten.AgentStateWaiting || !rec.waitDisarmed) {
 		a.turnInterruptedLocked(blockId, rec, next.path, end, at)
 		return true
 	}

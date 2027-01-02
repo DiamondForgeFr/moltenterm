@@ -22,6 +22,10 @@ type OpenRequests struct {
 	InFlight bool
 	// Since: when the oldest that nothing says is over came, Unix milliseconds; 0 when there is none.
 	Since int64
+	// First, Last: when the oldest and the newest request of the main session in flight began, whatever is known of them, Unix
+	// milliseconds; 0 when there is none.
+	First int64
+	Last  int64
 	// Card: a window shows one of them, and says itself how it is answered.
 	Card bool
 	// Subagents: a sub-agent asked one of them.
@@ -45,9 +49,8 @@ func (a *agentStates) setOpenRequests(blockId string, requests OpenRequests) {
 	if rec == nil || rec.agent != molten.AgentIdClaude {
 		return
 	}
-	if !requests.InFlight {
-		rec.asked = nil
-	}
+	rec.gated = rec.gated || requests.First > 0
+	a.followRequestsLocked(rec, requests)
 	if requests.Over && rec.state == molten.AgentStateWaiting {
 		// The wait was for the sub-agent that ended (killed, or its lead interrupted): no hook says so.
 		a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")

@@ -165,12 +165,15 @@ func (l lateRead) matches(rec *agentRecord) bool {
 // cancelled: it comes within lateWaitWindow of the cancellation, for the same session, and the transcript holds no
 // turn since the interruption. A report of the hook that opens a dialog (Opened) is a new request, never late: a turn
 // may start by itself after the cancellation (#2871, with no hook) and ask, with nothing in the transcript yet.
+// The end of a tool of the interrupted turn is late too, however long after (#3250): only a turn since makes it another's.
 func (a *agentStates) lateWait(req molten.AgentStateRequest) lateRead {
-	if req.State != molten.AgentStateWaiting || req.Subagent != "" || req.WaitFor != "" || req.Opened || !validTranscript(req.Transcript) {
+	waits := req.State == molten.AgentStateWaiting && req.Subagent == "" && req.WaitFor == "" && !req.Opened
+	nameless := namelessWork(req)
+	if !nameless && ((!waits && !endOfToolOnly(req)) || !validTranscript(req.Transcript)) {
 		return lateRead{}
 	}
 	l := a.cancelledAt(req.BlockId)
-	if l.path != req.Transcript || a.now().UnixMilli()-l.at > lateWaitWindow.Milliseconds() {
+	if l.path == "" || (!nameless && l.path != req.Transcript) ||(waits && a.now().UnixMilli()-l.at > lateWaitWindow.Milliseconds()) {
 		return l
 	}
 	l.late = !claudeTurnAfter(l.path, l.end)
