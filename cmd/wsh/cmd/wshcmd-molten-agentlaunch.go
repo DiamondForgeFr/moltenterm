@@ -291,6 +291,7 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 		}
 	}
 	report.TurnedOff, report.KeptOn = plan.TurnedOff, plan.KeptOn
+	report.Generation = agentlaunch.Generation(adapter.Id())
 	runEnv := env
 	if helper := moltenLaunchEditor(plan, dataDir); helper != "" {
 		runEnv, report.ReadsPrompt = agenteditor.LaunchEnv(env, helper, report.Pid), true
@@ -310,7 +311,7 @@ func planMoltenAgentLaunchHooks(adapter agentlaunch.LaunchAdapter, real string, 
 		if err != nil {
 			report.StepAside, report.Added, report.Args = "the integration could not be written: "+err.Error(), nil, nil
 			report.StepAsideText = uimsg.Make("integration.stepaside.notwritten", "detail", err.Error())
-			report.TurnedOff, report.KeptOn, report.ReadsPrompt = nil, nil, false
+			report.TurnedOff, report.KeptOn, report.ReadsPrompt, report.Generation = nil, nil, false, 0
 			return report, args, env, ""
 		}
 		paths = append(paths, path)

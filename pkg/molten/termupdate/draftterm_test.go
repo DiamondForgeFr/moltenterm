@@ -167,6 +167,7 @@ func (f *draftTerm) newWatch(env *Env) {
 func (f *draftTerm) hookUpdater() {
 	f.u.spawn = func(does func()) { f.spawned = append(f.spawned, does) }
 	f.watch.onEmptied = f.u.draftEmptied
+	f.watch.onSeenEmpty = f.u.seenEmpty
 }
 
 // startAgent: another Claude Code runs in the terminal, with an empty prompt.

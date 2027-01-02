@@ -297,11 +297,14 @@ func (u *Updater) hand(ctx context.Context, blockId string, dir string, late boo
 	}
 	u.drafts.update(blockId, func(s *draftState) { s.agentIs(draftAgentOf(st.agent)) })
 	u.awaitsProof(blockId, 0)
-	if u.promptHelper(blockId, st) != "" {
+	if why := u.promptHelper(blockId, st); why != "" {
 		if run, ok := u.agentRun(blockId); !ok || !run.Running {
 			// Right after MoltenTerm's own start, the process is there before its run is known, and the run says whether it has the
 			// helper.
 			return handLater(InputReasonUnsettled)
+		}
+		if dir == DraftToField {
+			return handed{arrived: true, behind: u.behindUnhelped(blockId, st, why)}
 		}
 		return handed{arrived: true, behind: u.behindUnread(blockId, dir)}
 	}
@@ -335,6 +338,59 @@ func (u *Updater) behindUnread(blockId string, dir string) string {
 		return DraftBehindUnsent
 	}
 	return ""
+}
+
+// behindUnhelped is what stays in a prompt that is never read, for why (#3240): only a text that something shows there. The
+// watch knows nothing for sure of such a prompt once the app restarted, or after a message typed there, and a line about a text
+// that may not be there would come back at each switch.
+func (u *Updater) behindUnhelped(blockId string, st shellState, why string) string {
+	in, s := u.inputState(blockId), u.drafts.state(blockId)
+	restored, _ := u.restoredText(blockId, in)
+	switch {
+	case !in.Foreign && !in.Own && !in.Pasting && !restored && s.Next == nil && s.Raw == "":
+		return ""
+	case why == PromptReasonNoHelper && u.restartGivesHelper(blockId, st):
+		return DraftBehindOlder
+	}
+	return DraftBehindUnread
+}
+
+// restartGivesHelper: the agent started before an update of MoltenTerm, and Update terminal gives it the prompt's helper.
+func (u *Updater) restartGivesHelper(blockId string, st shellState) bool {
+	run, hasRun := u.env.AgentRun(blockId)
+	outdated, ok := Assess(st.job, false, run, hasRun, u.env.Current, u.env.Integration)
+	if !ok || outdated.Reason == ReasonPreviousLogin {
+		return false
+	}
+	var report molten.AgentIntegrationReport
+	if u.env.Integration != nil {
+		report, _ = u.env.Integration(blockId)
+	}
+	return u.env.SettingsSetEditor == nil || !u.env.SettingsSetEditor(report, u.env.Cwd(st.agent.Pid))
+}
+
+// unreadGone: the prompt that could not be read is no more, with its agent, or shows empty on the screen.
+func (u *Updater) unreadGone(blockId string, gone func(p *draftPane) bool) {
+	stale := false
+	is := func(p *draftPane) bool {
+		return !p.handing && (p.behind == DraftBehindUnread || p.behind == DraftBehindOlder) && gone(p)
+	}
+	u.drafts.with(blockId, func(p *draftPane) { stale = is(p) })
+	if !stale {
+		return
+	}
+	u.drafts.change(blockId, func(p *draftPane) {
+		if is(p) {
+			p.behind = ""
+		}
+	})
+}
+
+// seenEmpty: a window read the agent's prompt on the screen, and it holds nothing.
+func (u *Updater) seenEmpty(blockId string) {
+	if u.drafts.knows(blockId) {
+		u.unreadGone(blockId, func(*draftPane) bool { return true })
+	}
 }
 
 // takesImages: the agent rests, so an image pasted now gets its number before anything else draws one.

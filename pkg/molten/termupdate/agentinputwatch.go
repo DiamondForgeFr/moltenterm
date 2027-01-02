@@ -822,6 +822,8 @@ type inputWatch struct {
 	// onEmptied is told when a key emptied an agent's prompt. A person's (byHand) takes the draft that the windows show with it,
 	// and MoltenTerm's own does not (draftdesk.go, #3197). Set before the watch hears anything; nil: nobody is told.
 	onEmptied func(blockId string, byHand bool, byEnter bool)
+	// onSeenEmpty is told when a window read an agent's prompt on the screen and it holds nothing (promptseen.go).
+	onSeenEmpty func(blockId string)
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {

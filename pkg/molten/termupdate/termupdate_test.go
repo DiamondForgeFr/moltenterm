@@ -56,7 +56,7 @@ func TestAssess(t *testing.T) {
 		{"agent started by the command that refreshed", makeJob("1", 2, 5500), false, agent, 2, ""},
 		{"refreshed, no agent", makeJob("1", 2, 9000), false, none, 2, ""},
 	} {
-		got, ok := Assess(tc.job, tc.isCommand, tc.run, tc.run.Agent != "", tc.current)
+		got, ok := Assess(tc.job, tc.isCommand, tc.run, tc.run.Agent != "", tc.current, nil)
 		if got.Reason != tc.want || ok != (tc.want != "") {
 			t.Errorf("%s: got %+v %v, want %q", tc.name, got, ok, tc.want)
 		}
@@ -71,7 +71,7 @@ func TestAssess(t *testing.T) {
 	detached := makeJob("", 0, 0)
 	detached.AttachedBlockId = ""
 	for _, job := range []*waveobj.Job{remote, ended, detached, nil} {
-		if _, ok := Assess(job, false, none, false, 1); ok {
+		if _, ok := Assess(job, false, none, false, 1, nil); ok {
 			t.Errorf("not a live local shell, marked: %+v", job)
 		}
 	}

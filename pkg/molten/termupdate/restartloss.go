@@ -24,12 +24,14 @@ import (
 // another run of the agent.
 
 const (
-	lossRunKey     = "run:"
-	lossServiceKey = "service:"
-	lossDraftKey   = "draft"
-	lossOptionKey  = "option:"
-	lossUnknownKey = "unknownoptions:"
-	lossUnreadKey  = "unreadoptions"
+	lossRunKey      = "run:"
+	lossSubagentKey = "subagent:"
+	lossCommandKey  = "command:"
+	lossServiceKey  = "service:"
+	lossDraftKey    = "draft"
+	lossOptionKey   = "option:"
+	lossUnknownKey  = "unknownoptions:"
+	lossUnreadKey   = "unreadoptions"
 )
 
 // restartLoss is one sentence of the question and the keys of what it tells.
@@ -174,6 +176,44 @@ func (u *Updater) leftLosses(blockId string, name string, services []string) []r
 		return nil
 	}
 	return []restartLoss{loss}
+}
+
+// workLosses is the work that Update terminal stops with the agent (#3240): its sub-agents, and what it left running in the
+// background. Restart with the current settings refuses over it instead (careful). One that ended since is no new loss.
+func (u *Updater) workLosses(blockId string, name string) []restartLoss {
+	var rtn []restartLoss
+	counted := func(key string, n int) (keys []string) {
+		for i := range n {
+			keys = append(keys, key+strconv.Itoa(i+1))
+		}
+		return keys
+	}
+	if run, ok := u.env.AgentRun(blockId); ok && run.Subagents > 0 {
+		count := strconv.Itoa(run.Subagents)
+		rtn = append(rtn, restartLoss{keys: counted(lossSubagentKey, run.Subagents),
+			text:    uimsg.Make("termupdate.update.subagents", "agent", name, "count", count),
+			english: fmt.Sprintf("The sub-agents %s has at work (%s) will stop with it.", name, count)})
+	}
+	if u.env.LeftRunning == nil {
+		return rtn
+	}
+	commands, services := u.env.LeftRunning(blockId)
+	if commands > 0 {
+		count := strconv.Itoa(commands)
+		rtn = append(rtn, restartLoss{keys: counted(lossCommandKey, commands),
+			text:    uimsg.Make("termupdate.update.commands", "agent", name, "count", count),
+			english: fmt.Sprintf("The commands %s left running in the background (%s) will stop with it.", name, count)})
+	}
+	if len(services) > 0 {
+		count := strconv.Itoa(len(services))
+		loss := restartLoss{text: uimsg.Make("termupdate.restart.services", "agent", name, "count", count),
+			english: fmt.Sprintf("The services %s left running (%s) will stop with it.", name, count)}
+		for _, id := range services {
+			loss.keys = append(loss.keys, lossServiceKey+id)
+		}
+		rtn = append(rtn, loss)
+	}
+	return rtn
 }
 
 // askLosses is the question to ask before the restart, nil when nothing is lost or when the developer agreed to all of it.

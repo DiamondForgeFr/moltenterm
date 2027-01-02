@@ -348,10 +348,11 @@ func needConfirmOutcome(agent string, name string) Outcome {
 
 // needConfirm asks before an agent is restarted: what the restart loses when it loses something, else the restart alone.
 func (u *Updater) needConfirm(blockId string, st shellState) Outcome {
-	if ask := askLosses(st.agent, st.adapter.Name(), u.optionLosses(blockId, st, nil), nil); ask != nil {
+	name := st.adapter.Name()
+	if ask := askLosses(st.agent, name, append(u.workLosses(blockId, name), u.optionLosses(blockId, st, nil)...), nil); ask != nil {
 		return *ask
 	}
-	return needConfirmOutcome(st.agent.Agent, st.adapter.Name())
+	return needConfirmOutcome(st.agent.Agent, name)
 }
 
 // Check tells what Update terminal would do now, without doing anything.
@@ -386,7 +387,7 @@ func (u *Updater) Run(ctx context.Context, req Request) Outcome {
 	}
 	// The list the window acted on may be older than this terminal: a current shell is never replaced.
 	run, hasRun := u.env.AgentRun(req.BlockId)
-	if _, outdated := Assess(st.job, false, run, hasRun, u.env.Current); !outdated {
+	if _, outdated := Assess(st.job, false, run, hasRun, u.env.Current, u.env.Integration); !outdated {
 		return Outcome{Status: StatusUpToDate, MessageText: uimsg.Make("termupdate.update.uptodate"), Message: "This terminal is already up to date."}
 	}
 	if st.adapter != nil {
@@ -464,6 +465,9 @@ func (u *Updater) restartAgent(ctx context.Context, blockId string, st shellStat
 	command, guessed := ResumeCommand(st.adapter, agent, session)
 	fresh := false
 	losses := u.optionLosses(blockId, st, extraArgs)
+	if !texts.restart {
+		losses = append(u.workLosses(blockId, name), losses...)
+	}
 	if texts.careful {
 		rest := u.rest(blockId)
 		services, out := u.careful(blockId, agent, name, session, rest)
