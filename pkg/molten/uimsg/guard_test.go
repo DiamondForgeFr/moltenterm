@@ -45,6 +45,8 @@ var englishFields = map[string]string{
 	"brainstorm.Link.Why":                   "Brokk's own words on why two ideas are linked, kept in graph.json as he wrote them (#2246)",
 	"brainstorm.Op.Reason":                  "Brokk's own words on why the talk is another project, in the developer's language, read as data (#2248)",
 	"brainstorm.ForkRequest.Reason":         "Brokk's own words on why the talk is another project, sent back with the developer's Yes (#2248)",
+	"termupdate.OutboxItem.Reason":          "a code (InputReason…) the conversation words under conversation.outbox.reason.*, which TestEveryReasonHasItsWayOut checks (#3212)",
+	"termupdate.outMessage.Reason":          "the same code, as the draft's file keeps it (#3212)",
 	"secfix.Fix.Reason":                     "a code (Reason…) the window words in the security fix's block and notif.secfix.why.* (#2589)",
 	"resources.Slots.Reason":                "a code (ReasonMachineBusy), the budget `molten resources --json` gives agents; the companion block words it (#2766)",
 	"resources.Agents.Reason":               "a code (ReasonMachineBusy, ReasonAgentLimit), the budget `molten resources --json` gives agents; the companion block words it (#2766)",
