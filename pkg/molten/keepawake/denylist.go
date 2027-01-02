@@ -130,8 +130,8 @@ func DenyReason(c PermissionCheck) string {
 	return denyReason(c)
 }
 
-// verdict is why a request is the developer's alone, each part "" when it has nothing to say. deny: the terminal answers it.
-// The others may be answered in a window, and no automatic mode answers any.
+// verdict is why a request is the developer's alone, each part "" when it has nothing to say. Each but tool is allowed in two
+// steps in a window (asksTwice), deny for a Claude Code only (holdsDenied), and no automatic mode answers any.
 type verdict struct {
 	deny       string
 	protection string
@@ -270,6 +270,8 @@ func DenyReasonText(reason string) *uimsg.Text {
 		return uimsg.Make("keepawake.deny.question")
 	case reason == reasonQuestionUnread:
 		return uimsg.Make("keepawake.deny.questionunread")
+	case reason == reasonTooLong:
+		return uimsg.Make("keepawake.gate.toolong")
 	case reason == reasonKeychain:
 		return uimsg.Make("keepawake.deny.keychain")
 	case reason == reasonSandbox:

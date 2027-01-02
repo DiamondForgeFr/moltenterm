@@ -15204,6 +15204,18 @@
                 "stdin": "runs a command the rules cannot read: {program} reads its program from standard input",
                 "opaque": "runs a command the rules cannot read: {detail}"
             },
+            "risk": {
+                "forcepush": "This command replaces or deletes the history of {branch} on the server. Other people's work may be lost.",
+                "forcepushsome": "This command may replace or delete the history of a main branch on the server. Other people's work may be lost.",
+                "remove": "This command deletes outside the folder the agent works in. What it deletes does not come back.",
+                "credential": "This request reads or changes a file that holds passwords or keys. The agent, and whatever it runs, would have them.",
+                "keychain": "This command reads the passwords kept in the system keychain. The agent, and whatever it runs, would have them.",
+                "opaque": "MoltenTerm cannot tell all that this command does. It may delete files or send data without showing it here.",
+                "protection": "This request may change what an agent is allowed to do without asking you, for the sessions to come too.",
+                "sandbox": "This command runs outside the agent's sandbox: it reaches all your files and the network, as you do.",
+                "sandboxmaybe": "This request may leave the agent's sandbox. It would reach more of your files or of the network than usual.",
+                "other": "MoltenTerm always asks you about this request. Read it in full before you allow it."
+            },
             "session": {
                 "remote": "it runs on a remote host",
                 "unsupported": "MoltenTerm cannot answer {agent}'s prompts",
@@ -15218,7 +15230,8 @@
                 "norun": "MoltenTerm cannot tell this run of the agent apart yet",
                 "nosession": "MoltenTerm has not seen this agent's session yet: it comes with its first turn",
                 "othersession": "this is not the session the agent runs now",
-                "holdover": "MoltenTerm kept this request for as long as the agent lets it"
+                "holdover": "MoltenTerm kept this request for as long as the agent lets it",
+                "toolong": "a text too long for MoltenTerm to show in full"
             },
             "why": {
                 "working": "{agent}: working",

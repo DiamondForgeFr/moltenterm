@@ -444,7 +444,10 @@ func (g *gateService) heldForTheDeveloper(name string, req PermissionRequest, au
 		g.t.Fatalf("%s: answered before the developer: %+v", name, a)
 	default:
 	}
-	if got := g.click(shown.Id, GateAllow); got != GateAnswered {
+	if shown.Confirm != !strings.HasPrefix(shown.Reason, reasonUnknownTool) {
+		g.t.Fatalf("%s: in two steps: %v", name, shown.Confirm)
+	}
+	if got := g.allow(shown); got != GateAnswered {
 		g.t.Fatalf("%s: the developer's click: %s", name, got)
 	}
 	if a := recvAnswer(g.t, out); a.Decision != PermissionAllow {
@@ -476,12 +479,10 @@ func TestNoModeApprovesWhatIsTheDevelopers(t *testing.T) {
 				t.Errorf("%s, %s, with no time to hold it: %+v", mode, name, a)
 			}
 		}
-		// The deny list's own stays in the terminal, whatever the tool.
+		// The deny list's own too, whatever the tool.
 		force := besideRequest("git push --force origin main")
 		force.ToolName = "Monitor"
-		if a := g.answerNow(force); a.Decision != "" || a.Wait != "" {
-			t.Errorf("%s: Monitor: %+v", mode, a)
-		}
+		g.heldForTheDeveloper(mode+", Monitor", force, true)
 		monitor := besideRequest("tail -f out.log")
 		monitor.ToolName = "Monitor"
 		if a := g.answerNow(monitor); a.Decision != PermissionAllow {
@@ -500,8 +501,17 @@ func TestAModeTurnedOnLeavesWhatIsTheDevelopersHeld(t *testing.T) {
 		}
 		g.advance(time.Second)
 		g.autonomous(gateSession, ModeFor, PeriodHour)
-		if left := g.only(); left.Id != shown.Id || !left.Automatic || left.Reason == "" {
+		left := g.only()
+		if left.Id != shown.Id || !left.Automatic || left.Reason == "" || left.Confirm != !strings.HasPrefix(left.Reason, reasonUnknownTool) {
 			t.Fatalf("%s: shown %+v", name, left)
+		}
+		if got := g.click(shown.Id, GateAllow); left.Confirm && got != GateInvalid {
+			t.Fatalf("%s: a card drawn before the mode allowed it in one step: %s", name, got)
+		} else if !left.Confirm {
+			if got != GateAnswered {
+				t.Fatalf("%s: the developer's click: %s", name, got)
+			}
+			continue
 		}
 		select {
 		case a := <-out:

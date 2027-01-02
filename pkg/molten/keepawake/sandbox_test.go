@@ -164,7 +164,7 @@ func TestDecidePermissionAsksForWhatLeavesTheSandbox(t *testing.T) {
 func (g *gateService) askedOutside(name string, req PermissionRequest, automatic bool) {
 	g.t.Helper()
 	out, shown := g.heldUnseen(context.Background(), req)
-	if shown.State != RequestHeld || shown.Automatic != automatic || shown.ToolInput[testSandboxOption] != true {
+	if shown.State != RequestHeld || shown.Automatic != automatic || shown.ToolInput[testSandboxOption] != true || !shown.Confirm {
 		g.t.Fatalf("%s: shown %+v", name, shown)
 	}
 	select {
@@ -172,7 +172,7 @@ func (g *gateService) askedOutside(name string, req PermissionRequest, automatic
 		g.t.Fatalf("%s: answered before the developer: %+v", name, a)
 	default:
 	}
-	if got := g.click(shown.Id, GateAllow); got != GateAnswered {
+	if got := g.allow(shown); got != GateAnswered {
 		g.t.Fatalf("%s: the developer's click: %s", name, got)
 	}
 	if a := recvAnswer(g.t, out); a.Decision != PermissionAllow {
@@ -210,10 +210,8 @@ func TestACoffeeNeverApprovesWhatLeavesTheSandbox(t *testing.T) {
 	if a := g.answerNow(noHold); a.Decision != "" || a.Wait != "" || a.Reason != reasonSandbox {
 		t.Fatalf("with no time to hold it: %+v", a)
 	}
-	// The deny list still keeps its own in the terminal.
-	if a := g.answerNow(outsideRequest("git push --force origin main")); a.Decision != "" || a.Wait != "" {
-		t.Fatalf("the deny list's: %+v", a)
-	}
+	// The deny list's own says both of its risks.
+	g.askedOutside("the deny list's", outsideRequest("git push --force origin main"), true)
 }
 
 func TestAnAutonomousSessionNeverApprovesWhatLeavesTheSandbox(t *testing.T) {

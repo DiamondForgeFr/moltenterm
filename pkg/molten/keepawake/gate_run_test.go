@@ -170,9 +170,9 @@ func TestGateModeNeedsAKnownRun(t *testing.T) {
 	}
 }
 
-// What is cut in the window is never allowed there: Allow is refused, the request stays for the developer's other
-// answers, and a mode turned on meanwhile leaves it for the terminal.
-func TestGateAllowIsRefusedForAClippedRequest(t *testing.T) {
+// A long request is shown whole and only the developer's click allows it: a mode turned on meanwhile leaves it. One that is cut
+// all the same is never allowed.
+func TestGateLongRequestIsOnlyAClicks(t *testing.T) {
 	f := makeGateFixture(t)
 	g := f.gate()
 	req := holdRequest("block-1", "ls")
@@ -183,15 +183,21 @@ func TestGateAllowIsRefusedForAClippedRequest(t *testing.T) {
 	if id == "" {
 		t.Fatal("the request was not held")
 	}
-	if shown := requestsOf(g, "block-1"); len(shown) != 1 || !shown[0].Clipped {
+	if shown := requestsOf(g, "block-1"); len(shown) != 1 || shown[0].Clipped || shown[0].Confirm {
 		t.Fatalf("shown %+v", shown)
 	}
+	g.lock.Lock()
+	g.pending[id].view.Clipped = true
+	g.lock.Unlock()
 	if got := g.Answer(GateAnswer{Id: id, BlockId: "block-1", Decision: GateAllow}); got.Status != GateInvalid {
 		t.Fatalf("an allow of a cut request: %+v", got)
 	}
 	if len(requestsOf(g, "block-1")) != 1 {
 		t.Fatal("the refused allow ended the request")
 	}
+	g.lock.Lock()
+	g.pending[id].view.Clipped = false
+	g.lock.Unlock()
 	g.SetMode(GateModeRequest{Run: testRun, BlockId: "block-1", SessionId: req.SessionId, Mode: ModeFor, Period: PeriodHour})
 	if len(f.approved) != 0 {
 		t.Fatalf("a mode allowed a request cut in the window: %+v", f.approved)
