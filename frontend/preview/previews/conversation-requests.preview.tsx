@@ -32,6 +32,8 @@ import {
 } from "../../moltenterm-shell/conversation/request-model";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 
+// His avatar is on screen with the conversation in the app, and its styles load after the small portrait's (#3248).
+import "../../moltenterm-shell/boss/brokk-avatar.css";
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import "../../moltenterm-shell/suite/button.css";

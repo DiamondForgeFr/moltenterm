@@ -64,5 +64,5 @@ function FaceCanvas() {
             letGo();
         };
     }, []);
-    return <canvas ref={ref} className="mt-brokk-face-clip" data-testid="brokk-face-clip" />;
+    return <canvas ref={ref} className="mt-brokk-small-face-clip" data-testid="brokk-face-clip" />;
 }

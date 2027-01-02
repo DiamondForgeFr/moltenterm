@@ -131,7 +131,7 @@ describe("a request of MoltenTerm's own comes from Brokk (AC12)", () => {
     it("shows his face and his name, says it was on a click, and what he asked in his own words", async () => {
         const html = draw({ request: pull });
         expect(html).toContain('aria-label="Message from Brokk"');
-        expect(html).toContain("mt-brokk-face");
+        expect(html).toContain("mt-brokk-small-face");
         expect(html).toContain("<b>Brokk</b>");
         expect(html).toContain("on your click");
         expect(html).not.toContain("<b>MoltenTerm</b>");
@@ -347,7 +347,7 @@ describe("what is not his (AC13)", () => {
             const html = draw({ text });
             expect(html).toContain(Bubble);
             expect(html).not.toContain(Entry);
-            expect(html).not.toContain("mt-brokk-face");
+            expect(html).not.toContain("mt-brokk-small-face");
         }
     });
 
@@ -356,7 +356,7 @@ describe("what is not his (AC13)", () => {
         expect(draw({ request: fromAgent })).toBe(draw({ request: fromAgent, brokk: "" }));
         expect(draw({ request: fromAgent, folds })).toBe(draw({ request: fromAgent, folds, brokk: "" }));
         expect(draw({ request: fromAgent })).toContain("<b>Malo</b>");
-        expect(draw({ request: fromAgent })).not.toContain("mt-brokk-face");
+        expect(draw({ request: fromAgent })).not.toContain("mt-brokk-small-face");
     });
 });
 
@@ -375,7 +375,7 @@ describe("renamed or hidden (AC14)", () => {
             expect(html).toContain("at your request");
             expect(html).toContain("Bring the branch of pull request #51 up to date.");
             expect(html).not.toContain("Brokk");
-            expect(html).not.toContain("mt-brokk-face");
+            expect(html).not.toContain("mt-brokk-small-face");
         }
     });
 });
