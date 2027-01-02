@@ -17,8 +17,8 @@ export const MaxMessageChars = 16000;
 export const MaxImages = 10;
 export const MaxImageBytes = 6 * 1024 * 1024;
 // How many copies wavesrv keeps for a terminal at once (MaxPerBlock in pkg/molten/convimage/convimage.go): the images of the
-// draft, of the messages on their way, and those taken out of the text that may still come back.
-export const MaxHeldImages = 12;
+// draft, of the messages that wait for the agent, and those taken out of the text that may still come back.
+export const MaxHeldImages = 48;
 
 // must match ConversationRequest in pkg/molten/termupdate/conversation.go
 export type ConversationSendRequest = {

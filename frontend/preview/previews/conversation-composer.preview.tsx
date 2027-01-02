@@ -38,6 +38,7 @@ import {
     PendingMessage,
 } from "../../moltenterm-shell/conversation/composer/composer-model";
 import { composerOf, factsOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
+import type { OutboxItem } from "../../moltenterm-shell/conversation/composer/outbox";
 import type { SharedView } from "../../moltenterm-shell/conversation/composer/shared-draft";
 import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
 import {
@@ -539,6 +540,7 @@ function previewAttach(agents: PrimitiveAtom<MentionAgents>): AttachDeps {
             };
         },
         drop: async () => {},
+        readImage: async (id) => inventedImage(Number(id.split("-").at(-1))),
         listFiles: async (query) => ({
             result: "ok",
             files: Files.filter((f) => f.path.toLowerCase().includes(query.toLowerCase())),
@@ -671,7 +673,74 @@ const onItsWay = (run: string, phase: PendingMessage["phase"], text: string): Pe
     kind: "",
 });
 
+// The messages that wait for the agent (#3212), as wavesrv says them. The first one has the two images of the mockup.
+const waits = (first: Partial<OutboxItem>, second?: Partial<OutboxItem>): SharedView => ({
+    text: "",
+    rev: 1,
+    outbox: [
+        {
+            id: "w1",
+            text: say(
+                `The total is still wrong here ${ImageSlot} and not on the invoice ${ImageSlot}. Can you look?`,
+                `Le total est encore faux ici ${ImageSlot} et pas sur la facture ${ImageSlot}. Tu peux regarder ?`
+            ),
+            images: [{ id: "preview-img-1" }, { id: "preview-img-2" }],
+            at: sec(40),
+            phase: "waiting",
+            ...first,
+        },
+        ...(second == null
+            ? []
+            : [
+                  {
+                      id: "w2",
+                      text: say(
+                          "Also add a case with two promo codes in a row.",
+                          "Ajoute aussi un cas avec deux codes promo à la suite."
+                      ),
+                      at: sec(42),
+                      phase: "waiting" as const,
+                      ...second,
+                  },
+              ]),
+    ],
+});
+
 const frames: Frame[] = [
+    { name: "outbox-one", state: atWork, agent: "working", draft: waits({ reason: "working" }) },
+    { name: "outbox-held", state: atWork, agent: "working", draft: waits({ phase: "entered", reason: "held" }, {}) },
+    {
+        name: "outbox-permission",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow npm test -- cart?",
+        draft: waits({ reason: "requestpending" }, {}),
+        request: (b) => permissionOf(b),
+    },
+    {
+        name: "outbox-stuck",
+        state: atWork,
+        agent: "working",
+        draft: waits({ reason: "notforeground", stuck: true }, {}),
+    },
+    {
+        name: "outbox-asks",
+        state: atRest,
+        draft: waits({ phase: "asking", reason: "otherrun", act: "send" }),
+    },
+    {
+        name: "outbox-anyway",
+        state: atRest,
+        draft: waits({ phase: "asking", reason: "unknownprompt", act: "anyway" }, {}),
+    },
+    { name: "outbox-cancelling", state: atWork, agent: "working", draft: waits({ cancelling: true }) },
+    {
+        name: "outbox-late",
+        state: atWork,
+        agent: "working",
+        draft: { text: "", rev: 1, outbox: [] },
+        setup: (m) => globalStore.set(m.lateAtom, true),
+    },
     { name: "rest", state: atRest },
     { name: "rest-lines", state: atRest, setup: (m) => m.edit(followUp) },
     {
@@ -1261,7 +1330,7 @@ setComposerDeps((blockId): ComposerDeps => {
     const frame = frames.find((f) => blockOf(f) === blockId);
     return {
         facts: atom(factsOf(infoOf(frame))),
-        send: () => new Promise(() => {}),
+        ...(frame.draft?.outbox == null ? { send: () => new Promise(() => {}) } : {}),
         interrupt: () => new Promise(() => {}),
         now: () => Date.now(),
         after: () => () => {},

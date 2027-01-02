@@ -602,7 +602,9 @@ export class ComposerModel {
         if (known != null) {
             return { ...known, item };
         }
-        const images = (item.images ?? []).map((image) => this.attach.pictureOf(image, (shows) => this.outImage(image, shows)));
+        const images = (item.images ?? []).map((image) =>
+            this.attach.pictureOf(image, (shows) => this.outImage(image, shows))
+        );
         const text = textWithImages(
             item.text,
             images.map((image) => image.mark)
@@ -613,7 +615,8 @@ export class ComposerModel {
     // The bytes of an image that another window put in a message came.
     private outImage(shared: SharedImage, shows: Partial<DraftImage>) {
         const id = imageKey(shared);
-        const drawn = (images: DraftImage[]) => images?.map((image) => (image.id === id ? { ...image, ...shows } : image));
+        const drawn = (images: DraftImage[]) =>
+            images?.map((image) => (image.id === id ? { ...image, ...shows } : image));
         this.write(
             this.outAtom,
             this.read(this.outAtom).map((one) => ({ ...one, images: drawn(one.images) }))
@@ -695,7 +698,13 @@ export class ComposerModel {
         edit.now = { ...edit.now, text: endsOnAgent(text) ? `${sent} ` : sent };
         const mentions = this.attach.mentions();
         const images = this.attach.takeImages();
-        const item: OutboxItem = { id, text: edit.now.text, images: edit.now.images, at: this.deps.now(), phase: "waiting" };
+        const item: OutboxItem = {
+            id,
+            text: edit.now.text,
+            images: edit.now.images,
+            at: this.deps.now(),
+            phase: "waiting",
+        };
         this.write(this.outAtom, [...this.read(this.outAtom), { item, text, images, mentions, run: facts.run }]);
         this.writeDraft("");
         this.attach.closePicker();

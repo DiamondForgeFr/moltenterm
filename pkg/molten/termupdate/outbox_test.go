@@ -545,6 +545,53 @@ func (f *draftTerm) stopsAt(at int, does func()) (stopped bool) {
 	return true
 }
 
+// A question that opens behind any key of a message gets none of the next ones, and the message goes once it is answered.
+func TestOutboxAndAQuestionBehindEachKey(t *testing.T) {
+	for _, text := range []string{"go on", "{a} look", "one\ntwo"} {
+		for at := 1; ; at++ {
+			f := makeOutTerm(t, "")
+			w := f.window("w1")
+			w.puts("1", text)
+			w.puts("2", "then this")
+			calls, opened := 0, false
+			// Called before and after each key.
+			f.stops = func() { calls++ }
+			f.ticks = func() {
+				// It opens as soon as the agent read the key: nothing can hold back one that is on its way.
+				if !opened && calls >= 2*at && len(f.unread) == 0 && f.open == 0 {
+					f.waits()
+					opened = true
+				}
+			}
+			for range 6 {
+				f.runsBox(8)
+			}
+			f.stops, f.ticks = nil, nil
+			what := fmt.Sprintf("%q, a question behind key %d", text, at)
+			if !opened {
+				if at < 3 {
+					t.Errorf("%s: no such key", what)
+				}
+				break
+			}
+			if len(f.answered) > 0 {
+				t.Errorf("%s: it got %q", what, f.answered)
+			}
+			for range 6 {
+				f.rests()
+				f.runsBox(20)
+				f.readAll()
+				f.ends()
+				f.quiet()
+			}
+			f.checksAll(t, what, []string{text, "then this"})
+			if len(f.sent) != 2 {
+				t.Errorf("%s: sent %q, the outbox is %q", what, f.sent, f.box())
+			}
+		}
+	}
+}
+
 // Every reason of this package for which nothing is typed is in the table, with what ends the wait or what the writer may do, and
 // has its words in both languages.
 func TestEveryReasonHasItsWayOut(t *testing.T) {

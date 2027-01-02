@@ -126,7 +126,7 @@ class Desk {
     takes(at: number, patch: Partial<OutboxRead> = {}) {
         const [first, ...rest] = this.outbox;
         this.outbox = rest;
-        this.read = [...this.read, { id: first.id, sentat: at, kind: "message", ...patch }];
+        this.read = [...this.read, { id: first.id, sentat: at, ...patch }];
         this.tell();
     }
 }
@@ -296,9 +296,10 @@ describe("a message that is sent", () => {
 });
 
 describe("a message that is cancelled", () => {
+    const readImage = vi.fn(async () => ({ mime: "image/png", data: "AAAA" }));
     const picture: Partial<AttachDeps> = {
         stage: async () => ({ result: "staged", id: "aa", mime: "image/png", bytes: 8, width: 2, height: 2 }),
-        readImage: async () => ({ mime: "image/png", data: "AAAA" }) as never,
+        readImage,
     };
 
     async function withImage(desk: Desk) {
@@ -314,6 +315,7 @@ describe("a message that is cancelled", () => {
 
     it("comes back before what the field holds, with its image", async () => {
         const desk = new Desk();
+        readImage.mockClear();
         const w = await withImage(desk);
         expect(desk.outbox[0]).toMatchObject({ text: `look ${ImageSlot}`, images: [{ id: "aa" }] });
         w.model.edit("written since");
@@ -324,7 +326,9 @@ describe("a message that is cancelled", () => {
         expect(w.out()).toEqual([]);
         expect(w.field()).toBe(`look ${ImageSlot}\nwritten since`);
         expect(w.model.attach.images().map((image) => image.id)).toEqual(["aa"]);
+        // The picture this window has, not one that is read again.
         expect(w.model.attach.images()[0].url).toBe("blob:picture");
+        expect(readImage).not.toHaveBeenCalled();
     });
 
     it("shows its image in a window that did not write it", async () => {

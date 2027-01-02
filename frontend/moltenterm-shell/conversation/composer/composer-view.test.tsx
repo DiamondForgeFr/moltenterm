@@ -23,6 +23,7 @@ import { markOf, marksOf } from "./composer-marks";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, NoGate } from "./composer-model";
 import { MaxImages } from "./composer-types";
 import { ComposerView } from "./composer-view";
+import type { OutboxItem } from "./outbox";
 
 const Idle: ComposerFacts = { agent: "claude", name: "Jules", working: false, waiting: false, run: "claude|1|1" };
 let sequence = 0;
@@ -253,6 +254,61 @@ describe("the messages on their way", () => {
         expect(html).toContain('data-testid="composer-sent-close"');
         expect(html).toContain('aria-label="Close"');
         expect(html).toMatch(/<textarea[^>]*><\/textarea>/);
+    });
+});
+
+describe("the messages that wait (#3212)", () => {
+    const wait = (model: ComposerModel, ...items: Partial<OutboxItem>[]) =>
+        globalStore.set(
+            model.outAtom,
+            items.map((item, i) => ({
+                item: { id: `w${i}`, text: `text ${i}`, at: 1, phase: "waiting", ...item } as OutboxItem,
+                text: `text ${i}`,
+                images: [],
+                run: "",
+            }))
+        );
+
+    it("stand above the field, each with where it is and the way to take it back", () => {
+        const { model } = makeModel({ working: true });
+        wait(model, { reason: "working" }, {});
+        const html = draw(model);
+        expect(html.match(/data-testid="composer-waiting"/g)).toHaveLength(2);
+        expect(html.match(/data-testid="composer-waiting-cancel"/g)).toHaveLength(2);
+        expect(html).toContain("Leaves once Jules has finished");
+        expect(html).toContain("Then");
+        expect(html).not.toContain("composer-waiting-send");
+        expect(html.indexOf("composer-waiting")).toBeLessThan(html.indexOf("composer-field"));
+    });
+
+    it("offer to send only after a question, and never the way to the terminal", () => {
+        const { model } = makeModel();
+        wait(model, { phase: "asking", reason: "otherrun", act: "send", way: "asks" });
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-waiting-send"');
+        expect(html).toContain("Jules restarted");
+        expect(html).not.toContain("Go to terminal");
+    });
+
+    it("stay while a question is open, and when the agent runs no more", () => {
+        const waiting = makeModel({ waiting: true }).model;
+        wait(waiting, { reason: "waiting" });
+        expect(draw(waiting)).toContain("After your answer");
+        const gone = makeModel({ ...NoFacts }).model;
+        wait(gone, { reason: "noagent", agentname: "Claude Code" });
+        const html = draw(gone);
+        expect(html).toContain("Claude Code is not running");
+        expect(html).not.toContain("composer-field");
+    });
+
+    it("are not shown with no word when the agent took them", () => {
+        const { model } = makeModel();
+        globalStore.set(model.pendingAtom, [
+            { id: "a", text: "read", norm: "read", phase: "waiting", sentAt: 1, run: "r", kind: "", taken: true },
+        ]);
+        const html = draw(model);
+        expect(html).toContain('data-phase="taken"');
+        expect(html).not.toContain("mt-composer-sent-note");
     });
 });
 

@@ -75,7 +75,7 @@ func (d draftDoubt) left(recorded []companion.SentMessage, folder string) (rest 
 			return t.Rest.without(func(i DraftImage) bool { return refused(i) || !sent.hasNumberOf(i, t.Text) })
 		}
 		for _, t := range d.Texts {
-			if t.Text.recordedAs(sent) || (len(paths) > 0 && len(sent.words()) > 0 && slices.Equal(sent.words(), t.Text.words())) {
+			if t.Text.recordedAs(sent) || t.Text.withoutTags().recordedAs(sent) || (len(paths) > 0 && len(sent.words()) > 0 && slices.Equal(sent.words(), t.Text.words())) {
 				return numbered(t), m.At, true
 			}
 		}
@@ -129,6 +129,11 @@ func (d draftDoubt) startIn(sent draftText) string {
 }
 
 func (d draftText) wordsAlone() draftText { return draftText{Text: d.Text} }
+
+// withoutTags: d as its record reads when d quotes a pair of Claude Code's own paste tags.
+func (d draftText) withoutTags() draftText {
+	return draftText{Text: companion.WithoutPasteTags(d.Text), Images: d.Images}
+}
 
 // hasNumberOf: image, whose number text knows, is in d.
 func (d draftText) hasNumberOf(image DraftImage, text draftText) bool {
