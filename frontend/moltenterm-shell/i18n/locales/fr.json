@@ -564,7 +564,7 @@
         "dialog": {
             "title": "Redémarrer {agent} ?",
             "subtitle": "Il a été démarré avant la mise à jour de MoltenTerm, sans son navigateur ni ses hooks.",
-            "subtitleOlder": "Il a été démarré avant la mise à jour de MoltenTerm, sans ce qu'un agent reçoit maintenant à son démarrage.",
+            "subtitleOlder": "Démarré avant la mise à jour, il n'a pas tout ce qu'un agent reçoit.",
             "subtitleNoNetwork": "Il a été démarré avant votre dernière ouverture de session sur cet ordinateur et n'atteint plus le réseau.",
             "restart": "Redémarrer {agent}",
             "body": "MoltenTerm tape la commande de sortie de {agent}, attend qu'il se termine, démarre un nouveau shell dans le même dossier et relance {agent} sur la même conversation, avec la connexion de MoltenTerm.",
