@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 )
 
 // #3250: the real trial of the first fix. Every hook is a process of its own, beside the developer's: one may report 23 ms after
@@ -30,16 +31,21 @@ func (g *interruptedGate) append(line string) {
 	}
 }
 
-func (g *interruptedGate) stamp() string {
-	return g.r.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+func stampOf(date time.Time) string {
+	return date.UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
 // refused writes what Claude Code 2.1.358 writes for an Escape in a dialog.
 func (g *interruptedGate) refused() {
 	g.t.Helper()
-	g.append(fmt.Sprintf(`{"parentUuid":"a-1","isSidechain":false,"promptId":"p-1","type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"The user doesn't want to proceed with this tool use.","is_error":true,"tool_use_id":"toolu_demo"}]},"uuid":"r-1","timestamp":%q,"toolUseResult":"User rejected tool use","toolDenialKind":"user-rejected","toolDenialByPerson":true,"toolDenialBeforeRun":true,"sourceToolAssistantUUID":"a-1"}`, g.stamp()))
+	g.refusedAt(g.r.Now())
+}
+
+func (g *interruptedGate) refusedAt(date time.Time) {
+	g.t.Helper()
+	g.append(fmt.Sprintf(`{"parentUuid":"a-1","isSidechain":false,"promptId":"p-1","type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"The user doesn't want to proceed with this tool use.","is_error":true,"tool_use_id":"toolu_demo"}]},"uuid":"r-1","timestamp":%q,"toolUseResult":"User rejected tool use","toolDenialKind":"user-rejected","toolDenialByPerson":true,"toolDenialBeforeRun":true,"sourceToolAssistantUUID":"a-1"}`, stampOf(date)))
 	g.pass(time.Millisecond)
-	g.append(fmt.Sprintf(`{"parentUuid":"x-1","isSidechain":false,"promptId":"p-1","type":"user","message":{"role":"user","content":[{"type":"text","text":%q}]},"uuid":"i-1","timestamp":%q,"rowSource":"harness"}`, interruptedForTool, g.stamp()))
+	g.append(fmt.Sprintf(`{"parentUuid":"x-1","isSidechain":false,"promptId":"p-1","type":"user","message":{"role":"user","content":[{"type":"text","text":%q}]},"uuid":"i-1","timestamp":%q,"rowSource":"harness"}`, interruptedForTool, stampOf(date.Add(time.Millisecond))))
 }
 
 // says is a report of a hook, 23 ms after what came before.
@@ -130,6 +136,8 @@ func TestStatesALateHookIsNoNewTurn(t *testing.T) {
 		"no hook":                         func(g *interruptedGate) { g.refused() },
 		"23 ms after the record":          func(g *interruptedGate) { g.refused(); g.toolEnd(lateCommand) },
 		"another's after it":              func(g *interruptedGate) { g.refused(); g.toolEnd("ls") },
+		"after its date, not read yet":    func(g *interruptedGate) { at := g.r.Now(); g.toolEnd("ls"); g.refusedAt(at) },
+		"by hand, not read yet":           func(g *interruptedGate) { at := g.r.Now(); g.nameless(); g.refusedAt(at) },
 		"before the record":               func(g *interruptedGate) { g.toolEnd("ls"); g.refused() },
 		"its own before":                  func(g *interruptedGate) { g.toolEnd(lateCommand); g.refused() },
 		"once the record was read":        func(g *interruptedGate) { g.refused(); g.tick(); g.toolEnd(lateCommand) },
@@ -241,6 +249,7 @@ func TestStatesARequestTheGateNeverSees(t *testing.T) {
 	g.key("\x1b")
 	g.refused()
 	g.mustBeOver("the interruption")
+	g.r.SetOpenRequests("block-1", attention.OpenRequests{})
 	g.waits()
 	if run, _ := g.r.Run("block-1"); run.State != molten.AgentStateWaiting {
 		t.Fatalf("the new request waits: %+v", run)
@@ -259,14 +268,17 @@ func TestStatesAPromptAHookSetByHandReports(t *testing.T) {
 			g.waits()
 			g.pass(time.Second)
 			g.key("\x1b")
-			g.refused()
+			interrupted := g.r.Now()
 			if read {
+				g.refused()
 				g.tick()
 			}
-			g.pass(100 * time.Millisecond)
 			g.key("Now the receipts")
 			g.key("\r")
 			g.nameless()
+			if !read {
+				g.refusedAt(interrupted)
+			}
 			g.tick()
 			g.mustBeInFlight(false, "a new prompt")
 			g.mustSay(molten.AgentStateWorking, "", "a new prompt")
