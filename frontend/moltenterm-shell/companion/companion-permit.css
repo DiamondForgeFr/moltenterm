@@ -24,12 +24,12 @@
 }
 
 /* The beginning and the end of a text, one line high: the request is allowed once both were on screen
-   (companion-permit-text.tsx). */
+   (companion-permit-text.tsx). Each takes its own pixel of the line, like a letter, so that it is always inside the box: a
+   margin or an offset could put it past the edge, where the page never shows it. */
 .mt-perm-mark {
     display: inline-block;
     width: 1px;
     height: 1em;
-    margin-right: -1px;
     vertical-align: text-bottom;
 }
 

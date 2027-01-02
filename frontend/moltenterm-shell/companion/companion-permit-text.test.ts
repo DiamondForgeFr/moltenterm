@@ -5,7 +5,7 @@
 // changed size.
 // The page's two observers are the test's.
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { watchEnds } from "./companion-permit-text";
 
@@ -13,6 +13,7 @@ type Entry = { target: unknown; isIntersecting: boolean; intersectionRatio: numb
 
 const start = { mark: "start" } as unknown as HTMLElement;
 const end = { mark: "end" } as unknown as HTMLElement;
+const nameOf = (part: unknown) => (part === start ? "start" : part === end ? "end" : "box");
 
 class FakeEnds {
     static last: FakeEnds;
@@ -21,11 +22,11 @@ class FakeEnds {
     constructor(private heard: (entries: Entry[]) => void) {
         FakeEnds.last = this;
     }
-    observe(mark: unknown) {
-        this.calls.push(mark === start ? "observe start" : "observe end");
+    observe(part: unknown) {
+        this.calls.push(`observe ${nameOf(part)}`);
     }
-    unobserve(mark: unknown) {
-        this.calls.push(mark === start ? "unobserve start" : "unobserve end");
+    unobserve(part: unknown) {
+        this.calls.push(`unobserve ${nameOf(part)}`);
     }
     takeRecords() {
         const rtn = this.waiting;
@@ -35,11 +36,12 @@ class FakeEnds {
     disconnect() {
         this.calls.push("disconnect");
     }
-    say(shown: { start?: number; end?: number }) {
+    say(shown: { start?: number; end?: number; box?: number }) {
         const entry = (target: unknown, r: number) => ({ target, isIntersecting: r > 0, intersectionRatio: r });
         this.heard([
             ...(shown.start == null ? [] : [entry(start, shown.start)]),
             ...(shown.end == null ? [] : [entry(end, shown.end)]),
+            ...(shown.box == null ? [] : [entry(box, shown.box)]),
         ]);
     }
     deliver() {
@@ -62,14 +64,23 @@ class FakeSizes {
     }
 }
 
+const Long = {
+    offsetWidth: 700,
+    offsetHeight: 190,
+    clientWidth: 700,
+    clientHeight: 190,
+    scrollWidth: 700,
+    scrollHeight: 900,
+};
+const box = { ...Long };
+
 describe("the beginning and the end of a text", () => {
-    const box = { offsetWidth: 700, offsetHeight: 190 };
     let told: boolean[] = [];
     const watch = () => watchEnds(box as HTMLElement, start, end, (seen) => told.push(seen));
 
     beforeEach(() => {
         told = [];
-        box.offsetWidth = 700;
+        Object.assign(box, Long);
         vi.stubGlobal("IntersectionObserver", FakeEnds);
         vi.stubGlobal("ResizeObserver", FakeSizes);
     });
@@ -125,11 +136,13 @@ describe("the beginning and the end of a text", () => {
         FakeSizes.last.resize();
         FakeEnds.last.deliver();
         expect(told.at(-1)).toBe(null);
-        expect(FakeEnds.last.calls.slice(-4)).toEqual([
+        expect(FakeEnds.last.calls.slice(-6)).toEqual([
             "unobserve start",
             "unobserve end",
+            "unobserve box",
             "observe start",
             "observe end",
+            "observe box",
         ]);
         FakeEnds.last.say({ start: 0, end: 0 });
         expect(told.at(-1)).toBe(false);
@@ -139,6 +152,32 @@ describe("the beginning and the end of a text", () => {
         const before = told.length;
         FakeSizes.last.resize();
         expect(told).toHaveLength(before);
+    });
+
+    it("are not needed of a box that holds its whole text and is whole on screen", () => {
+        watch();
+        box.scrollHeight = box.clientHeight;
+        FakeSizes.last.resize();
+        FakeEnds.last.say({ start: 0, end: 0, box: 0.6 });
+        expect(told.at(-1)).toBe(false);
+        FakeEnds.last.say({ box: 1 });
+        expect(told.at(-1)).toBe(true);
+        // Another size, another look.
+        box.offsetWidth = 360;
+        FakeSizes.last.resize();
+        expect(told.at(-1)).toBe(null);
+        FakeEnds.last.say({ start: 0, end: 0, box: 0 });
+        expect(told.at(-1)).toBe(false);
+    });
+
+    it("are needed of a box with something to scroll, or that is not drawn, however much of it shows", () => {
+        for (const over of [{ scrollHeight: 191 }, { scrollWidth: 701 }, { clientHeight: 0, scrollHeight: 0 }]) {
+            Object.assign(box, Long, { scrollHeight: 190 }, over);
+            watch();
+            FakeSizes.last.resize();
+            FakeEnds.last.say({ start: 1, end: 0, box: 1 });
+            expect(told.at(-1), JSON.stringify(over)).toBe(false);
+        }
     });
 
     it("are never reached where the page cannot tell", () => {
@@ -172,9 +211,21 @@ describe("the box of a text", () => {
         }
     });
 
-    it("has marks as high as a line, which an edge of the box cannot show by itself", () => {
+    // As high as a line, which an edge of the box cannot show by itself, and as wide as the room they take in it: a margin,
+    // an offset or a move could put one past the edge that cuts the box, and the request could never be allowed.
+    it("has marks that stand in the line like a letter, and nothing that could put one out of the box", () => {
         const mark = rule(sheet("./companion-permit.css"), ".mt-perm-mark");
-        expect(mark).toMatch(/display:\s*inline-block;/);
-        expect(mark).toMatch(/height:\s*1em;/);
+        const said = mark.split(";").map((line) => line.trim().replace(/\s+/g, " "));
+        expect(said.filter((line) => line !== "").sort()).toEqual([
+            "display: inline-block",
+            "height: 1em",
+            "vertical-align: text-bottom",
+            "width: 1px",
+        ]);
+        const others = readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
+            .filter((file) => file.endsWith(".css"))
+            .filter((file) => sheet(`../${file.replaceAll("\\", "/")}`).includes("mt-perm-mark"));
+        expect(others.map((file) => file.replaceAll("\\", "/"))).toEqual(["companion/companion-permit.css"]);
+        expect(sheet("./companion-permit.css").match(/mt-perm-mark/g)).toHaveLength(1);
     });
 });
