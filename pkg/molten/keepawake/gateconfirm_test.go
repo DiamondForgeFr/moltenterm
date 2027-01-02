@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,6 +53,9 @@ func TestAnAllowWithoutItsSecondStepIsRefused(t *testing.T) {
 		g.stillAsked(name, out)
 	}
 	opened := g.s.gate.Confirm(GateConfirmRequest{Id: shown.Id, BlockId: "block-1"})
+	if !reflect.DeepEqual(opened.Risks, shown.Risks) {
+		t.Errorf("the word is for %+v, the window shows %+v", opened.Risks, shown.Risks)
+	}
 	if got := g.say(shown.Id, opened.Word); got != GateInvalid {
 		t.Errorf("a second click with the first: %s", got)
 	}

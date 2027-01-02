@@ -5,6 +5,12 @@
    the field's own frame (.mt-composer-box, composer.css): what is inside is flat, rows divided by hairlines, so no box in a box.
    Colour is the theme's. */
 
+/* In a pane shorter than the card, the card scrolls: its answers stay within reach. */
+.mt-composer:has(.mt-ask, .mt-ask-permission) {
+    flex: 0 1 auto;
+    overflow: hidden auto;
+}
+
 .mt-ask {
     display: flex;
     flex-direction: column;

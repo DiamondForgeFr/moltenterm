@@ -7,8 +7,8 @@
 // being sent, sent (its record in the conversation), refused with its reason, not seen in the session, a text with several
 // lines, and the line that stands in the field's place when the agent asks for something in its terminal. The agent's
 // questions and permission requests (step 5a) take the field's place: one question, two with the way back, several
-// choices, the developer's own words, a permission request, one shown cut, one sent back to the terminal and one that came
-// too late; and, once answered, the question and its answer in the conversation at their place in the turn (one, two, and one
+// choices, the developer's own words, a permission request, one always asked with its second step (#3221), one longer than its
+// box, one shown cut, one sent back to the terminal and one that came too late; and, once answered, the question and its answer in the conversation at their place in the turn (one, two, and one
 // declined), read from the call's own result. The images, the files and the commands of a message (step 5b, #3159): images as
 // marks in the text (one being kept, one enlarged), in a message on its way and in a recorded one, an image the agent's
 // terminal did not take, the lists of an @ and of a slash (alone, and inside a message, where it only adds), and the context in
@@ -26,6 +26,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import type { PermitPick, PermitRequest } from "../../moltenterm-shell/companion/companion-permit-model";
+import { permitKey } from "../../moltenterm-shell/companion/companion-permit-steps";
 import { measureAgentLabel } from "../../moltenterm-shell/conversation/composer/agent-mark";
 import type { MentionAgent, MentionAgents } from "../../moltenterm-shell/conversation/composer/composer-agents";
 import { crew, person } from "../../moltenterm-shell/conversation/composer/composer-agents-fixture";
@@ -636,6 +637,32 @@ function stepTo(model: ComposerModel, index: number, picks: PermitPick[]) {
 }
 const nothing: PermitPick = { choices: [], text: "" };
 
+// The second step of a request that is always asked (#3221), opened as wavesrv's word opens it.
+function openRiskOf(model: ComposerModel) {
+    const of = permitKey(globalStore.get(model.deps.request));
+    globalStore.set(model.card.permit.progressAtom, { of, seen: {}, word: "preview", sending: false });
+}
+const sensitive = (b: string) =>
+    permissionOf(b, {
+        toolinput: { command: "git push --force origin main" },
+        deadline: Date.now() + InAnHour,
+        confirm: true,
+        risks: [{ code: "keepawake.risk.forcepush", vars: { branch: "main" } }],
+        reason: "git push --force to main",
+    });
+const longScript = [
+    "set -euo pipefail",
+    "psql shop <<'SQL'",
+    "BEGIN;",
+    ...Array.from(
+        { length: 28 },
+        (_, i) => `UPDATE orders SET total = subtotal - discount WHERE batch = ${i + 1} AND status = 'open';`
+    ),
+    "COMMIT;",
+    "SQL",
+    "npm run report -- --month 2026-12",
+].join("\n");
+
 const withContext = (state: ConversationState, percent: number): ConversationState => ({
     ...state,
     context: { percent },
@@ -939,6 +966,28 @@ const frames: Frame[] = [
         ask: "Allow npm test -- cart?",
         request: (b) => permissionOf(b),
         setup: (m) => m.edit(shortFollowUp),
+    },
+    {
+        name: "permission-sensitive",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow git push --force?",
+        request: sensitive,
+    },
+    {
+        name: "permission-sensitive-risk",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow git push --force?",
+        request: sensitive,
+        setup: openRiskOf,
+    },
+    {
+        name: "permission-long",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow a script?",
+        request: (b) => permissionOf(b, { toolinput: { command: longScript }, deadline: Date.now() + InAnHour }),
     },
     {
         // #3205: all that a command's options change, and one MoltenTerm does not know.
@@ -1339,6 +1388,7 @@ setComposerDeps((blockId): ComposerDeps => {
         restart: { offered: atom(true), ask: () => {} },
         request: atom(frame.request?.(blockId) ?? (null as PermitRequest)),
         answer: () => new Promise(() => {}),
+        confirm: async () => ({ status: "opened", word: "preview", risks: frame.request?.(blockId)?.risks }),
         watch: () => () => {},
         attach: previewAttach(atom(frame.agents ?? crew(...Crew)) as PrimitiveAtom<MentionAgents>),
         draft: frame.draft == null ? undefined : { ask: async () => frame.draft, follow: () => () => {} },

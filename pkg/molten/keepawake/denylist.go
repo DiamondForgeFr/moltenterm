@@ -124,8 +124,8 @@ type PermissionCheck struct {
 	scan *protectionScan
 }
 
-// DenyReason says why a request stays with the person, in the terminal, "" when nothing here keeps it. AskReason adds what no
-// mode approves though a window may answer it.
+// DenyReason says why a request stays with the person, "" when nothing here keeps it. AskReason adds what else no mode
+// approves.
 func DenyReason(c PermissionCheck) string {
 	return denyReason(c)
 }
