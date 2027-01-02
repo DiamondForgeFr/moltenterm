@@ -38,6 +38,8 @@ type GateConfirmRequest struct {
 type GateConfirmResult struct {
 	Status string `json:"status"`
 	Word   string `json:"word,omitempty"`
+	// What the word says yes to: a window that shows another risk drops the word and shows this one first.
+	Risks []*uimsg.Text `json:"risks,omitempty"`
 }
 
 type confirmWord struct {
@@ -94,7 +96,7 @@ func (g *Gate) Confirm(c GateConfirmRequest) GateConfirmResult {
 		e.words = append([]confirmWord{}, e.words[1:]...)
 	}
 	e.words = append(e.words, confirmWord{word: word, at: g.env.Now()})
-	return GateConfirmResult{Status: GateOpened, Word: word}
+	return GateConfirmResult{Status: GateOpened, Word: word, Risks: e.view.Risks}
 }
 
 // confirmed tells whether an allow may go through: the request takes one step, or the answer carries a word of its own second

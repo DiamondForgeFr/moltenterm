@@ -3,18 +3,19 @@
 
 // The Companion's permission request card (#2155, #2474): what the agent asks to run, and how the developer answers it.
 // A request MoltenTerm holds for the companion (companion-permit-model.ts) offers Allow, Deny and Answer in the terminal
-// with the time left before it goes back to the agent's own prompt; one the deny list keeps for the developer offers the
-// way to the terminal and says why; any other (an older run, Kimi's observation-only hook) shows what the transcript says
-// and the way to the terminal. Hook-free, so the cards are tested without a window.
+// with the time left before it goes back to the agent's own prompt. Allow waits for the end of the text, and a request that
+// is always asked takes two steps, the risk and the yes to it (companion-permit-steps.ts). One the gate could not hold
+// offers the way to the terminal and says why; any other (an older run, Kimi's observation-only hook) shows what the
+// transcript says and the way to the terminal. Hook-free, so the cards are tested without a window.
 
 import { cn } from "@/util/util";
-import { CirclePlay, CircleQuestionMark, Quote, ShieldQuestionMark } from "lucide-react";
+import { CirclePlay, CircleQuestionMark, Quote, ShieldQuestionMark, TriangleAlert } from "lucide-react";
 import type { AgentStateInfo } from "../agent-state-model";
 import { copyText } from "../conversation/conversation-copy";
 import type { TFunction } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
-import { Callout } from "../suite/labels";
+import { Callout, StatusDot } from "../suite/labels";
 import { CompanionToolCall, formatArgs } from "./companion-model";
 import {
     countdownText,
@@ -30,7 +31,12 @@ import {
     sandboxMaybeLine,
     sentence,
 } from "./companion-permit-model";
+import { optionPart, TextPart, WordsPart } from "./companion-permit-steps";
+import { PermitText } from "./companion-permit-text";
 import "./companion-permit.css";
+
+// A text of more lines than its box shows at once says how many it has.
+const ManyLines = 9;
 
 export type TerminalLocation = { workspaceid?: string; tabid?: string; blockid: string };
 
@@ -166,7 +172,8 @@ function factRows(
     outsideId: string,
     wordsId: string,
     kept: string,
-    keptId: string
+    keptId: string,
+    onSeen: (part: string, seen: boolean) => void
 ) {
     if (!facts.outside && !facts.maybe && !facts.words && !facts.background && !kept && facts.unknown.length === 0) {
         return null;
@@ -218,7 +225,12 @@ function factRows(
                     <Quote aria-hidden />
                     <span>
                         {t("companion.permit.words")}
-                        <code tabIndex={0}>{facts.words}</code>
+                        <PermitText
+                            inline
+                            text={facts.words}
+                            label={t("companion.permit.words")}
+                            onSeen={(seen) => onSeen(WordsPart, seen)}
+                        />
                     </span>
                 </div>
             ) : null}
@@ -233,10 +245,14 @@ function factRows(
                     <CircleQuestionMark aria-hidden />
                     <span>
                         {t(facts.unknown.length > 1 ? "companion.permit.unknownMany" : "companion.permit.unknownOne")}
-                        {facts.unknown.map((line) => (
-                            <code key={line} tabIndex={0}>
-                                {line}
-                            </code>
+                        {facts.unknown.map((line, i) => (
+                            <PermitText
+                                key={line}
+                                inline
+                                text={line}
+                                label={t("companion.permit.unknownOne")}
+                                onSeen={(seen) => onSeen(optionPart(i), seen)}
+                            />
                         ))}
                     </span>
                 </div>
@@ -257,6 +273,18 @@ export type PermitRequestCardProps = {
     error?: string;
     onAnswer: (decision: PermitDecision) => void;
     onShowTerminal: () => void;
+    // The end of every text was on screen (readToEnd): nothing is allowed until it is true. null: not known yet, and not said.
+    read: boolean;
+    // The risk is open (riskOpen): the card says it, with the yes and the way back.
+    risk?: boolean;
+    onSeen: (part: string, seen: boolean) => void;
+    // "Allow…" of a request that is always asked, and "Back" from its risk.
+    onOpenRisk: () => void;
+    onBack: () => void;
+    // The agent's own dialog shows in the conversation when MoltenTerm cannot answer: nothing there speaks of the terminal.
+    noTerminal?: boolean;
+    // How long the request waits, in the head of the conversation's card.
+    age?: React.ReactNode;
     // The card of the Companion's block (the default), or the conversation's, in the message field's place (FR-CONV-003): the
     // same card and the same rules, with its sentence as the title of the card and, on the text of the request, the control
     // that copies it, which the conversation draws (renderCopy: the Companion has none) and which the card offers for a text
@@ -265,9 +293,24 @@ export type PermitRequestCardProps = {
     renderCopy?: (text: string) => React.ReactNode;
 };
 
+// The risks of a request that is always asked, one flat row each. They are wavesrv's, by the rules that matched; a rule this
+// window has no words for still says that the request is always asked.
+function riskRows(request: PermitRequest, t: TFunction, id: string) {
+    const risks = (request.risks ?? []).map((risk) => serverText(risk, t("server.keepawake.risk.other")));
+    return (
+        <div className="mt-perm-risks" role="alert" id={id} data-testid="companion-permit-risk">
+            {(risks.length > 0 ? risks : [t("server.keepawake.risk.other")]).map((risk) => (
+                <Callout key={risk} tone="danger" icon={TriangleAlert} plain flat className="mt-perm-risk">
+                    {risk}
+                </Callout>
+            ))}
+        </div>
+    );
+}
+
 // The body of the permission block for a request MoltenTerm knows exactly (#2474): the sentence for what is asked, the
-// exact command or input in a mono box, the tool and the project, then either the three answers and the time left, or
-// why only the terminal answers it (the deny list, its time here over) and the way there.
+// exact command or input in a mono box, the tool and the project, then either the answers, or why it could not be held (its
+// time here over, a text too long) and the way to the terminal.
 export function PermitRequestCard({
     request,
     t,
@@ -277,6 +320,13 @@ export function PermitRequestCard({
     error,
     onAnswer,
     onShowTerminal,
+    read,
+    risk = false,
+    onSeen,
+    onOpenRisk,
+    onBack,
+    noTerminal = false,
+    age,
     variant = "companion",
     renderCopy,
 }: PermitRequestCardProps) {
@@ -287,8 +337,12 @@ export function PermitRequestCard({
     const text = requestText(request);
     const folder = folderName(request.cwd);
     const held = request.state === "held";
-    const facts = permitFacts(request);
-    const kept = held ? keptReasonLine(request.reasontext, request.reason) : "";
+    const inConversation = variant === "conversation";
+    const twice = held && request.confirm === true;
+    const asked = permitFacts(request);
+    // The open risk says it, in more words.
+    const facts = risk ? { ...asked, outside: false, maybe: false } : asked;
+    const kept = held && !risk && !(twice && inConversation) ? keptReasonLine(request.reasontext, request.reason) : "";
     const sandboxed = facts.outside || facts.maybe;
     // What the sandbox rows and the kept reason say is part of what Allow is announced with.
     const described = sandboxed || kept !== "";
@@ -298,26 +352,67 @@ export function PermitRequestCard({
     const outsideId = `mt-permit-${variant}-${request.id}-outside`;
     const wordsId = `mt-permit-${variant}-${request.id}-words`;
     const keptId = `mt-permit-${variant}-${request.id}-kept`;
-    const noteIds = [kept && keptId, sandboxed && outsideId, facts.maybe && facts.words && wordsId]
-        .filter(Boolean)
-        .join(" ");
-    const copy = variant === "conversation" && !request.clipped && renderCopy != null ? renderCopy(text) : null;
+    const riskId = `mt-permit-${variant}-${request.id}-risk`;
+    const hintId = `mt-permit-${variant}-${request.id}-hint`;
+    const hinted = held && !request.clipped && read === false;
+    const describedBy =
+        [
+            (described || risk) && lineId,
+            risk && riskId,
+            kept && keptId,
+            sandboxed && outsideId,
+            facts.maybe && facts.words && wordsId,
+            hinted && hintId,
+        ]
+            .filter(Boolean)
+            .join(" ") || undefined;
+    const copy = inConversation && !request.clipped && renderCopy != null ? renderCopy(text) : null;
     const code = text ? (
-        <pre className="mt-cdash-perm-args mt-cdash-perm-text" tabIndex={0} data-testid="companion-permit-text">
-            {text}
-        </pre>
+        <PermitText
+            text={text}
+            label={t("companion.permit.textLabel")}
+            testId="companion-permit-text"
+            onSeen={(seen) => onSeen(TextPart, seen)}
+        />
     ) : null;
+    const lines = text.split("\n").length;
+    const whole = !request.clipped && lines > ManyLines ? t("companion.permit.lines", { count: lines }) : "";
+    const meta = (
+        <div className="mt-cdash-perm-meta" data-testid="companion-permit-meta">
+            {whole ? `${whole} ` : ""}
+            {folder
+                ? t("companion.permit.meta", { tool: request.tool, folder })
+                : t("companion.permit.metaTool", { tool: request.tool })}
+        </div>
+    );
+    const lineKind =
+        kind !== "command" ? kind : asked.outside ? "commandOutside" : twice ? "commandSensitive" : "command";
+    const line = (
+        <div className="mt-cdash-perm-line" id={described || risk ? lineId : undefined}>
+            {t(`companion.permit.line.${lineKind}`, { name })}
+        </div>
+    );
     return (
         <div
             className="flex flex-col gap-2.5"
             data-testid="companion-permission"
             data-state={request.state}
-            data-variant={variant === "conversation" ? variant : undefined}
+            data-variant={inConversation ? variant : undefined}
+            data-step={twice ? (risk ? "risk" : "ask") : undefined}
             aria-busy={busy ? true : undefined}
         >
-            <div className="mt-cdash-perm-line" id={described ? lineId : undefined}>
-                {t(`companion.permit.line.${facts.outside && kind === "command" ? "commandOutside" : kind}`, { name })}
-            </div>
+            {inConversation ? (
+                <div className="mt-ask-perm-head">
+                    <StatusDot state="waiting" className="mt-ask-perm-dot" />
+                    <div className="mt-ask-perm-words">
+                        {line}
+                        {meta}
+                    </div>
+                    {age ? <span className="mt-ask-perm-age">{age}</span> : null}
+                </div>
+            ) : (
+                line
+            )}
             {code != null && copy != null ? (
                 <div className="mt-ask-code" data-testid="composer-permission-code">
                     {code}
@@ -326,18 +421,51 @@ export function PermitRequestCard({
             ) : (
                 code
             )}
-            {factRows(facts, t, held && request.automatic === true, outsideId, wordsId, kept, keptId)}
-            <div className="mt-cdash-perm-meta" data-testid="companion-permit-meta">
-                {folder
-                    ? t("companion.permit.meta", { tool: request.tool, folder })
-                    : t("companion.permit.metaTool", { tool: request.tool })}
-            </div>
+            {factRows(facts, t, held && request.automatic === true, outsideId, wordsId, kept, keptId, onSeen)}
+            {inConversation ? null : meta}
             {request.clipped ? (
                 <div className="mt-cdash-perm-meta" data-testid="companion-permit-clipped">
-                    {t("companion.permit.clipped")}
+                    {t(noTerminal ? "companion.permit.notWhole" : "companion.permit.clipped")}
                 </div>
             ) : null}
-            {held ? (
+            {risk ? riskRows(request, t, riskId) : null}
+            {risk ? (
+                <div
+                    className="mt-cdash-perm-act"
+                    role="group"
+                    aria-label={t("companion.permit.actions", { name })}
+                    data-testid="companion-permit-actions"
+                >
+                    <MoltenButton
+                        key="yes"
+                        type="button"
+                        variant="primary"
+                        className="rounded-4 py-1"
+                        data-testid="companion-permit-yes"
+                        aria-describedby={describedBy}
+                        disabled={busy || !read}
+                        onClick={() => onAnswer("allow")}
+                    >
+                        {t(kind === "command" ? "companion.permit.yesCommand" : "companion.permit.yes")}
+                    </MoltenButton>
+                    <MoltenButton
+                        key="back"
+                        type="button"
+                        variant="secondary"
+                        className="rounded-4 py-1"
+                        data-testid="companion-permit-back"
+                        disabled={busy}
+                        onClick={() => onBack()}
+                    >
+                        {t("companion.permit.back")}
+                    </MoltenButton>
+                    {hinted ? (
+                        <span className="mt-cdash-perm-count" id={hintId} data-testid="companion-permit-hint">
+                            {t("companion.permit.toEnd")}
+                        </span>
+                    ) : null}
+                </div>
+            ) : held ? (
                 <div
                     className="mt-cdash-perm-act"
                     role="group"
@@ -350,11 +478,11 @@ export function PermitRequestCard({
                             variant="primary"
                             className="rounded-4 py-1"
                             data-testid="companion-permit-allow"
-                            aria-describedby={described ? `${lineId} ${noteIds}` : undefined}
-                            disabled={busy}
-                            onClick={() => onAnswer("allow")}
+                            aria-describedby={describedBy}
+                            disabled={busy || !read}
+                            onClick={() => (twice ? onOpenRisk() : onAnswer("allow"))}
                         >
-                            {t("companion.permit.allow")}
+                            {t(twice ? "companion.permit.allowNext" : "companion.permit.allow")}
                         </MoltenButton>
                     )}
                     <MoltenButton
@@ -367,17 +495,33 @@ export function PermitRequestCard({
                     >
                         {t("companion.permit.deny")}
                     </MoltenButton>
-                    <MoltenButton
-                        type="button"
-                        variant="ghost"
-                        className="rounded-4 px-2 py-1 underline underline-offset-2"
-                        data-testid="companion-permit-terminal"
-                        disabled={busy}
-                        onClick={() => onAnswer("terminal")}
-                    >
-                        {t("companion.permit.terminal")}
-                    </MoltenButton>
-                    {countsDown(request, now) ? (
+                    {noTerminal ? null : (
+                        <MoltenButton
+                            type="button"
+                            variant="ghost"
+                            className="rounded-4 px-2 py-1 underline underline-offset-2"
+                            data-testid="companion-permit-terminal"
+                            disabled={busy}
+                            onClick={() => onAnswer("terminal")}
+                        >
+                            {t("companion.permit.terminal")}
+                        </MoltenButton>
+                    )}
+                    {hinted ? (
+                        <span
+                            className="mt-cdash-perm-count"
+                            id={hintId}
+                            role="status"
+                            data-testid="companion-permit-hint"
+                        >
+                            {t("companion.permit.toEnd")}
+                        </span>
+                    ) : twice ? (
+                        <span className="mt-cdash-perm-count" data-testid="companion-permit-asked">
+                            {t("companion.permit.alwaysAsked")}
+                        </span>
+                    ) : null}
+                    {!noTerminal && countsDown(request, now) ? (
                         <span className="mt-cdash-perm-count" data-testid="companion-permit-countdown">
                             {t("companion.permit.countdown", { time: countdownText(request.deadline, now) })}
                         </span>

@@ -91,6 +91,7 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
     const agent = AgentScreenProfiles[0].id;
     const facts = atom({ agent, run: "r1", working: false, waiting: false, ...patch }) as PrimitiveAtom<LiveFacts>;
     const asked = atom(false) as PrimitiveAtom<boolean>;
+    const held = atom(false) as PrimitiveAtom<boolean>;
     const menu = atom(false) as PrimitiveAtom<boolean>;
     const outbox = atom("") as PrimitiveAtom<"" | "waits" | "held">;
     const listed: [string, unknown][] = [];
@@ -104,6 +105,7 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
         term: atom(term.live),
         facts,
         asked,
+        held,
         menu,
         outbox,
         tellList: async (mark, word) => {
@@ -117,7 +119,7 @@ function make(rows: string[], patch: Partial<LiveFacts> = {}) {
     });
     const state = () => model.view().state;
     const tell = (next: Partial<LiveFacts>) => globalStore.set(facts, { ...globalStore.get(facts), ...next });
-    return { term, clock, asked, menu, outbox, model, state, tell, told, listed, answer };
+    return { term, clock, asked, held, menu, outbox, model, state, tell, told, listed, answer };
 }
 
 describe("the live screen opens", () => {
@@ -410,6 +412,14 @@ describe("the prompt that wavesrv is told of", () => {
             t.term.drawn();
             expect(t.told.some((mark) => mark.startsWith("m1"))).toBe(false);
         }
+    });
+
+    it("is not told while the gate holds a request that no card shows", () => {
+        const t = make(Prompt);
+        globalStore.set(t.held, true);
+        t.model.start();
+        t.clock.pass(60_000);
+        expect(t.told).toEqual([]);
     });
 
     it("is not told while the gate holds a request, and not after the view left", async () => {

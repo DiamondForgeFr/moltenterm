@@ -10,10 +10,12 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { describe, expect, it, vi } from "vitest";
 import type {
     PermitAnswerResult,
+    PermitConfirmResult,
     PermitDecision,
     PermitPick,
     PermitRequest,
 } from "../../companion/companion-permit-model";
+import { partsToRead, progressOf, riskOpen } from "../../companion/companion-permit-steps";
 import { CardModel, pickAnswered, stepOf } from "./composer-card";
 import { Freshness, Gesture, SettleMs } from "./composer-fresh";
 
@@ -70,7 +72,18 @@ function permissionRequest(extra: Partial<PermitRequest> = {}): PermitRequest {
     };
 }
 
-type Sent = { id: string; blockid: string; decision: PermitDecision; picks?: PermitPick[] };
+const Risks = [{ code: "keepawake.risk.forcepush", vars: { branch: "main" } }];
+
+function sensitiveRequest(extra: Partial<PermitRequest> = {}): PermitRequest {
+    return permissionRequest({
+        toolinput: { command: "git push --force origin main" },
+        confirm: true,
+        risks: Risks,
+        ...extra,
+    });
+}
+
+type Sent = { id: string; blockid: string; decision: PermitDecision; picks?: PermitPick[]; word?: string };
 
 function makeCard(initial: PermitRequest) {
     const world = {
@@ -81,11 +94,29 @@ function makeCard(initial: PermitRequest) {
         sent: [] as Sent[],
         said: [] as string[],
         visits: 0,
+        opened: { status: "opened", word: "word-1", risks: Risks } as PermitConfirmResult | Error,
+        confirms: [] as string[],
+        // Runs while wavesrv's answer is on its way.
+        meanwhile: () => {},
     };
     const card = new CardModel({
         request: () => world.current,
-        answer: async (request, decision, picks) => {
-            world.sent.push({ id: request.id, blockid: request.blockid, decision, picks });
+        confirm: async (request) => {
+            world.confirms.push(request.id);
+            world.meanwhile();
+            if (world.opened instanceof Error) {
+                throw world.opened;
+            }
+            return world.opened;
+        },
+        answer: async (request, decision, picks, word) => {
+            world.sent.push({
+                id: request.id,
+                blockid: request.blockid,
+                decision,
+                picks,
+                ...(word == null ? {} : { word }),
+            });
             if (world.reply instanceof Error) {
                 throw world.reply;
             }
@@ -96,12 +127,20 @@ function makeCard(initial: PermitRequest) {
             world.visits++;
         },
         say: (reason, key) => {
-            world.said.push(`${reason}:${key}`);
+            if (reason !== "") {
+                world.said.push(`${reason}:${key}`);
+            }
         },
         live: () => world.live,
     });
     const step = () => stepOf(globalStore.get(card.stepAtom), world.current);
-    return { card, world, step };
+    const progress = () => progressOf(globalStore.get(card.permit.progressAtom), world.current);
+    // The end of every text of the request is on screen.
+    const read = () => partsToRead(world.current).forEach((part) => card.permit.saw(world.current, part, true));
+    if (initial.kind !== "question") {
+        read();
+    }
+    return { card, world, step, progress, read, risk: () => riskOpen(world.current, progress()) };
 }
 
 describe("the questions, one at a time", () => {
@@ -272,15 +311,21 @@ describe("declining a question", () => {
     });
 });
 
-describe("answering in the terminal", () => {
-    it("sends the decision, and goes to the terminal once wavesrv took it, for a question and a permission alike", async () => {
-        for (const request of [questionRequest(), permissionRequest()]) {
-            const { card, world } = makeCard(request);
-            card.decideFromCard(request, "terminal", gesture());
-            await flush();
-            expect(world.sent).toMatchObject([{ id: request.id, decision: "terminal" }]);
-            expect(world.visits).toBe(1);
-        }
+describe("giving a permission back to the agent's own prompt", () => {
+    it("sends the decision, and goes to the terminal once wavesrv took it", async () => {
+        const { card, world } = makeCard(permissionRequest());
+        card.decideFromCard(world.current, "terminal", gesture());
+        await flush();
+        expect(world.sent).toMatchObject([{ id: "p1", decision: "terminal" }]);
+        expect(world.visits).toBe(1);
+    });
+
+    it("is nothing a question offers: its card answers it or declines it", async () => {
+        const { card, world } = makeCard(questionRequest());
+        card.decideFromCard(world.current, "terminal", gesture());
+        await flush();
+        expect(world.sent).toEqual([]);
+        expect(world.visits).toBe(0);
     });
 
     it("does not go to the terminal when the request was gone", async () => {
@@ -341,6 +386,164 @@ describe("a permission request", () => {
     });
 });
 
+describe("a permission request that is always asked (#3221)", () => {
+    it("is allowed in two steps, with the word wavesrv gave for that one request", async () => {
+        const { card, world, risk } = makeCard(sensitiveRequest());
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent).toEqual([]);
+        card.openRiskFromCard(world.current, gesture());
+        await flush();
+        expect(world.confirms).toEqual(["p1"]);
+        expect(world.sent).toEqual([]);
+        expect(risk()).toBe(true);
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent).toEqual([{ id: "p1", blockid: "b1", decision: "allow", picks: undefined, word: "word-1" }]);
+    });
+
+    it("is refused in one step, from both", async () => {
+        const first = makeCard(sensitiveRequest());
+        first.card.decideFromCard(first.world.current, "deny", gesture());
+        await flush();
+        expect(first.world.sent.map((s) => s.decision)).toEqual(["deny"]);
+        const second = makeCard(sensitiveRequest());
+        second.card.openRiskFromCard(second.world.current, gesture());
+        await flush();
+        second.card.decideFromCard(second.world.current, "deny", gesture());
+        await flush();
+        expect(second.world.sent.map((s) => s.decision)).toEqual(["deny"]);
+    });
+
+    it("forgets the word with Back, and asks for another", async () => {
+        const { card, world, risk } = makeCard(sensitiveRequest());
+        card.openRiskFromCard(world.current, gesture());
+        await flush();
+        card.leaveRiskFromCard(world.current, gesture());
+        expect(risk()).toBe(false);
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent).toEqual([]);
+        card.openRiskFromCard(world.current, gesture());
+        await flush();
+        expect(world.confirms).toHaveLength(2);
+    });
+
+    it("drops the risk that was open when the request, its text or its risk is another", async () => {
+        const others: Partial<PermitRequest>[] = [
+            { id: "p2" },
+            { toolinput: { command: "git push --force origin release" } },
+            { risks: [{ code: "keepawake.risk.remove" }] },
+            { sandbox: "outside" },
+        ];
+        for (const other of others) {
+            const { card, world, risk } = makeCard(sensitiveRequest());
+            const shown = world.current;
+            card.openRiskFromCard(shown, gesture());
+            await flush();
+            expect(risk()).toBe(true);
+            world.current = sensitiveRequest(other);
+            expect(risk()).toBe(false);
+            card.decideFromCard(shown, "allow", gesture());
+            card.decideFromCard(world.current, "allow", gesture());
+            await flush();
+            expect(world.sent).toEqual([]);
+        }
+    });
+
+    it("keeps no word that comes for a request that left the card meanwhile", async () => {
+        const { card, world, risk } = makeCard(sensitiveRequest());
+        world.meanwhile = () => (world.current = sensitiveRequest({ id: "p2" }));
+        card.openRiskFromCard(world.current, gesture());
+        await flush();
+        expect(risk()).toBe(false);
+        world.current = sensitiveRequest();
+        expect(risk()).toBe(false);
+    });
+
+    it("keeps no word for a risk this window does not show", async () => {
+        const { card, world, risk } = makeCard(sensitiveRequest());
+        world.opened = { status: "opened", word: "word-1", risks: [{ code: "keepawake.risk.credential" }] };
+        card.openRiskFromCard(world.current, gesture());
+        await flush();
+        expect(risk()).toBe(false);
+        expect(world.said).toEqual(["again:companion.permit.again"]);
+    });
+
+    it("says why the second step did not open, and stays at the first", async () => {
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        const cases: [PermitConfirmResult | Error, string][] = [
+            [{ status: "gone" }, "gone:conversation.composer.gone"],
+            [{ status: "invalid" }, "refused:conversation.composer.answerFailed"],
+            [{ status: "opened", word: "" }, "refused:conversation.composer.answerFailed"],
+            [new Error("no route"), "unreachable:conversation.composer.answerFailed"],
+        ];
+        for (const [opened, said] of cases) {
+            const { card, world, risk } = makeCard(sensitiveRequest());
+            world.opened = opened;
+            card.openRiskFromCard(world.current, gesture());
+            await flush();
+            expect(risk()).toBe(false);
+            expect(world.said).toEqual([said]);
+        }
+        quiet.mockRestore();
+    });
+
+    it("starts again from the first step when wavesrv refuses the yes", async () => {
+        const { card, world, risk } = makeCard(sensitiveRequest());
+        card.openRiskFromCard(world.current, gesture());
+        await flush();
+        world.reply = { status: "invalid" };
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(risk()).toBe(false);
+        expect(world.said).toEqual(["again:companion.permit.again"]);
+    });
+});
+
+describe("a text that is not read to its end (#3221)", () => {
+    it("is not allowed, in one step or two, and may be refused", async () => {
+        const plain = makeCard(permissionRequest());
+        plain.card.permit.saw(plain.world.current, "text", false);
+        plain.card.decideFromCard(plain.world.current, "allow", gesture());
+        const sensitive = makeCard(sensitiveRequest());
+        sensitive.card.permit.saw(sensitive.world.current, "text", false);
+        sensitive.card.openRiskFromCard(sensitive.world.current, gesture());
+        await flush();
+        expect(plain.world.sent).toEqual([]);
+        expect(sensitive.world.confirms).toEqual([]);
+        plain.card.decideFromCard(plain.world.current, "deny", gesture());
+        await flush();
+        expect(plain.world.sent.map((s) => s.decision)).toEqual(["deny"]);
+    });
+
+    it("is not allowed once its box changed size after the risk was open, until its end was on screen again", async () => {
+        const { card, world, read } = makeCard(sensitiveRequest());
+        card.openRiskFromCard(world.current, gesture());
+        await flush();
+        card.permit.saw(world.current, "text", false);
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent).toEqual([]);
+        read();
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent).toHaveLength(1);
+    });
+
+    it("counts each text of the request, and the end of one request for no other", () => {
+        const toolinput = { command: "ls", scope: "all", other: 1 };
+        const { card, world } = makeCard(permissionRequest({ toolinput }));
+        expect(partsToRead(world.current)).toEqual(["text", "option0", "option1"]);
+        card.permit.saw(world.current, "option1", false);
+        card.decideFromCard(world.current, "allow", gesture());
+        expect(world.sent).toEqual([]);
+        world.current = permissionRequest({ toolinput: { command: "ls -a" } });
+        card.decideFromCard(world.current, "allow", gesture());
+        expect(world.sent).toEqual([]);
+    });
+});
+
 describe("an answer goes to the request on screen and to no other", () => {
     it("is not sent when a newer request took the place of the one the card shows", () => {
         const { card, world } = makeCard(permissionRequest());
@@ -380,12 +583,18 @@ describe("an answer goes to the request on screen and to no other", () => {
     });
 
     it("says so when wavesrv says the request is gone, and lets nothing be answered twice", async () => {
-        const { card, world, step } = makeCard(permissionRequest());
+        const { card, world, progress } = makeCard(permissionRequest());
         world.reply = { status: "gone" };
         card.decideFromCard(world.current, "allow", gesture());
         await flush();
         expect(world.said).toEqual(["gone:conversation.composer.gone"]);
-        expect(step().sent).toBe(false);
+        expect(progress().sending).toBe(false);
+        world.reply = { status: "answered" };
+        card.decideFromCard(world.current, "deny", gesture());
+        card.decideFromCard(world.current, "deny", gesture());
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent.map((s) => s.decision)).toEqual(["allow", "deny"]);
     });
 
     it("says so when the answer did not go through, and leaves the request to be answered again", async () => {
@@ -422,6 +631,11 @@ describe("a card never acts without the proof of a gesture", () => {
         card.decideFromCard(world.current, "terminal", none);
         const permission = makeCard(permissionRequest());
         permission.card.decideFromCard(permission.world.current, "allow", none);
+        permission.card.decideFromCard(permission.world.current, "deny", none);
+        permission.card.decideFromCard(permission.world.current, "terminal", none);
+        const sensitive = makeCard(sensitiveRequest());
+        sensitive.card.openRiskFromCard(sensitive.world.current, none);
+        expect(sensitive.world.confirms).toEqual([]);
         expect(world.sent).toEqual([]);
         expect(permission.world.sent).toEqual([]);
     });

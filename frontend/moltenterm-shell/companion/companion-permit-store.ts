@@ -18,6 +18,8 @@ import {
     EmptyPermitState,
     PermitAnswerCommand,
     PermitAnswerResult,
+    PermitConfirmCommand,
+    PermitConfirmResult,
     PermitDecision,
     PermitEvent,
     PermitLeaveCommand,
@@ -116,18 +118,33 @@ export class PermitModel {
     // reported as such, never as an answer.
     // picks: the answers to a held question (decision "answer"); wavesrv builds the agent's answers from them and the
     // questions it holds, never from a copy of the window's.
+    // word: what confirm gave, without which a request that is always asked is not allowed.
     async answer(
         request: { id: string; blockid: string },
         decision: PermitDecision,
-        picks?: PermitPick[]
+        picks?: PermitPick[],
+        word?: string
     ): Promise<PermitAnswerResult> {
         const result = await this.call<PermitAnswerResult>(PermitAnswerCommand, {
             id: request.id,
             blockid: request.blockid,
             decision,
             picks: decision === "answer" ? picks : undefined,
+            confirm: decision === "allow" ? word : undefined,
         });
         this.refresh();
+        return result;
+    }
+
+    // The first click on "Allow…": opens the second step of one request that is always asked. It allows nothing.
+    async confirm(request: { id: string; blockid: string }): Promise<PermitConfirmResult> {
+        const result = await this.call<PermitConfirmResult>(PermitConfirmCommand, {
+            id: request.id,
+            blockid: request.blockid,
+        });
+        if (result?.status !== "opened") {
+            this.refresh();
+        }
         return result;
     }
 

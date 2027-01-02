@@ -161,18 +161,90 @@
     margin-left: auto;
 }
 
-.mt-ask-left {
-    color: var(--mt-text-3);
-    font-size: var(--mt-text-11);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-/* A request that is not a question: the companion's card (companion-permit.css) inside the field's frame. */
+/* A request that is not a question: the companion's card (companion-permit.css) inside the field's frame, after the validated
+   mockup of #3221: a head, the text flush across the frame, the risk as a flat row, then the answers. */
 .mt-ask-permission {
     display: flex;
     flex-direction: column;
-    padding: 14px 16px 12px;
+    padding: 0;
+    overflow: hidden;
+}
+
+.mt-ask-permission > [data-variant] {
+    gap: 0;
+}
+
+.mt-ask-perm-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-13);
+    line-height: 1.5;
+}
+
+.mt-ask-perm-dot {
+    margin-top: 6px;
+}
+
+.mt-ask-perm-words {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.mt-ask-perm-words > .mt-cdash-perm-meta {
+    margin-top: 2px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    line-height: 1.5;
+}
+
+.mt-ask-perm-age {
+    flex: none;
+    line-height: 22px;
+}
+
+.mt-ask-permission .mt-cdash-perm-args {
+    max-height: 190px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 0;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-12);
+    line-height: 20px;
+}
+
+.mt-ask-permission .mt-cdash-perm-args:focus-visible {
+    outline-offset: -2px;
+}
+
+.mt-ask-permission .mt-perm-facts,
+.mt-ask-permission [data-variant] > .mt-cdash-perm-meta,
+.mt-ask-permission .mt-cdash-act {
+    padding: 10px 14px 0;
+}
+
+.mt-ask-permission .mt-perm-facts > * {
+    padding-left: 0;
+}
+
+.mt-ask-permission .mt-perm-facts > .mt-perm-outside {
+    padding-left: 12px;
+}
+
+.mt-ask-permission .mt-perm-risk {
+    padding: 10px 14px 10px 14px;
+}
+
+.mt-ask-permission .mt-cdash-perm-act,
+.mt-ask-permission .mt-cdash-act {
+    padding: 12px 14px;
+}
+
+.mt-ask-permission .mt-cdash-perm-count {
+    font-size: var(--mt-text-12);
 }
 
 .mt-ask-permission:focus-visible {
@@ -194,7 +266,7 @@
     position: relative;
 }
 
-.mt-ask-code > .mt-cdash-perm-args {
+.mt-ask-permission .mt-ask-code > .mt-cdash-perm-args {
     padding-right: 44px;
 }
 

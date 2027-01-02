@@ -82,6 +82,10 @@ function drawCard(r: PermitRequest, extra: { variant?: "companion" | "conversati
             t={t}
             agent="Jules"
             now={Date.now()}
+            read
+            onSeen={() => {}}
+            onOpenRisk={() => {}}
+            onBack={() => {}}
             onAnswer={() => {}}
             onShowTerminal={() => {}}
             variant={extra.variant}
@@ -138,11 +142,10 @@ describe("the command on the conversation's permission card", () => {
         expect(Copies).toHaveLength(0);
     });
 
-    it("keeps the allow, deny and terminal controls as they are", () => {
+    it("keeps the allow and deny controls as they are", () => {
         const html = drawConversation(permission());
         expect(html).toContain('data-testid="companion-permit-allow"');
         expect(html).toContain('data-testid="companion-permit-deny"');
-        expect(html).toContain('data-testid="companion-permit-terminal"');
     });
 });
 
@@ -176,7 +179,7 @@ describe("the title of the conversation's card", () => {
     });
 
     it("keeps clear of the control that copies, which sits in the corner of the box", () => {
-        expect(css).toMatch(/\.mt-ask-code > \.mt-cdash-perm-args\s*\{[^}]*padding-right:/);
+        expect(css).toMatch(/\.mt-ask-permission \.mt-ask-code > \.mt-cdash-perm-args\s*\{[^}]*padding-right:/);
         expect(css).toMatch(/\.mt-ask-code-copy\s*\{[^}]*position:\s*absolute;/);
     });
 });

@@ -3,7 +3,8 @@
 
 // Only a key or a click of the writer sends a message, stops the agent, or answers a question or a permission request of the
 // agent (FR-CONV-003, AC-6, AC-14, #3070, #842): the model's sendFromField, sendFromFieldAnyway, sendFromFieldAfterClearing,
-// sendAgainFromField and stopFromField, and the card's pickFromCard, confirmFromCard, backFromCard, declineFromCard and decideFromCard, are called from the handlers of the views of the
+// sendAgainFromField and stopFromField, and the card's pickFromCard, confirmFromCard, backFromCard, declineFromCard, decideFromCard,
+// openRiskFromCard and leaveRiskFromCard, are called from the handlers of the views of the
 // field's place and from nowhere else, so that no effect, subscription, timer, promise or event of the session can type into a
 // terminal, press a key in an agent, approve a command or answer a question. The same holds for what the field adds to a message
 // (AC-7 to AC-9): addImagesFromGesture (a paste, a drop, a chosen file), capturePageFromGesture and
@@ -36,6 +37,8 @@ const Guarded = new Set([
     "backFromCard",
     "declineFromCard",
     "decideFromCard",
+    "openRiskFromCard",
+    "leaveRiskFromCard",
     "addImagesFromGesture",
     "capturePageFromGesture",
     "followCaretFromGesture",
@@ -185,11 +188,17 @@ export function gestureMakersOf(files: Record<string, string>): string[] {
 
 // The companion's permission card hands every answer to its caller from a click on the control it belongs to, and from nowhere
 // else: an effect that answers, or a key handler that allows, would approve without the gesture the conversation's card relies on.
+// So does the opening of a risk, and the way back from it.
+const CardAnswerNames = new Set(["onAnswer", "onOpenRisk", "onBack"]);
 export function answerCallsOf(file: string, source: string): string[] {
     const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const found: string[] = [];
     const walk = (node: ts.Node) => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "onAnswer") {
+        if (
+            ts.isCallExpression(node) &&
+            ts.isIdentifier(node.expression) &&
+            CardAnswerNames.has(node.expression.text)
+        ) {
             const fn = enclosingFunction(node);
             const parent = fn?.parent;
             const inClick =
@@ -200,7 +209,7 @@ export function answerCallsOf(file: string, source: string): string[] {
                 parent.parent.name.getText() === "onClick";
             if (!inClick) {
                 found.push(
-                    `${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}: onAnswer is called outside a click`
+                    `${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}: ${node.expression.text} is called outside a click`
                 );
             }
         }
@@ -548,9 +557,10 @@ describe("the guard itself", () => {
                 "x/card.tsx",
                 `function C({ onAnswer }) {
                     useEffect(() => { onAnswer("allow"); }, []);
+                    useEffect(() => { onOpenRisk(); }, []);
                     return <div onKeyDown={() => onAnswer("allow")}><button onClick={() => onAnswer("deny")} /></div>;
                 }`
             )
-        ).toHaveLength(2);
+        ).toHaveLength(3);
     });
 });

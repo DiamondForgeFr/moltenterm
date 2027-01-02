@@ -7,9 +7,9 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runComponent } from "../component-fixture";
-import { SettleMs } from "../conversation/composer/composer-fresh";
+import { SecondStepSettleMs, SettleMs } from "../conversation/composer/composer-fresh";
 import { PermissionBlock } from "./companion-permit-block";
-import type { PermitRequest, PermitState } from "./companion-permit-model";
+import { PermitConfirmCommand, type PermitRequest, type PermitState } from "./companion-permit-model";
 import { PermitModel } from "./companion-permit-store";
 
 const m = vi.hoisted(() => ({ rpc: vi.fn(), goToAgent: vi.fn() }));
@@ -53,6 +53,21 @@ function open() {
             }
         },
         answer,
+        // The end of the text is on screen.
+        see: (seen = true) =>
+            block.one((e) => typeof e.props.onAnswer === "function").props.onSeen("text", seen) as void,
+        // What the card does once the page let the click through.
+        step: async (what: "onOpenRisk" | "onBack", detail = 1) => {
+            const e = event(detail);
+            card().onClickCapture(e);
+            if (e.stopPropagation.mock.calls.length === 0) {
+                block.one((el) => typeof el.props.onAnswer === "function").props[what]();
+                for (let i = 0; i < 10; i++) {
+                    await Promise.resolve();
+                }
+            }
+        },
+        props: () => block.one((e) => typeof e.props.onAnswer === "function").props,
         shown: () => block.one((e) => typeof e.props.onAnswer === "function").props.request as PermitRequest,
         redraw: () => block.tree(),
     };
@@ -77,6 +92,7 @@ describe("a click on the companion's permission card", () => {
     it("answers the request it was made on", async () => {
         show(request("one"));
         const card = open();
+        card.see();
         clock += SettleMs;
         card.press();
         clock += 50;
@@ -89,6 +105,8 @@ describe("a click on the companion's permission card", () => {
         const card = open();
         const shown = card.shown();
         expect(shown.toolinput).toEqual({ command: "cat a<U+202E>txt.exe", scope: "all<U+200B>" });
+        card.see();
+        card.props().onSeen("option0", true);
         clock += SettleMs;
         card.press();
         clock += 50;
@@ -126,6 +144,7 @@ describe("a click on the companion's permission card", () => {
         card.key();
         show(request("two"));
         card.redraw();
+        card.see();
         await card.click("allow", 0);
         clock += SettleMs;
         await card.click("allow", 0);
@@ -134,6 +153,89 @@ describe("a click on the companion's permission card", () => {
         card.key();
         await card.click("allow", 0);
         expect(answers()).toEqual([expect.objectContaining({ id: "two", decision: "allow" })]);
+    });
+
+    it("allows nothing before the end of every text was on screen, and refuses at any time (#3221)", async () => {
+        show(request("one", { toolinput: { command: "ls", scope: "all" } }));
+        const card = open();
+        clock += SettleMs;
+        const click = async (decision: string) => {
+            card.press();
+            await card.click(decision);
+        };
+        await click("allow");
+        card.see();
+        await click("allow");
+        expect(answers()).toEqual([]);
+        // A box that changed size has its end to be seen again.
+        card.props().onSeen("option0", true);
+        expect(card.props().read).toBe(true);
+        card.see(false);
+        expect(card.props().read).toBe(false);
+        await click("allow");
+        expect(answers()).toEqual([]);
+        await click("deny");
+        expect(answers()).toEqual([expect.objectContaining({ id: "one", decision: "deny" })]);
+    });
+
+    describe("of a request that is always asked (#3221)", () => {
+        const risks = [{ code: "keepawake.risk.remove" }];
+        const sensitive = (id: string, over: Partial<PermitRequest> = {}) =>
+            request(id, { confirm: true, risks, ...over });
+        const confirms = () => m.rpc.mock.calls.filter(([command]) => command === PermitConfirmCommand);
+
+        beforeEach(() => {
+            m.rpc.mockImplementation(async (command: string) =>
+                command === PermitConfirmCommand
+                    ? { status: "opened", word: "word-1", risks }
+                    : { status: "answered", requests: undefined }
+            );
+        });
+
+        it("never allows in one click: the risk first, then the yes with wavesrv's word", async () => {
+            show(sensitive("one"));
+            const card = open();
+            card.see();
+            clock += SettleMs;
+            card.press();
+            await card.click("allow");
+            expect(answers()).toEqual([]);
+
+            card.press();
+            await card.step("onOpenRisk");
+            expect(confirms()).toHaveLength(1);
+            expect(answers()).toEqual([]);
+            expect(card.props().risk).toBe(true);
+
+            // The second click of a double click, however slow, is not the yes.
+            clock += SecondStepSettleMs - 1;
+            card.press();
+            await card.click("allow");
+            expect(answers()).toEqual([]);
+
+            clock += 1;
+            card.press();
+            await card.click("allow");
+            expect(answers()).toEqual([expect.objectContaining({ id: "one", decision: "allow", confirm: "word-1" })]);
+        });
+
+        it("goes back to the first step, and forgets the word", async () => {
+            show(sensitive("one"));
+            const card = open();
+            card.see();
+            clock += SettleMs;
+            card.press();
+            await card.step("onOpenRisk");
+            card.redraw();
+            clock += SecondStepSettleMs;
+            card.press();
+            await card.step("onBack");
+            expect(card.props().risk).toBe(false);
+            clock += SettleMs;
+            card.press();
+            await card.click("allow");
+            expect(answers()).toEqual([]);
+        });
     });
 
     it("keeps the same rule for a question given back to the terminal", async () => {

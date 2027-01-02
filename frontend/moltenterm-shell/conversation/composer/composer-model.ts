@@ -26,8 +26,10 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import { agentScreenProfile } from "../../agent-screen/agent-screen";
 import {
+    answerable,
     isQuestion,
     PermitAnswerResult,
+    PermitConfirmResult,
     PermitDecision,
     PermitPick,
     PermitRequest,
@@ -43,6 +45,7 @@ import { liveTermAtom } from "../live/live-term";
 import type { Look } from "../look-model";
 import { holdSentPicture, tellSentPictures } from "../sent-pictures";
 import type { Mention, MentionFate } from "./composer-agents";
+import { questionsShownWhole, requestShownWhole } from "./composer-ask";
 import type { AtWorkDeps } from "./composer-at-work";
 import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
@@ -84,6 +87,9 @@ export const MissesToTurnOff = 3;
 export const LateMs = 8000;
 
 const MaxClaimed = 200;
+
+// Why a card's answer did not go through (composer-card.ts).
+const CardReasons = new Set(["gone", "again", "refused", "unreachable"]);
 
 // What the window knows of the terminal's agent.
 export type ComposerFacts = {
@@ -155,8 +161,11 @@ export type ComposerDeps = {
     answer: (
         request: { id: string; blockid: string },
         decision: PermitDecision,
-        picks?: PermitPick[]
+        picks?: PermitPick[],
+        word?: string
     ) => Promise<PermitAnswerResult>;
+    // Opens the second step of a request that is always asked; without it, no such request is allowed.
+    confirm?: (request: { id: string; blockid: string }) => Promise<PermitConfirmResult>;
     // Tells wavesrv, until the returned function is called, that a window shows this conversation: it holds the terminal's
     // requests and the agent's questions for it only then.
     watch: () => () => void;
@@ -233,7 +242,7 @@ export type ComposerNotice = {
 };
 
 // What stands in the field's place: a question the agent asks (question) or a permission it needs (permission), which the gate
-// knows and a card answers or sends to the terminal; the agent asks for something in its terminal that the window cannot show
+// knows and a card answers; the agent asks for something in its terminal that the window cannot show
 // (waiting), a command opened a menu there (menu), or what is typed from here does not reach its session (off); or the agent is one
 // whose terminal takes nothing from here (readonly), with its words and the way to the terminal. "" when the field shows.
 // live: the agent's own screen (../live/live-model.ts), for what it shows that no card draws. Where the window reads that screen,
@@ -338,6 +347,11 @@ export class ComposerModel {
     private commandAtom = atom("") as PrimitiveAtom<string>;
     // The run whose messages never showed in the session.
     offAtom = atom("") as PrimitiveAtom<string>;
+    // The card that answers the gate's request here: the gate holds it, its time is not over, and the card shows it whole.
+    // "" leaves it to the agent's own screen.
+    cardAtom: Atom<"" | "question" | "permission">;
+    // The request whose time to answer here is over.
+    private lapsedAtom = atom("") as PrimitiveAtom<string>;
     slotAtom: Atom<ShownWhy>;
     controlAtom: Atom<ComposerControl>;
     // What the developer does with the question or the permission request in the field's place.
@@ -397,13 +411,23 @@ export class ComposerModel {
                 ...BehindNotices[told],
             };
         });
+        const holds = (ask: PermitRequest, lapsed: string) =>
+            ask != null && ask.id !== lapsed && answerable(ask, deps.now());
+        this.cardAtom = atom((get) => {
+            const ask = get(deps.request);
+            if (!holds(ask, get(this.lapsedAtom))) {
+                return "";
+            }
+            if (isQuestion(ask)) {
+                return questionsShownWhole(ask.questions) ? "question" : "";
+            }
+            return ask.clipped !== true && requestShownWhole(ask) ? "permission" : "";
+        });
         this.live = new LiveScreenModel({
             term: liveTermAtom(blockId),
             facts: deps.facts,
-            asked: atom((get) => {
-                const ask = get(deps.request);
-                return ask != null && (ask.state === "held" || get(deps.facts).waiting);
-            }),
+            asked: atom((get) => get(this.cardAtom) !== ""),
+            held: atom((get) => get(deps.request)?.state === "held"),
             menu: atom((get) => {
                 const { run } = get(deps.facts);
                 return run !== "" && (get(this.menuAtom) === run || get(this.commandAtom) === run);
@@ -423,15 +447,23 @@ export class ComposerModel {
         this.slotAtom = atom((get) => {
             const facts = get(deps.facts);
             // The gate decides what the agent waits on, not the agent's state, which can still say it works while the gate
-            // holds its request. A request the gate keeps for the terminal is a card too (it says why and where), while
-            // the agent waits.
-            const ask = get(deps.request);
-            if (ask != null && (ask.state === "held" || facts.waiting)) {
-                return ask.state === "held" && isQuestion(ask) ? "question" : "permission";
+            // holds its request. What no card answers, the agent asks on its own screen.
+            const card = get(this.cardAtom);
+            if (card !== "") {
+                return card;
             }
             const live = get(this.live.viewAtom).state;
             if (live === "open") {
                 return "live";
+            }
+            // An agent whose screen cannot be read has the same card without the answers, which says where it asks.
+            const ask = get(deps.request);
+            if (live === "none" && ask != null && (ask.state === "held" || facts.waiting)) {
+                return ask.state === "held" && isQuestion(ask) ? "question" : "permission";
+            }
+            // Held, not shown whole, and no screen of the agent shows it: it can still be refused.
+            if (holds(ask, get(this.lapsedAtom)) && !isQuestion(ask)) {
+                return "permission";
             }
             if (live === "none" && facts.waiting) {
                 return "waiting";
@@ -449,19 +481,28 @@ export class ComposerModel {
         });
         this.card = new CardModel({
             request: () => this.read(deps.request),
-            answer: (request, decision, picks) => deps.answer(request, decision, picks),
+            answer: (request, decision, picks, word) => deps.answer(request, decision, picks, word),
+            confirm: (request) => deps.confirm?.(request) ?? Promise.resolve({ status: "gone" }),
             now: () => deps.now(),
             gotoTerminal: () => deps.gotoTerminal(),
-            say: (reason, localKey) =>
+            say: (reason, localKey) => {
+                if (reason === "") {
+                    if (CardReasons.has(this.read(this.noticeAtom)?.reason)) {
+                        this.clearNotice();
+                    }
+                    return;
+                }
+                const unsaid = reason === "gone" || reason === "again";
                 this.say({
                     reason,
                     message: "",
                     localKey,
-                    offer: reason === "gone" ? "" : "goto",
+                    offer: unsaid || this.showsScreen() ? "" : "goto",
                     typed: false,
                     pasted: false,
                     run: this.read(deps.facts).run,
-                }),
+                });
+            },
             live: () => !this.disposed,
         });
         this.attach = new AttachModel({
@@ -1022,6 +1063,19 @@ export class ComposerModel {
 
     asksRestart() {
         this.deps.restart?.ask();
+    }
+
+    // The agent's own screen shows here for what no card answers: nothing sends the developer to the terminal for it.
+    showsScreen(): boolean {
+        return agentScreenProfile(this.read(this.deps.facts).agent) != null;
+    }
+
+    // Told as the time passes, by the view: the card of a request whose time is over leaves its place.
+    timePasses() {
+        const ask = this.read(this.deps.request);
+        if (ask?.state === "held" && !answerable(ask, this.deps.now())) {
+            this.write(this.lapsedAtom, ask.id);
+        }
     }
 
     // While a view shows this conversation: the gate holds what the agent waits on for it.

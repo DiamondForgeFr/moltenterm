@@ -536,8 +536,8 @@ function ReadonlyBox({
     );
 }
 
-// In the field's place while the gate holds a request of the agent: its card, or the line that says the time to answer here has
-// passed, or that the question is too long to be answered here.
+// In the field's place while the gate knows a request of the agent: its card. The line that says the time to answer here has
+// passed, or that the question is too long, is only for an agent whose own screen cannot be read here (slotAtom).
 function Ask({
     model,
     slot,
@@ -564,12 +564,21 @@ function Ask({
         return <Shown why="expired" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
     }
     if (slot !== "question") {
-        return <PermissionSlot model={model} request={request} name={name} now={now} cardRef={cardRef} />;
+        return (
+            <PermissionSlot
+                model={model}
+                request={request}
+                name={name}
+                now={now}
+                noTerminal={model.showsScreen()}
+                cardRef={cardRef}
+            />
+        );
     }
     if (!questionsShownWhole(request.questions)) {
         return <Shown why="cut" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
     }
-    return <QuestionCard model={model} request={request} name={name} now={now} cardRef={cardRef} />;
+    return <QuestionCard model={model} request={request} name={name} cardRef={cardRef} />;
 }
 
 // What stands in the field's place in this view: the place the model tells, except a wait of a session the view answers
@@ -611,6 +620,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const caret = useAtomValue(model.attach.caretAtom);
     const request = useAtomValue(model.deps.request);
     const now = useTick(request?.state === "held");
+    useLayoutEffect(() => model.timePasses(), [model, request, now]);
     const hasAgent = facts.agent !== "";
     const listId = useId();
     const [box, setBox] = useState<HTMLDivElement>(null);
