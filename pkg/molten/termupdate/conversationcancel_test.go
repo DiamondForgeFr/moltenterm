@@ -309,6 +309,46 @@ func TestChainedAnInterruptionDatedAhead(t *testing.T) {
 	}
 }
 
+// #3250: Escape on a request, then a turn that starts by itself asks before the interruption is read. The Escape answered the
+// first request: a tool that ends beside the second dialog does not confirm it as an answer to that one.
+func TestChainedASecondDialogBeforeTheRead(t *testing.T) {
+	t.Parallel()
+	for _, escapes := range []int{1, 2} {
+		t.Run(fmt.Sprintf("%d Escape", escapes), func(t *testing.T) {
+			t.Parallel()
+			forBothRedraws(t, func(t *testing.T, cut bool) {
+				c := chainedTerm(t)
+				c.started()
+				c.askPermission("toolu_1")
+				c.r.Advance(time.Second)
+				c.key("\x1b")
+				c.redraws(cut)
+				c.write(`"type":"user","uuid":"i-1","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}`)
+				for range escapes - 1 {
+					c.tick()
+					c.key("\x1b")
+				}
+				c.write(`"type":"user","uuid":"u2","message":{"role":"user","content":"<task-notification><task-id>bdemo1</task-id><status>completed</status></task-notification>"}`)
+				// Not c.report, which lets the states read the transcript.
+				c.tick()
+				c.g.BeginRequest(keepawake.PermissionRequest{BlockId: "b1", Agent: "claude", ToolCall: "call-2"})
+				if err := c.r.Report(molten.AgentStateRequest{BlockId: "b1", Agent: "claude", State: molten.AgentStateWaiting, Transcript: c.path, Opened: true}); err != nil {
+					t.Fatal(err)
+				}
+				c.out(jPermWhole)
+				c.r.Advance(time.Second)
+				c.g.SettleBlock("b1")
+				c.report(molten.AgentStateRequest{State: molten.AgentStateWorking, Transcript: c.path, SessionId: cancelSession, ToolCall: "call-3"})
+				c.g.SettleBlock("b1")
+				if !c.g.RequestInFlight("b1") {
+					t.Fatal("the second request is in flight")
+				}
+				c.refuses("with the second dialog open", "Now the receipts", InputReasonRequestPending)
+			})
+		})
+	}
+}
+
 // A footer on the screen, and a record dated ahead: nothing tells that it came after the footer.
 func TestJoinedARecordDatedAheadEndsNoDialog(t *testing.T) {
 	t.Parallel()

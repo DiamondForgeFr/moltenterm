@@ -257,6 +257,7 @@ func (a *agentStates) cancelled(c cancelCheck, end int64, date int64) bool {
 	if rec.requests.Last >= at {
 		// The wait is that of a request that began since.
 		rec.endedAt = max(rec.endedAt, at)
+		spendAnswerLocked(rec, at)
 		return true
 	}
 	a.turnInterruptedLocked(c.blockId, rec, c.path, end, at)
