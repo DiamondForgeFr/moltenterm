@@ -165,7 +165,7 @@ func TestOutboxLeavesTheListAlone(t *testing.T) {
 	}
 }
 
-// A list that keeps the keyboard gets one Up for each row and one more, and the message waits and says so; a key of the developer's
+// A list that does not show what an Up did gets no other one, and the message waits and says so; a key of the developer's
 // starts afresh.
 func TestOutboxListThatKeepsTheKeyboard(t *testing.T) {
 	f := makeOutTerm(t, "")
@@ -175,7 +175,7 @@ func TestOutboxListThatKeepsTheKeyboard(t *testing.T) {
 	w := &listWindow{f: f}
 	f.window("w1").puts("1", "one")
 	w.runs(400)
-	if !slices.Equal(l.keys, slices.Repeat([]string{keyUp}, 4)) {
+	if !slices.Equal(l.keys, []string{keyUp}) {
 		t.Errorf("the list got %q", l.keys)
 	}
 	if got := f.box(); got != "one: waiting("+InputReasonAgentList+")" {
