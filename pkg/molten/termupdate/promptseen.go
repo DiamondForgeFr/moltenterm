@@ -22,6 +22,11 @@ import (
 //   - the agent rests: while it works or waits, a question or a permission may be on its screen. Background agents leave it at
 //     rest: the run's state is the main session's own (AgentRunInfo.State).
 //
+// The list of earlier messages that two fast Escapes may have opened is only supposed (#3253): the first Escape may have closed
+// something else, and no key ever follows then. While no footer of a menu was drawn since, the word ends it without a key, once
+// the list had the time to be drawn (echoWaitMs): the other conditions hold, and a list that opened stands in the prompt's place.
+// Once its footer was drawn, the list is a menu like any other.
+//
 // Otherwise the window asks again, so a menu left during a turn ends by itself once the turn is over. The agent's hook may have
 // ended it by then, and the keys typed in the menu still count as a person's draft: the word then tells of the prompt alone.
 //
@@ -30,7 +35,7 @@ import (
 // must match frontend/moltenterm-shell/conversation/composer/composer-wire.ts
 const ConversationPromptCommand = "moltenconvprompt"
 
-// echoWaitMs: a text that does not show in the agent's prompt after this time is not in it.
+// echoWaitMs: a text that does not show in the agent's prompt after this time is not in it, and a list not drawn did not open.
 const echoWaitMs = 3000
 
 // What the last word came to, for the log: codes only.
@@ -66,6 +71,11 @@ func (w *inputWatch) moveLocked(blockId string) {
 
 func (m *menuTrack) leftByKey() bool {
 	return m.keyMove > m.textMove && (!m.isOpen || m.keyMove > m.openMove)
+}
+
+// onlySupposed: two fast Escapes may have opened the list of earlier messages, and no footer of a menu was drawn since.
+func (m *menuTrack) onlySupposed() bool {
+	return m.isOpen && m.supposedAt > 0 && m.openMove > m.textMove
 }
 
 // key notes a key of a person's. Before the menu was left, one letter chooses in it; any other text may be for the prompt. A
@@ -133,7 +143,8 @@ func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) 
 		m.said(word.BlockId, menuWordBusy)
 		return PromptSeenAnswer{Open: true}, false, nil
 	}
-	if !ended && !m.leftByKey() {
+	supposed := !ended && !m.leftByKey()
+	if supposed && !m.onlySupposed() {
 		m.said(word.BlockId, menuWordNoKey)
 		return PromptSeenAnswer{Open: true}, false, nil
 	}
@@ -144,8 +155,10 @@ func (w *inputWatch) promptSeenLocked(run molten.AgentRunInfo, word PromptSeen) 
 		}
 		return PromptSeenAnswer{Open: true, Mark: now}, false, nil
 	}
-	// An empty prompt that may only not show its text yet is read again: the menu stays open until then.
-	if word.Empty && !m.echoed(w.now().UnixMilli()) {
+	// An empty prompt that may only not show its text yet is read again, and so is one over which the list may still be drawn:
+	// the menu stays open until then.
+	at := w.now().UnixMilli()
+	if supposed && at-m.supposedAt < echoWaitMs || word.Empty && !m.echoed(at) {
 		m.said(word.BlockId, menuWordEcho)
 		return PromptSeenAnswer{Open: true, Mark: now}, false, nil
 	}

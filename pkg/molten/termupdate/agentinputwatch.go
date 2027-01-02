@@ -643,8 +643,10 @@ type menuTrack struct {
 	closedHooked int64
 	// rewinds: the menu is the list of earlier messages, and the one Enter chooses goes back in the prompt. chose: an Enter
 	// chose one, so what is typed and submitted until the prompt is seen back answers the list (#3194).
-	rewinds      bool
-	chose        bool
+	rewinds bool
+	chose   bool
+	// supposedAt: when two fast Escapes may have opened that list (Unix milliseconds), 0 for a menu a command opened (#3253).
+	supposedAt   int64
 	text         bool
 	textHooked   int64
 	textAnswered int
@@ -673,11 +675,23 @@ const maxTrackedLine = 64
 const doubleEscWindow = 1500 * time.Millisecond
 
 // lineTracker follows the first characters of the input line, to tell the submitted line that opens a menu from any other.
-// lastEsc: when the last lone Escape came, with nothing typed since.
+// lastEsc: when the last lone Escape came, with nothing typed since. answered: an Escape answered the agent's request, since the
+// last Enter.
 type lineTracker struct {
-	text    []byte
-	inPaste bool
-	lastEsc time.Time
+	text     []byte
+	inPaste  bool
+	lastEsc  time.Time
+	answered bool
+}
+
+// answers: the lone Escape just read answered a request that was open, so it is not the first of a double Escape (#3253). One
+// Escape does: the request is known to be over only later, and the next ones are the prompt's.
+func (t *lineTracker) answers() bool {
+	if t.answered {
+		return false
+	}
+	t.answered, t.lastEsc = true, time.Time{}
+	return true
 }
 
 func (t *lineTracker) add(c byte) {
@@ -758,7 +772,7 @@ func (t *lineTracker) feed(data []byte, now time.Time) (submitted []string, clos
 				submitted = append(submitted, string(t.text))
 			}
 			t.text = t.text[:0]
-			closes = true
+			closes, t.answered = true, false
 		case c == 0x15:
 			t.text = t.text[:0]
 		case c == 0x03:
@@ -824,6 +838,9 @@ type inputWatch struct {
 	onEmptied func(blockId string, byHand bool, byEnter bool)
 	// onSeenEmpty is told when a window read an agent's prompt on the screen and it holds nothing (promptseen.go).
 	onSeenEmpty func(blockId string)
+	// requestOpen tells whether a request of the agent may be on its screen (Env.RequestInFlight). The run's state does not: it
+	// says that the agent works while a card of MoltenTerm holds the request. Set before the watch hears anything; nil: none is known.
+	requestOpen func(blockId string) bool
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -1111,7 +1128,9 @@ func (w *inputWatch) input(blockId string, data []byte) {
 		w.forget(blockId)
 		return
 	}
-	tell, foreign := w.inputLocked(blockId, run, data, own)
+	// Asked before the watch's lock is taken: the gate reads the run.
+	request := string(data) == keyEscape && w.requestOpen != nil && w.requestOpen(blockId)
+	tell, foreign := w.inputLocked(blockId, run, data, own, request)
 	if tell != nil {
 		tell(foreign)
 	}
@@ -1324,8 +1343,9 @@ func isDigitsAndSemicolons(s string) bool {
 	return s != ""
 }
 
-// inputLocked applies the input; it returns the owner to tell when a human's text came into or left the prompt.
-func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data []byte, own bool) (func(bool), bool) {
+// inputLocked applies the input; it returns the owner to tell when a human's text came into or left the prompt. request: the
+// input is a lone Escape, typed while a request of the agent may be on its screen.
+func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data []byte, own bool, request bool) (func(bool), bool) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
@@ -1376,6 +1396,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	// Whose the line Enter submits is: the draft's, and what this very chunk wrote.
 	lineForeign := was || (!own && writesText(data))
 	submitted, closes, doubleEsc := p.line.feed(data, w.now())
+	if request && p.line.answers() {
+		doubleEsc = false
+	}
 	menuWasOpen := p.menu.isOpen
 	rewound := menuWasOpen && p.menu.rewinds && bytes.ContainsRune(data, '\r') &&
 		(p.menu.chose || !slices.ContainsFunc(submitted, writesMessage))
@@ -1394,6 +1417,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		p.menu.begin(menuDeep, run.HookedAt)
 		p.menu.openMove = w.moves[blockId]
 		p.menu.rewinds = true
+		p.menu.supposedAt = w.now().UnixMilli()
 	}
 	for _, line := range submitted {
 		if kind := menuOpening(run.Agent, line); kind != "" {
@@ -1552,7 +1576,7 @@ func isStopKey(data []byte) bool {
 // begin: a command that opens a menu was submitted; hookedAt: the run's HookedAt then.
 func (m *menuTrack) begin(kind string, hookedAt int64) {
 	m.isOpen, m.kind, m.closed, m.openedHooked, m.closedHooked, m.rewinds = true, kind, false, hookedAt, 0, false
-	m.chose, m.unread = false, false
+	m.chose, m.unread, m.supposedAt = false, false, 0
 }
 
 // close: a key that closes a menu, or one level of it, was seen. A menu of one level is closed by it; any other waits for the
