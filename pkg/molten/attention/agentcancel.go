@@ -173,7 +173,7 @@ func (a *agentStates) lateWait(req molten.AgentStateRequest) lateRead {
 		return lateRead{}
 	}
 	l := a.cancelledAt(req.BlockId)
-	if l.path == "" || (!nameless && l.path != req.Transcript) ||(waits && a.now().UnixMilli()-l.at > lateWaitWindow.Milliseconds()) {
+	if l.path == "" || (!nameless && l.path != req.Transcript) || (waits && a.now().UnixMilli()-l.at > lateWaitWindow.Milliseconds()) {
 		return l
 	}
 	l.late = !claudeTurnAfter(l.path, l.end)
