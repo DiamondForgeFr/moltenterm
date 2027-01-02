@@ -106,24 +106,27 @@ const zwj = 0x200d
 
 // isHiddenRune is a character that draws nothing or changes how the text around it reads: the bidirectional marks and
 // overrides (a file name that reads "txt.exe" reversed), the zero-width spaces and joiners, the soft hyphen, the invisible
-// operators, the Hangul fillers, the tag characters (the flags of England, Scotland and Wales are made of them: theirs are
-// marked too, since a hidden text is written the same way), the line and paragraph separators (no end of line to a shell)
-// and the control characters but the tab and the line feed.
+// operators, the Hangul fillers, the variation selectors, the tag characters (the flags of England, Scotland and Wales are
+// made of them: theirs are marked too, since a hidden text is written the same way), everything else Unicode says to ignore
+// when a font draws nothing for it (Default_Ignorable_Code_Point), the line and paragraph separators (no end of line to a
+// shell) and the control characters but the tab and the line feed.
 func isHiddenRune(r rune) bool {
 	switch {
 	case r >= 0x0000 && r <= 0x0008, r >= 0x000b && r <= 0x001f, r >= 0x007f && r <= 0x009f:
 		return true
-	case r == 0x00ad, r == 0x061c, r == 0x180e, r == 0x3164, r == 0xfeff, r == 0xffa0:
+	case r == 0x00ad, r == 0x034f, r == 0x061c, r == 0x3164, r == 0xfeff, r == 0xffa0:
 		return true
-	case r >= 0x115f && r <= 0x1160, r >= 0xe0000 && r <= 0xe007f:
+	case r >= 0x115f && r <= 0x1160, r >= 0x17b4 && r <= 0x17b5, r >= 0x180b && r <= 0x180f:
+		return true
+	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xfff0 && r <= 0xfffb:
+		return true
+	case r >= 0x1bca0 && r <= 0x1bca3, r >= 0x1d173 && r <= 0x1d17a, r >= 0xe0000 && r <= 0xe0fff:
 		return true
 	case r >= 0x200b && r <= 0x200f:
 		return true
 	case r >= 0x2028 && r <= 0x202e:
 		return true
-	case r >= 0x2060 && r <= 0x2064:
-		return true
-	case r >= 0x2066 && r <= 0x2069:
+	case r >= 0x2060 && r <= 0x206f:
 		return true
 	}
 	return false
@@ -135,12 +138,25 @@ func isPictograph(r rune) bool {
 		r >= 0x2600 && r <= 0x27bf || r >= 0x2b00 && r <= 0x2bff || r == 0xfe0f
 }
 
+// emojiSigns are the signs that are drawn as a text or as an emoji, by the selector after them, outside of the ranges of
+// isPictograph.
+const emojiSigns = "\u00a9\u00ae\u203c\u2049\u2122\u2139\u24c2\u25aa\u25ab\u25b6\u25c0\u25fb\u25fc\u25fd\u25fe\u2934\u2935\u3030\u303d\u3297\u3299"
+
+// isEmojiStyle: the selector that says how a sign is drawn is part of the emoji, after one, and between a digit and the key
+// drawn round it.
+func isEmojiStyle(prev rune, r rune, next rune) bool {
+	if r != 0xfe0e && r != 0xfe0f || prev < 0 || prev == 0xfe0f {
+		return false
+	}
+	return isPictograph(prev) || strings.ContainsRune(emojiSigns, prev) || next == 0x20e3 && strings.ContainsRune("0123456789#*", prev)
+}
+
 // RevealHidden shows the characters that hide what a text says as visible marks, <U+202E> for a right-to-left override:
 // the bidirectional controls, the zero-width spaces and joiners, the soft hyphen and the invisible operators. For text
 // the developer reads to decide something, such as the command or the file a tool call works on or a command to
-// approve, where a name that looks like another is a way to deceive. A joiner inside an emoji sequence is part of the
-// emoji and stays, and so does a carriage return before a line feed, an ordinary end of line. Not for the text of a message, which is the author's own writing: ordinary text and emoji go through
-// untouched there.
+// approve, where a name that looks like another is a way to deceive. A joiner or a selector inside an emoji is part of the
+// emoji and stays, and so does a carriage return before a line feed, an ordinary end of line. Not for the text of a message,
+// which is the author's own writing: ordinary text and emoji go through untouched there.
 func RevealHidden(text string) string {
 	if !strings.ContainsFunc(text, isHiddenRune) {
 		return text
@@ -158,7 +174,7 @@ func RevealHidden(text string) string {
 		}
 		next, _ := utf8.DecodeRuneInString(text[i+size:])
 		switch {
-		case !isHiddenRune(r), r == zwj && isPictograph(prev) && isPictograph(next), r == '\r' && next == '\n':
+		case !isHiddenRune(r), r == zwj && isPictograph(prev) && isPictograph(next), isEmojiStyle(prev, r, next), r == '\r' && next == '\n':
 			b.WriteRune(r)
 		default:
 			fmt.Fprintf(&b, "<U+%04X>", r)

@@ -5,7 +5,7 @@
 // terminal's borders and line breaks and never the marks of a diff. Pure, so the rules are tested without a window.
 //
 // Hidden characters are never copied: a right-to-left override that makes "txt.exe" read "exe.txt", a zero-width space,
-// an invisible operator, a Hangul filler, a tag character, a control character but the tab and the line feed. What the view shows of a tool call's command, path or description already has them as marks
+// an invisible operator, a Hangul filler, a variation selector outside an emoji, a tag character, a control character but the tab and the line feed. What the view shows of a tool call's command, path or description already has them as marks
 // (<U+202E>, pkg/molten/termtext.RevealHidden), and a copy puts on the clipboard exactly what is shown, for every text it
 // copies: the developer who pastes a command into a terminal pastes the command they read, never one that reads
 // differently from what runs. The confirmation says how many characters were shown as marks, so it is not silent.
@@ -19,17 +19,22 @@ export function isHiddenCodePoint(cp: number): boolean {
         (cp >= 0x000b && cp <= 0x001f) ||
         (cp >= 0x007f && cp <= 0x009f) ||
         cp === 0x00ad ||
+        cp === 0x034f ||
         cp === 0x061c ||
         (cp >= 0x115f && cp <= 0x1160) ||
-        cp === 0x180e ||
+        (cp >= 0x17b4 && cp <= 0x17b5) ||
+        (cp >= 0x180b && cp <= 0x180f) ||
         (cp >= 0x200b && cp <= 0x200f) ||
         (cp >= 0x2028 && cp <= 0x202e) ||
-        (cp >= 0x2060 && cp <= 0x2064) ||
-        (cp >= 0x2066 && cp <= 0x2069) ||
+        (cp >= 0x2060 && cp <= 0x206f) ||
         cp === 0x3164 ||
+        (cp >= 0xfe00 && cp <= 0xfe0f) ||
         cp === 0xfeff ||
         cp === 0xffa0 ||
-        (cp >= 0xe0000 && cp <= 0xe007f)
+        (cp >= 0xfff0 && cp <= 0xfffb) ||
+        (cp >= 0x1bca0 && cp <= 0x1bca3) ||
+        (cp >= 0x1d173 && cp <= 0x1d17a) ||
+        (cp >= 0xe0000 && cp <= 0xe0fff)
     );
 }
 
@@ -43,6 +48,20 @@ function isPictograph(cp: number): boolean {
         (cp >= 0x2b00 && cp <= 0x2bff) ||
         cp === 0xfe0f
     );
+}
+
+// The signs that are drawn as a text or as an emoji, by the selector after them, outside of the ranges above.
+// must match emojiSigns in pkg/molten/termtext/termtext.go
+const EmojiSigns =
+    "\u00a9\u00ae\u203c\u2049\u2122\u2139\u24c2\u25aa\u25ab\u25b6\u25c0\u25fb\u25fc\u25fd\u25fe\u2934\u2935\u3030\u303d\u3297\u3299";
+
+// The selector that says how a sign is drawn is part of the emoji: after one, and between a digit and the key drawn round it.
+function isEmojiStyle(prev: number, cp: number, next: number): boolean {
+    if ((cp !== 0xfe0e && cp !== 0xfe0f) || prev < 0 || prev === 0xfe0f) {
+        return false;
+    }
+    const sign = String.fromCodePoint(prev);
+    return isPictograph(prev) || EmojiSigns.includes(sign) || (next === 0x20e3 && "0123456789#*".includes(sign));
 }
 
 const ZeroWidthJoiner = 0x200d;
@@ -72,6 +91,7 @@ export function copyText(text: string, marked = false): CopyText {
         const keep =
             !isHiddenCodePoint(cp) ||
             (cp === ZeroWidthJoiner && isPictograph(prev) && isPictograph(next)) ||
+            isEmojiStyle(prev, cp, next) ||
             (cp === CarriageReturn && next === LineFeed);
         if (keep) {
             out += points[i];

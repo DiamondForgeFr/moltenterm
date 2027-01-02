@@ -8,7 +8,7 @@
 // address, never a mark. Pure: the project's things come in, the form goes out, and the view only draws it.
 
 import { parse } from "tldts";
-import { copyText, isHiddenCodePoint } from "./conversation-copy";
+import { copyText } from "./conversation-copy";
 import { type GithubPage, githubPageOf } from "./conversation-github";
 import { linkUrl } from "./conversation-model";
 
@@ -581,10 +581,7 @@ export function fileTargetOf(href: string): FileTarget {
         line = Number(anchored[1]);
         col = anchored[2] == null ? undefined : Number(anchored[2]);
     }
-    if (
-        /^[/\\]{2}|[\\:\p{Cc}\u2028\u2029]/u.test(path) ||
-        Array.from(path).some((ch) => isHiddenCodePoint(ch.codePointAt(0)))
-    ) {
+    if (/^[/\\]{2}|[\\:\p{Cc}\u2028\u2029]/u.test(path) || copyText(path).hidden > 0) {
         return null;
     }
     const segments = path.split("/").filter((part) => part !== "");

@@ -31,7 +31,7 @@ import {
     sandboxMaybeLine,
     sentence,
 } from "./companion-permit-model";
-import { optionPart, TextPart, WordsPart } from "./companion-permit-steps";
+import { optionPart, permitKey, TextPart, WordsPart } from "./companion-permit-steps";
 import { PermitText } from "./companion-permit-text";
 import "./companion-permit.css";
 
@@ -173,6 +173,7 @@ function factRows(
     wordsId: string,
     kept: string,
     keptId: string,
+    of: string,
     onSeen: (part: string, seen: boolean) => void
 ) {
     if (!facts.outside && !facts.maybe && !facts.words && !facts.background && !kept && facts.unknown.length === 0) {
@@ -228,6 +229,7 @@ function factRows(
                         <PermitText
                             inline
                             text={facts.words}
+                            of={of}
                             label={t("companion.permit.words")}
                             onSeen={(seen) => onSeen(WordsPart, seen)}
                         />
@@ -250,6 +252,7 @@ function factRows(
                                 key={line}
                                 inline
                                 text={line}
+                                of={of}
                                 label={t("companion.permit.unknownOne")}
                                 onSeen={(seen) => onSeen(optionPart(i), seen)}
                             />
@@ -296,10 +299,11 @@ export type PermitRequestCardProps = {
 // The risks of a request that is always asked, one flat row each. They are wavesrv's, by the rules that matched; a rule this
 // window has no words for still says that the request is always asked.
 function riskRows(request: PermitRequest, t: TFunction, id: string) {
-    const risks = (request.risks ?? []).map((risk) => serverText(risk, t("server.keepawake.risk.other")));
+    const other = t("server.keepawake.risk.other");
+    const risks = [...new Set((request.risks ?? []).map((risk) => serverText(risk, other)))];
     return (
         <div className="mt-perm-risks" role="alert" id={id} data-testid="companion-permit-risk">
-            {(risks.length > 0 ? risks : [t("server.keepawake.risk.other")]).map((risk) => (
+            {(risks.length > 0 ? risks : [other]).map((risk) => (
                 <Callout key={risk} tone="danger" icon={TriangleAlert} plain flat className="mt-perm-risk">
                     {risk}
                 </Callout>
@@ -334,6 +338,7 @@ export function PermitRequestCard({
         return null;
     }
     const name = agent || t("companion.permit.agentPlain");
+    const of = permitKey(request);
     const text = requestText(request);
     const folder = folderName(request.cwd);
     const held = request.state === "held";
@@ -370,6 +375,7 @@ export function PermitRequestCard({
     const code = text ? (
         <PermitText
             text={text}
+            of={of}
             label={t("companion.permit.textLabel")}
             testId="companion-permit-text"
             onSeen={(seen) => onSeen(TextPart, seen)}
@@ -421,7 +427,7 @@ export function PermitRequestCard({
             ) : (
                 code
             )}
-            {factRows(facts, t, held && request.automatic === true, outsideId, wordsId, kept, keptId, onSeen)}
+            {factRows(facts, t, held && request.automatic === true, outsideId, wordsId, kept, keptId, of, onSeen)}
             {inConversation ? null : meta}
             {request.clipped ? (
                 <div className="mt-cdash-perm-meta" data-testid="companion-permit-clipped">

@@ -7,8 +7,10 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PermitRequestCard } from "../../companion/companion-permission";
 import type { PermitRequest } from "../../companion/companion-permit-model";
-import { runComponent } from "../../component-fixture";
+import { PermitText } from "../../companion/companion-permit-text";
+import { findAll, runComponent } from "../../component-fixture";
 import { SecondStepSettleMs, SettleMs } from "./composer-fresh";
 import { ComposerFacts, ComposerModel } from "./composer-model";
 import { PermissionSlot } from "./composer-permission";
@@ -91,6 +93,72 @@ function open() {
         },
     };
 }
+
+// The page's own report of what is on screen, which it gives once to each observer that is made.
+class Ends {
+    static made: Ends[] = [];
+    constructor(private heard: (entries: unknown[]) => void) {
+        Ends.made.push(this);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    shown() {
+        this.heard([{ isIntersecting: true, intersectionRatio: 1 }]);
+    }
+}
+
+class Sizes {
+    observe() {}
+    disconnect() {}
+}
+
+describe("a card whose request changes under a text that stays the same", () => {
+    beforeEach(() => {
+        Ends.made = [];
+        vi.stubGlobal("IntersectionObserver", Ends);
+        vi.stubGlobal("ResizeObserver", Sizes);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const first: PermitRequest = { ...sensitive, confirm: undefined, risks: undefined };
+    it.each<[string, PermitRequest]>([
+        ["another request with the same text", { ...first, id: "two" }],
+        ["the same request, always asked by now", sensitive],
+        ["the same request with one more risk", { ...sensitive, risks: [...risks, { code: "keepawake.risk.opaque" }] }],
+    ])("reads the end of the text again for %s, and is allowed then", (_, next) => {
+        const request = atom(first) as PrimitiveAtom<PermitRequest>;
+        const model = new ComposerModel("steps-block", {
+            facts: atom({ agent: "claude" } as ComposerFacts) as PrimitiveAtom<ComposerFacts>,
+            send: (() => new Promise(() => {})) as never,
+            interrupt: () => new Promise(() => {}),
+            now: () => clock,
+            after: () => () => {},
+            gotoTerminal: () => {},
+            request,
+            answer: async () => ({ status: "answered" as const }),
+            watch: () => () => {},
+        });
+        const slotProps = { model, request: first, name: "Jules", now: clock, noTerminal: true };
+        const slot = runComponent(PermissionSlot, slotProps, globalStore);
+        const card = () => slot.one((e) => e.type === PermitRequestCard).props as any;
+        const textProps = () => findAll(PermitRequestCard(card()), (e) => e.type === PermitText)[0].props as any;
+        const shown = { ...textProps() };
+        const text = runComponent(PermitText, shown, globalStore);
+        expect(card().read).toBe(null);
+        Ends.made.at(-1).shown();
+        expect(card().read).toBe(true);
+        const before = Ends.made.length;
+        globalStore.set(request, next);
+        slotProps.request = next;
+        Object.assign(shown, textProps());
+        text.tree();
+        expect(card().read).toBe(null);
+        expect(Ends.made).toHaveLength(before + 1);
+        Ends.made.at(-1).shown();
+        expect(card().read).toBe(true);
+    });
+});
 
 describe("a request that is always asked, on the conversation's card", () => {
     beforeEach(() => {

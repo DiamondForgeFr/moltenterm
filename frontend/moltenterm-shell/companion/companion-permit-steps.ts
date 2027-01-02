@@ -115,6 +115,14 @@ export class PermitSteps {
         }
     }
 
+    // A call is over: the controls of its request answer again, whatever the card shows by now. What another request holds is
+    // its own.
+    private over(request: PermitRequest, word = "") {
+        if (globalStore.get(this.progressAtom)?.of === permitKey(request)) {
+            this.write(request, { sending: false, word });
+        }
+    }
+
     // The request on the card is the terminal's newest, word for word, it can still be answered here, and nothing is on its way.
     private open(request: PermitRequest): boolean {
         const current = this.deps.request();
@@ -159,12 +167,13 @@ export class PermitSteps {
         }
         // Another request, or another text, took the card meanwhile: this word is not for it.
         if (permitKey(this.deps.request()) !== permitKey(request)) {
+            this.over(request);
             return;
         }
         const opened = result?.status === "opened" && (result.word ?? "") !== "";
         // The word is for the risk wavesrv knows now, which this window may not show yet.
         const same = JSON.stringify(result?.risks ?? []) === JSON.stringify(request.risks ?? []);
-        this.write(request, { sending: false, word: opened && same ? result.word : "" });
+        this.over(request, opened && same ? result.word : "");
         if (opened) {
             this.deps.say(same ? "" : "again");
             return;
@@ -223,9 +232,7 @@ export class PermitSteps {
             return true;
         }
         // An allow that did not go through starts again from its first step.
-        if (permitKey(this.deps.request()) === permitKey(request)) {
-            this.write(request, { sending: false, word: "" });
-        }
+        this.over(request);
         if (result == null) {
             this.deps.say("unreachable");
         } else if (result.status === "gone") {

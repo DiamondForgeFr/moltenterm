@@ -47,6 +47,23 @@ describe("copying text", () => {
         expect(copyText("\u{1F468}\u200Db").hidden).toBe(1);
     });
 
+    it("marks a variation selector, but the one that says how an emoji is drawn", () => {
+        expect(copyText("a\uFE0Fb\u{E0100} 1\uFE0F2").text).toBe("a<U+FE0F>b<U+E0100> 1<U+FE0F>2");
+        const drawn = "\u26A0\uFE0F \u00A9\uFE0F 1\uFE0F\u20E3 \u260E\uFE0E \u2764\uFE0F\u200D\u{1F525}";
+        expect(copyText(drawn)).toEqual({ text: drawn, hidden: 0 });
+        expect(copyText("\u26A0\uFE0F\uFE0F").hidden).toBe(1);
+    });
+
+    it("marks every character Unicode says to ignore where a font draws nothing for it", () => {
+        const missed: string[] = [];
+        for (let cp = 0; cp <= 0x10ffff; cp++) {
+            if (/\p{Default_Ignorable_Code_Point}/u.test(String.fromCodePoint(cp)) && !isHiddenCodePoint(cp)) {
+                missed.push(`U+${cp.toString(16)}`);
+            }
+        }
+        expect(missed).toEqual([]);
+    });
+
     it("counts the marks wavesrv already made of a command's hidden characters", () => {
         expect(copyText("rm report<U+202E>fdp", true)).toEqual({ text: "rm report<U+202E>fdp", hidden: 1 });
         expect(copyText("rm report<U+202E>fdp").hidden).toBe(0);
