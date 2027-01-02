@@ -119,14 +119,13 @@ describe("a question of the agent", () => {
         expect(html).toContain('aria-label="Question from Jules"');
     });
 
-    it("offers not to answer and to answer in the terminal, and no way back at the first question", () => {
+    it("offers not to answer, no way to the terminal (#3221), and no way back at the first question", () => {
         const { model, ask } = makeModel();
         ask(question());
         const html = draw(model);
         expect(html).toContain('data-testid="composer-question-decline"');
         expect(html).toContain("Don&#x27;t answer");
-        expect(html).toContain('data-testid="composer-question-terminal"');
-        expect(html).toContain("Answer in the terminal");
+        expect(html).not.toMatch(/terminal/i);
         expect(html).not.toContain('data-testid="composer-question-back"');
         expect(html).not.toContain('data-testid="composer-question-confirm"');
     });
@@ -273,7 +272,7 @@ describe("a question of the agent", () => {
         expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;?");
     });
 
-    it("is never answered when it is cut: it points to the terminal instead", () => {
+    it("is never answered when it is cut: where the agent's screen cannot be read, a line says so", () => {
         const { model, ask } = makeModel();
         ask(question({ questions: [{ question: "q".repeat(481), options: [{ label: "a" }, { label: "b" }] }] }));
         const html = draw(model);
@@ -283,7 +282,7 @@ describe("a question of the agent", () => {
         expect(html).toContain('data-testid="composer-shown-goto"');
     });
 
-    it("says that it went back to the terminal once its time to answer here has passed", () => {
+    it("says that its time to answer here has passed, where the agent's screen cannot be read", () => {
         const { model, ask } = makeModel();
         ask(question({ deadline: Date.now() - 1000 }));
         const html = draw(model);
@@ -292,12 +291,10 @@ describe("a question of the agent", () => {
         expect(html).toContain("the time to answer here has passed");
     });
 
-    it("says how long is left only in its last seconds", () => {
+    it("counts nothing down, even in its last seconds (#3221)", () => {
         const { model, ask } = makeModel();
         ask(question({ deadline: Date.now() + 15_000 }));
-        expect(draw(model)).toContain('data-testid="composer-question-left"');
-        ask(question({ deadline: Date.now() + 3_600_000 }));
-        expect(draw(model)).not.toContain('data-testid="composer-question-left"');
+        expect(draw(model)).not.toMatch(/terminal|0:1[45]/i);
     });
 
     it("reads in French", async () => {
@@ -308,7 +305,6 @@ describe("a question of the agent", () => {
         const html = draw(model);
         expect(html).toContain("Question 1 sur 2");
         expect(html).toContain("Ne pas répondre");
-        expect(html).toContain("Répondre dans le terminal");
         expect(html).toContain('placeholder="Une autre réponse"');
         expect(html).toContain('aria-label="Question de Jules"');
     });
@@ -323,7 +319,7 @@ describe("a question of the agent", () => {
 });
 
 describe("a permission request of the agent", () => {
-    it("takes the place of the field, with the exact command, the three answers and the time left", () => {
+    it("takes the place of the field, with the exact command and its two answers, and never speaks of the terminal", () => {
         const { model, ask } = makeModel();
         model.edit("a draft");
         ask(permission({ deadline: Date.now() + 5 * 60_000 }));
@@ -335,13 +331,13 @@ describe("a permission request of the agent", () => {
         expect(html).toContain("Tool: Bash · folder: demo-shop");
         expect(html).toContain('data-testid="companion-permit-allow"');
         expect(html).toContain('data-testid="companion-permit-deny"');
-        expect(html).toContain('data-testid="companion-permit-terminal"');
-        expect(html).toContain('data-testid="companion-permit-countdown"');
+        expect(html).not.toMatch(/terminal/i);
+        expect(html).not.toContain('data-testid="companion-permit-countdown"');
         expect(html).not.toContain("a draft");
         expect(globalStore.get(model.slotAtom)).toBe("permission");
     });
 
-    it("counts down to the limit the request itself carries, which is the agent's own hook budget and no constant of the card", () => {
+    it("counts down for an agent whose screen does not show here, to the limit the request itself carries", () => {
         vi.useFakeTimers({ toFake: ["Date"] });
         try {
             vi.setSystemTime(new Date("2026-12-25T10:00:00Z"));
@@ -355,6 +351,7 @@ describe("a permission request of the agent", () => {
                 ask(permission({ deadline: Date.now() + budget }));
                 const html = draw(model);
                 expect(html, `a budget of ${budget} ms`).toContain(`Goes back to the terminal in ${shown}`);
+                expect(html).toContain('data-testid="companion-permit-terminal"');
             }
             ask(permission({ deadline: undefined }));
             expect(draw(model)).not.toContain('data-testid="companion-permit-countdown"');
@@ -382,7 +379,7 @@ describe("a permission request of the agent", () => {
         expect(html).toContain('data-testid="companion-permit-clipped"');
     });
 
-    it("is read-only, with the way to the terminal, when the gate keeps it for the terminal while the agent waits", () => {
+    it("is read-only, with the way to the terminal, when the gate could not hold it and no screen of the agent can be read", () => {
         const { model, ask } = makeModel({ waiting: true });
         ask(permission({ state: "terminal", deadline: undefined, reason: "forcepush" }));
         const html = draw(model);
@@ -424,7 +421,7 @@ describe("a permission request of the agent", () => {
         expect(draw(model)).toContain('data-testid="composer-field"');
     });
 
-    it("says that it went back to the terminal once its time to answer here has passed, and offers no Allow", () => {
+    it("offers no Allow once its time to answer here has passed", () => {
         const { model, ask } = makeModel();
         ask(permission({ deadline: Date.now() - 1000 }));
         const html = draw(model);
@@ -456,9 +453,11 @@ describe("a permission request of the agent", () => {
         expect(html).toContain('data-testid="companion-permission-terminal"');
     });
 
-    it("binds no key, takes no focus by itself and has no tab stop of its own: it can be given the keyboard, by the view", () => {
+    it("binds no key, takes no focus by itself and has no tab stop of its own: the view and a change of step give it the keyboard", () => {
         const source = readFileSync(new URL("./composer-permission.tsx", import.meta.url), "utf8");
-        expect(source).not.toMatch(/onKey|keydown|keyup|key ===|\.key\b|\.focus\(|autoFocus/i);
+        expect(source).not.toMatch(/onKey|keydown|keyup|key ===|\.key\b|autoFocus/i);
+        // On the card's own element, where Enter and Space answer nothing.
+        expect(source.match(/\S+\.focus\(/g)).toEqual(["root.current?.focus(", "root.current?.focus("]);
         expect(source.match(/tabIndex=\{[^}]*\}/g)).toEqual(["tabIndex={-1}"]);
     });
 
@@ -470,7 +469,6 @@ describe("a permission request of the agent", () => {
         const html = draw(model);
         expect(html).toContain("Autoriser");
         expect(html).toContain("Refuser");
-        expect(html).toContain("Répondre dans le terminal");
         expect(html).toContain('aria-label="Demande d&#x27;autorisation de Jules"');
     });
 });

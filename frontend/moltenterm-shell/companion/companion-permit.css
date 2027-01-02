@@ -23,6 +23,31 @@
     color: var(--mt-text-1);
 }
 
+/* The end of a text, one line high: the request is allowed once it was on screen (companion-permit-text.tsx). */
+.mt-perm-end {
+    display: inline-block;
+    width: 1px;
+    height: 1em;
+    vertical-align: text-bottom;
+}
+
+/* What an allow risks, in the second step: flat rows of the card, told by their rail. */
+.mt-perm-risks {
+    display: flex;
+    flex-direction: column;
+}
+
+.mt-perm-risks > .mt-perm-risk {
+    gap: 10px;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    line-height: 1.5;
+}
+
+.mt-perm-risk > svg {
+    margin-top: 3px;
+}
+
 .mt-cdash-perm-text:focus-visible {
     outline: 2px solid var(--mt-focus);
     outline-offset: 1px;

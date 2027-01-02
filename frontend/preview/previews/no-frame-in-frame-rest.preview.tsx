@@ -158,6 +158,10 @@ function Strips() {
         <>
             <SectionBlock icon={suiteIcon("verification")} title={text("Permissions", "Permissions")}>
                 <PermitRequestCard
+                    read
+                    onSeen={() => {}}
+                    onOpenRisk={() => {}}
+                    onBack={() => {}}
                     request={{
                         id: "p1",
                         blockid: "agent-1",

@@ -3,7 +3,7 @@
 
 // The agent's question in the message field's place (FR-CONV-003, #3070, AC-4, AC-12, AC-13), after the validated mockup of
 // #3067: one question at a time with its count and the way back, its choices as numbered rows, a last row for the developer's own
-// words, and the two ways out (not answering, answering in the terminal). A click, the number of a choice while the card has the
+// words, and the way out (not answering). A click, the number of a choice while the card has the
 // keyboard, or the words answer; a question that takes several choices has them ticked and an "Answer" to end. Nothing leaves
 // before the last question is answered, and then in one call (composer-card.ts).
 //
@@ -18,7 +18,7 @@ import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { Check } from "lucide-react";
 import { useRef } from "react";
-import { countdownText, PermitRequest } from "../../companion/companion-permit-model";
+import type { PermitRequest } from "../../companion/companion-permit-model";
 import { useT } from "../../i18n/i18n";
 import { MoltenButton } from "../../suite/button";
 import { TextField } from "../../suite/fields";
@@ -29,20 +29,15 @@ import { useFresh } from "./composer-fresh";
 import { cardKeyIntent, wordsKeyIntent } from "./composer-keys";
 import type { ComposerModel } from "./composer-model";
 
-// The last seconds of the time to answer here are said: before that the card stays calm.
-export const SaysTimeLeftMs = 30_000;
-
 export function QuestionCard({
     model,
     request,
     name,
-    now,
     cardRef,
 }: {
     model: ComposerModel;
     request: PermitRequest;
     name: string;
-    now: number;
     // The card's own element, which the view puts the keyboard on when the card takes the place of a field that had it.
     cardRef?: React.RefObject<HTMLDivElement>;
 }) {
@@ -59,7 +54,7 @@ export function QuestionCard({
     const root = cardRef ?? own;
     const words = useRef<HTMLInputElement>(null);
     const busy = step.sent;
-    const left = request.deadline == null ? null : request.deadline - now;
+
     const showsConfirm = shown.multi || pick.text.trim() !== "";
     const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
         const inWords = (e.target as HTMLElement).tagName === "INPUT";
@@ -247,11 +242,6 @@ export function QuestionCard({
                     ) : null}
                 </span>
                 <span className="mt-ask-links">
-                    {left != null && left <= SaysTimeLeftMs ? (
-                        <span className="mt-ask-left" data-testid="composer-question-left">
-                            {t("companion.permit.countdown", { time: countdownText(request.deadline, now) })}
-                        </span>
-                    ) : null}
                     <MoltenButton
                         type="button"
                         variant="link"
@@ -267,22 +257,6 @@ export function QuestionCard({
                         }}
                     >
                         {t("conversation.composer.questionDecline")}
-                    </MoltenButton>
-                    <MoltenButton
-                        type="button"
-                        variant="link"
-                        size="sm"
-                        className="underline underline-offset-2"
-                        disabled={busy}
-                        data-testid="composer-question-terminal"
-                        onClick={() => {
-                            const gesture = take();
-                            if (gesture != null) {
-                                model.card.decideFromCard(request, "terminal", gesture);
-                            }
-                        }}
-                    >
-                        {t("conversation.composer.questionTerminal")}
                     </MoltenButton>
                 </span>
             </div>

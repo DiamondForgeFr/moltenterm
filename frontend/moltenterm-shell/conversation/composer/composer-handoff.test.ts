@@ -88,16 +88,12 @@ describe("the view's wiring of the hand-off", () => {
     });
 
     it("hands the card's element to both cards", () => {
-        expect(view).toContain(
-            "<PermissionSlot model={model} request={request} name={name} now={now} cardRef={cardRef} />"
-        );
-        expect(view).toContain(
-            "<QuestionCard model={model} request={request} name={name} now={now} cardRef={cardRef} />"
-        );
+        expect(view).toMatch(/<PermissionSlot\s[^>]*cardRef=\{cardRef\}\s*\/>/);
+        expect(view).toMatch(/<QuestionCard\s[^>]*cardRef=\{cardRef\}\s*\/>/);
         const question = readFileSync(new URL("./composer-question.tsx", import.meta.url), "utf8");
         const permission = readFileSync(new URL("./composer-permission.tsx", import.meta.url), "utf8");
         expect(question).toMatch(/<div\s+ref=\{root\}/);
-        expect(permission).toMatch(/<div\s+ref=\{cardRef\}/);
+        expect(permission).toMatch(/<div\s+ref=\{root\}/);
     });
 
     it("tells the window's keyboard clock of every key", () => {

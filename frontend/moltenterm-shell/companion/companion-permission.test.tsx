@@ -74,12 +74,19 @@ const held: PermitRequest = {
     deadline: 1_000_000 + 112_000,
 };
 
-function card(over: { agent?: string; now?: number; busy?: boolean; error?: string } = {}, req: PermitRequest = held) {
+function card(
+    over: { agent?: string; now?: number; busy?: boolean; error?: string; read?: boolean; risk?: boolean } = {},
+    req: PermitRequest = held
+) {
     return {
         request: req,
         t,
         agent: "Flore",
         now: 1_000_000,
+        read: true,
+        onSeen: vi.fn(),
+        onOpenRisk: vi.fn(),
+        onBack: vi.fn(),
         onAnswer: vi.fn(),
         onShowTerminal: vi.fn(),
         ...over,
@@ -90,7 +97,7 @@ describe("the permission card of a held request (#2474)", () => {
     it("says who asks what, shows the exact command, the tool and the project, and the three answers", () => {
         const html = renderToStaticMarkup(<PermitRequestCard {...card()} />);
         expect(html).toContain("Flore wants to run a command");
-        expect(html).toContain('data-testid="companion-permit-text">go test ./...</pre>');
+        expect(html).toMatch(/data-testid="companion-permit-text">go test \.\/\.\.\.<span class="mt-perm-end"/);
         expect(html).toContain("Tool: Bash · folder: app");
         expect(html).toContain('data-testid="companion-permit-allow"');
         expect(html).toContain(">Allow<");
@@ -251,14 +258,14 @@ describe("the permission card of a held request (#2474)", () => {
         );
         expect(escalated).toContain("Flore wants to run a command outside the sandbox");
         expect(escalated).toContain(t("companion.permit.outside"));
-        expect(escalated).toContain('<code tabindex="0">Do you allow Docker?</code>');
+        expect(escalated).toMatch(/<code tabindex="0"[^>]*>Do you allow Docker\?<span/);
         expect(escalated).not.toContain("companion-permit-unknown");
 
         const reason = draw({ command: "docker ps", description: "network-access https://example.test:443" });
         expect(reason).toContain("Flore wants to run a command<");
         expect(reason).not.toContain(t("companion.permit.outside"));
         expect(reason).toContain("In the agent&#x27;s words:");
-        expect(reason).toContain('<code tabindex="0">network-access https://example.test:443</code>');
+        expect(reason).toMatch(/<code tabindex="0"[^>]*>network-access https:\/\/example\.test:443<span/);
         expect(reason).not.toContain("companion-permit-always");
 
         // What MoltenTerm says comes before the agent's words, which may claim the contrary.
@@ -267,6 +274,7 @@ describe("the permission card of a held request (#2474)", () => {
         const contrary = draw({ command: "docker ps", description: claim }, { automatic: true });
         const order = [maybe, t("companion.permit.outsideAlways"), "In the agent&#x27;s words:", claim];
         const places = [...order, "companion-permit-allow"].map((text) => contrary.indexOf(text));
+        expect(contrary.split(claim)).toHaveLength(2);
         expect(places).not.toContain(-1);
         expect(places).toEqual([...places].sort((a, b) => a - b));
         const silent = draw({ command: "docker ps" });
@@ -316,7 +324,7 @@ describe("the permission card of a held request (#2474)", () => {
         expect(html).toContain("Flore wants to run a command<");
         expect(html).toContain(t("companion.permit.background").replace("'", "&#x27;"));
         expect(html).toContain("Option MoltenTerm does not know:");
-        expect(html).toContain('<code tabindex="0">network_scope: &quot;all&quot;</code>');
+        expect(html).toMatch(/<code tabindex="0"[^>]*>network_scope: &quot;all&quot;<span/);
         expect(html).not.toContain("companion-permit-outside");
         expect(html.indexOf("network_scope")).toBeLessThan(html.indexOf("companion-permit-allow"));
     });
@@ -347,6 +355,120 @@ describe("the permission card of a held request (#2474)", () => {
             expect(html).toContain("Répondre dans le terminal");
             expect(html).toContain("Repasse au terminal dans 1:52");
             expect(html).toContain("Outil : Bash · dossier : app");
+        } finally {
+            i18n.setLanguageSetting("");
+        }
+    });
+});
+
+describe("a request that is always asked, in two steps (#3221)", () => {
+    const sensitive: PermitRequest = {
+        ...held,
+        toolinput: { command: "git push --force origin main" },
+        reason: "force push or deletion of a main branch: main",
+        reasontext: { code: "keepawake.deny.forcepush", vars: { detail: "main" } },
+        confirm: true,
+        risks: [{ code: "keepawake.risk.forcepush", vars: { branch: "main" } }],
+    };
+    const Risk = "This command replaces or deletes the history of main on the server.";
+    const button = (element: any, id: string) => find(element, (n) => n.props?.["data-testid"] === id);
+
+    it("opens the risk on its first click, and allows nothing by it", () => {
+        const props = card({}, sensitive);
+        const element = PermitRequestCard(props);
+        button(element, "companion-permit-allow").props.onClick();
+        expect(props.onOpenRisk).toHaveBeenCalledTimes(1);
+        expect(props.onAnswer).not.toHaveBeenCalled();
+        const html = renderToStaticMarkup(<PermitRequestCard {...props} />);
+        expect(html).toContain("Flore wants to run a sensitive command");
+        expect(html).toContain(">Allow…<");
+        expect(html).toContain(">Always asked<");
+        expect(html).not.toContain(Risk);
+        expect(html).not.toContain("companion-permit-yes");
+    });
+
+    it("refuses in one step", () => {
+        const props = card({}, sensitive);
+        button(PermitRequestCard(props), "companion-permit-deny").props.onClick();
+        expect(props.onAnswer.mock.calls).toEqual([["deny"]]);
+    });
+
+    it("says the risk before its yes, with the way back, and keeps the whole text", () => {
+        const props = card({ risk: true }, sensitive);
+        const element = PermitRequestCard(props);
+        const html = renderToStaticMarkup(<PermitRequestCard {...props} />);
+        expect(html).toContain("git push --force origin main");
+        expect(html.indexOf(Risk)).toBeGreaterThan(-1);
+        expect(html.indexOf(Risk)).toBeLessThan(html.indexOf(">Yes, run this command<"));
+        expect(html).not.toContain("companion-permit-allow");
+        expect(html).not.toContain('companion-permit-deny"');
+        const yes = /<button[^>]*data-testid="companion-permit-yes"[^>]*>/.exec(html)[0];
+        expect(/aria-describedby="([^"]+)"/.exec(yes)[1]).toContain("-risk");
+        button(element, "companion-permit-yes").props.onClick();
+        button(element, "companion-permit-back").props.onClick();
+        expect(props.onAnswer.mock.calls).toEqual([["allow"]]);
+        expect(props.onBack).toHaveBeenCalledTimes(1);
+        expect(props.onOpenRisk).not.toHaveBeenCalled();
+    });
+
+    it("says that it is always asked when no rule's words are known here, never nothing", () => {
+        for (const risks of [undefined, [], [{ code: "keepawake.risk.fromtomorrow" }]]) {
+            const html = renderToStaticMarkup(<PermitRequestCard {...card({ risk: true }, { ...sensitive, risks })} />);
+            expect(html).toContain(t("server.keepawake.risk.other"));
+        }
+    });
+
+    it("says every risk of a request that has several", () => {
+        const risks = [...sensitive.risks, { code: "keepawake.risk.sandbox" }];
+        const html = renderToStaticMarkup(<PermitRequestCard {...card({ risk: true }, { ...sensitive, risks })} />);
+        expect(html.match(/mt-perm-risk"/g)).toHaveLength(2);
+    });
+
+    it("waits for the end of the text in both steps, and says so", () => {
+        const first = card({ read: false }, sensitive);
+        expect(button(PermitRequestCard(first), "companion-permit-allow").props.disabled).toBe(true);
+        expect(button(PermitRequestCard(first), "companion-permit-deny").props.disabled).toBeFalsy();
+        const second = card({ read: false, risk: true }, sensitive);
+        expect(button(PermitRequestCard(second), "companion-permit-yes").props.disabled).toBe(true);
+        for (const props of [first, second]) {
+            const html = renderToStaticMarkup(<PermitRequestCard {...props} />);
+            expect(html).toContain("Go to the end to allow");
+            expect(html).toMatch(/aria-describedby="[^"]*-hint"/);
+        }
+        const plain = card({ read: false });
+        expect(button(PermitRequestCard(plain), "companion-permit-allow").props.disabled).toBe(true);
+    });
+
+    it("gives the keyboard a way to the end of the text, and says how long a long one is", () => {
+        const command = Array.from({ length: 34 }, (_, i) => `cp example-${i}.json backup/`).join("\n");
+        const html = renderToStaticMarkup(<PermitRequestCard {...card({}, { ...held, toolinput: { command } })} />);
+        expect(html).toMatch(/<pre[^>]*tabindex="0"[^>]*aria-label="The whole text of the request"/);
+        expect(html).toContain("34 lines, shown in full.");
+        expect(renderToStaticMarkup(<PermitRequestCard {...card()} />)).not.toContain("shown in full");
+    });
+
+    it("speaks of no terminal in the conversation of an agent whose screen shows there", () => {
+        for (const over of [{}, { risk: true }, { read: false }]) {
+            for (const request of [sensitive, { ...held, clipped: true }]) {
+                const html = renderToStaticMarkup(
+                    <PermitRequestCard {...card(over, request)} variant="conversation" noTerminal />
+                );
+                expect(html.replace(/data-testid="[^"]*"/g, "")).not.toMatch(/terminal/i);
+            }
+        }
+    });
+
+    it("reads in French", () => {
+        const i18n = I18nModel.getInstance();
+        try {
+            i18n.setLanguageSetting("fr");
+            const first = renderToStaticMarkup(<PermitRequestCard {...card({}, sensitive)} />);
+            expect(first).toContain("Flore veut lancer une commande sensible");
+            expect(first).toContain("Autoriser…");
+            expect(first).toContain("Toujours demandée");
+            const second = renderToStaticMarkup(<PermitRequestCard {...card({ risk: true }, sensitive)} />);
+            expect(second).toContain("Oui, lancer cette commande");
+            expect(second).toContain("Retour");
         } finally {
             i18n.setLanguageSetting("");
         }
@@ -439,7 +561,7 @@ describe("the permission card of a request the deny list keeps (#2474)", () => {
         expect(html).toContain("git push --force origin main");
         expect(html).toContain('data-testid="companion-permit-denylist"');
         expect(html).toContain(
-            "Force push or deletion of a main branch: main. This one is always answered in the terminal, even in autonomous mode."
+            "Force push or deletion of a main branch: main. Answer it in the terminal: no automatic mode answers it for you."
         );
         expect(html).toContain("fa-triangle-exclamation");
         expect(html).toContain('data-testid="companion-permission-terminal"');
@@ -466,7 +588,7 @@ describe("the permission card of a request the deny list keeps (#2474)", () => {
         const html = renderToStaticMarkup(
             <PermitRequestCard {...card({}, { ...denied, reason: undefined, reasontext: undefined })} />
         );
-        expect(html).toContain("This one is always answered in the terminal, even in autonomous mode.");
+        expect(html).toContain("Answer this one in the terminal: no automatic mode answers it for you.");
     });
 });
 
@@ -497,7 +619,7 @@ describe("the permission card of a request held for hours (#3203)", () => {
         expect(html).toContain(
             "MoltenTerm kept this request for as long as the agent lets it. Only the terminal can answer it now."
         );
-        expect(html).not.toContain("autonomous mode");
+        expect(html).not.toContain("automatic mode");
         expect(html).toContain("go test ./...");
         expect(html).toContain('data-testid="companion-permission-terminal"');
         expect(html).not.toContain("companion-permit-allow");

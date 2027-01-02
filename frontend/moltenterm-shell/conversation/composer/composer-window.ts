@@ -207,7 +207,8 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         atWork: windowAtWorkDeps(blockId),
         // The gate's copy of this window, read from the windows-only route (companion-permit-store.ts).
         request: atom((get) => askOfBlock(get(PermitModel.getInstance().stateAtom), blockId)),
-        answer: (request, decision, picks) => PermitModel.getInstance().answer(request, decision, picks),
+        answer: (request, decision, picks, word) => PermitModel.getInstance().answer(request, decision, picks, word),
+        confirm: (request) => PermitModel.getInstance().confirm(request),
         // A view of its own each time: wavesrv tells the views of one terminal apart, and one leaving never drops another's.
         watch: () => startPermitWatch(PermitModel.getInstance(), blockId, undefined, crypto.randomUUID()),
         attach: windowAttachDeps(blockId),

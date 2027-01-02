@@ -20,6 +20,8 @@ export const PermitRoute = "molten:agentpermit";
 export const PermitEvent = "molten:agentpermit";
 export const PermitStateCommand = "agentpermitstate";
 export const PermitAnswerCommand = "agentpermitanswer";
+// must match GateConfirmCommand in pkg/molten/keepawake/gateconfirm.go
+export const PermitConfirmCommand = "agentpermitconfirm";
 export const PermitModeCommand = "agentpermitmode";
 export const PermitWatchCommand = "agentpermitwatch";
 export const PermitLeaveCommand = "agentpermitleave";
@@ -64,7 +66,7 @@ export type PermitRequest = {
     tool: string;
     // A held question carries its questions instead.
     toolinput?: Record<string, any>;
-    // A long text of the input is shown cut.
+    // A text of the input is cut: what is shown is not the whole of what would run.
     clipped?: boolean;
     cwd?: string;
     at: number;
@@ -84,6 +86,10 @@ export type PermitRequest = {
     // approves), with its code.
     reason?: string;
     reasontext?: ServerText;
+    // It is always asked, and allowed in two steps (#3221): the risk first, then the yes to it.
+    confirm?: boolean;
+    // What allowing it risks, by the rules that matched: our words, none of the agent's.
+    risks?: ServerText[];
 };
 
 export function isQuestion(request: PermitRequest): boolean {
@@ -142,6 +148,15 @@ export type PermitModeResult = {
 };
 
 export type PermitAnswerResult = { status: PermitAnswerStatus };
+
+// must match GateConfirmResult in pkg/molten/keepawake/gateconfirm.go
+export type PermitConfirmResult = {
+    status: "opened" | "gone" | "invalid";
+    // What the allow of this request carries.
+    word?: string;
+    // The risks it says yes to.
+    risks?: ServerText[];
+};
 
 // ── The session ─────────────────────────────────────────────────────────────────────────────────────────────────────
 

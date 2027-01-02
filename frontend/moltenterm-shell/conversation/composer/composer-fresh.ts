@@ -20,6 +20,10 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 // Long enough for a double click or a key held down to end, short enough that nobody notices it.
 export const SettleMs = 400;
 
+// For a second step that stands where the first one stood: longer than the second click of a slow double click, and than it
+// takes to see that the card now says something else.
+export const SecondStepSettleMs = 900;
+
 declare const proof: unique symbol;
 
 export type Gesture = { readonly [proof]: true; readonly by: "pointer" | "key" };
@@ -73,6 +77,7 @@ export function useKeyClock(clock: KeyClock = Keyboard) {
 export class Freshness {
     // Nothing is fresh before the card is drawn.
     private drawnAt = Number.POSITIVE_INFINITY;
+    private settle = SettleMs;
     private pointer = false;
     private key = false;
     private clock: KeyClock;
@@ -82,14 +87,15 @@ export class Freshness {
     }
 
     // The card, or the question it shows, was drawn at `at`.
-    draw(at: number) {
+    draw(at: number, settle = SettleMs) {
         this.drawnAt = at;
+        this.settle = settle;
         this.pointer = false;
         this.key = false;
     }
 
     private settled(at: number): boolean {
-        return at >= this.drawnAt + SettleMs;
+        return at >= this.drawnAt + this.settle;
     }
 
     pointerDown(at: number) {
@@ -171,7 +177,7 @@ export type FreshCard = {
 };
 
 // drawn: changes when the card, or the question it shows, is another one: the rule starts again.
-export function useFresh(drawn: string): FreshCard {
+export function useFresh(drawn: string, settle = SettleMs): FreshCard {
     const fresh = useRef<Freshness>(null);
     const held = useRef<Gesture>(null);
     if (fresh.current == null) {
@@ -182,7 +188,7 @@ export function useFresh(drawn: string): FreshCard {
         handlers.current = freshHandlers(fresh.current, held);
     }
     useLayoutEffect(() => {
-        fresh.current.draw(performance.now());
+        fresh.current.draw(performance.now(), settle);
         held.current = null;
     }, [drawn]);
     const take = () => {

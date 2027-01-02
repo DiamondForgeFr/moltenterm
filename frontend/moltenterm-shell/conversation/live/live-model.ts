@@ -58,8 +58,10 @@ export type LiveFacts = {
 export type LiveHost = {
     term: Atom<LiveTerm>;
     facts: Atom<LiveFacts>;
-    // The gate holds a request or a question of the agent, which has its card.
+    // A request or a question of the agent has its card.
     asked: Atom<boolean>;
+    // The gate holds a request of the agent, whether or not a card can show it: the agent's prompt proves nothing of it.
+    held?: Atom<boolean>;
     // A command left the field: the screen that takes the prompt's place is the one it opened.
     menu: Atom<boolean>;
     forgetMenu: () => void;
@@ -281,7 +283,8 @@ export class LiveScreenModel {
     }
 
     private prove(screen: AgentScreen, facts: LiveFacts) {
-        const stands = screen?.atPrompt === true && !globalStore.get(this.host.asked);
+        const { asked, held } = this.host;
+        const stands = screen?.atPrompt === true && !globalStore.get(asked) && (held == null || !globalStore.get(held));
         this.proof.see(stands ? `${facts.run}|${facts.working}|${facts.waiting}` : "");
     }
 
