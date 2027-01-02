@@ -83,6 +83,8 @@ func joinedTerm(t *testing.T) *joined {
 		defer j.lock.Unlock()
 		return j.inFlight
 	}
+	// Read at each call: a test may put the real gate there (chainedTerm).
+	j.w.requestOpen = func(blockId string) bool { return j.u.env.RequestInFlight(blockId) }
 	env.RequestsFollowed = func() bool { return true }
 	env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return holdingReport(), true }
 	env.ConversationRest = func(string) string {

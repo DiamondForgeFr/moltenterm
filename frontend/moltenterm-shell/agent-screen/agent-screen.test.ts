@@ -48,6 +48,15 @@ describe("the agent's prompt", () => {
         expect(read(["  Something else"]).atPrompt).toBe(false);
     });
 
+    // wavesrv ends a list that two fast Escapes may have opened on the word that the prompt stands (#3253, promptseen.go).
+    it("is not said to be back over the list of earlier messages, its footer drawn or not yet", () => {
+        const list = ["  Rewind", "", "  Is the total right?", "❯ (current)", ""];
+        for (const footer of [["  Enter to continue · Esc to exit"], []]) {
+            expect(read([...Past, Rule, ...list, ...footer]).atPrompt).toBe(false);
+            expect(read([...Past, Rule, "❯ ", Rule, ...list, ...footer]).atPrompt).toBe(false);
+        }
+    });
+
     // A menu with no choice mark, whose footer is none of the marks.
     const Unknown = ["  Settings  Config", "", "  ⌕ compact", "  Auto-compact   true", "", "  Type to filter"];
 

@@ -230,6 +230,7 @@ func makeService() *service {
 	})
 	s.inputs.onEmptied = s.updater.draftEmptied
 	s.inputs.onSeenEmpty = s.updater.seenEmpty
+	s.inputs.requestOpen = keepawake.RequestInFlight
 	s.images.KeepDrafts(s.updater.drafts.images.has)
 	return s
 }
