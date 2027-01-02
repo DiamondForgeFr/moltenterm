@@ -79,6 +79,45 @@ describe("the reader of the list", () => {
         expect(t.waits).toEqual([]);
     });
 
+    it("ignores the answer, and the failure, of a round that ended", async () => {
+        for (const fails of [false, true]) {
+            const answers: { gives: (mark: string) => void; fails: () => void }[] = [];
+            const marks: string[] = [];
+            const waits: (() => void)[] = [];
+            const reader = new ListReader({
+                tell: (mark) => {
+                    marks.push(mark);
+                    return new Promise((resolve, reject) =>
+                        answers.push({
+                            gives: (next) => resolve({ open: true, mark: next }),
+                            fails: () => reject(new Error("no answer")),
+                        })
+                    );
+                },
+                reads: () => ({ row: 0, rows: 2 }),
+                drawn: (run) => run(true),
+                after: (_, run) => {
+                    waits.push(run);
+                    return () => waits.splice(waits.indexOf(run), 1);
+                },
+            });
+            reader.see(true);
+            reader.see(false);
+            reader.see(true);
+            answers[1].gives("new");
+            await Settled();
+            if (fails) {
+                answers[0].fails();
+            } else {
+                answers[0].gives("old");
+            }
+            await Settled();
+            expect(waits).toHaveLength(1);
+            waits[0]();
+            expect(marks).toEqual(["", "", "new"]);
+        }
+    });
+
     it("looks less often after a while, and goes on when wavesrv does not answer", async () => {
         const { t, reader, next } = make();
         reader.see(true);
