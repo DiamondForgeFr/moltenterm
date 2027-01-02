@@ -818,12 +818,13 @@ func (a *ClaudeAdapter) parseNotifications(text string, s *Session) bool {
 func (a *ClaudeAdapter) parseAttachment(att map[string]any, s *Session, at int64) {
 	switch str(att, "type") {
 	case "queued_command":
-		if prompt, ok := att["prompt"].(string); ok {
-			if a.parseNotifications(prompt, s) {
-				s.NoteAgentTurn(at)
-			} else {
-				a.noteMessage(nil, s, WithoutPasteTags(prompt), at, true, 0)
-			}
+		prompt, images := claudeQueuedPrompt(att)
+		switch {
+		case prompt == "" && images == 0:
+		case a.parseNotifications(prompt, s):
+			s.NoteAgentTurn(at)
+		default:
+			a.noteMessage(att, s, WithoutPasteTags(prompt), at, true, images)
 		}
 	case "task_reminder", "todo_reminder":
 		claudeReadTaskList(arr(att, "content"), s)

@@ -128,6 +128,21 @@ func TestClaudeImageNumbersFollowImagePasteIds(t *testing.T) {
 	}
 }
 
+// A message sent during a turn is recorded as an attachment, with its images in it (#3212).
+func TestClaudeImageOfAQueuedMessage(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.jsonl")
+	picture := testPNG(t, 2, 2, red)
+	queued := map[string]any{"type": "queued_command", "imagePasteIds": []int{6},
+		"prompt": []any{map[string]any{"type": "text", "text": "[Image #6] look"}, imageBlock(picture)}}
+	writeImageLines(t, path, jsonLine(t, map[string]any{"type": "attachment", "uuid": "a1", "timestamp": "2026-11-01T10:00:00.000Z", "attachment": queued}))
+	view, err := readSessionImage(MakeClaudeAdapter([]string{dir}), path, 6, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertImage(t, view, picture)
+}
+
 func TestClaudeImageOfTheMessageAsked(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s.jsonl")

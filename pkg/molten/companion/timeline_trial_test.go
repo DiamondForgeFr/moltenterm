@@ -123,6 +123,35 @@ func TestTimelineQueuedMessageStaysLastUntilTaken(t *testing.T) {
 	)
 }
 
+// A message with an image that waited in the queue is shown once when the agent took it, with its image, whether its record is a text
+// or blocks (#3212).
+func TestTimelineQueuedMessageWithAnImage(t *testing.T) {
+	const words = `[Image #5] look here`
+	for name, taken := range map[string]string{
+		"as a text": `"type":"attachment","attachment":{"type":"queued_command","prompt":"` + words + `","imagePasteIds":[5]}`,
+		"as blocks": `"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"` + words +
+			`"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}],"imagePasteIds":[5]}`,
+		"after the turn": `"type":"user","message":{"role":"user","content":[{"type":"text","text":"` + words +
+			`"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]},"imagePasteIds":[5],"uuid":"q3"`,
+	} {
+		turns := allTurns(t, readConversation(t, trialTranscript(t,
+			trialRecord(`"type":"user","message":{"role":"user","content":"Write the parser"},"uuid":"q1"`),
+			trialRecord(`"type":"queue-operation","operation":"enqueue","content":"`+words+`"`),
+			trialRecord(`"type":"queue-operation","operation":"dequeue"`),
+			trialRecord(taken),
+		)))
+		var shown []ConvItem
+		for _, turn := range turns {
+			for _, item := range turn.Items {
+				shown = append(shown, item)
+			}
+		}
+		if len(shown) != 2 || shown[1].Kind != ConvUser || shown[1].Text != "look here" || len(shown[1].Images) != 1 || shown[1].Images[0].N != 5 {
+			t.Errorf("%s: %+v", name, shown)
+		}
+	}
+}
+
 // Point 5 of the review of #3102: a queued message the CLI removed goes, and one it dequeued stays where it is, instead of
 // following every later turn as waiting for the agent.
 func TestTimelineQueuedMessageRemovedOrTakenDoesNotFollow(t *testing.T) {

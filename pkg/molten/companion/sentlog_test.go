@@ -23,6 +23,10 @@ func TestSentMessagesInTheQueue(t *testing.T) {
 	read := func(text string) string {
 		return `"type":"attachment","attachment":{"type":"queued_command","prompt":"` + text + `"}`
 	}
+	readBlocks := func(text string) string {
+		return `"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"` + text +
+			`"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}],"imagePasteIds":[5]}`
+	}
 	const note = `<task-notification>\n<task-id>a</task-id>\n</task-notification>`
 	for _, c := range []struct {
 		name    string
@@ -44,6 +48,11 @@ func TestSentMessagesInTheQueue(t *testing.T) {
 		{"a background agent ended first", []string{queue("enqueue", note), queue("enqueue", "two"), queue("dequeue", ""), user(note)}, []string{"two:held"}},
 		{"a background agent ended after, and is read first", []string{queue("enqueue", "two"), queue("enqueue", note), queue("dequeue", ""), user(note)}, []string{"two:held"}},
 		{"a background agent's end, read in the turn", []string{queue("enqueue", "two"), queue("enqueue", note), queue("remove", note), read(note)}, []string{"two:held"}},
+		{"with an image", []string{queue("enqueue", "[Image #5] two"), queue("remove", ""), read("[Image #5] two")}, []string{"[Image #5] two:taken"}},
+		{"with an image, read as blocks", []string{queue("enqueue", "[Image #5] two"), queue("remove", ""), readBlocks("[Image #5] two")}, []string{"[Image #5] two:taken"}},
+		{"with an image that one record names", []string{queue("enqueue", "[Image #5] two"), queue("remove", ""), readBlocks("two")}, []string{"[Image #5] two:taken"}},
+		{"with an image, and no words in the queue", []string{queue("enqueue", ""), queue("remove", ""), readBlocks("[Image #5] two")}, []string{"[Image #5] two:taken"}},
+		{"with an image, read after the turn", []string{queue("enqueue", "[Image #5] two"), queue("dequeue", ""), user("[Image #5] two")}, []string{"[Image #5] two:taken"}},
 		{"a message after a background agent's end", []string{queue("enqueue", note), queue("dequeue", ""), user(note), user("two")}, []string{"two:"}},
 	} {
 		path := filepath.Join(t.TempDir(), "s.jsonl")

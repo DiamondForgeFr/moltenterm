@@ -347,7 +347,7 @@ func (u *Updater) imageMissing(t imageTyping, watch PasteWatch, slow bool) *Conv
 		// Its Ctrl+C alone could close it, and its Ctrl+U empties one line (#3152).
 		keys, clearable = clearLineKeys(t.agent, in, false, true)
 	}
-	if !in.Own || !clearable || !watch.Landed() {
+	if !in.Own || !clearable || !watch.Landed() || u.agentWorking(t.blockId) {
 		words := uimsg.Make("termupdate.conversation.image.missingleft", "agent", t.name)
 		if slow {
 			words = uimsg.Make("termupdate.conversation.image.slowleft", "agent", t.name)

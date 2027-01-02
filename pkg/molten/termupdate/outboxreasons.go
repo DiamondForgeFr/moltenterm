@@ -27,6 +27,8 @@ const (
 	InputReasonShared = "queueshared"
 	// InputReasonNotKept: the disk does not take what MoltenTerm writes, and a message that left could be sent twice after a stop.
 	InputReasonNotKept = "notkept"
+	// InputReasonImageTurn: pasted during a turn, an image of the message was not in the prompt when MoltenTerm read it again.
+	InputReasonImageTurn = "imageturn"
 	// InputReasonOtherSession: the agent shows another conversation than the one the message was written in.
 	InputReasonOtherSession = "othersession"
 	// InputReasonNoAnswer: the agent answered none of the keys that read its prompt.
@@ -65,6 +67,7 @@ var outReasons = map[string]outReason{
 	InputReasonEditorOpen:     {Way: OutWaits, Ends: "the editor is closed", Stuck: true},
 	InputReasonAgentList:      {Way: OutWaits, Ends: "the keyboard is back in the prompt", Stuck: true},
 	InputReasonImageReading:   {Way: OutWaits, Ends: "the session is read"},
+	InputReasonImageTurn:      {Way: OutWaits, Ends: "the turn ends"},
 	InputReasonNotKept:        {Way: OutWaits, Ends: "the disk takes what MoltenTerm writes", Stuck: true},
 
 	// What is in the prompt is brought to the field, or is MoltenTerm's own: it empties the prompt itself.

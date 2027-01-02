@@ -395,10 +395,11 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 	if strings.HasSuffix(text, `\`) {
 		text += " "
 	}
-	// Only a message is queued by the agent while it works; a command typed then would run at once or be taken for text. An
-	// image is never typed then: its placeholder is awaited with the agent at rest, so that nothing else draws one meanwhile.
+	// Only a message is queued by the agent while it works; a command typed then would run at once or be taken for text. An image goes
+	// then only by sendLaid, which reads the prompt again before Enter: what the agent draws meanwhile is no proof of an image.
+	laysImages := req.box != nil && !req.box.atRest && u.promptHelper(blockId, st) == ""
 	queues := func() bool {
-		return kind == KindMessage && len(req.Images) == 0 && queuing && u.holdsApprovals(blockId, agent)
+		return kind == KindMessage && (len(req.Images) == 0 || laysImages) && queuing && u.holdsApprovals(blockId, agent)
 	}
 
 	// gate reads checks 1 to 6 again; typed: the text is already in the prompt, which a refusal never empties.
@@ -409,6 +410,13 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		}
 		if req.box != nil && !u.drafts.stands(blockId, req.box.id) {
 			return refusedCancelled()
+		}
+		requested := func() *ConversationResult {
+			trace.request = true
+			r := refused(InputReasonRequestPending, uimsg.Make("termupdate.conversation.requestpending", "agent", name),
+				fmt.Sprintf("%s may be asking for permission in its terminal: answer it there first. Enter was not pressed.", name))
+			r.Offer = OfferGoto
+			return refuse(r)
 		}
 		if blocker := u.foregroundBlocker(st.agent, st.shell.Pid); blocker != "" {
 			return refuse(refusedBlocked(blocker, name))
@@ -437,6 +445,13 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 				return refuse(refusedWaiting(name))
 			case molten.AgentStateWorking:
 				if !precise || !queues() {
+					if req.box != nil && u.env.RequestInFlight(blockId) {
+						// What the developer can do about it comes before the turn they can only wait for.
+						return requested()
+					}
+					if req.box != nil && req.box.atRest {
+						return refuse(refusedUntilRest(name))
+					}
 					r := refused(InputReasonWorking, uimsg.Make("termupdate.conversation.working", "agent", name),
 						fmt.Sprintf("%s is working and cannot take this now: send it when it has finished, or stop it. Nothing was typed.", name))
 					r.Offer = OfferInterrupt
@@ -456,11 +471,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			}
 		}
 		if u.env.RequestInFlight(blockId) {
-			trace.request = true
-			r := refused(InputReasonRequestPending, uimsg.Make("termupdate.conversation.requestpending", "agent", name),
-				fmt.Sprintf("%s may be asking for permission in its terminal: answer it there first. Enter was not pressed.", name))
-			r.Offer = OfferGoto
-			return refuse(r)
+			return requested()
 		}
 		if in.Menu && !u.menuEndedByTranscript(blockId, in) {
 			if running && run.State == molten.AgentStateWorking {
@@ -503,6 +514,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		s := u.drafts.state(blockId)
 		there := func(i DraftImage) bool { return s.Prompt.holds(i) || (s.Next != nil && s.Next.holds(i)) }
 		lays = long || len(held) > 0 || (drafted && slices.ContainsFunc(message.Images, there))
+		lays = lays || (drafted && len(message.Images) > 0 && u.agentWorking(blockId))
 		brought, r := u.takePrompt(ctx, blockId, st, message, lays)
 		trace.brought = brought
 		if r != nil {
@@ -513,6 +525,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			}
 		}
 	}
+	laysImages = laysImages && lays && reads
 	if trace.reads = reads; reads {
 		if drafted {
 			// The agent read its keys up to here: an Enter pressed before this send has sent what it had to.
@@ -521,7 +534,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 			}
 		}
 		if lays {
-			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: laidText(text, lead), kind: kind, gate: gate, wrap: base, trace: trace, box: req.box})
+			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: laidText(text, lead), kind: kind, gate: gate, wrap: base, trace: trace, box: req.box, inTurn: laysImages})
 		}
 	} else if len(held) > 0 {
 		return convRefusal(base(*imageGone()), false)
@@ -701,7 +714,7 @@ func (u *Updater) typeMessage(ctx context.Context, req ConversationRequest, trac
 		if reads && drafted && lead < len(message.Images) {
 			// An image among the words: typed after the images, the text would name it a second time. The prompt is rewritten as the
 			// message reads, each image once at its place.
-			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: placed, kind: kind, gate: gate, wrap: base, trace: trace, box: req.box})
+			return u.sendLaid(ctx, blockId, st, laidMessage{message: message, text: placed, kind: kind, gate: gate, wrap: base, trace: trace, box: req.box, inTurn: laysImages})
 		}
 	}
 	// What the images left in the prompt, with a refusal of the text or of Enter after them, is not followed to its end by the

@@ -36,10 +36,12 @@ const (
 
 // boxed is the message of the outbox that a ConversationRequest types.
 type boxed struct {
-	id       string
-	message  draftText
-	process  draftAgent
-	session  string
+	id      string
+	message draftText
+	process draftAgent
+	session string
+	// atRest: see outMessage.AtRest.
+	atRest   bool
 	agreed   string
 	agreedAt int64
 }
@@ -158,7 +160,7 @@ func (u *Updater) typesOut(blockId string, m outMessage, try int) time.Duration 
 	defer cancel()
 	res := u.typeConversation(ctx, ConversationRequest{
 		BlockId: blockId, Agent: m.Agent, Text: m.Message.Text, Images: imageKeys(m.Message), ClearConfirmed: clearsPrompt(m.Agreed),
-		box: &boxed{id: m.Id, message: m.Message, process: m.Process, session: m.Session, agreed: m.Agreed, agreedAt: m.AgreedAt},
+		box: &boxed{id: m.Id, message: m.Message, process: m.Process, session: m.Session, atRest: m.AtRest, agreed: m.Agreed, agreedAt: m.AgreedAt},
 	})
 	switch {
 	case res.Submitted:
@@ -208,6 +210,7 @@ func (u *Updater) outWaits(blockId string, id string, reason string, program str
 		only := s.onlyThere(asked)
 		s.editOut(id, func(m *outMessage) {
 			m.Reason, m.Program = reason, program
+			m.AtRest = m.AtRest || reason == InputReasonImageTurn
 			if reason == InputReasonPromptImage {
 				m.Only = only
 			}

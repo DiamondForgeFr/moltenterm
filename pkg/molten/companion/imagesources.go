@@ -94,15 +94,21 @@ func (a *ClaudeAdapter) ImageRecord(line []byte) (imageRecord, bool) {
 		return imageRecord{}, false
 	}
 	var rec map[string]any
-	if json.Unmarshal(line, &rec) != nil || str(rec, "type") != "user" || boolean(rec, "isSidechain") {
+	if json.Unmarshal(line, &rec) != nil || boolean(rec, "isSidechain") {
 		return imageRecord{}, false
 	}
-	msg := obj(rec, "message")
+	msg, numbered := obj(rec, "message"), rec
+	if att := obj(rec, "attachment"); str(att, "type") == "queued_command" && len(arr(att, "prompt")) > 0 {
+		// A message that waited in the queue during a turn.
+		msg, numbered = map[string]any{"content": att["prompt"]}, att
+	} else if str(rec, "type") != "user" {
+		return imageRecord{}, false
+	}
 	if boolean(rec, "isMeta") {
 		paths := claudeImageSources(msg)
 		return imageRecord{sourceOf: str(rec, "parentUuid"), sources: paths}, len(paths) > 0
 	}
-	ids := claudePasteIds(rec)
+	ids := claudePasteIds(numbered)
 	rtn := imageRecord{at: parseTime(str(rec, "timestamp")), uuid: str(rec, "uuid"), unnumbered: len(ids) == 0}
 	for _, item := range arr(msg, "content") {
 		block := asObj(item)

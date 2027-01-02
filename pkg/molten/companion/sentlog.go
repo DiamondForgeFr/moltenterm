@@ -53,7 +53,11 @@ func (l *sentLog) follow(lines [][]byte) {
 			l.queue(rec)
 		case "attachment":
 			if att := obj(rec, "attachment"); str(att, "type") == "queued_command" {
-				l.taken(WithoutPasteTags(str(att, "prompt")), QueueHeld, QueueLeft)
+				text, images := claudeQueuedPrompt(att)
+				if !l.taken(WithoutPasteTags(text), QueueHeld, QueueLeft) && images > 0 {
+					// The queue wrote no words of a message with images.
+					l.add(rec, WithoutPasteTags(text), QueueTaken)
+				}
 			}
 		case "user":
 			l.message(rec)
@@ -112,11 +116,29 @@ func (l *sentLog) leaves(text string) int {
 	return notMessage
 }
 
+// claudeQueuedPrompt reads the message of a queued_command, which may be made of blocks, and how many images it holds.
+func claudeQueuedPrompt(att map[string]any) (text string, images int) {
+	blocks := map[string]any{"content": att["prompt"]}
+	for _, item := range arr(blocks, "content") {
+		if str(asObj(item), "type") == "image" {
+			images++
+		}
+	}
+	return claudePromptText(blocks), max(images, len(arr(att, "imagePasteIds")))
+}
+
+// sameQueued: the same message, whose images one record may name and the other not.
+func sameQueued(a string, b string) bool {
+	if normalizeConvText(a) == normalizeConvText(b) {
+		return true
+	}
+	return bareConvText(a) != "" && bareConvText(a) == bareConvText(b)
+}
+
 // taken: a record shows that the agent read this text, of a message that stands at one of from. false: none has it.
 func (l *sentLog) taken(text string, from ...string) bool {
-	norm := normalizeConvText(text)
 	at := slices.IndexFunc(l.sent, func(m SentMessage) bool {
-		return slices.Contains(from, m.Queue) && normalizeConvText(m.Text) == norm
+		return slices.Contains(from, m.Queue) && sameQueued(m.Text, text)
 	})
 	if at < 0 {
 		return false
