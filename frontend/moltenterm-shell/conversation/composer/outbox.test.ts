@@ -32,6 +32,7 @@ class Desk {
     rev = 100;
     fates: Fate[] = [];
     refuses = "";
+    unkept = false;
     asks: OutboxAsk[] = [];
     gate: Promise<void> = Promise.resolve();
     private seen = new Set<string>();
@@ -79,7 +80,14 @@ class Desk {
             this.edit(edit);
         }
         const refused = out == null ? undefined : this.asked(edit, out);
-        const view = { ...this.draft, rev: this.rev, outbox: this.outbox, read: this.read, refused };
+        const view = {
+            ...this.draft,
+            rev: this.rev,
+            outbox: this.outbox,
+            read: this.read,
+            refused,
+            unkept: this.unkept,
+        };
         await Promise.resolve();
         if (fate === "noanswer") {
             throw new Error("the answer was lost");
@@ -216,6 +224,23 @@ describe("a message that is sent", () => {
         expect(w.waits()).toEqual(["first", "second"]);
         expect(desk.outbox.map((one) => one.text)).toEqual(["first", "second"]);
         expect(w.notice()).toBeNull();
+    });
+
+    it("says that a cancel is not kept on a full disk, after a refusal that said it too", async () => {
+        const desk = new Desk();
+        const w = openWindow(desk);
+        w.write("first");
+        await w.pass();
+        desk.unkept = true;
+        desk.refuses = "notkept";
+        w.write("second");
+        await w.pass();
+        expect(w.notice()).toMatchObject({ reason: "notkept" });
+        w.model.edit("");
+        w.model.cancelFromOutbox(desk.outbox[0].id);
+        await w.pass();
+        expect(w.field()).toBe("first");
+        expect(w.notice()).toMatchObject({ reason: "unkept" });
     });
 
     it("has the list of background agents read on the screen while it waits for it", async () => {

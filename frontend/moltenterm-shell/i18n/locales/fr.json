@@ -2745,6 +2745,7 @@
             "draftWaiting": "Ce qui est écrit dans le terminal de {name} arrivera ici dès que MoltenTerm pourra le lire.",
             "draftUnsent": "Une partie de ce brouillon n'est pas passée dans le terminal de {name}. Elle reste ici.",
             "keptAside": "MoltenTerm n'a pas pu lire le brouillon et les messages en attente qu'il gardait pour ce terminal. Le fichier est conservé à part, avec les brouillons.",
+            "unkept": "MoltenTerm ne peut pas écrire sur le disque, peut-être plein. Si l'application s'arrête d'ici là, vos derniers changements sont perdus\u00a0: un message annulé pourrait encore partir.",
             "sentDiffers": "{name} n'a pas reçu votre dernier message tel que vous l'avez écrit\u00a0: sa session contient d'autres mots. Vérifiez dans le terminal, ou renvoyez-le.",
             "sentDiffersImage": "{name} n'a pas reçu votre dernier message tel que vous l'avez écrit\u00a0: sa session contient d'autres mots. Vérifiez dans le terminal, et réécrivez-le si besoin.",
             "draftBrought": "Ce qui attendait dans le terminal de {name} n'a pas été envoyé\u00a0: vous le retrouvez ici.",

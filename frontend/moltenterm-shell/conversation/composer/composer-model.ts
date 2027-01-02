@@ -340,6 +340,7 @@ export class ComposerModel {
     private differed: PendingMessage = null;
     private saidDiffers = 0;
     private saidAside = false;
+    private saidUnkept = false;
     private noticeSequence = 0;
     private timers = new Map<string, () => void>();
     private misses = new Map<string, number>();
@@ -488,6 +489,7 @@ export class ComposerModel {
                 found: (inDraft) => this.foundLost(inDraft),
                 differs: (sentAt) => this.foundDiffers(sentAt),
                 aside: () => this.foundAside(),
+                unkept: (now) => this.foundUnkept(now),
             },
             this.deps.after
         );
@@ -823,6 +825,34 @@ export class ComposerModel {
         });
     }
 
+    // The disk does not take the last changes: a cancel, or what is written here, would be undone if the app stopped now.
+    private foundUnkept(now: boolean) {
+        if (now === this.saidUnkept) {
+            return;
+        }
+        this.saidUnkept = now;
+        const reason = this.read(this.noticeAtom)?.reason;
+        if (!now) {
+            if (reason === "unkept") {
+                this.clearNotice();
+            }
+            return;
+        }
+        if (reason === "notkept") {
+            // The refusal of a message says it already.
+            return;
+        }
+        this.say({
+            reason: "unkept",
+            message: "MoltenTerm cannot write on the disk.",
+            localKey: "conversation.composer.unkept",
+            offer: "",
+            typed: false,
+            pasted: false,
+            run: this.read(this.deps.facts).run,
+        });
+    }
+
     // Nothing offers to send that message again any more.
     private letDifferedGo() {
         const message = this.differed;
@@ -913,9 +943,11 @@ export class ComposerModel {
         }
         this.attach.writes();
         this.shared?.changed();
-        // What the agent made of a message that left is not about the field, and neither is what an earlier file held.
+        // What the agent made of a message that left is not about the field, and neither is what an earlier file held, or the disk.
         const notice = this.read(this.noticeAtom);
-        if (notice != null && notice.reason !== "differs" && notice.reason !== "aside") {
+        if (notice != null && !["differs", "aside", "unkept"].includes(notice.reason)) {
+            // The refusal said that the disk takes nothing: once it is gone, the next answer says so.
+            this.saidUnkept &&= notice.reason !== "notkept";
             this.clearNotice();
         }
     }

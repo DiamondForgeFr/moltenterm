@@ -2745,6 +2745,7 @@
             "draftWaiting": "What is written in {name}'s terminal comes here as soon as MoltenTerm can read it.",
             "draftUnsent": "Some of this draft did not go to {name}'s terminal. It stays here.",
             "keptAside": "MoltenTerm could not read the draft and the waiting messages it kept for this terminal. The file is kept aside, next to the drafts.",
+            "unkept": "MoltenTerm cannot write on the disk, which may be full. If the app stops before it can, your last changes are lost: a message you cancelled could still be sent.",
             "sentDiffers": "{name} did not receive your last message as you wrote it: its session holds other words. Look at it in the terminal, or send it again.",
             "sentDiffersImage": "{name} did not receive your last message as you wrote it: its session holds other words. Look at it in the terminal, and write it again if it matters.",
             "draftBrought": "What was waiting in {name}'s terminal was not sent: it is here now.",
