@@ -1,0 +1,32 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The way into the Queue view (FR-MC-055, #2986, see-queue.tsx). Apart from agent-queue.css, which only the waiting launches
+   load: the companion shows this row with none of them (#3243). */
+
+.mt-q-see {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
+
+.df-block-rows > .mt-q-see {
+    padding: 10px 16px;
+}
+
+.mt-q-see-text {
+    flex: 1;
+    min-width: 0;
+}
+
+/* An icon is a block of its own, so without the flex the arrow falls under the words. */
+.mt-q-see-link {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
